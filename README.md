@@ -24,7 +24,8 @@ cd ../api && uv sync
 
 ```bash
 # From the repository root
-npm run supabase:start
+npx supabase start
+npx supabase status
 
 # Frontend (http://localhost:3000)
 cd apps/web
@@ -41,5 +42,5 @@ uv run uvicorn api.main:app --reload --port 8000
 cd apps/web && npm run lint && npm run build
 cd apps/api && uv run ruff check . && uv run pytest
 curl http://localhost:8000/health
-npm run supabase:status
+npx supabase status
 ```
