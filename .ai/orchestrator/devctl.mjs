@@ -293,7 +293,10 @@ async function architectReview(featureId) {
     if (!artifact || typeof artifact !== "object" || artifact.result !== result.structured_output.result) throw new Error("Architect artifact is invalid or disagrees with the structured result");
   }
   for (const operation of result.artifact_operations) atomicWriteArtifact(resolveArtifactPath(repoRoot, operation.path), `${operation.content.trim()}\n`);
-  const changed = run("git", ["status", "--porcelain"]).split("\n").filter(Boolean).map((line) => line.slice(3));
+  const changed = [
+    ...run("git", ["diff", "--name-only"]).split("\n"),
+    ...run("git", ["ls-files", "--others", "--exclude-standard"]).split("\n"),
+  ].filter(Boolean);
   if (changed.some((path) => !path.startsWith(".ai/artifacts/architecture/"))) throw new Error(`Architect review changed forbidden paths: ${changed.join(", ")}`);
   console.log(JSON.stringify({ feature: featureId, task: task.id, result: result.structured_output.result, summary: result.structured_output.summary, artifacts: result.artifact_operations.map((operation) => operation.path), next_gate: "HUMAN_ARCHITECT_REVIEW" }, null, 2));
 }
