@@ -25,6 +25,38 @@ export function extractResponsesText(body) {
   return pieces.join("\n");
 }
 
+export function parseResponsesSse(text) {
+  const pieces = [];
+  for (const block of text.replace(/\r\n/g, "\n").split("\n\n")) {
+    const payload = block.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trimStart()).join("\n");
+    if (!payload || payload === "[DONE]") continue;
+    const event = parseJsonObject(payload, "xAI stream event");
+    if (event.type === "response.output_text.delta" && typeof event.delta === "string") pieces.push(event.delta);
+    if (event.type === "error" || event.type === "response.failed") throw new Error(`xAI stream failed: ${event.error?.message ?? event.response?.error?.message ?? "unknown error"}`);
+  }
+  if (pieces.length === 0) throw new Error("xAI stream contains no output text");
+  return pieces.join("");
+}
+
+async function readResponsesStream(body) {
+  if (!body) throw new Error("xAI stream response has no body");
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let encoded = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    encoded += decoder.decode(value, { stream: true });
+  }
+  encoded += decoder.decode();
+  return parseResponsesSse(encoded);
+}
+
+function formatFetchError(error) {
+  const details = [error?.message, error?.cause?.code, error?.cause?.message].filter(Boolean);
+  return [...new Set(details)].join(" | ") || "unknown fetch error";
+}
+
 export function parseArchitectReview(text) {
   const value = parseJsonObject(text, "architect review");
   const results = new Set(["APPROVE", "REQUEST_CHANGES", "NEEDS_PRODUCT_DECISION", "NEEDS_ARCHITECTURE_DECISION"]);
@@ -83,6 +115,7 @@ export class AgentAdapter {
       stdout: raw.stdout ?? "",
       stderr: raw.stderr ?? "",
       artifact_operations: raw.artifact_operations ?? [],
+      structured_output: raw.structured_output ?? null,
     };
   }
 }
@@ -161,7 +194,9 @@ export class GrokAdapter extends AgentAdapter {
     this.runs.set(runId, { kill: () => controller.abort() });
     const timeout = setTimeout(() => controller.abort(), task.execution.timeout_minutes * 60_000);
     try {
-      const response = await fetch(`${baseUrl}${this.config.endpoint}`, {
+      let response;
+      try {
+        response = await fetch(`${baseUrl}${this.config.endpoint}`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${process.env.XAI_API_KEY}`,
@@ -170,13 +205,22 @@ export class GrokAdapter extends AgentAdapter {
         body: JSON.stringify({
           model: process.env.XAI_MODEL,
           input: context,
+          stream: true,
+          reasoning: { effort: "medium" },
+          max_output_tokens: 6_000,
         }),
         signal: controller.signal,
-      });
-      const body = await response.text();
-      if (!response.ok) return this.normalizeResult({ ok: false, exitCode: 1, stdout: "", stderr: body });
-      const envelope = parseJsonObject(body, "xAI response");
-      const outputText = extractResponsesText(envelope);
+        });
+      } catch (error) {
+        return this.normalizeResult({ ok: false, exitCode: 1, stdout: "", stderr: formatFetchError(error) });
+      }
+      if (!response.ok) return this.normalizeResult({ ok: false, exitCode: 1, stdout: "", stderr: await response.text() });
+      let outputText;
+      try {
+        outputText = await readResponsesStream(response.body);
+      } catch (error) {
+        return this.normalizeResult({ ok: false, exitCode: 1, stdout: "", stderr: formatFetchError(error) });
+      }
       const structured = parseArchitectReview(outputText);
       return this.normalizeResult({
         ok: true,

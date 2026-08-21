@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import YAML from "yaml";
 import { buildWaves, repoRoot, validateArchitectReviewOperations, validateFeatureDocument } from "../orchestrator/devctl.mjs";
-import { createAdapters, extractResponsesText, parseArchitectReview } from "../orchestrator/adapters.mjs";
+import { createAdapters, extractResponsesText, parseArchitectReview, parseResponsesSse } from "../orchestrator/adapters.mjs";
 import { normalizeRepoPath, validateChangedPaths, validateGrokArtifactOperations } from "../orchestrator/policy.mjs";
 import { readyTaskIds, RepairController, transition } from "../orchestrator/state-machine.mjs";
 
@@ -99,6 +99,16 @@ test("xAI Responses output is parsed as a strict architect review", () => {
   const text = extractResponsesText({ output: [{ content: [{ type: "output_text", text: JSON.stringify(review) }] }] });
   assert.deepEqual(parseArchitectReview(text), review);
   assert.throws(() => parseArchitectReview("not json"), /valid JSON/);
+});
+
+test("xAI SSE output text deltas are accumulated and failures are rejected", () => {
+  const stream = [
+    `event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"{\\"result\\":"}`,
+    `event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"\\"APPROVE\\"}"}`,
+    "data: [DONE]",
+  ].join("\n\n");
+  assert.equal(parseResponsesSse(stream), '{"result":"APPROVE"}');
+  assert.throws(() => parseResponsesSse('data: {"type":"error","error":{"message":"bad"}}\n\n'), /bad/);
 });
 
 test("QA and implementation roles have no cross-provider fallbacks", () => {
