@@ -1,0 +1,1 @@
+-- Intentionally empty. Add deterministic local seed data only when a SPEC requires it.

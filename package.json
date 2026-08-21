@@ -1,0 +1,17 @@
+{
+  "name": "super-sg-agent",
+  "version": "1.0.0",
+  "description": "Super SG Agent modular monolith",
+  "scripts": {
+    "supabase:start": "supabase start",
+    "supabase:stop": "supabase stop",
+    "supabase:status": "supabase status"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "UNLICENSED",
+  "private": true,
+  "devDependencies": {
+    "supabase": "^2.115.0"
+  }
+}
