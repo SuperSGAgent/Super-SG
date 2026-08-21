@@ -1,0 +1,257 @@
+{
+  "artifact_id": "ARCH-001-review",
+  "spec_id": "SPEC-001",
+  "reviewer": "Grok Architect",
+  "result": "APPROVE",
+  "contract_frozen": true,
+  "implementation_authorized_here": false,
+  "implementation_scope": "BE-001 may implement only the frozen contract below; no scraping, rooms, dedupe algorithm, CRUD API, or enrichment tables.",
+  "entity_boundaries": {
+    "principles": [
+      "Real-world rental entity is not a platform advertisement.",
+      "Property and Unit are real-world representations; Listing is one source advertisement.",
+      "One Unit may have many Listings; a Listing may have many Observations.",
+      "ListingSource is the catalog of providers, not a capture blob."
+    ],
+    "tables": {
+      "properties": {
+        "meaning": "Stable real-world development/block/landed property.",
+        "columns": {
+          "id": "UUID PK",
+          "name": "TEXT NOT NULL CHECK (length(btrim(name)) > 0)",
+          "property_type": "TEXT NOT NULL CHECK (property_type IN ('condominium','apartment','hdb','landed','other'))",
+          "address": "TEXT NULL",
+          "postal_code": "TEXT NULL",
+          "latitude": "NUMERIC(9,6) NULL",
+          "longitude": "NUMERIC(9,6) NULL",
+          "created_at": "TIMESTAMPTZ NOT NULL",
+          "updated_at": "TIMESTAMPTZ NOT NULL"
+        },
+        "minimum_identity": "Create Property only when establishing a real-world property: name and property_type required. Address, postal_code, and coordinates are optional and must not block incomplete intake. Incomplete intake remains a Listing with unit_id NULL and no invented Property.",
+        "deferred": ["developer","TOP","tenure","MCST","schools","MRT","facilities","market_stats"]
+      },
+      "units": {
+        "meaning": "Specific whole-unit rentable object under a Property. SPEC-001 does not model rooms or co-living.",
+        "columns": {
+          "id": "UUID PK",
+          "property_id": "UUID NOT NULL FK properties.id",
+          "unit_number": "TEXT NULL",
+          "floor": "TEXT NULL",
+          "bedrooms": "INTEGER NULL CHECK (bedrooms IS NULL OR bedrooms >= 0)",
+          "bathrooms": "NUMERIC(3,1) NULL CHECK (bathrooms IS NULL OR bathrooms >= 0)",
+          "area_sqft": "NUMERIC(10,2) NULL CHECK (area_sqft IS NULL OR area_sqft > 0)",
+          "created_at": "TIMESTAMPTZ NOT NULL",
+          "updated_at": "TIMESTAMPTZ NOT NULL"
+        },
+        "omitted": ["unit_type"],
+        "creation_rule": "Do not create a Unit for unresolved advertisements. Canonical Unit exists only when product/resolution flow explicitly associates a real-world unit with a Property."
+      },
+      "listing_sources": {
+        "meaning": "Provider identity/configuration. Distinct from per-capture raw provenance.",
+        "columns": {
+          "id": "UUID PK",
+          "source_type": "TEXT NOT NULL CHECK (source_type IN ('manual','property_portal','user_import','partner_feed'))",
+          "platform": "TEXT NULL",
+          "display_name": "TEXT NULL",
+          "external_reference": "TEXT NULL",
+          "created_at": "TIMESTAMPTZ NOT NULL",
+          "updated_at": "TIMESTAMPTZ NOT NULL"
+        },
+        "forbidden_on_this_table": ["captured_at","raw_title","raw_description","raw_payload","raw_snapshot"]
+      },
+      "listings": {
+        "meaning": "One advertisement from one source. Never equivalent to a Unit.",
+        "columns": {
+          "id": "UUID PK",
+          "unit_id": "UUID NULL FK units.id",
+          "source_id": "UUID NOT NULL FK listing_sources.id",
+          "external_listing_id": "TEXT NULL",
+          "source_url": "TEXT NULL",
+          "listing_type": "TEXT NOT NULL CHECK (listing_type = 'whole_unit')",
+          "asking_rent": "NUMERIC(12,2) NULL — cache of latest observation, not historical authority",
+          "currency": "CHAR(3) NULL — cache; ISO-4217",
+          "available_from": "DATE NULL — cache",
+          "lease_term": "TEXT NULL — current advertised attribute, not observation history in SPEC-001",
+          "furnishing": "TEXT NULL CHECK (furnishing IS NULL OR furnishing IN ('unfurnished','partially_furnished','fully_furnished'))",
+          "listed_at": "TIMESTAMPTZ NULL — first known advertised time, identity-ish",
+          "status": "TEXT NULL — cache of latest observation",
+          "last_observed_at": "TIMESTAMPTZ NULL",
+          "created_at": "TIMESTAMPTZ NOT NULL",
+          "updated_at": "TIMESTAMPTZ NOT NULL"
+        },
+        "checks": [
+          "asking_rent IS NULL OR (asking_rent >= 0 AND currency IS NOT NULL AND currency ~ '^[A-Z]{3}$')",
+          "status IS NULL OR status IN ('active','unavailable','withdrawn','expired')",
+          "(latitude/longitude analog) N/A"
+        ],
+        "no_property_id": true
+      },
+      "listing_observations": {
+        "meaning": "Append-only observed claims plus provenance pointer for a Listing at observed_at.",
+        "columns": {
+          "id": "UUID PK",
+          "listing_id": "UUID NOT NULL FK listings.id",
+          "observed_at": "TIMESTAMPTZ NOT NULL",
+          "asking_rent": "NUMERIC(12,2) NULL",
+          "currency": "CHAR(3) NULL",
+          "available_from": "DATE NULL",
+          "status": "TEXT NULL CHECK (status IS NULL OR status IN ('active','unavailable','withdrawn','expired'))",
+          "raw_title": "TEXT NULL",
+          "raw_description": "TEXT NULL",
+          "raw_inline": "JSONB NULL",
+          "raw_storage_key": "TEXT NULL",
+          "raw_sha256": "CHAR(64) NULL",
+          "raw_content_type": "TEXT NULL",
+          "raw_byte_size": "INTEGER NULL CHECK (raw_byte_size IS NULL OR raw_byte_size >= 0)",
+          "created_at": "TIMESTAMPTZ NOT NULL"
+        },
+        "immutability": "No updated_at. Domain and repositories must not UPDATE claim/provenance columns or DELETE observations. Corrections are new rows.",
+        "checks": [
+          "asking_rent IS NULL OR (asking_rent >= 0 AND currency IS NOT NULL AND currency ~ '^[A-Z]{3}$')",
+          "NOT (raw_inline IS NOT NULL AND raw_storage_key IS NOT NULL) — store one body location",
+          "raw_storage_key IS NULL OR (raw_sha256 IS NOT NULL AND raw_byte_size IS NOT NULL)"
+        ]
+      }
+    },
+    "relationships": {
+      "properties_1_to_N_units": true,
+      "units_1_to_N_listings": true,
+      "listing_sources_1_to_N_listings": true,
+      "listings_1_to_N_listing_observations": true,
+      "listing_may_have_null_unit_id": true
+    },
+    "organization": {
+      "domain": "apps/api/src/api/domain — entities, append-observation rule, invariants; no FastAPI imports",
+      "persistence": "apps/api/src/api/persistence — SQLAlchemy models, repositories, transactions",
+      "http": "no broad CRUD; handlers if any only later with explicit approval",
+      "inv_008": "Business/domain logic must not live in FastAPI route handlers"
+    }
+  },
+  "future_deduplication": {
+    "in_scope": false,
+    "must_preserve": [
+      "Independent stable UUIDs for Unit and Listing",
+      "Nullable listings.unit_id",
+      "Source identity plus external_listing_id when present",
+      "Full observation history across reassignment"
+    ],
+    "forbidden_in_spec_001": [
+      "Fuzzy matching",
+      "Similarity/confidence scores",
+      "Automatic merges",
+      "Resolution link tables",
+      "Uniqueness on partial unit attributes that would collapse distinct 2BR units"
+    ],
+    "later_extension": "A future Entity Resolution SPEC may set, clear, or change listing.unit_id through an audited process without changing these identity tables."
+  },
+  "observations_history": {
+    "authoritative_store": "listing_observations",
+    "append_oriented": true,
+    "ordering": "(listing_id, observed_at ASC, created_at ASC, id ASC); duplicate observed_at allowed",
+    "no_unique_on_observed_at": true,
+    "scenarios": {
+      "D": "Two asking_rent values remain two rows; earlier price is never overwritten.",
+      "E": "active then unavailable remain two rows; historical active is queryable."
+    },
+    "listing_cache_rule": {
+      "cached_fields": ["asking_rent","currency","available_from","status","last_observed_at"],
+      "atomicity": "append_observation must INSERT observation and UPDATE listing cache in one transaction",
+      "forbidden": "Updating cached claim fields without inserting an observation",
+      "identity_fields_may_update_in_place": ["external_listing_id","source_url","listing_type","listed_at","lease_term","furnishing","unit_id"]
+    },
+    "deletion": "Deleting a Listing that has observations is RESTRICTED. History is not cleared by current-state updates."
+  },
+  "null_semantics": {
+    "rule": "NULL means not established. Do not coerce to 0, 1, false, UNKNOWN, SGD, or invented unit/floor/stack.",
+    "nullable_facts": ["unit_number","floor","bedrooms","bathrooms","area_sqft","address","postal_code","latitude","longitude","unit_id","external_listing_id","source_url","asking_rent","currency","available_from","lease_term","furnishing","listed_at","status","observation status/claims","raw fields"],
+    "required_when_created": {
+      "properties": ["name","property_type"],
+      "units": ["property_id"],
+      "listing_sources": ["source_type"],
+      "listings": ["source_id","listing_type"],
+      "listing_observations": ["listing_id","observed_at"]
+    },
+    "currency": "Nullable only when rent is also null. Never default currency because the product is Singapore-centric.",
+    "sentinels": "Do not introduce UNKNOWN enums or magic numbers. Observation.status NULL is the unknown encoding.",
+    "q1": "Unknown exact unit does not create a Unit row."
+  },
+  "provenance": {
+    "trace_path": "observed fact -> listing_observations row -> listings.id + listing_sources.id -> raw_inline or Storage key/hash",
+    "fr_007": "An asking-rent fact must be traceable to Listing, ListingSource, and the Observation (or immutable raw reference) that established it.",
+    "hybrid_threshold_bytes": 16384,
+    "inline": "UTF-8 JSON/text payloads <= 16384 bytes in raw_inline JSONB",
+    "storage": "Larger or non-JSON bodies in Supabase Storage as immutable objects; persist raw_storage_key, raw_sha256, raw_content_type, raw_byte_size",
+    "normalized_values_are_not_raw_evidence": true,
+    "retention_spec_001": "Keep provenance for the lifetime of the observation row. No automated purge, overwrite, or in-place mutation. Physical listing delete is blocked while observations exist.",
+    "privacy": "Raw payloads may contain personal data. Access control and retention windows are not implemented in SPEC-001 and must not be silently invented as deletes.",
+    "manual_sources": "raw_inline and storage pointers may both be null for manual entry; source_id still required."
+  },
+  "constraints_indexes_cascades_enums": {
+    "primary_keys": "UUID DEFAULT gen_random_uuid() on all five tables",
+    "foreign_keys": [
+      "units.property_id -> properties.id ON DELETE RESTRICT ON UPDATE RESTRICT",
+      "listings.unit_id -> units.id ON DELETE RESTRICT ON UPDATE RESTRICT",
+      "listings.source_id -> listing_sources.id ON DELETE RESTRICT ON UPDATE RESTRICT",
+      "listing_observations.listing_id -> listings.id ON DELETE RESTRICT ON UPDATE RESTRICT"
+    ],
+    "uniqueness": [
+      "UNIQUE (listing_sources.source_type, listing_sources.platform) WHERE platform IS NOT NULL",
+      "UNIQUE (listings.source_id, listings.external_listing_id) WHERE external_listing_id IS NOT NULL",
+      "UNIQUE (units.property_id, units.unit_number) WHERE unit_number IS NOT NULL"
+    ],
+    "explicitly_not_unique": ["properties.name","properties.postal_code","properties.address","listings with NULL external_listing_id","units with NULL unit_number","listing_observations.observed_at"],
+    "indexes": [
+      "units(property_id)",
+      "listings(unit_id) WHERE unit_id IS NOT NULL",
+      "listings(source_id)",
+      "listings(source_id, external_listing_id) WHERE external_listing_id IS NOT NULL",
+      "listing_observations(listing_id, observed_at DESC)",
+      "properties(postal_code) WHERE postal_code IS NOT NULL"
+    ],
+    "cascades": "No ON DELETE CASCADE. Protect observation history and provenance. Application unlink of listing.unit_id is an UPDATE to NULL, not a parent delete.",
+    "enums": {
+      "strategy": "TEXT plus CHECK constraints, evolved by Alembic. Do not use PostgreSQL ENUM types in SPEC-001 (ADD VALUE is painful and non-transactional).",
+      "property_type": ["condominium","apartment","hdb","landed","other"],
+      "listing_type": ["whole_unit"],
+      "source_type": ["manual","property_portal","user_import","partner_feed"],
+      "status": ["active","unavailable","withdrawn","expired"],
+      "furnishing": ["unfurnished","partially_furnished","fully_furnished"]
+    },
+    "money": "NUMERIC never floating point; currency CHAR(3) ISO-4217",
+    "timestamps": "TIMESTAMPTZ stored and compared in UTC; DB now() or app UTC now; observed_at is capture/source time and is not rewritten",
+    "geo_check": "CHECK ( (latitude IS NULL) = (longitude IS NULL) ); latitude BETWEEN -90 AND 90; longitude BETWEEN -180 AND 180 when present"
+  },
+  "migration_ownership": {
+    "inv_007": true,
+    "authoritative_system": "Alembic only for Property/Unit/Listing/ListingSource/ListingObservation",
+    "location": {
+      "alembic.ini": "apps/api/alembic.ini",
+      "env_py": "apps/api/alembic/env.py",
+      "versions": "apps/api/alembic/versions/"
+    },
+    "supabase_migrations": "Must not create a second ordered history for these tables. supabase/migrations remains out of band for unrelated Supabase-managed concerns; domain tables are applied with alembic upgrade head against the same Postgres/Supabase DATABASE_URL.",
+    "be_001_must_commit": "Missing Alembic config is expected; implementation adds the frozen layout, not a parallel SQL tree.",
+    "upgrade": "Empty-database upgrade to head must create all five tables, FKs, CHECKs, partial uniques, and indexes in dependency order: listing_sources, properties, units, listings, listing_observations.",
+    "downgrade": "Provide downgrade that drops these objects in reverse order. If a future irreversible change appears, document forward-fix and refuse a lying downgrade.",
+    "rollback_safety": "No data backfill in SPEC-001; greenfield tables only.",
+    "ci": "Ephemeral Postgres, alembic upgrade head, constraint/history tests; no production dual-migrate."
+  },
+  "contract_freeze_readiness": {
+    "product_questions_q1_q5": "resolved_2026-08-22",
+    "newly_discovered_product_choices": "none that change entity meaning, acceptance A–F, or require NEEDS_PRODUCT_DECISION",
+    "frozen": true,
+    "spec_execution_readiness": "Contract frozen for the ARCH gate. SPEC-001 remains incomplete until BE-001, QA, Reviewer, CI, and human merge. This approval is not Feature-to-main authorization.",
+    "allowed_next": "BE-001 SQLAlchemy models, repositories, Alembic migration, and domain/repository/migration tests for Scenarios A–F and INV-001–INV-008",
+    "still_forbidden": ["devctl run SPEC-001 implementation beyond frozen contract","scrapers","LLM extraction","dedupe algorithm","room taxonomy","broad CRUD API","Redis/Kafka/Celery/ES/Mongo/LangChain"]
+  },
+  "invariants_mapping": {
+    "INV-001": "Separate listings and units tables; no listing-as-unit model",
+    "INV-002": "RESTRICT deletes; immutable observations; cache rule",
+    "INV-003": "source_id plus observation raw_inline/storage",
+    "INV-004": "nullable columns; no server defaults inventing facts",
+    "INV-005": "listings.unit_id non-unique FK",
+    "INV-006": "listings.unit_id NULL allowed",
+    "INV-007": "Alembic at apps/api/alembic",
+    "INV-008": "domain package vs handlers"
+  }
+}
