@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import YAML from "yaml";
 import { buildWaves, repoRoot, validateArchitectReviewOperations, validateFeatureDocument } from "../orchestrator/devctl.mjs";
-import { createAdapters, extractResponsesText, parseArchitectReview, parseResponsesSse } from "../orchestrator/adapters.mjs";
+import { architectReviewSchema, createAdapters, extractResponsesText, parseArchitectReview, parseResponsesSse } from "../orchestrator/adapters.mjs";
 import { normalizeRepoPath, validateChangedPaths, validateGrokArtifactOperations } from "../orchestrator/policy.mjs";
 import { readyTaskIds, RepairController, transition } from "../orchestrator/state-machine.mjs";
 
@@ -109,6 +109,12 @@ test("xAI SSE output text deltas are accumulated and failures are rejected", () 
   ].join("\n\n");
   assert.equal(parseResponsesSse(stream), '{"result":"APPROVE"}');
   assert.throws(() => parseResponsesSse('data: {"type":"error","error":{"message":"bad"}}\n\n'), /bad/);
+});
+
+test("architect review API schema is strict and pins the only writable artifact", () => {
+  assert.equal(architectReviewSchema.additionalProperties, false);
+  assert.equal(architectReviewSchema.properties.artifact_operations.maxItems, 1);
+  assert.equal(architectReviewSchema.properties.artifact_operations.items.properties.path.const, ".ai/artifacts/architecture/ARCH-001-review.json");
 });
 
 test("QA and implementation roles have no cross-provider fallbacks", () => {

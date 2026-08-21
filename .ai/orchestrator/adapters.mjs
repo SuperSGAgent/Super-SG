@@ -57,6 +57,33 @@ function formatFetchError(error) {
   return [...new Set(details)].join(" | ") || "unknown fetch error";
 }
 
+export const architectReviewSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["result", "summary", "contract_decisions", "concerns", "artifact_operations"],
+  properties: {
+    result: { enum: ["APPROVE", "REQUEST_CHANGES", "NEEDS_PRODUCT_DECISION", "NEEDS_ARCHITECTURE_DECISION"] },
+    summary: { type: "string" },
+    contract_decisions: { type: "array", items: { type: "string" } },
+    concerns: { type: "array", items: { type: "string" } },
+    artifact_operations: {
+      type: "array",
+      minItems: 1,
+      maxItems: 1,
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["operation", "path", "content"],
+        properties: {
+          operation: { enum: ["create", "update"] },
+          path: { const: ".ai/artifacts/architecture/ARCH-001-review.json" },
+          content: { type: "string" },
+        },
+      },
+    },
+  },
+};
+
 export function parseArchitectReview(text) {
   const value = parseJsonObject(text, "architect review");
   const results = new Set(["APPROVE", "REQUEST_CHANGES", "NEEDS_PRODUCT_DECISION", "NEEDS_ARCHITECTURE_DECISION"]);
@@ -208,6 +235,10 @@ export class GrokAdapter extends AgentAdapter {
           stream: true,
           reasoning: { effort: "medium" },
           max_output_tokens: 6_000,
+          response_format: {
+            type: "json_schema",
+            json_schema: { name: "architect_review", strict: true, schema: architectReviewSchema },
+          },
         }),
         signal: controller.signal,
         });
