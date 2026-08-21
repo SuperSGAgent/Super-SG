@@ -44,3 +44,17 @@ cd apps/api && uv run ruff check . && uv run pytest
 curl http://localhost:8000/health
 npx supabase status
 ```
+
+## AI Development Framework
+
+The repository includes the Super AI Development Framework V0.1.1 Three-Model Pipeline. It routes architecture/review to Grok, implementation to Codex CLI, and QA/eval to Qwen Code headless mode.
+
+```bash
+npm ci
+./devctl validate
+./devctl doctor
+./devctl worktree-check
+./devctl run SPEC-001 --dry-run
+```
+
+Provider credentials remain local and are never required for dry-run. See `docs/ai-development-framework.md` for setup and safety boundaries.

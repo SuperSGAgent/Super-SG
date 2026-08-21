@@ -19,3 +19,12 @@ supabase/.temp/
 
 # Logs
 *.log
+
+# AI framework runtime artifacts
+.ai/worktrees/
+.ai/state/
+.ai/logs/
+
+# Local Qwen authentication
+.qwen/.env
+.qwen/settings.json

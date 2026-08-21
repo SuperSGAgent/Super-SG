@@ -1,0 +1,34 @@
+version: 0.1.1
+providers:
+  codex:
+    adapter: codex_cli
+    executable: codex
+    authentication: chatgpt_subscription
+    command: [exec, --ephemeral]
+    default_timeout_minutes: 30
+    billing: chatgpt_subscription
+  grok:
+    adapter: xai_rest
+    base_url_env: XAI_BASE_URL
+    api_key_env: XAI_API_KEY
+    model_env: XAI_MODEL
+    default_base_url: https://api.x.ai/v1
+    endpoint: /responses
+    shell_access: false
+    artifact_write_scope: docs_only
+    billing: payg
+    monthly_soft_limit_usd: 20
+    monthly_hard_limit_usd: 30
+  qwen:
+    adapter: qwen_cli
+    executable: qwen
+    authentication: token_plan_coding_plan_or_provider_api_key
+    output_format: json
+    approval_mode: plan
+    default_timeout_minutes: 20
+    max_session_turns: 20
+    max_tool_calls: 50
+    implementation_paths_read_only: true
+    billing: payg
+    monthly_soft_limit_usd: 10
+    monthly_hard_limit_usd: 15

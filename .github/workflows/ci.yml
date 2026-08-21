@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  framework:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run framework:validate
+      - run: npm run framework:test
+      - run: ./devctl run SPEC-001 --dry-run
+
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: "0.12.5"
+          python-version: "3.13"
+      - working-directory: apps/api
+        run: uv sync --locked
+      - working-directory: apps/api
+        env:
+          APP_ENV: test
+          DATABASE_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:54322/postgres
+          FRONTEND_ORIGIN: http://localhost:3000
+          OPENAI_API_KEY: ""
+        run: uv run ruff check . && uv run pytest
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - working-directory: apps/web
+        run: npm ci
+      - working-directory: apps/web
+        run: npm run lint && npm run build
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Reject tracked local environment files
+        shell: bash
+        run: |
+          if git ls-files | grep -E '(^|/)\.env($|\.)' | grep -vE '(^|/)\.env\.example$'; then
+            echo "Tracked local environment file detected"
+            exit 1
+          fi
+      - name: Reject obvious committed provider secrets
+        shell: bash
+        run: |
+          if git grep -nE '(github_pat_|gho_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}|XAI_API_KEY=[^[:space:]]+|DASHSCOPE_API_KEY=[^[:space:]]+)' -- ':!package-lock.json'; then
+            echo "Possible committed secret detected"
+            exit 1
+          fi

@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "$0")" && pwd)"
+export PATH="$REPO_ROOT/node_modules/.bin:$PATH"
+exec node "$REPO_ROOT/.ai/orchestrator/devctl.mjs" "$@"

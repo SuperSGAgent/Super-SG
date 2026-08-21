@@ -1,0 +1,7 @@
+version: 0.1.1
+protected_branch: main
+direct_push: false
+force_push: false
+pull_request_required: true
+human_merge_required: true
+required_checks: [framework, backend, frontend, security]

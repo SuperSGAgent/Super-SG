@@ -1,0 +1,86 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["version", "readiness", "feature", "tasks"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {"const": "0.1.1"},
+    "readiness": {"enum": ["READY", "NOT_READY_FOR_EXECUTION"]},
+    "feature": {"$ref": "#/definitions/feature"},
+    "tasks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "type", "feature", "role", "risk", "dependencies", "execution", "scope", "budget", "gate"],
+        "additionalProperties": false,
+        "properties": {
+          "id": {"type": "string", "pattern": "^[A-Z]+-[0-9]{3}$"},
+          "title": {"type": "string", "minLength": 1},
+          "type": {"enum": ["architecture", "backend", "frontend", "qa", "review", "framework"]},
+          "feature": {"$ref": "#/definitions/feature"},
+          "role": {
+            "type": "object",
+            "required": ["primary"],
+            "additionalProperties": false,
+            "properties": {
+              "primary": {"enum": ["architect", "backend", "data", "frontend", "ux_reasoning", "qa", "reviewer"]}
+            }
+          },
+          "risk": {"enum": ["R0", "R1", "R2", "R3"]},
+          "dependencies": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+          "execution": {
+            "type": "object",
+            "required": ["mode", "timeout_minutes", "database_mutating"],
+            "additionalProperties": false,
+            "properties": {
+              "mode": {"enum": ["automated", "human_gated"]},
+              "timeout_minutes": {"type": "integer", "minimum": 1, "maximum": 120},
+              "database_mutating": {"type": "boolean"}
+            }
+          },
+          "scope": {
+            "type": "object",
+            "required": ["allowed", "forbidden"],
+            "additionalProperties": false,
+            "properties": {
+              "allowed": {"type": "array", "items": {"type": "string"}, "minItems": 1},
+              "generated": {"type": "array", "items": {"type": "string"}},
+              "forbidden": {"type": "array", "items": {"type": "string"}, "minItems": 1}
+            }
+          },
+          "budget": {
+            "type": "object",
+            "required": ["repair_attempts"],
+            "additionalProperties": false,
+            "properties": {"repair_attempts": {"type": "integer", "minimum": 0, "maximum": 2}}
+          },
+          "gate": {
+            "type": "object",
+            "required": ["human_required_on"],
+            "additionalProperties": false,
+            "properties": {
+              "human_required_on": {
+                "type": "array",
+                "items": {"enum": ["product_decision", "architecture_conflict", "provider_budget", "integration_conflict", "feature_merge"]}
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "feature": {
+      "type": "object",
+      "required": ["id", "branch", "spec", "plan"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {"type": "string", "pattern": "^SPEC-[0-9]{3}$"},
+        "branch": {"type": "string", "pattern": "^feature/SPEC-[0-9]{3}-"},
+        "spec": {"type": "string"},
+        "plan": {"type": "string"}
+      }
+    }
+  }
+}

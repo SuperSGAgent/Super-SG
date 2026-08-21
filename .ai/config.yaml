@@ -1,0 +1,28 @@
+version: 0.1.1
+repository_first: true
+max_parallel_workers: 2
+repair_attempts: 2
+worktree_root: .ai/worktrees
+state_root: .ai/state
+logs_root: .ai/logs
+feature_branch_prefix: feature
+task_branch_prefix: task
+database_mutating_tasks_serial: true
+main_merge: human_only
+states:
+  - PENDING
+  - READY
+  - RUNNING
+  - VALIDATING
+  - COMPLETED
+  - INTEGRATED
+  - DONE
+  - REPAIRING
+  - NEEDS_HUMAN_APPROVAL
+  - NEEDS_PRODUCT_DECISION
+  - NEEDS_ARCHITECTURE_DECISION
+  - BLOCKED_REPAIR_LIMIT
+  - BLOCKED_PROVIDER
+  - BLOCKED_SCOPE
+  - BLOCKED_INTEGRATION_CONFLICT
+  - BLOCKED_PROVIDER_BUDGET

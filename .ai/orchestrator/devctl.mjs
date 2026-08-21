@@ -1,0 +1,291 @@
+#!/usr/bin/env node
+
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import Ajv from "ajv";
+import YAML from "yaml";
+import { createAdapters } from "./adapters.mjs";
+
+export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const aiRoot = join(repoRoot, ".ai");
+const localBin = join(repoRoot, "node_modules", ".bin");
+process.env.PATH = `${localBin}:${process.env.PATH ?? ""}`;
+const frameworkEnv = join(aiRoot, ".env");
+if (existsSync(frameworkEnv)) process.loadEnvFile(frameworkEnv);
+
+function readYaml(path) {
+  return YAML.parse(readFileSync(path, "utf8"));
+}
+
+function run(command, args = [], options = {}) {
+  return execFileSync(command, args, {
+    cwd: options.cwd ?? repoRoot,
+    encoding: "utf8",
+    stdio: options.stdio ?? ["ignore", "pipe", "pipe"],
+    timeout: options.timeout ?? 30_000,
+    env: process.env,
+  }).trim();
+}
+
+function tryRun(command, args = [], options = {}) {
+  try {
+    return { ok: true, output: run(command, args, options) };
+  } catch (error) {
+    return {
+      ok: false,
+      output: `${error.stdout ?? ""}${error.stderr ?? ""}`.trim(),
+    };
+  }
+}
+
+function commandExists(command) {
+  return tryRun("which", [command]).ok;
+}
+
+export function buildWaves(tasks) {
+  const byId = new Map(tasks.map((task) => [task.id, task]));
+  if (byId.size !== tasks.length) throw new Error("Task IDs must be unique");
+  for (const task of tasks) {
+    for (const dependency of task.dependencies) {
+      if (!byId.has(dependency)) throw new Error(`${task.id} depends on unknown task ${dependency}`);
+      if (dependency === task.id) throw new Error(`${task.id} cannot depend on itself`);
+    }
+  }
+
+  const completed = new Set();
+  const waves = [];
+  while (completed.size < tasks.length) {
+    const ready = tasks.filter(
+      (task) => !completed.has(task.id) && task.dependencies.every((dependency) => completed.has(dependency)),
+    );
+    if (ready.length === 0) throw new Error("Task dependency graph contains a cycle");
+
+    const mutating = ready.filter((task) => task.execution.database_mutating);
+    const wave = mutating.length > 0 ? [mutating[0]] : ready.slice(0, 2);
+    waves.push(wave);
+    wave.forEach((task) => completed.add(task.id));
+  }
+  return waves;
+}
+
+function featurePath(featureId) {
+  return join(aiRoot, "features", featureId, "tasks.yaml");
+}
+
+export function validateFeatureDocument(document, schema) {
+  const ajv = new Ajv({ allErrors: true });
+  const validate = ajv.compile(schema);
+  if (!validate(document)) {
+    throw new Error(`Task schema validation failed: ${ajv.errorsText(validate.errors)}`);
+  }
+  buildWaves(document.tasks);
+}
+
+function validateAll() {
+  const schema = JSON.parse(readFileSync(join(aiRoot, "schemas", "tasks.schema.json"), "utf8"));
+  const models = readYaml(join(aiRoot, "models.yaml"));
+  const providers = readYaml(join(aiRoot, "providers.yaml"));
+  const config = readYaml(join(aiRoot, "config.yaml"));
+  const policy = readYaml(join(aiRoot, "branch-policy.yaml"));
+
+  const expected = ["codex", "grok", "qwen"];
+  const modelNames = Object.keys(models.models).sort();
+  const providerNames = Object.keys(providers.providers).sort();
+  if (JSON.stringify(modelNames) !== JSON.stringify(expected)) throw new Error("models.yaml must contain only codex, grok, and qwen");
+  if (JSON.stringify(providerNames) !== JSON.stringify(expected)) throw new Error("providers.yaml must contain only codex, grok, and qwen");
+  if (config.max_parallel_workers !== 2) throw new Error("max_parallel_workers must be 2");
+  if (config.repair_attempts !== 2) throw new Error("repair_attempts must be 2");
+  if (config.main_merge !== "human_only") throw new Error("main must remain human-only");
+  if (!policy.pull_request_required || !policy.human_merge_required) throw new Error("main branch human PR gate is required");
+
+  const featuresDir = join(aiRoot, "features");
+  for (const name of readdirSync(featuresDir)) {
+    const path = join(featuresDir, name, "tasks.yaml");
+    if (!existsSync(path)) continue;
+    const document = readYaml(path);
+    validateFeatureDocument(document, schema);
+    for (const artifact of [document.feature.spec, document.feature.plan]) {
+      if (!existsSync(join(repoRoot, artifact))) throw new Error(`${document.feature.id} references missing artifact ${artifact}`);
+    }
+    for (const task of document.tasks) {
+      const route = models.role_router[task.role.primary];
+      if (!route || !expected.includes(route.primary)) throw new Error(`${task.id} has no valid provider route for ${task.role.primary}`);
+    }
+  }
+  return { modelNames, providerNames };
+}
+
+function providerHealth() {
+  const config = readYaml(join(aiRoot, "providers.yaml")).providers;
+  const adapters = createAdapters(config);
+  return Object.fromEntries(Object.entries(adapters).map(([name, adapter]) => [name, adapter.healthcheck()]));
+}
+
+function doctor() {
+  const checks = [];
+  const arch = run("uname", ["-m"]);
+  checks.push(["macOS arm64", arch === "arm64", arch]);
+  checks.push(["Git", commandExists("git"), tryRun("git", ["--version"]).output]);
+  checks.push(["Docker", tryRun("docker", ["info", "--format", "{{.ServerVersion}}"]).ok, tryRun("docker", ["--version"]).output]);
+  checks.push(["Repository", existsSync(join(repoRoot, ".git")), repoRoot]);
+  const health = providerHealth();
+  for (const [name, result] of Object.entries(health)) {
+    checks.push([`${name} CLI`, result.cli, result.detail]);
+    checks.push([`${name} authentication`, result.authenticated, result.authenticated ? "configured" : "manual action required"]);
+  }
+  for (const [name, ok, detail] of checks) console.log(`${ok ? "OK" : "BLOCKED"}\t${name}\t${detail}`);
+  return checks.every(([, ok]) => ok);
+}
+
+function printDryRun(document) {
+  const models = readYaml(join(aiRoot, "models.yaml"));
+  const waves = buildWaves(document.tasks);
+  console.log(`DRY RUN ${document.feature.id}`);
+  console.log(`readiness: ${document.readiness}`);
+  console.log(`spec: ${document.feature.spec} (parsed)`);
+  console.log(`plan: ${document.feature.plan} (parsed)`);
+  console.log("No provider will be called. No branch or worktree will be created.");
+  waves.forEach((wave, index) => {
+    const rendered = wave
+      .map((task) => {
+        const provider = models.role_router[task.role.primary].primary;
+        const worktree = `.ai/worktrees/${document.feature.id}/${task.id.toLowerCase()}-${provider}`;
+        return `${task.id}[${provider}/${task.role.primary}] worktree=${worktree}`;
+      })
+      .join(", ");
+    console.log(`wave ${index + 1}: ${rendered}`);
+  });
+  console.log("CI gate: framework -> backend -> frontend -> security");
+  const finalTask = document.tasks.at(-1);
+  if (finalTask.execution.mode === "human_gated") console.log("final state: NEEDS_HUMAN_APPROVAL");
+}
+
+function statePath(featureId) {
+  return join(aiRoot, "state", featureId, "pipeline.json");
+}
+
+function writeState(featureId, state) {
+  const path = statePath(featureId);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, `${JSON.stringify(state, null, 2)}\n`);
+}
+
+function readState(featureId) {
+  const path = statePath(featureId);
+  if (!existsSync(path)) throw new Error(`No pipeline state exists for ${featureId}`);
+  return JSON.parse(readFileSync(path, "utf8"));
+}
+
+function ensureCleanRepository() {
+  if (run("git", ["status", "--porcelain"])) throw new Error("Repository must be clean before creating feature worktrees");
+}
+
+function featureStart(featureId) {
+  ensureCleanRepository();
+  const document = readYaml(featurePath(featureId));
+  const branch = document.feature.branch;
+  if (!tryRun("git", ["show-ref", "--verify", `refs/heads/${branch}`]).ok) run("git", ["branch", branch, "main"]);
+  writeState(featureId, {
+    feature: featureId,
+    branch,
+    state: "PENDING",
+    tasks: Object.fromEntries(document.tasks.map((task) => [task.id, "PENDING"])),
+    updated_at: new Date().toISOString(),
+  });
+  console.log(`Feature ready: ${branch}`);
+}
+
+function worktreeCheck() {
+  const suffix = `${process.pid}-${Date.now()}`;
+  const branch = `task/WORKTREE-CHECK-${suffix}`;
+  const path = join(aiRoot, "worktrees", `.check-${suffix}`);
+  mkdirSync(dirname(path), { recursive: true });
+  try {
+    run("git", ["worktree", "add", "-b", branch, path, "HEAD"]);
+    const inside = run("git", ["rev-parse", "--is-inside-work-tree"], { cwd: path });
+    if (inside !== "true") throw new Error("Worktree validation failed");
+    console.log(`WORKTREE CHECK PASS: ${relative(repoRoot, path)}`);
+  } finally {
+    tryRun("git", ["worktree", "remove", "--force", path]);
+    tryRun("git", ["branch", "-D", branch]);
+    rmSync(path, { recursive: true, force: true });
+  }
+}
+
+function featureFinish(featureId) {
+  const state = readState(featureId);
+  state.state = "NEEDS_HUMAN_APPROVAL";
+  state.updated_at = new Date().toISOString();
+  writeState(featureId, state);
+  console.log(`${featureId}: NEEDS_HUMAN_APPROVAL`);
+}
+
+function usage() {
+  console.log(`Usage: devctl <command> [feature] [--dry-run]\n\nCommands:\n  doctor\n  validate\n  worktree-check\n  feature-start FEATURE\n  run FEATURE --dry-run\n  pipeline-status FEATURE\n  pipeline-resume FEATURE\n  pipeline-stop FEATURE\n  feature-finish FEATURE`);
+}
+
+async function main() {
+  const [command, featureId, ...flags] = process.argv.slice(2);
+  switch (command) {
+    case "doctor":
+      process.exitCode = doctor() ? 0 : 2;
+      break;
+    case "validate": {
+      const result = validateAll();
+      console.log(`FRAMEWORK VALID: models=${result.modelNames.join(",")} providers=${result.providerNames.join(",")}`);
+      break;
+    }
+    case "worktree-check":
+      worktreeCheck();
+      break;
+    case "feature-start":
+      if (!featureId) throw new Error("feature-start requires a feature ID");
+      featureStart(featureId);
+      break;
+    case "run": {
+      if (!featureId) throw new Error("run requires a feature ID");
+      const document = readYaml(featurePath(featureId));
+      validateAll();
+      if (flags.includes("--dry-run")) printDryRun(document);
+      else if (document.readiness !== "READY") throw new Error(`${featureId} is ${document.readiness}; formal execution is blocked`);
+      else throw new Error("Live provider execution is disabled until all provider healthchecks pass and a real feature task contract is approved");
+      break;
+    }
+    case "pipeline-status": {
+      const state = readState(featureId);
+      console.log(JSON.stringify(state, null, 2));
+      break;
+    }
+    case "pipeline-stop": {
+      const state = readState(featureId);
+      state.state = "NEEDS_HUMAN_APPROVAL";
+      state.updated_at = new Date().toISOString();
+      writeState(featureId, state);
+      console.log(`${featureId}: stopped safely`);
+      break;
+    }
+    case "pipeline-resume": {
+      const state = readState(featureId);
+      state.state = "READY";
+      state.updated_at = new Date().toISOString();
+      writeState(featureId, state);
+      console.log(`${featureId}: READY`);
+      break;
+    }
+    case "feature-finish":
+      featureFinish(featureId);
+      break;
+    default:
+      usage();
+      if (command) process.exitCode = 1;
+  }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error(`ERROR: ${error.message}`);
+    process.exitCode = 1;
+  });
+}

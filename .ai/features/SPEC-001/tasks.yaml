@@ -1,0 +1,61 @@
+version: 0.1.1
+readiness: NOT_READY_FOR_EXECUTION
+feature: &feature
+  id: SPEC-001
+  branch: feature/SPEC-001-listing-core
+  spec: specs/001-listing-core/spec.md
+  plan: specs/001-listing-core/plan.md
+tasks:
+  - id: ARCH-001
+    title: Resolve architecture contract blockers
+    type: architecture
+    feature: *feature
+    role: {primary: architect}
+    risk: R2
+    dependencies: []
+    execution: {mode: automated, timeout_minutes: 30, database_mutating: false}
+    scope:
+      allowed: [specs/001-listing-core/**, docs/adr/**]
+      forbidden: [apps/**, supabase/**, .github/**]
+    budget: {repair_attempts: 2}
+    gate: {human_required_on: [product_decision, architecture_conflict]}
+  - id: BE-001
+    title: Implement approved listing core contract
+    type: backend
+    feature: *feature
+    role: {primary: backend}
+    risk: R2
+    dependencies: [ARCH-001]
+    execution: {mode: automated, timeout_minutes: 30, database_mutating: true}
+    scope:
+      allowed: [apps/api/**, supabase/migrations/**]
+      generated: [apps/api/uv.lock]
+      forbidden: [.ai/constitution.md, .github/**, apps/web/**]
+    budget: {repair_attempts: 2}
+    gate: {human_required_on: [product_decision, architecture_conflict]}
+  - id: QA-001
+    title: Run independent acceptance and regression evaluation
+    type: qa
+    feature: *feature
+    role: {primary: qa}
+    risk: R1
+    dependencies: [BE-001]
+    execution: {mode: automated, timeout_minutes: 20, database_mutating: false}
+    scope:
+      allowed: [.ai/artifacts/bugs/**, .ai/artifacts/qa/**]
+      forbidden: [apps/api/**, apps/web/**, supabase/**]
+    budget: {repair_attempts: 2}
+    gate: {human_required_on: [product_decision]}
+  - id: REVIEW-001
+    title: Perform independent architecture and scope review
+    type: review
+    feature: *feature
+    role: {primary: reviewer}
+    risk: R1
+    dependencies: [QA-001]
+    execution: {mode: human_gated, timeout_minutes: 20, database_mutating: false}
+    scope:
+      allowed: [.ai/artifacts/reviews/**]
+      forbidden: [apps/api/**, apps/web/**, supabase/**]
+    budget: {repair_attempts: 2}
+    gate: {human_required_on: [feature_merge]}

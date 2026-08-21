@@ -3,6 +3,10 @@
   "version": "1.0.0",
   "description": "Super SG Agent modular monolith",
   "scripts": {
+    "devctl": "node .ai/orchestrator/devctl.mjs",
+    "framework:doctor": "node .ai/orchestrator/devctl.mjs doctor",
+    "framework:validate": "node .ai/orchestrator/devctl.mjs validate",
+    "framework:test": "node --test .ai/tests/*.test.mjs",
     "supabase:start": "supabase start",
     "supabase:stop": "supabase stop",
     "supabase:status": "supabase status"
@@ -12,6 +16,10 @@
   "license": "UNLICENSED",
   "private": true,
   "devDependencies": {
-    "supabase": "^2.115.0"
+    "@openai/codex": "^0.149.0",
+    "@qwen-code/qwen-code": "^0.21.15",
+    "ajv": "^8.20.0",
+    "supabase": "^2.115.0",
+    "yaml": "^2.9.0"
   }
 }
