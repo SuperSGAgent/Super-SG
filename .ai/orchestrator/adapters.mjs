@@ -235,9 +235,8 @@ export class GrokAdapter extends AgentAdapter {
           stream: true,
           reasoning: { effort: "medium" },
           max_output_tokens: 6_000,
-          response_format: {
-            type: "json_schema",
-            json_schema: { name: "architect_review", strict: true, schema: architectReviewSchema },
+          text: {
+            format: { type: "json_schema", name: "architect_review", strict: true, schema: architectReviewSchema },
           },
         }),
         signal: controller.signal,
