@@ -2,6 +2,40 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
+export function parseJsonObject(text, label = "provider output") {
+  let value;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw new Error(`${label} is not valid JSON`);
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${label} must be a JSON object`);
+  return value;
+}
+
+export function extractResponsesText(body) {
+  const pieces = [];
+  for (const item of body.output ?? []) {
+    for (const content of item.content ?? []) {
+      if ((content.type === "output_text" || content.type === "text") && typeof content.text === "string") pieces.push(content.text);
+    }
+  }
+  if (pieces.length === 0 && typeof body.output_text === "string") pieces.push(body.output_text);
+  if (pieces.length === 0) throw new Error("xAI response contains no output text");
+  return pieces.join("\n");
+}
+
+export function parseArchitectReview(text) {
+  const value = parseJsonObject(text, "architect review");
+  const results = new Set(["APPROVE", "REQUEST_CHANGES", "NEEDS_PRODUCT_DECISION", "NEEDS_ARCHITECTURE_DECISION"]);
+  if (!results.has(value.result)) throw new Error("architect review has an invalid result");
+  if (typeof value.summary !== "string" || !value.summary.trim()) throw new Error("architect review requires a summary");
+  if (!Array.isArray(value.contract_decisions) || !Array.isArray(value.concerns) || !Array.isArray(value.artifact_operations)) {
+    throw new Error("architect review requires contract_decisions, concerns, and artifact_operations arrays");
+  }
+  return value;
+}
+
 function commandResult(command, args, options = {}) {
   const result = spawnSync(command, args, {
     cwd: options.cwd,
@@ -140,7 +174,18 @@ export class GrokAdapter extends AgentAdapter {
         signal: controller.signal,
       });
       const body = await response.text();
-      return this.normalizeResult({ ok: response.ok, exitCode: response.ok ? 0 : 1, stdout: body, stderr: response.ok ? "" : body });
+      if (!response.ok) return this.normalizeResult({ ok: false, exitCode: 1, stdout: "", stderr: body });
+      const envelope = parseJsonObject(body, "xAI response");
+      const outputText = extractResponsesText(envelope);
+      const structured = parseArchitectReview(outputText);
+      return this.normalizeResult({
+        ok: true,
+        exitCode: 0,
+        stdout: outputText,
+        stderr: "",
+        structured_output: structured,
+        artifact_operations: structured.artifact_operations,
+      });
     } finally {
       clearTimeout(timeout);
       this.runs.delete(runId);

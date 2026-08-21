@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, renameSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import Ajv from "ajv";
 import YAML from "yaml";
 import { createAdapters } from "./adapters.mjs";
+import { normalizeRepoPath, resolveArtifactPath, validateGrokArtifactOperations } from "./policy.mjs";
+import { transition } from "./state-machine.mjs";
 
 export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const aiRoot = join(repoRoot, ".ai");
@@ -74,13 +76,20 @@ function featurePath(featureId) {
   return join(aiRoot, "features", featureId, "tasks.yaml");
 }
 
-export function validateFeatureDocument(document, schema) {
+export function validateFeatureDocument(document, schema, expectedFeatureId = document.feature?.id) {
   const ajv = new Ajv({ allErrors: true });
   const validate = ajv.compile(schema);
   if (!validate(document)) {
     throw new Error(`Task schema validation failed: ${ajv.errorsText(validate.errors)}`);
   }
   buildWaves(document.tasks);
+  if (document.feature.id !== expectedFeatureId) throw new Error(`Feature directory mismatch: expected ${expectedFeatureId}, found ${document.feature.id}`);
+  for (const task of document.tasks) {
+    if (JSON.stringify(task.feature) !== JSON.stringify(document.feature)) throw new Error(`${task.id} feature contract does not match ${document.feature.id}`);
+    for (const artifact of [task.feature.spec, task.feature.plan, ...task.scope.allowed, ...(task.scope.generated ?? []), ...task.scope.forbidden]) {
+      normalizeRepoPath(artifact.replace(/\*+.*$/, "placeholder"));
+    }
+  }
 }
 
 function validateAll() {
@@ -105,7 +114,7 @@ function validateAll() {
     const path = join(featuresDir, name, "tasks.yaml");
     if (!existsSync(path)) continue;
     const document = readYaml(path);
-    validateFeatureDocument(document, schema);
+    validateFeatureDocument(document, schema, name);
     for (const artifact of [document.feature.spec, document.feature.plan]) {
       if (!existsSync(join(repoRoot, artifact))) throw new Error(`${document.feature.id} references missing artifact ${artifact}`);
     }
@@ -166,10 +175,25 @@ function statePath(featureId) {
   return join(aiRoot, "state", featureId, "pipeline.json");
 }
 
+function withStateLock(featureId, action) {
+  const lock = `${statePath(featureId)}.lock`;
+  mkdirSync(dirname(lock), { recursive: true });
+  let handle;
+  try {
+    handle = openSync(lock, "wx");
+    return action();
+  } finally {
+    if (handle !== undefined) closeSync(handle);
+    if (existsSync(lock)) unlinkSync(lock);
+  }
+}
+
 function writeState(featureId, state) {
   const path = statePath(featureId);
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, `${JSON.stringify(state, null, 2)}\n`);
+  const temporary = `${path}.${process.pid}.${Date.now()}.tmp`;
+  writeFileSync(temporary, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 });
+  renameSync(temporary, path);
 }
 
 function readState(featureId) {
@@ -187,12 +211,14 @@ function featureStart(featureId) {
   const document = readYaml(featurePath(featureId));
   const branch = document.feature.branch;
   if (!tryRun("git", ["show-ref", "--verify", `refs/heads/${branch}`]).ok) run("git", ["branch", branch, "main"]);
-  writeState(featureId, {
-    feature: featureId,
-    branch,
-    state: "PENDING",
-    tasks: Object.fromEntries(document.tasks.map((task) => [task.id, "PENDING"])),
-    updated_at: new Date().toISOString(),
+  withStateLock(featureId, () => {
+    writeState(featureId, {
+      feature: featureId,
+      branch,
+      state: "PENDING",
+      tasks: Object.fromEntries(document.tasks.map((task) => [task.id, "PENDING"])),
+      updated_at: new Date().toISOString(),
+    });
   });
   console.log(`Feature ready: ${branch}`);
 }
@@ -215,15 +241,65 @@ function worktreeCheck() {
 }
 
 function featureFinish(featureId) {
-  const state = readState(featureId);
-  state.state = "NEEDS_HUMAN_APPROVAL";
-  state.updated_at = new Date().toISOString();
-  writeState(featureId, state);
+  withStateLock(featureId, () => {
+    const state = readState(featureId);
+    state.state = transition(state.state, "NEEDS_HUMAN_APPROVAL");
+    state.updated_at = new Date().toISOString();
+    writeState(featureId, state);
+  });
   console.log(`${featureId}: NEEDS_HUMAN_APPROVAL`);
 }
 
+export function validateArchitectReviewOperations(task, operations) {
+  const general = validateGrokArtifactOperations(task, operations);
+  if (!general.ok) return general;
+  const violations = operations.map((operation) => operation.path).filter((path) => !path.startsWith(".ai/artifacts/architecture/"));
+  return { ok: violations.length === 0, violations, shell_access: false };
+}
+
+function atomicWriteArtifact(path, content) {
+  mkdirSync(dirname(path), { recursive: true });
+  const temporary = `${path}.${process.pid}.${Date.now()}.tmp`;
+  writeFileSync(temporary, content, { mode: 0o600 });
+  renameSync(temporary, path);
+}
+
+async function architectReview(featureId) {
+  validateAll();
+  ensureCleanRepository();
+  const document = readYaml(featurePath(featureId));
+  if (run("git", ["branch", "--show-current"]) !== document.feature.branch) throw new Error(`Architect review must run on ${document.feature.branch}`);
+  const task = document.tasks.find((candidate) => candidate.id === "ARCH-001");
+  if (!task || task.role.primary !== "architect" || task.dependencies.length !== 0) throw new Error("ARCH-001 is not a safe root architect task");
+  const models = readYaml(join(aiRoot, "models.yaml"));
+  if (models.role_router.architect.primary !== "grok" || models.role_router.architect.fallback !== null) throw new Error("Architect routing must be Grok-only with no fallback");
+  const prompt = [
+    "You are the Grok Architect for ARCH-001. Review the approved Draft only; do not implement code and do not request shell/tools.",
+    "Return exactly one JSON object, without markdown fences, with keys result, summary, contract_decisions, concerns, artifact_operations.",
+    "result must be APPROVE, REQUEST_CHANGES, NEEDS_PRODUCT_DECISION, or NEEDS_ARCHITECTURE_DECISION.",
+    "artifact_operations must contain exactly one create/update operation for .ai/artifacts/architecture/ARCH-001-review.json.",
+    "Its content must itself be a complete JSON review artifact covering entity boundaries, future deduplication, observations/history, null semantics, provenance, constraints/indexes/cascades/enums, migration ownership, and contract freeze readiness.",
+    `SPEC:\n${readFileSync(join(repoRoot, document.feature.spec), "utf8")}`,
+    `PLAN:\n${readFileSync(join(repoRoot, document.feature.plan), "utf8")}`,
+  ].join("\n\n");
+  const providers = readYaml(join(aiRoot, "providers.yaml")).providers;
+  const result = await createAdapters(providers).grok.run(task, prompt);
+  if (!result.ok) throw new Error(`Grok architect review failed: ${result.stderr || "unknown provider error"}`);
+  if (result.artifact_operations.length !== 1) throw new Error("ARCH-001 must return exactly one artifact operation");
+  const policy = validateArchitectReviewOperations(task, result.artifact_operations);
+  if (!policy.ok) throw new Error(`Architect artifact policy violation: ${(policy.violations ?? []).join(", ")}`);
+  for (const operation of result.artifact_operations) {
+    const artifact = JSON.parse(operation.content);
+    if (!artifact || typeof artifact !== "object" || artifact.result !== result.structured_output.result) throw new Error("Architect artifact is invalid or disagrees with the structured result");
+  }
+  for (const operation of result.artifact_operations) atomicWriteArtifact(resolveArtifactPath(repoRoot, operation.path), `${operation.content.trim()}\n`);
+  const changed = run("git", ["status", "--porcelain"]).split("\n").filter(Boolean).map((line) => line.slice(3));
+  if (changed.some((path) => !path.startsWith(".ai/artifacts/architecture/"))) throw new Error(`Architect review changed forbidden paths: ${changed.join(", ")}`);
+  console.log(JSON.stringify({ feature: featureId, task: task.id, result: result.structured_output.result, summary: result.structured_output.summary, artifacts: result.artifact_operations.map((operation) => operation.path), next_gate: "HUMAN_ARCHITECT_REVIEW" }, null, 2));
+}
+
 function usage() {
-  console.log(`Usage: devctl <command> [feature] [--dry-run]\n\nCommands:\n  doctor\n  validate\n  worktree-check\n  feature-start FEATURE\n  run FEATURE --dry-run\n  pipeline-status FEATURE\n  pipeline-resume FEATURE\n  pipeline-stop FEATURE\n  feature-finish FEATURE`);
+  console.log(`Usage: devctl <command> [feature] [--dry-run]\n\nCommands:\n  doctor\n  validate\n  worktree-check\n  architect-review FEATURE\n  feature-start FEATURE\n  run FEATURE --dry-run\n  pipeline-status FEATURE\n  pipeline-resume FEATURE\n  pipeline-stop FEATURE\n  feature-finish FEATURE`);
 }
 
 async function main() {
@@ -239,6 +315,10 @@ async function main() {
     }
     case "worktree-check":
       worktreeCheck();
+      break;
+    case "architect-review":
+      if (!featureId) throw new Error("architect-review requires a feature ID");
+      await architectReview(featureId);
       break;
     case "feature-start":
       if (!featureId) throw new Error("feature-start requires a feature ID");
@@ -259,18 +339,22 @@ async function main() {
       break;
     }
     case "pipeline-stop": {
-      const state = readState(featureId);
-      state.state = "NEEDS_HUMAN_APPROVAL";
-      state.updated_at = new Date().toISOString();
-      writeState(featureId, state);
+      withStateLock(featureId, () => {
+        const state = readState(featureId);
+        state.state = transition(state.state, "NEEDS_HUMAN_APPROVAL");
+        state.updated_at = new Date().toISOString();
+        writeState(featureId, state);
+      });
       console.log(`${featureId}: stopped safely`);
       break;
     }
     case "pipeline-resume": {
-      const state = readState(featureId);
-      state.state = "READY";
-      state.updated_at = new Date().toISOString();
-      writeState(featureId, state);
+      withStateLock(featureId, () => {
+        const state = readState(featureId);
+        state.state = transition(state.state, "READY");
+        state.updated_at = new Date().toISOString();
+        writeState(featureId, state);
+      });
       console.log(`${featureId}: READY`);
       break;
     }
