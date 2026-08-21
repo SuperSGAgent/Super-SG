@@ -243,7 +243,8 @@ SPEC-001 must not implement:
 - **Why it matters:** This determines nullable foreign-key flow, uniqueness, provisional identity, and the risk of accidentally merging different 2BR units in one Property.
 - **Default options:** (A) Listing remains `unit_id = NULL`; (B) create an explicitly provisional Unit with lifecycle/status; (C) create a canonical Unit from partial attributes.
 - **Recommended option:** A for SPEC-001; it is the safest minimal model and avoids manufacturing identity. A later resolution SPEC may introduce provisional entities if justified.
-- **Requires Product Owner Decision:** YES
+- **Product Owner Decision:** APPROVED — use option A; unresolved Listings keep `unit_id = NULL` and no canonical Unit is invented.
+- **Requires Product Owner Decision:** NO — resolved 2026-08-22
 
 ### Q2 — Rental granularity and room taxonomy
 
@@ -251,7 +252,8 @@ SPEC-001 must not implement:
 - **Why it matters:** The answer affects the meaning of Unit, listing type constraints, parent/child rentable spaces, and future matching.
 - **Default options:** (A) SPEC-001 supports whole-unit only; (B) one Unit abstraction with a minimal rental-granularity discriminator; (C) model rentable spaces/rooms as separate entities now.
 - **Recommended option:** A unless room-rental is an immediate MVP requirement; avoid a room hierarchy without a confirmed use case.
-- **Requires Product Owner Decision:** YES
+- **Product Owner Decision:** APPROVED — SPEC-001 covers whole-unit rentals only; room and co-living taxonomy is deferred.
+- **Requires Product Owner Decision:** NO — resolved 2026-08-22
 
 ### Q3 — Minimum Property identity and address requirements
 
@@ -259,7 +261,8 @@ SPEC-001 must not implement:
 - **Why it matters:** Mandatory address fields improve identity quality but may reject useful incomplete Listings; nullable fields increase duplicate Property risk.
 - **Default options:** (A) exact address/postal code required; (B) name plus partial address allowed; (C) source-only Listing allowed until Property resolution.
 - **Recommended option:** C for incomplete intake, with Property creation requiring an approved minimum identity contract from Architect review.
-- **Requires Product Owner Decision:** YES
+- **Product Owner Decision:** APPROVED — incomplete intake may remain an unresolved source Listing; Architect must freeze the minimum Property identity contract.
+- **Requires Product Owner Decision:** NO — resolved 2026-08-22
 
 ### Q4 — Raw provenance storage boundary
 
@@ -267,7 +270,8 @@ SPEC-001 must not implement:
 - **Why it matters:** This affects traceability, transactional consistency, payload size, retention, privacy, and replayability.
 - **Default options:** (A) PostgreSQL JSONB; (B) immutable Storage object plus database metadata/hash; (C) size-based hybrid.
 - **Recommended option:** C in principle, but the threshold and retention policy require Architect/security review before implementation.
-- **Requires Product Owner Decision:** YES
+- **Product Owner Decision:** APPROVED — use a hybrid provenance direction; Architect/security review must define thresholds and retention before implementation.
+- **Requires Product Owner Decision:** NO — resolved 2026-08-22
 
 ### Q5 — Listing current state versus observation-derived state
 
@@ -275,11 +279,12 @@ SPEC-001 must not implement:
 - **Why it matters:** Duplication can improve querying but risks divergence and history bugs.
 - **Default options:** (A) observations are authoritative and Listing stores identity only; (B) Listing caches selected current state transactionally; (C) Listing stores all current fields plus history.
 - **Recommended option:** B only for fields with a proven access need and a single transactional update rule; otherwise A.
-- **Requires Product Owner Decision:** YES
+- **Product Owner Decision:** APPROVED — Observations are authoritative; cache only proven current-state fields with atomic consistency rules.
+- **Requires Product Owner Decision:** NO — resolved 2026-08-22
 
-## Human Decisions Required
+## Product Owner Decisions
 
-Product Owner decisions Q1–Q5 are required before the contract can be frozen. Architect review may refine the alternatives and must identify any additional decision that changes entity meaning, provenance, retention, or acceptance behavior. The Framework must map unresolved product boundaries to `NEEDS_PRODUCT_DECISION`, not silently choose defaults.
+The Product Owner approved this Draft and the recommended Q1–Q5 options on 2026-08-22. ARCH-001 may now refine technical boundaries and freeze the contract, but must return `NEEDS_PRODUCT_DECISION` for any newly discovered choice that changes entity meaning, provenance, retention, or acceptance behavior. Approval of this Draft does not authorize implementation or change the SPEC execution readiness.
 
 ## Definition of Done
 

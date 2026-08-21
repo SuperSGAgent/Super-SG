@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import YAML from "yaml";
-import { buildWaves, repoRoot, validateFeatureDocument } from "../orchestrator/devctl.mjs";
-import { createAdapters } from "../orchestrator/adapters.mjs";
-import { validateChangedPaths, validateGrokArtifactOperations } from "../orchestrator/policy.mjs";
+import { buildWaves, repoRoot, validateArchitectReviewOperations, validateFeatureDocument } from "../orchestrator/devctl.mjs";
+import { createAdapters, extractResponsesText, parseArchitectReview } from "../orchestrator/adapters.mjs";
+import { normalizeRepoPath, validateChangedPaths, validateGrokArtifactOperations } from "../orchestrator/policy.mjs";
 import { readyTaskIds, RepairController, transition } from "../orchestrator/state-machine.mjs";
 
 const schema = JSON.parse(readFileSync(`${repoRoot}/.ai/schemas/tasks.schema.json`, "utf8"));
@@ -67,8 +67,43 @@ test("scope policy rejects implementation edits by QA", () => {
   assert.equal(validateChangedPaths(qa, [".ai/artifacts/qa/report.json"]).ok, true);
 });
 
+test("recursive scope globs allow normalized nested backend paths", () => {
+  const backend = feature.tasks.find((task) => task.id === "BE-001");
+  assert.equal(validateChangedPaths(backend, ["apps/api/src/api/main.py"]).ok, true);
+});
+
+test("scope policy rejects traversal, absolute, backslash, and non-normalized paths", () => {
+  for (const path of ["../secret", "/tmp/secret", "apps\\api\\main.py", "apps/api/../web/page.tsx"]) {
+    assert.throws(() => normalizeRepoPath(path));
+  }
+});
+
+test("task feature contracts cannot diverge from their parent feature", () => {
+  const invalid = structuredClone(feature);
+  invalid.tasks[0].feature = { ...invalid.feature, branch: "feature/SPEC-001-wrong" };
+  assert.throws(() => validateFeatureDocument(invalid, schema), /feature contract/);
+  assert.throws(() => validateFeatureDocument(feature, schema, "SPEC-999"), /directory mismatch/);
+});
+
 test("Grok artifact operations cannot request shell or source changes", () => {
   const arch = feature.tasks.find((task) => task.id === "ARCH-001");
-  assert.equal(validateGrokArtifactOperations(arch, [{ operation: "update", path: "docs/adr/001.md" }]).ok, true);
-  assert.equal(validateGrokArtifactOperations(arch, [{ operation: "update", path: "apps/api/main.py" }]).ok, false);
+  assert.equal(validateGrokArtifactOperations(arch, [{ operation: "update", path: "docs/adr/001.md", content: "decision" }]).ok, true);
+  assert.equal(validateGrokArtifactOperations(arch, [{ operation: "update", path: "apps/api/main.py", content: "source" }]).ok, false);
+  assert.equal(validateGrokArtifactOperations(arch, [{ operation: "shell", path: "docs/adr/001.md", content: "rm" }]).ok, false);
+  assert.equal(validateArchitectReviewOperations(arch, [{ operation: "create", path: ".ai/artifacts/architecture/ARCH-001-review.json", content: "{}" }]).ok, true);
+  assert.equal(validateArchitectReviewOperations(arch, [{ operation: "create", path: "docs/adr/001.md", content: "decision" }]).ok, false);
+});
+
+test("xAI Responses output is parsed as a strict architect review", () => {
+  const review = { result: "APPROVE", summary: "ok", contract_decisions: [], concerns: [], artifact_operations: [] };
+  const text = extractResponsesText({ output: [{ content: [{ type: "output_text", text: JSON.stringify(review) }] }] });
+  assert.deepEqual(parseArchitectReview(text), review);
+  assert.throws(() => parseArchitectReview("not json"), /valid JSON/);
+});
+
+test("QA and implementation roles have no cross-provider fallbacks", () => {
+  const models = YAML.parse(readFileSync(`${repoRoot}/.ai/models.yaml`, "utf8"));
+  assert.deepEqual(models.role_router.qa, { primary: "qwen", fallback: null });
+  assert.deepEqual(models.role_router.backend, { primary: "codex", fallback: null });
+  assert.deepEqual(models.role_router.architect, { primary: "grok", fallback: null });
 });
