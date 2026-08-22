@@ -1,13 +1,13 @@
 version: 0.1.1
-readiness: NOT_READY_FOR_EXECUTION
+readiness: READY
 feature: &feature
   id: SPEC-001
-  branch: feature/SPEC-001-listing-core
+  branch: feature/SPEC-001-rental-listing-intelligence-core
   spec: specs/001-listing-core/spec.md
   plan: specs/001-listing-core/plan.md
 tasks:
   - id: ARCH-001
-    title: Resolve architecture contract blockers
+    title: Review and freeze Rental Listing Intelligence Core contract
     type: architecture
     feature: *feature
     role: {primary: architect}
@@ -15,12 +15,12 @@ tasks:
     dependencies: []
     execution: {mode: automated, timeout_minutes: 30, database_mutating: false}
     scope:
-      allowed: [specs/001-listing-core/**, docs/adr/**]
+      allowed: [specs/001-listing-core/**, docs/adr/**, .ai/artifacts/architecture/**]
       forbidden: [apps/**, supabase/**, .github/**]
     budget: {repair_attempts: 2}
     gate: {human_required_on: [product_decision, architecture_conflict]}
   - id: BE-001
-    title: Implement approved listing core contract
+    title: Implement approved domain and persistence foundation
     type: backend
     feature: *feature
     role: {primary: backend}
@@ -34,11 +34,11 @@ tasks:
     budget: {repair_attempts: 2}
     gate: {human_required_on: [product_decision, architecture_conflict]}
   - id: QA-001
-    title: Run independent acceptance and regression evaluation
+    title: Independently verify domain invariants and acceptance scenarios
     type: qa
     feature: *feature
     role: {primary: qa}
-    risk: R1
+    risk: R2
     dependencies: [BE-001]
     execution: {mode: automated, timeout_minutes: 20, database_mutating: false}
     scope:
@@ -47,11 +47,11 @@ tasks:
     budget: {repair_attempts: 2}
     gate: {human_required_on: [product_decision]}
   - id: REVIEW-001
-    title: Perform independent architecture and scope review
+    title: Review architecture, domain correctness, migration safety, and scope
     type: review
     feature: *feature
     role: {primary: reviewer}
-    risk: R1
+    risk: R2
     dependencies: [QA-001]
     execution: {mode: human_gated, timeout_minutes: 20, database_mutating: false}
     scope:

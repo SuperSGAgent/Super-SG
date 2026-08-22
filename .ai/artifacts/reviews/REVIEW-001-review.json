@@ -1,0 +1,228 @@
+{
+  "id": "REVIEW-001-review",
+  "spec_id": "SPEC-001",
+  "title": "Rental Listing Intelligence Core — Independent Review",
+  "reviewer": "Grok Reviewer",
+  "result": "APPROVE",
+  "implementation_authorized_to_merge": false,
+  "human_approval_required": true,
+  "risk": "R2",
+  "scope_of_review": {
+    "architecture_fidelity": true,
+    "invariants_inv_001_through_inv_010": true,
+    "also_checked_inv_011_inv_012": true,
+    "scenarios_a_through_h": true,
+    "also_checked_scenarios_i_j": true,
+    "scope": true,
+    "migration_safety": true,
+    "provenance": true,
+    "null_semantics": true,
+    "history_protection": true,
+    "test_evidence": true,
+    "qa_findings": true
+  },
+  "architecture_fidelity": {
+    "verdict": "PASS",
+    "findings": [
+      "Modular-monolith layout matches the frozen contract: domain entities/invariants, persistence models/repositories, and a narrow record_listing_observation service. No FastAPI CRUD surface.",
+      "Five persistence concepts remain distinct: Property, Unit, Listing, ListingSource, ListingObservation. ListingSource is provider identity; per-capture evidence lives on observations.",
+      "Relationships match the contract: Property 1-N Unit, Unit 1-N Listing, ListingSource 1-N Listing, Listing 1-N ListingObservation; listing.unit_id nullable; shared Property does not imply same Unit.",
+      "Current-state cache is limited to proven fields (status, asking_rent, currency, available_from) with atomic update rules. Observations remain historical authority.",
+      "Whole-unit-only scope is encoded (listing_type = whole_unit). Deferred enrichment and unit_type taxonomy are absent from the foundation schema.",
+      "No out-of-scope platforms: no scraping, ranking, embeddings, vector DB, Redis/Kafka/Celery, or entity-resolution algorithm."
+    ]
+  },
+  "invariants": {
+    "INV-001": {
+      "verdict": "PASS",
+      "evidence": "Separate Listing and Unit identities; Listing is not modeled as a Unit."
+    },
+    "INV-002": {
+      "verdict": "PASS",
+      "evidence": "Observation history is append-oriented; current-state writes do not update or delete prior observation rows; DB trigger blocks UPDATE/DELETE on listing_observations."
+    },
+    "INV-003": {
+      "verdict": "PASS",
+      "evidence": "Trace path is observation -> listing.source_id -> listing_sources, plus optional inline payload or hash-addressed storage reference."
+    },
+    "INV-004": {
+      "verdict": "PASS",
+      "evidence": "No database DEFAULTs on claim columns; domain optionals default to None without coercion; 0 bedrooms remains distinct from NULL."
+    },
+    "INV-005": {
+      "verdict": "PASS",
+      "evidence": "No uniqueness on unit_id; multiple listings may reference one unit."
+    },
+    "INV-006": {
+      "verdict": "PASS",
+      "evidence": "listings.unit_id is nullable indefinitely; unresolved advertisements do not create Units."
+    },
+    "INV-007": {
+      "verdict": "PASS",
+      "evidence": "Alembic revision under apps/api/alembic/versions/ is the sole application DDL; ADR records ownership versus supabase/migrations."
+    },
+    "INV-008": {
+      "verdict": "PASS",
+      "evidence": "No business rules in route handlers; SPEC-001 adds no CRUD API."
+    },
+    "INV-009": {
+      "verdict": "PASS",
+      "evidence": "record_listing_observation updates approved Listing cache and inserts the Observation in one transaction (SELECT FOR UPDATE); rollback test covers divergence."
+    },
+    "INV-010": {
+      "verdict": "PASS",
+      "evidence": "All FKs ON DELETE RESTRICT; domain plus FK reject physical delete of a Listing that has observations; unlink/reassign of unit_id does not touch observation rows."
+    },
+    "INV-011": {
+      "verdict": "PASS",
+      "evidence": "Unchanged recapture appends a new observation; existing rows are immutable."
+    },
+    "INV-012": {
+      "verdict": "PASS",
+      "evidence": "Property, Unit, and Listing use independent UUIDs; source-scoped external ids do not substitute for Unit or Listing identity."
+    }
+  },
+  "scenarios": {
+    "A": {
+      "verdict": "PASS_STRUCTURAL",
+      "note": "Model allows two distinct Listings on one Unit; QA flagged missing named e2e fixture."
+    },
+    "B": {
+      "verdict": "PASS_STRUCTURAL",
+      "note": "Distinct Units under one Property; no merge uniqueness; QA flagged missing named e2e fixture."
+    },
+    "C": {
+      "verdict": "PASS",
+      "note": "Listing may persist with unit_id NULL and no invented unit_number/floor/stack."
+    },
+    "D": {
+      "verdict": "PASS_STRUCTURAL",
+      "note": "Append-only observations retain multiple asking_rent values; QA flagged missing named e2e fixture."
+    },
+    "E": {
+      "verdict": "PASS_STRUCTURAL",
+      "note": "Active then unavailable remain as distinct observations; QA flagged missing named e2e fixture."
+    },
+    "F": {
+      "verdict": "PASS_STRUCTURAL",
+      "note": "Provenance path is schema-complete; QA flagged missing full traversal fixture."
+    },
+    "G": {
+      "verdict": "PASS",
+      "note": "Unknown bathrooms, available_from, furnishing, and currency remain NULL; asking_rent does not imply SGD."
+    },
+    "H": {
+      "verdict": "PASS",
+      "note": "Atomic cache+append and rejected physical delete are tested, including rollback-together behavior."
+    },
+    "I": {
+      "verdict": "PASS",
+      "note": "Partial unique (source_id, external_listing_id) WHERE external_listing_id IS NOT NULL."
+    },
+    "J": {
+      "verdict": "PASS",
+      "note": "Unchanged recapture appends a distinct immutable observation."
+    }
+  },
+  "scope": {
+    "verdict": "PASS",
+    "in_scope_delivered": [
+      "Domain model + persistence foundation + invariants",
+      "Alembic schema, constraints, indexes, observation immutability trigger",
+      "Narrow domain/service API for recording observations",
+      "Domain, persistence, history, and migration tests"
+    ],
+    "out_of_scope_absent": [
+      "Portal scraping or acquisition",
+      "Dedup/entity-resolution algorithm",
+      "Room/co-living ontology",
+      "Broad CRUD API",
+      "Redis, Kafka, Celery, Elasticsearch, MongoDB, LangChain/CrewAI/AutoGen"
+    ]
+  },
+  "migration_safety": {
+    "verdict": "PASS",
+    "findings": [
+      "Single ordered Alembic history; SQLAlchemy is ORM only.",
+      "Upgrade path creates tables, checks, FKs, required indexes including partial unique and observation order index, then immutability trigger.",
+      "Downgrade is guarded against dropping non-empty observation history; forward-fix-only after real data exists.",
+      "No backfill of invented defaults; claim columns remain nullable without DEFAULT.",
+      "CI is expected to run migration/history tests against ephemeral PostgreSQL and fail closed if PostgreSQL is unavailable."
+    ]
+  },
+  "provenance": {
+    "verdict": "PASS",
+    "findings": [
+      "Provider versus capture split is correct.",
+      "Hybrid Q4 fields and CHECKs: inline hash required when JSONB present; storage path/bucket require companion hash; 256 KiB inline threshold is the product-accepted bound.",
+      "Manual source_type remains valid provenance without a raw payload.",
+      "No TTL or purge job in SPEC-001."
+    ]
+  },
+  "null_semantics": {
+    "verdict": "PASS",
+    "findings": [
+      "SQL NULL means unestablished fact.",
+      "Forbidden defaults and sentinel UNKNOWN values are not introduced.",
+      "Currency is CHAR(3) nullable with ISO check and no SGD default.",
+      "Listing status stays NULL until an observation establishes active or unavailable."
+    ]
+  },
+  "history_protection": {
+    "verdict": "PASS",
+    "findings": [
+      "BEFORE UPDATE OR DELETE trigger on listing_observations.",
+      "ON DELETE RESTRICT on listing_observations.listing_id and all other domain FKs; no ON DELETE CASCADE.",
+      "Latest observation ordering is (observed_at, created_at, id); duplicate observed_at allowed.",
+      "Unlink or reassignment of listing.unit_id cannot orphan observations because they key by listing_id."
+    ]
+  },
+  "test_evidence": {
+    "verdict": "PASS_WITH_GAPS",
+    "strengths": [
+      "Domain tests for null/unknown policy and observation-append rules.",
+      "Service test for transactional cache consistency and rollback-together failure.",
+      "Substantial PostgreSQL history contract covering immutability, delete rejection, source-scoped ids, unchanged recapture, and deterministic ordering.",
+      "Migration ownership and downgrade-guard coverage."
+    ],
+    "gaps": [
+      "No dedicated named end-to-end tests for Scenarios A, B, D, E, and F, per independent QA. Not a contract breach of behavior; residual regression risk."
+    ]
+  },
+  "qa_findings": {
+    "qa_result": "PASS",
+    "failures": [],
+    "reviewer_disposition": "Accepted. QA failures array is empty. Minor scenario-fixture gaps are recorded as non-blocking concerns, not REQUEST_CHANGES, because schema, CHECKs, RESTRICT FKs, and the immutability trigger already enforce the acceptance behavior."
+  },
+  "constraints_and_indexes": {
+    "required_present_per_qa_and_contract": [
+      "units(property_id)",
+      "listings(unit_id)",
+      "listings(source_id)",
+      "partial unique listings(source_id, external_listing_id) WHERE external_listing_id IS NOT NULL",
+      "listing_observations(listing_id, observed_at DESC, created_at DESC, id DESC)"
+    ],
+    "rejected_uniques_absent": [
+      "UNIQUE(property_id, unit_number)",
+      "UNIQUE(postal_code)",
+      "UNIQUE(address)",
+      "UNIQUE(listing_id, observed_at)"
+    ],
+    "enum_strategy": "TEXT plus CHECK, not PostgreSQL ENUM."
+  },
+  "residual_followups_non_blocking": [
+    "Optional named e2e tests for Scenarios A, B, D, E, F.",
+    "Future privacy/retention SPEC for raw-payload legal windows.",
+    "Future Entity Resolution SPEC for matching, provisional units, and audited reassignment.",
+    "Storage client plus transactional remote-write when large/non-JSON capture is implemented."
+  ],
+  "definition_of_done": {
+    "product_questions_resolved": true,
+    "architect_contract_frozen": true,
+    "implementation_matches_frozen_contract": true,
+    "independent_qa_pass": true,
+    "reviewer_approve": true,
+    "human_merge_approval": false,
+    "draft_pr": "Draft PR #2 remains OPEN and must not be merged automatically."
+  }
+}
