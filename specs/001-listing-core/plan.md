@@ -112,10 +112,11 @@ Keep stable independent IDs for Unit and Listing, nullable `listing.unit_id`, pr
 
 ### Domain tests
 
-- INV-001 through INV-008.
+- INV-001 through INV-010.
 - Unknown fields remain null and are not defaulted.
 - Multiple Listings can refer to one Unit.
 - Different Units in one Property remain distinct.
+- Listing current-state cache updates are atomic with Observation append.
 
 ### Repository and constraint tests
 
@@ -123,12 +124,14 @@ Keep stable independent IDs for Unit and Listing, nullable `listing.unit_id`, pr
 - Foreign-key integrity and approved uniqueness semantics.
 - Provenance traversal from observed fact to source.
 - Cascade behavior protects history.
+- Physical deletion of a Listing with observations is rejected.
 
 ### Observation-history tests
 
 - Two prices for one Listing remain as two observations.
 - Active then unavailable remains historical.
 - Append behavior does not overwrite prior rows.
+- Current-state cache and the appended Observation cannot diverge on transaction failure.
 
 ### Migration tests
 

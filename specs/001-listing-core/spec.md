@@ -146,6 +146,8 @@ A Listing may exist with `unit_id = NULL` until entity resolution is performed. 
 - **INV-006:** A Listing may exist without a canonical Unit association while entity resolution is incomplete.
 - **INV-007:** Every database schema change is delivered through an Alembic migration using the repository's approved migration location and process.
 - **INV-008:** Business and domain logic must not live directly in FastAPI route handlers.
+- **INV-009:** Any cached current-state fact on Listing must be updated only in the same transaction that appends the corresponding ListingObservation. ListingObservation remains the historical authority.
+- **INV-010:** Deleting, unlinking, or reassigning a Listing or Unit must not erase or orphan ListingObservation history or its provenance. A Listing with observations cannot be physically deleted in SPEC-001.
 
 ## Identity and Deduplication Boundary
 
@@ -199,7 +201,7 @@ The system can represent Parc Esta Unit X (2BR, SGD 4,500) and Unit Y (3BR, SGD 
 
 ### Scenario C — Unknown Exact Unit
 
-A Listing known only as Parc Esta, 2BR, SGD 4,500 can be stored without inventing unit number, floor, or stack. Whether it creates a provisional/canonical Unit is left to Q1.
+A Listing known only as Parc Esta, 2BR, SGD 4,500 can be stored with `unit_id = NULL` without inventing a canonical Unit, unit number, floor, or stack.
 
 ### Scenario D — Listing Price Change
 
@@ -212,6 +214,14 @@ One Listing can retain an active observation followed by an unavailable observat
 ### Scenario F — Provenance
 
 For an asking-rent fact, the persistence model can identify the relevant Listing, ListingSource, and ListingObservation or immutable raw source reference that established it.
+
+### Scenario G — Unknown Facts Remain Unknown
+
+A source Listing with no established bathroom count, availability date, furnishing, or currency for a missing rent can be persisted with those facts null. No database default, repository, or domain service converts them to invented values such as `1`, `available now`, `unfurnished`, or `SGD`.
+
+### Scenario H — Current-State Consistency and History Protection
+
+Appending a newer Observation may update only the approved Listing current-state cache in the same transaction. The earlier Observation remains queryable, and attempts to physically delete a Listing with observations are rejected rather than cascading or orphaning its history and provenance.
 
 ## Non-Goals
 
@@ -293,7 +303,7 @@ SPEC-001 is complete only when:
 - Product Owner resolves the blocking product questions.
 - Grok Architect reviews and freezes entity boundaries, null semantics, provenance, observation history, constraints, indexes, cascade behavior, timestamps, enums, and migration strategy.
 - Approved SQLAlchemy/domain organization and Alembic migration implement only the frozen contract.
-- Domain/repository/migration tests demonstrate Scenarios A–F and invariants INV-001–INV-008.
+- Domain/repository/migration tests demonstrate Scenarios A–H and invariants INV-001–INV-010.
 - Qwen independently derives acceptance expectations from the approved SPEC and reports structured QA results without modifying implementation.
 - Grok Reviewer returns `APPROVE`; any `REQUEST_CHANGES`, `NEEDS_PRODUCT_DECISION`, or `NEEDS_ARCHITECTURE_DECISION` is resolved through the formal gate.
 - CI framework, backend, frontend, and security checks pass.
