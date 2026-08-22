@@ -1,12 +1,12 @@
 # SPEC-002 Plan
 
-Status: `PLANNING`
+Status: `BUILDING`
 
-Current gate: `CONTRACT_FREEZE_REQUIRED`
+Current gate: none — Human Contract Freeze granted
 
 ## Current phase
 
-Product Contract drafting and deterministic completeness/traceability validation only.
+Product Contract is frozen. No Architecture or implementation work has started.
 
 ## Authorized work
 

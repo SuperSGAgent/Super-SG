@@ -2,6 +2,6 @@
 
 Review type: Human Contract Review
 
-Status: READY FOR HUMAN CONTRACT REVIEW
+Status: CONTRACT FROZEN
 
-The Product Contract is in `spec.md`. Architecture, implementation, provider review, CI evidence, and GitHub merge review have not started.
+The Product Contract in `spec.md` was approved by the Product Owner. Architecture, implementation, provider review, CI evidence, and GitHub merge review have not started.

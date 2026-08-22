@@ -1,6 +1,6 @@
 # SPEC-002 Product Contract — Single Listing Normalization
 
-Status: DRAFT — READY FOR HUMAN CONTRACT REVIEW
+Status: FROZEN — Human Contract Freeze granted
 
 # Objective
 
