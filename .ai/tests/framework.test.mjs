@@ -7,7 +7,7 @@ import test from "node:test";
 import YAML from "yaml";
 import { buildWaves, repoRoot, validateArchitectReviewOperations, validateFeatureDocument } from "../orchestrator/devctl.mjs";
 import { architectReviewSchema, createAdapters, createReviewSchema, extractResponsesText, parseArchitectReview, parseQwenReport, parseResponsesSse } from "../orchestrator/adapters.mjs";
-import { assertTaskScope, backendTestEnvironment, buildImplementationPrompt, buildQaPrompt, buildReviewPrompt, consumeProviderCall, createPipelineState, runLivePipeline } from "../orchestrator/live-runner.mjs";
+import { assertTaskScope, backendTestEnvironment, buildImplementationPrompt, buildQaPrompt, buildReviewPrompt, consumeProviderCall, createPipelineState, hasPendingRepair, repairCommitKey, runLivePipeline } from "../orchestrator/live-runner.mjs";
 import { normalizeRepoPath, validateChangedPaths, validateGrokArtifactOperations } from "../orchestrator/policy.mjs";
 import { readyTaskIds, RepairController, transition } from "../orchestrator/state-machine.mjs";
 
@@ -158,6 +158,14 @@ test("provider budgets are checked before counting audited extra calls", () => {
   assert.equal(state.provider_calls.codex, 4);
   assert.throws(() => consumeProviderCall(state, "codex", 3), /budget exceeded/);
   assert.equal(state.provider_calls.codex, 4);
+});
+
+test("an interrupted QA repair resumes exactly until its commit is integrated", () => {
+  const state = { attempts: { "QA-001": 1 }, commits: {} };
+  const report = { result: "REQUEST_CHANGES" };
+  assert.equal(hasPendingRepair(state, "BE-001", "QA-001", report), true);
+  state.commits[repairCommitKey("BE-001", 1)] = "abc123";
+  assert.equal(hasPendingRepair(state, "BE-001", "QA-001", report), false);
 });
 
 test("live runner initializes durable task state without starting work", () => {
