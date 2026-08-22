@@ -59,6 +59,16 @@ export function createPipelineState(document, branch, now = new Date().toISOStri
   };
 }
 
+export function consumeProviderCall(state, provider, baseLimit) {
+  const extra = state.authorized_extra_calls?.[provider] ?? 0;
+  if (!Number.isInteger(extra) || extra < 0) throw new Error(`Invalid authorized extra-call count for ${provider}`);
+  const limit = baseLimit + extra;
+  if (state.provider_calls[provider] >= limit) {
+    throw Object.assign(new Error(`${provider} call budget exceeded`), { pipelineState: "BLOCKED_PROVIDER_BUDGET" });
+  }
+  state.provider_calls[provider] += 1;
+}
+
 export function buildImplementationPrompt(task, spec, plan, architect, repairReport = null) {
   return [
     `Execute ${task.id}: ${task.title} inside the provided isolated Git worktree.`,
@@ -297,8 +307,7 @@ export async function runLivePipeline({ repoRoot, aiRoot, document, models, prov
       const worktree = createWorktree(repoRoot, worktreeRoot, document, backend, "codex", attemptNumber);
       try {
         const before = command("git", ["rev-parse", "HEAD"], { cwd: worktree.path });
-        state.provider_calls.codex += 1;
-        if (state.provider_calls.codex > 3) throw Object.assign(new Error("Codex call budget exceeded"), { pipelineState: "BLOCKED_PROVIDER_BUDGET" });
+        consumeProviderCall(state, "codex", 3);
         atomicJson(statePath, state);
         const result = await adapters.codex.run(backend, buildImplementationPrompt(backend, spec, plan, architect, repairReport), worktree.path);
         writeProviderLog(logRoot, backend, attemptNumber, result);
@@ -335,8 +344,7 @@ export async function runLivePipeline({ repoRoot, aiRoot, document, models, prov
       const attemptNumber = state.attempts[qa.id];
       const worktree = createWorktree(repoRoot, worktreeRoot, document, qa, "qwen", attemptNumber);
       try {
-        state.provider_calls.qwen += 1;
-        if (state.provider_calls.qwen > qa.budget.repair_attempts + 1) throw Object.assign(new Error("Qwen call budget exceeded"), { pipelineState: "BLOCKED_PROVIDER_BUDGET" });
+        consumeProviderCall(state, "qwen", qa.budget.repair_attempts + 1);
         atomicJson(statePath, state);
         const result = await adapters.qwen.run(qa, buildQaPrompt(qa, spec, architect), worktree.path);
         writeProviderLog(logRoot, qa, attemptNumber, result);
@@ -376,8 +384,7 @@ export async function runLivePipeline({ repoRoot, aiRoot, document, models, prov
       const reviewWorktree = createWorktree(repoRoot, worktreeRoot, document, reviewer, "grok", 0);
       try {
       const diff = command("git", ["diff", "--stat", "origin/main...HEAD"], { cwd: repoRoot });
-      state.provider_calls.grok += 1;
-      if (state.provider_calls.grok > 1) throw Object.assign(new Error("Grok review call budget exceeded"), { pipelineState: "BLOCKED_PROVIDER_BUDGET" });
+      consumeProviderCall(state, "grok", 1);
       atomicJson(statePath, state);
       const result = await adapters.grok.run(reviewer, buildReviewPrompt(reviewer, spec, plan, architect, JSON.stringify(qaReport), diff));
       writeProviderLog(logRoot, reviewer, 0, result);
