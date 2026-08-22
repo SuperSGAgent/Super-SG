@@ -1,10 +1,71 @@
 version: 0.2.0
-readiness: CONTRACT_REVIEW
-feature:
+readiness: BUILDING_READY
+feature: &feature
   id: SPEC-002
   branch: feature/SPEC-002-raw-listing-normalization
   spec: specs/002-raw-listing-normalization/spec.md
   plan: specs/002-raw-listing-normalization/plan.md
-tasks: []
-
-# BUILDING/REVIEW tasks intentionally remain empty until Human Contract Freeze.
+tasks:
+  - id: BUILD-001
+    title: Implement deterministic single-listing normalization
+    type: backend
+    feature: *feature
+    role:
+      primary: backend
+    risk: R2
+    dependencies: []
+    execution:
+      mode: automated
+      timeout_minutes: 60
+      database_mutating: true
+    scope:
+      allowed:
+        - apps/api/src/api/domain/**
+        - apps/api/src/api/services/**
+        - apps/api/src/api/persistence/**
+        - apps/api/alembic/versions/**
+        - apps/api/tests/**
+      forbidden:
+        - apps/web/**
+        - supabase/migrations/**
+        - specs/001-listing-core/**
+        - specs/002-raw-listing-normalization/spec.md
+        - .ai/**
+    budget:
+      repair_attempts: 2
+    gate:
+      human_required_on:
+        - product_decision
+        - architecture_conflict
+        - provider_budget
+        - integration_conflict
+  - id: REVIEW-001
+    title: Independently review SPEC-002 implementation
+    type: review
+    feature: *feature
+    role:
+      primary: reviewer
+    risk: R2
+    dependencies:
+      - BUILD-001
+    execution:
+      mode: human_gated
+      timeout_minutes: 30
+      database_mutating: false
+    scope:
+      allowed:
+        - specs/002-raw-listing-normalization/review.md
+      forbidden:
+        - apps/**
+        - supabase/**
+        - specs/002-raw-listing-normalization/spec.md
+        - specs/002-raw-listing-normalization/plan.md
+        - specs/002-raw-listing-normalization/tasks.yaml
+    budget:
+      repair_attempts: 0
+    gate:
+      human_required_on:
+        - product_decision
+        - architecture_conflict
+        - provider_budget
+        - feature_merge

@@ -1,26 +1,38 @@
 # SPEC-002 Plan
 
-Status: `BUILDING`
+Status: `PLANNING`
 
-Current gate: none — Human Contract Freeze granted
+Current gate: `CONTRACT_FREEZE_REQUIRED`
 
-## Current phase
+## Delivery shape
 
-Product Contract is frozen. No Architecture or implementation work has started.
+Implement one backend normalization use case over the existing SPEC-001 domain and persistence foundation, followed by one independent Qwen review. Grok is escalation-only.
 
-## Authorized work
+## Material decisions proposed for freeze
 
-- Define objective, scope, invariants, scenarios, traceability, and out-of-scope boundaries.
-- Run deterministic Contract validation.
-- Prepare the five Lean Framework V0.2 persistent SPEC files for Human Contract Review.
+- Add a dedicated normalization domain module with deterministic field rules, stable issue codes, field statuses, and an explicit rule-set version.
+- Add a single-listing application service that selects or creates canonical identities only under the frozen Product Contract rules.
+- Extend Observation persistence only as necessary to retain approved normalization status/provenance metadata; Alembic remains the sole application-schema migration authority.
+- Do not persist the complete raw payload as part of SPEC-002.
+- Reuse SPEC-001 transaction, append-only Observation, source-scoped Listing identity, and latest-cache ordering contracts.
+- Keep API/UI exposure out of scope; tests exercise the domain/service/persistence boundary directly.
 
-## Blocked until Human Contract Freeze
+## BUILDING DAG
 
-- Architecture and material technical decisions.
-- Application or migration implementation.
-- Provider dispatch or independent AI review.
-- Pull-request review and merge workflow.
+1. `BUILD-001` — Codex implements scoped backend normalization, migration if required, and deterministic tests.
+2. `REVIEW-001` — Qwen independently reviews the exact integrated HEAD against the frozen INV/SCN manifest and test evidence.
 
-## Proposed post-freeze sequence
+## Deterministic validation
 
-After explicit Human Contract Freeze, update this plan with the approved architecture/implementation decomposition, deterministic validation commands, and scoped BUILDING tasks. This section is not authorization to start that work.
+- `uv run ruff check .`
+- `uv run pytest`
+- Alembic migration contract tests
+- PostgreSQL integration/history tests with zero core skips
+- Framework validation and Lean qualification
+- GitHub framework/backend/frontend/security required checks for the exact review HEAD
+
+## Repair and escalation
+
+- A Qwen `REQUEST_CHANGES` result returns the lifecycle to BUILDING for bounded repair.
+- Grok is invoked only for an architecture conflict, configured high-risk escalation, repair-limit failure, or explicit Human request.
+- Any material Product Contract change returns to PLANNING and requires a new Human Contract Freeze.

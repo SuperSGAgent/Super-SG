@@ -2,6 +2,6 @@
 
 Review type: Human Contract Review
 
-Status: CONTRACT FROZEN
+Status: CONTRACT RE-FREEZE REQUIRED
 
-The Product Contract in `spec.md` was approved by the Product Owner. Architecture, implementation, provider review, CI evidence, and GitHub merge review have not started.
+The Product Contract text remains unchanged, but the executable plan and BUILDING DAG were added after the first freeze. Because V0.2 binds `spec.md`, `plan.md`, and `tasks.yaml`, the updated semantic input requires Human Contract re-freeze before provider dispatch.

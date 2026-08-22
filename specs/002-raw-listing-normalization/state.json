@@ -1,40 +1,38 @@
 {
   "version": "0.2.0",
   "spec_id": "SPEC-002",
-  "lifecycle": "BUILDING",
-  "gate": null,
+  "lifecycle": "PLANNING",
+  "gate": "CONTRACT_FREEZE_REQUIRED",
   "current_blocker": null,
-  "head_sha": "44a6690671705189fe94441ac1143164e955d856",
-  "semantic_input_digest": "1faa743a86eca44abb8eb80d868a5a267a53e061696ed8d2c1a33dda5c127b91",
-  "contract_freeze": {
-    "decision": "APPROVED",
-    "actor": "Rookie Kuo",
-    "authority": "Product Owner",
-    "timestamp": "2026-08-22T15:29:22Z",
-    "approved_review_head_sha": "44a6690671705189fe94441ac1143164e955d856",
-    "semantic_input_digest": "1faa743a86eca44abb8eb80d868a5a267a53e061696ed8d2c1a33dda5c127b91",
-    "manifest": {
-      "invariants": ["INV-001", "INV-002", "INV-003", "INV-004", "INV-005", "INV-006", "INV-007", "INV-008", "INV-009", "INV-010", "INV-011", "INV-012", "INV-013", "INV-014", "INV-015"],
-      "scenarios": ["SCN-001", "SCN-002", "SCN-003", "SCN-004", "SCN-005", "SCN-006", "SCN-007", "SCN-008", "SCN-009", "SCN-010", "SCN-011", "SCN-012", "SCN-013", "SCN-014"],
-      "non_goals_present": true,
-      "spec_hash": "ab4366db072273059ebceb21841840923839cf70ecf1841c943c474ec44cde06",
-      "plan_hash": "0c4be964cb1db18796689e83767a641cb8d2f45cfa4e596d51cee6c763b8f56a",
-      "tasks_hash": "9f8a1ee18f52356315bf632e6bebaf6a0f77f125515a51a974165bd23142bd03"
-    }
-  },
+  "head_sha": "71d4eb8d34dbd3c3617f7614d75f2c07495ad4ee",
+  "semantic_input_digest": null,
+  "contract_freeze": null,
   "evidence": {
     "contract_validation": {
       "result": "PASS",
-      "validated_at": "2026-08-22T15:29:22Z",
-      "proposed_semantic_input_digest": "1faa743a86eca44abb8eb80d868a5a267a53e061696ed8d2c1a33dda5c127b91",
-      "spec_hash": "ab4366db072273059ebceb21841840923839cf70ecf1841c943c474ec44cde06",
-      "plan_hash": "0c4be964cb1db18796689e83767a641cb8d2f45cfa4e596d51cee6c763b8f56a",
-      "tasks_hash": "9f8a1ee18f52356315bf632e6bebaf6a0f77f125515a51a974165bd23142bd03",
+      "validated_at": "2026-08-22T15:41:49Z",
+      "proposed_semantic_input_digest": "593a75ec06d7abdb7a60d7bdba59631d1d91f6ba1d1466638b7377d4802dadbb",
+      "spec_hash": "f19a88463952f9299e1377effa15de744ae34b50a282276530f6aa25894ae409",
+      "plan_hash": "c736c4823046a28de7af48cc72be582b11ff5c2895a17e739d60f8226bf54a6b",
+      "tasks_hash": "3ddbe6de7668d75fe539de34ac6dc11718bdb9b5115e466e7a3f6b497047d8f4",
       "invariants": 15,
       "scenarios": 14,
       "traceability_rows": 15,
-      "uncovered_scenarios": 0
-    }
+      "uncovered_scenarios": 0,
+      "dag_waves": [["BUILD-001"], ["REVIEW-001"]]
+    },
+    "superseded_contract_freezes": [
+      {
+        "decision": "APPROVED",
+        "actor": "Rookie Kuo",
+        "authority": "Product Owner",
+        "timestamp": "2026-08-22T15:29:22Z",
+        "approved_review_head_sha": "44a6690671705189fe94441ac1143164e955d856",
+        "semantic_input_digest": "1faa743a86eca44abb8eb80d868a5a267a53e061696ed8d2c1a33dda5c127b91",
+        "superseded_reason": "plan.md and tasks.yaml changed to add the executable BUILDING DAG"
+      }
+    ],
+    "integrated_tasks": []
   },
   "provider_calls": [],
   "events": [
@@ -58,6 +56,20 @@
       "authority": "Product Owner",
       "approved_review_head_sha": "44a6690671705189fe94441ac1143164e955d856",
       "semantic_input_digest": "1faa743a86eca44abb8eb80d868a5a267a53e061696ed8d2c1a33dda5c127b91"
+    },
+    {
+      "id": "ff65352a-6dd6-4889-a87e-2c53259c6bb6",
+      "at": "2026-08-22T15:41:49Z",
+      "type": "FRAMEWORK_DEPENDENCY_INTEGRATED",
+      "merge_sha": "73bf65f8f54ba13c4d35f7340c1a53a2095690d5"
+    },
+    {
+      "id": "3cb37c2a-1f25-4664-bb64-2124fdcde5e2",
+      "at": "2026-08-22T15:41:49Z",
+      "type": "SEMANTIC_INPUT_INVALIDATED",
+      "reason": "Executable BUILDING plan and DAG added after the previous freeze",
+      "previous_semantic_input_digest": "1faa743a86eca44abb8eb80d868a5a267a53e061696ed8d2c1a33dda5c127b91",
+      "proposed_semantic_input_digest": "593a75ec06d7abdb7a60d7bdba59631d1d91f6ba1d1466638b7377d4802dadbb"
     }
   ],
   "merge": null,
