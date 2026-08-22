@@ -8,6 +8,7 @@ import Ajv from "ajv";
 import YAML from "yaml";
 import { createAdapters } from "./adapters.mjs";
 import { runLivePipeline } from "./live-runner.mjs";
+import { runLeanPipeline } from "./lean-runner.mjs";
 import { normalizeRepoPath, resolveArtifactPath, validateGrokArtifactOperations } from "./policy.mjs";
 import { transition } from "./state-machine.mjs";
 import { contractManifest, createLeanState } from "./lean-framework.mjs";
@@ -469,7 +470,18 @@ async function main() {
       const loaded = loadFeatureDocument(featureId);
       if (loaded.kind === "lean") {
         validateAll();
-        printLeanDryRun(loaded, true);
+        const plan = leanResumePlan(loaded);
+        console.log(`RESUME ${featureId} (Lean V0.2): next=${plan.next.join(", ") || "REVIEW transition"}`);
+        const result = await runLeanPipeline({
+          repoRoot,
+          aiRoot,
+          loaded,
+          plan,
+          models: readYaml(join(aiRoot, "models.yaml")),
+          providers: readYaml(join(aiRoot, "providers.yaml")),
+          config: readYaml(join(aiRoot, "config.yaml")),
+        });
+        console.log(JSON.stringify({ feature: featureId, task: result.task ?? null, provider: result.provider ?? null, result: result.result ?? "REVIEW", lifecycle: result.state.lifecycle }, null, 2));
         break;
       }
       withStateLock(featureId, () => {
