@@ -47,14 +47,16 @@ npx supabase status
 
 ## AI Development Framework
 
-The repository includes the Super AI Development Framework V0.1.1 Three-Model Pipeline. It routes architecture/review to Grok, implementation to Codex CLI, and QA/eval to Qwen Code headless mode.
+The repository uses Lean Framework V0.2. Its primary lifecycle is `PLANNING → BUILDING → REVIEW → DONE`, with two Human gates: Contract Freeze and GitHub PR Review + Merge. Qwen is the default independent reviewer; Grok is used only for escalation. OpenClaw never merges `main`.
 
 ```bash
 npm ci
 ./devctl validate
+npm run framework:qualify
 ./devctl doctor
 ./devctl worktree-check
-./devctl run SPEC-001 --dry-run
+./devctl lean-init SPEC-NNN feature-slug
+./devctl contract-validate SPEC-NNN
 ```
 
-Provider credentials remain local and are never required for dry-run. See `docs/ai-development-framework.md` for setup and safety boundaries.
+Future SPECs persist only `spec.md`, `plan.md`, `tasks.yaml`, `state.json`, and `review.md`. SPEC-001 remains immutable V0.1.1 legacy evidence and is not migrated. Provider credentials remain local; deterministic qualification makes no billable provider calls. See `docs/ai-development-framework.md` for the active workflow and safety boundaries.
