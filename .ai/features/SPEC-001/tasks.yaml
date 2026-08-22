@@ -1,5 +1,5 @@
 version: 0.1.1
-readiness: NOT_READY_FOR_EXECUTION
+readiness: READY
 feature: &feature
   id: SPEC-001
   branch: feature/SPEC-001-rental-listing-intelligence-core

@@ -1,12 +1,12 @@
-# SPEC-001 — Rental Listing Intelligence Core: Draft Implementation Plan
+# SPEC-001 — Rental Listing Intelligence Core: Approved Implementation Plan
 
 ## Status
 
-- Product status: **DRAFT**
-- Execution readiness: **NOT READY FOR EXECUTION**
-- Purpose: Product Owner and Architect review only
+- Product status: **PRODUCT CONTRACT APPROVED**
+- Execution readiness: **READY FOR EXECUTION — PIPELINE NOT STARTED**
+- Purpose: Execute only through the approved ARCH → BE → QA → REVIEW → CI → HUMAN pipeline
 
-This plan contains no implementation authorization. Product decisions in `spec.md` and the Architect contract gate must be resolved before any model, migration, repository, API, or test implementation begins.
+The Product Owner approved this plan and the frozen Architect contract on 2026-08-22. This readiness transition does not itself start providers, create business code, merge PR #2, or bypass any task or Human gate.
 
 ## Risk Assessment
 
@@ -158,11 +158,11 @@ Before implementation may be authorized:
 4. Database-mutating BE-001 remains serialized.
 5. Feature-to-main remains human-only after CI.
 
-For this Draft round, validation is limited to:
+Before the pipeline is explicitly started, readiness validation is limited to:
 
 ```text
 devctl validate
 devctl run SPEC-001 --dry-run
 ```
 
-Both commands must make zero paid Provider calls and zero business-code changes. Formal execution remains blocked.
+Both commands must make zero paid Provider calls and zero business-code changes. Formal execution is prepared but remains not started until an explicit `devctl run SPEC-001` action.

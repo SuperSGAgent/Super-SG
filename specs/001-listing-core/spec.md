@@ -2,12 +2,12 @@
 
 ## Status
 
-- Product status: **DRAFT**
-- Execution readiness: **NOT READY FOR EXECUTION**
-- Required gate: Product Owner approval, followed by Architect contract review
+- Product status: **PRODUCT CONTRACT APPROVED**
+- Execution readiness: **READY FOR EXECUTION — PIPELINE NOT STARTED**
+- Required gate: **SATISFIED** — Product Owner approval and Architect contract freeze completed 2026-08-22
 - Risk: **R2 — foundational domain and persistence change**
 
-This document is a review draft. It is not an approved implementation contract and must not be used to start `devctl run SPEC-001`.
+This document is the approved implementation contract for the formal SPEC-001 pipeline. Approval does not itself start `devctl run SPEC-001`, authorize merge of Draft PR #2, or bypass the ARCH → BE → QA → REVIEW → CI → HUMAN gates.
 
 ## Product Goal
 
@@ -271,7 +271,7 @@ SPEC-001 must not implement:
 - **Why it matters:** Mandatory address fields improve identity quality but may reject useful incomplete Listings; nullable fields increase duplicate Property risk.
 - **Default options:** (A) exact address/postal code required; (B) name plus partial address allowed; (C) source-only Listing allowed until Property resolution.
 - **Recommended option:** C for incomplete intake, with Property creation requiring an approved minimum identity contract from Architect review.
-- **Product Owner Decision:** APPROVED — incomplete intake may remain an unresolved source Listing; Architect must freeze the minimum Property identity contract.
+- **Product Owner Decision:** APPROVED — incomplete intake may remain an unresolved source Listing. A canonical Property requires `name` plus at least one of `postal_code` or `address`, as frozen by Architect and accepted by Product Owner.
 - **Requires Product Owner Decision:** NO — resolved 2026-08-22
 
 ### Q4 — Raw provenance storage boundary
@@ -280,7 +280,7 @@ SPEC-001 must not implement:
 - **Why it matters:** This affects traceability, transactional consistency, payload size, retention, privacy, and replayability.
 - **Default options:** (A) PostgreSQL JSONB; (B) immutable Storage object plus database metadata/hash; (C) size-based hybrid.
 - **Recommended option:** C in principle, but the threshold and retention policy require Architect/security review before implementation.
-- **Product Owner Decision:** APPROVED — use a hybrid provenance direction; Architect/security review must define thresholds and retention before implementation.
+- **Product Owner Decision:** APPROVED — use hybrid provenance storage. JSON/text payloads up to 256 KiB may be inline JSONB; larger or non-JSON payloads use immutable Storage with persisted key/hash/type/size. Product Owner accepted the Architect threshold on 2026-08-22.
 - **Requires Product Owner Decision:** NO — resolved 2026-08-22
 
 ### Q5 — Listing current state versus observation-derived state
@@ -294,7 +294,7 @@ SPEC-001 must not implement:
 
 ## Product Owner Decisions
 
-The Product Owner approved this Draft and the recommended Q1–Q5 options on 2026-08-22. ARCH-001 may now refine technical boundaries and freeze the contract, but must return `NEEDS_PRODUCT_DECISION` for any newly discovered choice that changes entity meaning, provenance, retention, or acceptance behavior. Approval of this Draft does not authorize implementation or change the SPEC execution readiness.
+The Product Owner approved the complete SPEC-001 Product Contract on 2026-08-22, including Q1–Q5, INV-001–INV-010, Scenarios A–H, the 256 KiB inline provenance threshold, and the Property minimum identity contract. Grok ARCH-001 re-review returned `APPROVE` and froze the architecture contract. The formal implementation gate is ready, but the pipeline remains not started until a separate execution action invokes `devctl run SPEC-001`.
 
 ## Definition of Done
 
@@ -309,4 +309,4 @@ SPEC-001 is complete only when:
 - CI framework, backend, frontend, and security checks pass.
 - A human approves Feature-to-main merge.
 
-This Draft does not satisfy Definition of Done and is **not ready for implementation**.
+The Product and Architect entry gates are satisfied, but SPEC-001 does not satisfy Definition of Done until implementation, independent QA/review, CI, and Human merge approval complete. Draft PR #2 remains unmerged.
