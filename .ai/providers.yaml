@@ -4,7 +4,7 @@ providers:
     adapter: codex_cli
     executable: codex
     authentication: chatgpt_subscription
-    command: [exec, --ephemeral]
+    command: [exec, --ephemeral, --sandbox, workspace-write]
     default_timeout_minutes: 30
     billing: chatgpt_subscription
   grok:
