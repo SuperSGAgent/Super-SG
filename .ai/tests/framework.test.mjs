@@ -160,6 +160,14 @@ test("provider budgets are checked before counting audited extra calls", () => {
   assert.equal(state.provider_calls.codex, 4);
 });
 
+test("qwen default provider budget permits six calls and blocks the seventh", () => {
+  const state = { provider_calls: { qwen: 0 } };
+  for (let call = 0; call < 6; call += 1) consumeProviderCall(state, "qwen", 6);
+  assert.equal(state.provider_calls.qwen, 6);
+  assert.throws(() => consumeProviderCall(state, "qwen", 6), /budget exceeded/);
+  assert.equal(state.provider_calls.qwen, 6);
+});
+
 test("an interrupted QA repair resumes exactly until its commit is integrated", () => {
   const state = { attempts: { "QA-001": 1 }, commits: {} };
   const report = { result: "REQUEST_CHANGES" };
@@ -279,7 +287,11 @@ test("live runner completes an isolated provider-to-human-gate smoke flow", asyn
       document,
       models,
       providers: { providers: {} },
-      config: { worktree_root: ".ai/worktrees", logs_root: ".ai/logs" },
+      config: {
+        worktree_root: ".ai/worktrees",
+        logs_root: ".ai/logs",
+        provider_call_limits: { codex: 3, qwen: 6, grok: 1 },
+      },
       hooks: { createAdapters: () => adapters, validateBackend: () => {}, validateRepository: () => {}, finalizePullRequest: () => ({ number: 99, isDraft: true, state: "OPEN" }) },
     });
     assert.equal(state.state, "NEEDS_HUMAN_APPROVAL");
