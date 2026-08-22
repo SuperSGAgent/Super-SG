@@ -19,3 +19,18 @@ def test_initial_revision_defends_history_and_has_downgrade_guard() -> None:
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     assert module.revision == "20260822_0001"
+
+
+def test_normalization_revision_persists_only_approved_metadata() -> None:
+    revision_path = (
+        Path(__file__).parents[1]
+        / "alembic"
+        / "versions"
+        / "20260823_0002_listing_normalization.py"
+    )
+    source = revision_path.read_text()
+    assert 'down_revision: str | None = "20260822_0001"' in source
+    assert "normalization_rule_set_version" in source
+    assert "normalization_metadata" in source
+    assert "raw_payload" not in source
+    assert "refusing to discard normalization provenance" in source

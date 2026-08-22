@@ -195,6 +195,14 @@ class ListingObservation(Base):
             "raw_inline_payload IS NULL OR raw_storage_path IS NULL",
             name="ck_listing_observations_single_evidence_location",
         ),
+        CheckConstraint(
+            "source_provenance IS NULL OR source_provenance IN ('approved','user_provided')",
+            name="ck_listing_observations_source_provenance",
+        ),
+        CheckConstraint(
+            "(normalization_rule_set_version IS NULL AND source_provenance IS NULL AND normalization_metadata IS NULL) OR (normalization_rule_set_version IS NOT NULL AND source_provenance IS NOT NULL AND normalization_metadata IS NOT NULL)",
+            name="ck_listing_observations_normalization_metadata",
+        ),
         Index(
             "ix_listing_observations_listing_order",
             "listing_id",
@@ -227,6 +235,12 @@ class ListingObservation(Base):
     unit_number: Mapped[str | None] = mapped_column(Text)
     furnishing: Mapped[str | None] = mapped_column(Text)
     lease_term: Mapped[str | None] = mapped_column(Text)
+    listing_url: Mapped[str | None] = mapped_column(Text)
+    title: Mapped[str | None] = mapped_column(Text)
+    description: Mapped[str | None] = mapped_column(Text)
+    normalization_rule_set_version: Mapped[str | None] = mapped_column(Text)
+    source_provenance: Mapped[str | None] = mapped_column(Text)
+    normalization_metadata: Mapped[Any | None] = mapped_column(JSONB(none_as_null=True))
     raw_inline_payload: Mapped[Any | None] = mapped_column(JSONB(none_as_null=True))
     raw_storage_bucket: Mapped[str | None] = mapped_column(Text)
     raw_storage_path: Mapped[str | None] = mapped_column(Text)

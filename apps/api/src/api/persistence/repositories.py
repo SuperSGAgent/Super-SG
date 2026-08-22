@@ -4,7 +4,13 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from api.domain.listings import ListingCreate, ObservationCreate
-from api.persistence.models import Listing, ListingObservation
+from api.persistence.models import (
+    Listing,
+    ListingObservation,
+    ListingSource,
+    Property,
+    Unit,
+)
 
 
 class ListingHasObservationsError(ValueError):
@@ -34,11 +40,24 @@ class ListingRepository:
     ) -> ListingObservation:
         observation = ListingObservation(listing_id=listing.id, **data.model_dump())
         self.session.add(observation)
-        listing.asking_rent = data.asking_rent
-        listing.currency = data.currency
-        listing.available_from = data.available_from
-        listing.status = data.status
         self.session.flush()
+        latest = self.session.scalar(
+            select(ListingObservation)
+            .where(ListingObservation.listing_id == listing.id)
+            .order_by(
+                ListingObservation.observed_at.desc(),
+                ListingObservation.created_at.desc(),
+                ListingObservation.id.desc(),
+            )
+            .limit(1)
+        )
+        if latest is None:  # pragma: no cover - insertion above guarantees a row
+            raise RuntimeError("observation insert did not produce history")
+        listing.asking_rent = latest.asking_rent
+        listing.currency = latest.currency
+        listing.available_from = latest.available_from
+        listing.status = latest.status
+        listing.source_url = latest.listing_url
         return observation
 
     def delete(self, listing_id: uuid.UUID) -> None:
@@ -52,3 +71,79 @@ class ListingRepository:
                 "a listing with observations cannot be deleted"
             )
         self.session.execute(delete(Listing).where(Listing.id == listing_id))
+
+
+class NormalizationRepository:
+    """Persistence primitives for the transaction owned by the normalization caller."""
+
+    def __init__(self, session: Session):
+        self.session = session
+
+    def source(self, source_id: uuid.UUID) -> ListingSource | None:
+        return self.session.get(ListingSource, source_id)
+
+    def property(self, property_id: uuid.UUID) -> Property | None:
+        return self.session.get(Property, property_id)
+
+    def unit(self, unit_id: uuid.UUID) -> Unit | None:
+        return self.session.get(Unit, unit_id)
+
+    def listing(self, listing_id: uuid.UUID) -> Listing | None:
+        return self.session.scalar(
+            select(Listing).where(Listing.id == listing_id).with_for_update()
+        )
+
+    def listing_by_external_id(
+        self, source_id: uuid.UUID, external_listing_id: str
+    ) -> Listing | None:
+        return self.session.scalar(
+            select(Listing)
+            .where(
+                Listing.source_id == source_id,
+                Listing.external_listing_id == external_listing_id,
+            )
+            .with_for_update()
+        )
+
+    def add_property(self, *, name: str, address: str) -> Property:
+        entity = Property(name=name, address=address)
+        self.session.add(entity)
+        self.session.flush()
+        return entity
+
+    def add_unit(
+        self,
+        *,
+        property_id: uuid.UUID,
+        unit_number: str | None,
+        bedrooms: int | None,
+        bathrooms: object | None,
+        area_sqft: object | None,
+    ) -> Unit:
+        entity = Unit(
+            property_id=property_id,
+            unit_number=unit_number,
+            bedrooms=bedrooms,
+            bathrooms=bathrooms,
+            area_sqft=area_sqft,
+        )
+        self.session.add(entity)
+        self.session.flush()
+        return entity
+
+    def add_listing(
+        self,
+        *,
+        source_id: uuid.UUID,
+        unit_id: uuid.UUID,
+        external_listing_id: str | None,
+    ) -> Listing:
+        entity = Listing(
+            source_id=source_id,
+            unit_id=unit_id,
+            external_listing_id=external_listing_id,
+            listing_type="whole_unit",
+        )
+        self.session.add(entity)
+        self.session.flush()
+        return entity

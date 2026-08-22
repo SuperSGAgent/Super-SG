@@ -21,6 +21,13 @@ class RecordingSession:
             if getattr(entity, "id", None) is None:
                 entity.id = uuid4()
 
+    def scalar(self, statement: object) -> object | None:
+        del statement
+        observations = [
+            entity for entity in self.added if isinstance(entity, ListingObservation)
+        ]
+        return observations[-1] if observations else None
+
 
 def test_listing_intake_keeps_identity_separate_and_caches_first_observation() -> None:
     session = RecordingSession()
