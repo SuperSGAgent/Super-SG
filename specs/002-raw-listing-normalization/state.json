@@ -1,12 +1,27 @@
 {
   "version": "0.2.0",
   "spec_id": "SPEC-002",
-  "lifecycle": "PLANNING",
-  "gate": "CONTRACT_FREEZE_REQUIRED",
+  "lifecycle": "BUILDING",
+  "gate": null,
   "current_blocker": null,
-  "head_sha": "71d4eb8d34dbd3c3617f7614d75f2c07495ad4ee",
-  "semantic_input_digest": null,
-  "contract_freeze": null,
+  "head_sha": "6759bf7c9c9bc2a41062b16292fc1a624924668d",
+  "semantic_input_digest": "593a75ec06d7abdb7a60d7bdba59631d1d91f6ba1d1466638b7377d4802dadbb",
+  "contract_freeze": {
+    "decision": "APPROVED",
+    "actor": "Rookie Kuo",
+    "authority": "Product Owner",
+    "timestamp": "2026-08-22T15:50:28Z",
+    "approved_review_head_sha": "6759bf7c9c9bc2a41062b16292fc1a624924668d",
+    "semantic_input_digest": "593a75ec06d7abdb7a60d7bdba59631d1d91f6ba1d1466638b7377d4802dadbb",
+    "manifest": {
+      "invariants": ["INV-001", "INV-002", "INV-003", "INV-004", "INV-005", "INV-006", "INV-007", "INV-008", "INV-009", "INV-010", "INV-011", "INV-012", "INV-013", "INV-014", "INV-015"],
+      "scenarios": ["SCN-001", "SCN-002", "SCN-003", "SCN-004", "SCN-005", "SCN-006", "SCN-007", "SCN-008", "SCN-009", "SCN-010", "SCN-011", "SCN-012", "SCN-013", "SCN-014"],
+      "non_goals_present": true,
+      "spec_hash": "f19a88463952f9299e1377effa15de744ae34b50a282276530f6aa25894ae409",
+      "plan_hash": "c736c4823046a28de7af48cc72be582b11ff5c2895a17e739d60f8226bf54a6b",
+      "tasks_hash": "3ddbe6de7668d75fe539de34ac6dc11718bdb9b5115e466e7a3f6b497047d8f4"
+    }
+  },
   "evidence": {
     "contract_validation": {
       "result": "PASS",
@@ -70,6 +85,16 @@
       "reason": "Executable BUILDING plan and DAG added after the previous freeze",
       "previous_semantic_input_digest": "1faa743a86eca44abb8eb80d868a5a267a53e061696ed8d2c1a33dda5c127b91",
       "proposed_semantic_input_digest": "593a75ec06d7abdb7a60d7bdba59631d1d91f6ba1d1466638b7377d4802dadbb"
+    },
+    {
+      "id": "140f48f2-7726-45c3-8fe4-9ab23255cd0a",
+      "at": "2026-08-22T15:50:28Z",
+      "type": "HUMAN_CONTRACT_FREEZE",
+      "decision": "APPROVED",
+      "actor": "Rookie Kuo",
+      "authority": "Product Owner",
+      "approved_review_head_sha": "6759bf7c9c9bc2a41062b16292fc1a624924668d",
+      "semantic_input_digest": "593a75ec06d7abdb7a60d7bdba59631d1d91f6ba1d1466638b7377d4802dadbb"
     }
   ],
   "merge": null,
