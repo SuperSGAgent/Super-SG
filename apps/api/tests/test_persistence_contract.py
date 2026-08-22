@@ -1,0 +1,46 @@
+from sqlalchemy.dialects import postgresql
+
+from api.persistence.models import Base, Listing, ListingObservation, Unit
+
+
+def test_five_distinct_domain_tables_exist() -> None:
+    assert set(Base.metadata.tables) == {
+        "properties",
+        "units",
+        "listing_sources",
+        "listings",
+        "listing_observations",
+    }
+
+
+def test_listing_unit_is_nullable_and_relationships_do_not_cascade_delete() -> None:
+    assert Listing.__table__.c.unit_id.nullable
+    assert Unit.__table__.c.property_id.nullable is False
+    observation_fk = next(iter(ListingObservation.__table__.c.listing_id.foreign_keys))
+    assert observation_fk.ondelete == "RESTRICT"
+
+
+def test_unknown_claim_columns_have_no_defaults() -> None:
+    for name in (
+        "asking_rent",
+        "currency",
+        "available_from",
+        "status",
+        "bathrooms",
+        "furnishing",
+    ):
+        column = ListingObservation.__table__.c[name]
+        assert column.default is None
+        assert column.server_default is None
+        assert column.nullable
+
+
+def test_postgresql_schema_compiles_with_partial_external_id_uniqueness() -> None:
+    dialect = postgresql.dialect()
+    indexes = {index.name: index for index in Listing.__table__.indexes}
+    index = indexes["uq_listings_source_external_id"]
+    assert index.unique
+    assert (
+        str(index.dialect_options["postgresql"]["where"].compile(dialect=dialect))
+        == "external_listing_id IS NOT NULL"
+    )

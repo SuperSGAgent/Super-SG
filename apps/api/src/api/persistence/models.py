@@ -1,0 +1,236 @@
+import uuid
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import (
+    CHAR,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    SmallInteger,
+    Text,
+    func,
+    text,
+)
+from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class TimestampMixin:
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )
+
+
+class Property(TimestampMixin, Base):
+    __tablename__ = "properties"
+    __table_args__ = (
+        CheckConstraint(
+            "address IS NOT NULL OR postal_code IS NOT NULL",
+            name="ck_properties_minimum_identity",
+        ),
+        CheckConstraint(
+            "property_type IS NULL OR property_type IN ('condominium','apartment','hdb_block','landed','other')",
+            name="ck_properties_property_type",
+        ),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    property_type: Mapped[str | None] = mapped_column(Text)
+    address: Mapped[str | None] = mapped_column(Text)
+    postal_code: Mapped[str | None] = mapped_column(Text)
+    latitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    longitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    units: Mapped[list["Unit"]] = relationship(back_populates="property")
+
+
+class Unit(TimestampMixin, Base):
+    __tablename__ = "units"
+    __table_args__ = (Index("ix_units_property_id", "property_id"),)
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    property_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("properties.id", ondelete="RESTRICT", onupdate="RESTRICT"),
+        nullable=False,
+    )
+    unit_number: Mapped[str | None] = mapped_column(Text)
+    floor: Mapped[str | None] = mapped_column(Text)
+    bedrooms: Mapped[int | None] = mapped_column(SmallInteger)
+    bathrooms: Mapped[Decimal | None] = mapped_column(Numeric(3, 1))
+    area_sqft: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    property: Mapped[Property] = relationship(back_populates="units")
+    listings: Mapped[list["Listing"]] = relationship(back_populates="unit")
+
+
+class ListingSource(TimestampMixin, Base):
+    __tablename__ = "listing_sources"
+    __table_args__ = (
+        CheckConstraint(
+            "source_type IN ('manual','property_portal','user_import','partner_feed')",
+            name="ck_listing_sources_source_type",
+        ),
+        CheckConstraint(
+            "source_type <> 'property_portal' OR platform IS NOT NULL",
+            name="ck_listing_sources_portal_platform",
+        ),
+        Index(
+            "uq_listing_sources_type_platform",
+            "source_type",
+            text("COALESCE(platform, '')"),
+            unique=True,
+        ),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    source_type: Mapped[str] = mapped_column(Text, nullable=False)
+    platform: Mapped[str | None] = mapped_column(Text)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    listings: Mapped[list["Listing"]] = relationship(back_populates="source")
+
+
+class Listing(TimestampMixin, Base):
+    __tablename__ = "listings"
+    __table_args__ = (
+        CheckConstraint("listing_type = 'whole_unit'", name="ck_listings_listing_type"),
+        CheckConstraint(
+            "status IS NULL OR status IN ('active','unavailable')",
+            name="ck_listings_status",
+        ),
+        CheckConstraint(
+            "asking_rent IS NULL OR asking_rent >= 0",
+            name="ck_listings_asking_rent_non_negative",
+        ),
+        CheckConstraint(
+            "currency IS NULL OR currency ~ '^[A-Z]{3}$'", name="ck_listings_currency"
+        ),
+        Index("ix_listings_unit_id", "unit_id"),
+        Index("ix_listings_source_id", "source_id"),
+        Index(
+            "uq_listings_source_external_id",
+            "source_id",
+            "external_listing_id",
+            unique=True,
+            postgresql_where=text("external_listing_id IS NOT NULL"),
+        ),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    unit_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("units.id", ondelete="RESTRICT", onupdate="RESTRICT")
+    )
+    source_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("listing_sources.id", ondelete="RESTRICT", onupdate="RESTRICT"),
+        nullable=False,
+    )
+    external_listing_id: Mapped[str | None] = mapped_column(Text)
+    source_url: Mapped[str | None] = mapped_column(Text)
+    listing_type: Mapped[str] = mapped_column(Text, nullable=False)
+    listed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    status: Mapped[str | None] = mapped_column(Text)
+    asking_rent: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    currency: Mapped[str | None] = mapped_column(CHAR(3))
+    available_from: Mapped[date | None] = mapped_column(Date)
+    unit: Mapped[Unit | None] = relationship(back_populates="listings")
+    source: Mapped[ListingSource] = relationship(back_populates="listings")
+    observations: Mapped[list["ListingObservation"]] = relationship(
+        back_populates="listing", order_by="ListingObservation.observed_at"
+    )
+
+
+class ListingObservation(Base):
+    __tablename__ = "listing_observations"
+    __table_args__ = (
+        CheckConstraint(
+            "status IS NULL OR status IN ('active','unavailable')",
+            name="ck_listing_observations_status",
+        ),
+        CheckConstraint(
+            "asking_rent IS NULL OR asking_rent >= 0",
+            name="ck_listing_observations_asking_rent_non_negative",
+        ),
+        CheckConstraint(
+            "currency IS NULL OR currency ~ '^[A-Z]{3}$'",
+            name="ck_listing_observations_currency",
+        ),
+        CheckConstraint(
+            "(raw_storage_path IS NULL AND raw_storage_bucket IS NULL) OR (raw_storage_path IS NOT NULL AND raw_storage_bucket IS NOT NULL AND raw_content_sha256 IS NOT NULL AND raw_content_type IS NOT NULL AND raw_byte_size IS NOT NULL)",
+            name="ck_listing_observations_storage_provenance",
+        ),
+        CheckConstraint(
+            "raw_inline_payload IS NULL OR (raw_content_sha256 IS NOT NULL AND raw_byte_size IS NOT NULL)",
+            name="ck_listing_observations_inline_hash",
+        ),
+        CheckConstraint(
+            "raw_inline_payload IS NULL OR raw_byte_size <= 262144",
+            name="ck_listing_observations_inline_size",
+        ),
+        CheckConstraint(
+            "raw_content_sha256 IS NULL OR raw_content_sha256 ~ '^[0-9a-fA-F]{64}$'",
+            name="ck_listing_observations_sha256",
+        ),
+        CheckConstraint(
+            "raw_byte_size IS NULL OR raw_byte_size >= 0",
+            name="ck_listing_observations_byte_size",
+        ),
+        CheckConstraint(
+            "raw_inline_payload IS NULL OR raw_storage_path IS NULL",
+            name="ck_listing_observations_single_evidence_location",
+        ),
+        Index(
+            "ix_listing_observations_listing_order",
+            "listing_id",
+            text("observed_at DESC"),
+            text("id DESC"),
+        ),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    listing_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("listings.id", ondelete="RESTRICT", onupdate="RESTRICT"),
+        nullable=False,
+    )
+    observed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    asking_rent: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    currency: Mapped[str | None] = mapped_column(CHAR(3))
+    available_from: Mapped[date | None] = mapped_column(Date)
+    status: Mapped[str | None] = mapped_column(Text)
+    bedrooms: Mapped[int | None] = mapped_column(SmallInteger)
+    bathrooms: Mapped[Decimal | None] = mapped_column(Numeric(3, 1))
+    area_sqft: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    floor: Mapped[str | None] = mapped_column(Text)
+    unit_number: Mapped[str | None] = mapped_column(Text)
+    furnishing: Mapped[str | None] = mapped_column(Text)
+    lease_term: Mapped[str | None] = mapped_column(Text)
+    raw_inline_payload: Mapped[Any | None] = mapped_column(JSONB)
+    raw_storage_bucket: Mapped[str | None] = mapped_column(Text)
+    raw_storage_path: Mapped[str | None] = mapped_column(Text)
+    raw_content_sha256: Mapped[str | None] = mapped_column(CHAR(64))
+    raw_content_type: Mapped[str | None] = mapped_column(Text)
+    raw_byte_size: Mapped[int | None] = mapped_column(Integer)
+    listing: Mapped[Listing] = relationship(back_populates="observations")
