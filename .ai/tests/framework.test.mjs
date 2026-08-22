@@ -178,6 +178,14 @@ test("review schemas pin task-specific artifacts and Qwen reports are strict", (
   const schema = createReviewSchema(".ai/artifacts/reviews/REVIEW-001-review.json");
   assert.equal(schema.properties.artifact_operations.items.properties.path.const, ".ai/artifacts/reviews/REVIEW-001-review.json");
   assert.deepEqual(parseQwenReport(JSON.stringify({ result: "PASS", summary: "ok", failures: [] })), { result: "PASS", summary: "ok", failures: [] });
+  assert.deepEqual(
+    parseQwenReport('Assessment complete.\n```json\n{"result":"PASS","summary":"ok","failures":[]}\n```'),
+    { result: "PASS", summary: "ok", failures: [] },
+  );
+  assert.throws(
+    () => parseQwenReport('```json\n{"result":"PASS","summary":"one","failures":[]}\n```\n```json\n{"result":"PASS","summary":"two","failures":[]}\n```'),
+    /not valid JSON/,
+  );
   assert.throws(() => parseQwenReport(JSON.stringify({ result: "PASS", summary: "ok" })), /failures/);
 });
 
