@@ -3,12 +3,8 @@
   "spec_id": "SPEC-002",
   "lifecycle": "BUILDING",
   "gate": null,
-  "current_blocker": {
-    "code": "BLOCKED_FRAMEWORK_FORMAL_DISPATCH",
-    "message": "Lean V0.2 pipeline-resume currently prints the resume plan but does not dispatch BUILD-001.",
-    "detected_at": "2026-08-22T15:51:58Z"
-  },
-  "head_sha": "6759bf7c9c9bc2a41062b16292fc1a624924668d",
+  "current_blocker": null,
+  "head_sha": "85ccda41bd7460c10e4dc624f8fb983f04c96763",
   "semantic_input_digest": "593a75ec06d7abdb7a60d7bdba59631d1d91f6ba1d1466638b7377d4802dadbb",
   "contract_freeze": {
     "decision": "APPROVED",
@@ -18,8 +14,39 @@
     "approved_review_head_sha": "6759bf7c9c9bc2a41062b16292fc1a624924668d",
     "semantic_input_digest": "593a75ec06d7abdb7a60d7bdba59631d1d91f6ba1d1466638b7377d4802dadbb",
     "manifest": {
-      "invariants": ["INV-001", "INV-002", "INV-003", "INV-004", "INV-005", "INV-006", "INV-007", "INV-008", "INV-009", "INV-010", "INV-011", "INV-012", "INV-013", "INV-014", "INV-015"],
-      "scenarios": ["SCN-001", "SCN-002", "SCN-003", "SCN-004", "SCN-005", "SCN-006", "SCN-007", "SCN-008", "SCN-009", "SCN-010", "SCN-011", "SCN-012", "SCN-013", "SCN-014"],
+      "invariants": [
+        "INV-001",
+        "INV-002",
+        "INV-003",
+        "INV-004",
+        "INV-005",
+        "INV-006",
+        "INV-007",
+        "INV-008",
+        "INV-009",
+        "INV-010",
+        "INV-011",
+        "INV-012",
+        "INV-013",
+        "INV-014",
+        "INV-015"
+      ],
+      "scenarios": [
+        "SCN-001",
+        "SCN-002",
+        "SCN-003",
+        "SCN-004",
+        "SCN-005",
+        "SCN-006",
+        "SCN-007",
+        "SCN-008",
+        "SCN-009",
+        "SCN-010",
+        "SCN-011",
+        "SCN-012",
+        "SCN-013",
+        "SCN-014"
+      ],
       "non_goals_present": true,
       "spec_hash": "f19a88463952f9299e1377effa15de744ae34b50a282276530f6aa25894ae409",
       "plan_hash": "c736c4823046a28de7af48cc72be582b11ff5c2895a17e739d60f8226bf54a6b",
@@ -38,7 +65,14 @@
       "scenarios": 14,
       "traceability_rows": 15,
       "uncovered_scenarios": 0,
-      "dag_waves": [["BUILD-001"], ["REVIEW-001"]]
+      "dag_waves": [
+        [
+          "BUILD-001"
+        ],
+        [
+          "REVIEW-001"
+        ]
+      ]
     },
     "superseded_contract_freezes": [
       {
@@ -51,9 +85,45 @@
         "superseded_reason": "plan.md and tasks.yaml changed to add the executable BUILDING DAG"
       }
     ],
-    "integrated_tasks": []
+    "integrated_tasks": [
+      "BUILD-001"
+    ],
+    "task_commits": {
+      "BUILD-001": "85ccda41bd7460c10e4dc624f8fb983f04c96763"
+    }
   },
-  "provider_calls": [],
+  "provider_calls": [
+    {
+      "call_id": "545b0a2f-aa13-4812-ac61-50e07d9b37ed",
+      "timestamp": "2026-08-22T16:28:29.973Z",
+      "spec_id": "SPEC-002",
+      "task": "BUILD-001",
+      "role": "backend",
+      "provider": "codex",
+      "purpose": "implementation",
+      "attempt": 0,
+      "semantic_input_hash": "593a75ec06d7abdb7a60d7bdba59631d1d91f6ba1d1466638b7377d4802dadbb",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING"
+    },
+    {
+      "call_id": "a42db9f1-f703-40d0-9840-2f9631f98e94",
+      "timestamp": "2026-08-22T16:34:43.285Z",
+      "spec_id": "SPEC-002",
+      "task": "BUILD-001",
+      "role": "backend",
+      "provider": "codex",
+      "purpose": "implementation result",
+      "attempt": 0,
+      "semantic_input_hash": "593a75ec06d7abdb7a60d7bdba59631d1d91f6ba1d1466638b7377d4802dadbb",
+      "billable_dispatch": false,
+      "transport": "PASS",
+      "parse": "NOT_APPLICABLE",
+      "accepted_result": "INTEGRATED"
+    }
+  ],
   "events": [
     {
       "id": "cd972dd1-2b96-40a3-957e-4949a0ad6fb9",
@@ -107,6 +177,22 @@
       "code": "BLOCKED_FRAMEWORK_FORMAL_DISPATCH",
       "next_task": "BUILD-001",
       "provider_calls": 0
+    },
+    {
+      "id": "47ecfc0c-c224-4bf1-ac11-7386fe61da3a",
+      "at": "2026-08-22T16:28:29.979Z",
+      "type": "TASK_DISPATCHED",
+      "task": "BUILD-001",
+      "provider": "codex",
+      "attempt": 0
+    },
+    {
+      "id": "267f320d-ee4c-4d1a-9b0e-c3b7f47f253d",
+      "at": "2026-08-22T16:34:43.285Z",
+      "type": "TASK_INTEGRATED",
+      "task": "BUILD-001",
+      "provider": "codex",
+      "head_sha": "85ccda41bd7460c10e4dc624f8fb983f04c96763"
     }
   ],
   "merge": null,
