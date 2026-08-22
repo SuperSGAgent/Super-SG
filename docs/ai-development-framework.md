@@ -16,6 +16,7 @@ npm ci
 ./devctl doctor
 ./devctl worktree-check
 ./devctl run SPEC-001 --dry-run
+./devctl run SPEC-001
 ```
 
 `doctor` reports provider authentication as blocked until the human configures it. Dry-run never calls a paid provider, creates a branch, or creates a worktree.
@@ -50,9 +51,13 @@ The model name is intentionally not committed. Qwen Code requires a supported To
 ./devctl feature-finish FEATURE-ID
 ```
 
-Tasks are declared in `.ai/features/<FEATURE-ID>/tasks.yaml`. Dependencies are the only formal DAG edges. Database-mutating tasks are serialized, and the global worker limit is two.
+Tasks are declared in `.ai/features/<FEATURE-ID>/tasks.yaml`. Dependencies are the only formal DAG edges. Database-mutating tasks are serialized, and the global worker limit is two. A live run requires an approved `readiness: READY` contract, a clean matching feature branch, an approved frozen Architect artifact, and healthy authentication for every routed provider.
 
-SPEC-001 currently contains explicit `NOT_READY_FOR_EXECUTION` Spec/Plan placeholders. Its dry-run validates infrastructure only; formal execution remains locked until a human approves a real contract and marks it ready. Feature-to-main merge is always a human decision through a pull request with required CI checks.
+The live runner owns task branches, isolated Git worktrees, commits, and cherry-pick integration. Providers must not commit or push. Every changed path is checked against the Task Contract before integration. Codex implements backend work; Qwen is read-only and returns structured QA; failed QA is bounded to two repair attempts; Grok produces the final scoped review artifact. The runner then executes framework, backend, frontend, and security validation, pushes only the feature branch, waits for required GitHub checks, and stops at `NEEDS_HUMAN_APPROVAL`. It never merges the feature pull request.
+
+`pipeline-status` reads the local atomic state file. After inspecting and resolving a recorded blocker, `pipeline-resume` cleans only the interrupted task's named worktree/branch and resumes from already integrated tasks. Provider calls are bounded per run and never fall back to another provider.
+
+Dry-run validates infrastructure without calling providers or creating worktrees. Formal execution remains locked until a human approves a real contract and marks it ready. Feature-to-main merge is always a human decision through a pull request with required CI checks.
 
 ## Runtime data
 
