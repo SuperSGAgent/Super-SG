@@ -1,0 +1,11 @@
+version: 0.2.0
+environment:
+  APP_ENV: test
+  DATABASE_URL: postgresql+psycopg://postgres:postgres@127.0.0.1:5432/postgres
+  FRONTEND_ORIGIN: http://localhost:3000
+  OPENAI_API_KEY: ""
+services:
+  postgres:
+    required: true
+    host: 127.0.0.1
+    port: 5432

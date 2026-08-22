@@ -1,4 +1,4 @@
-version: 0.1.1
+version: 0.2.0
 models:
   grok:
     provider: xai
@@ -16,7 +16,8 @@ role_router:
   frontend: {primary: codex, fallback: null}
   ux_reasoning: {primary: grok, fallback: null}
   qa: {primary: qwen, fallback: null}
-  reviewer: {primary: grok, fallback: null}
+  reviewer: {primary: qwen, fallback: null}
+  escalation_reviewer: {primary: grok, fallback: null}
 self_review_policy:
   codex: [grok, qwen]
   grok: [qwen, codex]

@@ -1,0 +1,21 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "required": ["version", "spec_id", "lifecycle", "gate", "current_blocker", "head_sha", "semantic_input_digest", "contract_freeze", "evidence", "provider_calls", "events"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {"const": "0.2.0"},
+    "spec_id": {"type": "string", "pattern": "^SPEC-[0-9]{3}$"},
+    "lifecycle": {"enum": ["PLANNING", "BUILDING", "REVIEW", "DONE"]},
+    "gate": {"type": ["string", "null"], "enum": ["CONTRACT_FREEZE_REQUIRED", "READY_FOR_HUMAN_REVIEW", null]},
+    "current_blocker": {"type": ["object", "null"]},
+    "head_sha": {"type": ["string", "null"]},
+    "semantic_input_digest": {"type": ["string", "null"]},
+    "contract_freeze": {"type": ["object", "null"]},
+    "evidence": {"type": "object"},
+    "provider_calls": {"type": "array", "items": {"type": "object"}},
+    "events": {"type": "array", "items": {"type": "object"}},
+    "merge": {"type": ["object", "null"]},
+    "cleanup": {"type": "array", "items": {"type": "object"}}
+  }
+}

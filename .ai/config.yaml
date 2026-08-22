@@ -1,4 +1,4 @@
-version: 0.1.1
+version: 0.2.0
 repository_first: true
 max_parallel_workers: 2
 repair_attempts: 2
@@ -13,21 +13,9 @@ feature_branch_prefix: feature
 task_branch_prefix: task
 database_mutating_tasks_serial: true
 main_merge: human_only
-states:
-  - PENDING
-  - READY
-  - RUNNING
-  - VALIDATING
-  - COMPLETED
-  - INTEGRATED
-  - DONE
-  - REPAIRING
-  - NEEDS_HUMAN_APPROVAL
-  - NEEDS_PRODUCT_DECISION
-  - NEEDS_ARCHITECTURE_DECISION
-  - BLOCKED_REPAIR_LIMIT
-  - BLOCKED_PROVIDER
-  - BLOCKED_SCOPE
-  - BLOCKED_INTEGRATION_CONFLICT
-  - BLOCKED_PROVIDER_BUDGET
-  - BLOCKED_CI
+states: [PLANNING, BUILDING, REVIEW, DONE]
+human_gates: [CONTRACT_FREEZE_REQUIRED, READY_FOR_HUMAN_REVIEW]
+default_independent_reviewer: qwen
+escalation_reviewer: grok
+environment_contract: .ai/environment.test.yaml
+future_spec_artifacts: [spec.md, plan.md, tasks.yaml, state.json, review.md]

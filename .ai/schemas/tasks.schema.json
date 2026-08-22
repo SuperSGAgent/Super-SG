@@ -4,8 +4,8 @@
   "required": ["version", "readiness", "feature", "tasks"],
   "additionalProperties": false,
   "properties": {
-    "version": {"const": "0.1.1"},
-    "readiness": {"enum": ["READY", "NOT_READY_FOR_EXECUTION"]},
+    "version": {"enum": ["0.1.1", "0.2.0"]},
+    "readiness": {"enum": ["READY", "NOT_READY_FOR_EXECUTION", "CONTRACT_REVIEW"]},
     "feature": {"$ref": "#/definitions/feature"},
     "tasks": {
       "type": "array",
