@@ -69,6 +69,15 @@ export function consumeProviderCall(state, provider, baseLimit) {
   state.provider_calls[provider] += 1;
 }
 
+export function repairCommitKey(backendId, qaAttempt) {
+  return `${backendId}-repair-${qaAttempt}`;
+}
+
+export function hasPendingRepair(state, backendId, qaId, qaReport) {
+  const attempt = state.attempts[qaId];
+  return qaReport?.result === "REQUEST_CHANGES" && attempt > 0 && !state.commits[repairCommitKey(backendId, attempt)];
+}
+
 export function buildImplementationPrompt(task, spec, plan, architect, repairReport = null) {
   return [
     `Execute ${task.id}: ${task.title} inside the provided isolated Git worktree.`,
@@ -338,6 +347,12 @@ export async function runLivePipeline({ repoRoot, aiRoot, document, models, prov
       ? JSON.parse(readFileSync(join(aiRoot, "artifacts", "qa", `${qa.id}-report.json`), "utf8"))
       : null;
     if (state.tasks[qa.id] !== "INTEGRATED") {
+      if (hasPendingRepair(state, backend.id, qa.id, qaReport)) {
+        const repairKey = repairCommitKey(backend.id, state.attempts[qa.id]);
+        state.commits[repairKey] = await runBackend(qaReport);
+        advanceTask(state, qa.id, "RUNNING");
+        atomicJson(statePath, state);
+      }
       advanceTask(state, qa.id, "READY");
       advanceTask(state, qa.id, "RUNNING");
       while (true) {
@@ -365,7 +380,8 @@ export async function runLivePipeline({ repoRoot, aiRoot, document, models, prov
       advanceTask(state, qa.id, "VALIDATING");
       advanceTask(state, qa.id, "REPAIRING");
       state.attempts[backend.id] += 1;
-      await runBackend(qaReport);
+      const repairKey = repairCommitKey(backend.id, state.attempts[qa.id]);
+      state.commits[repairKey] = await runBackend(qaReport);
       advanceTask(state, qa.id, "RUNNING");
       atomicJson(statePath, state);
       }
