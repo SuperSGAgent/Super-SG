@@ -7,7 +7,7 @@ import test from "node:test";
 import YAML from "yaml";
 import { buildWaves, repoRoot, validateArchitectReviewOperations, validateFeatureDocument } from "../orchestrator/devctl.mjs";
 import { architectReviewSchema, createAdapters, createReviewSchema, extractResponsesText, parseArchitectReview, parseQwenReport, parseResponsesSse } from "../orchestrator/adapters.mjs";
-import { assertTaskScope, buildImplementationPrompt, buildQaPrompt, buildReviewPrompt, createPipelineState, runLivePipeline } from "../orchestrator/live-runner.mjs";
+import { assertTaskScope, backendTestEnvironment, buildImplementationPrompt, buildQaPrompt, buildReviewPrompt, createPipelineState, runLivePipeline } from "../orchestrator/live-runner.mjs";
 import { normalizeRepoPath, validateChangedPaths, validateGrokArtifactOperations } from "../orchestrator/policy.mjs";
 import { readyTaskIds, RepairController, transition } from "../orchestrator/state-machine.mjs";
 
@@ -136,6 +136,15 @@ test("Codex implementation is writable only inside its isolated worktree", () =>
   const providers = YAML.parse(readFileSync(`${repoRoot}/.ai/providers.yaml`, "utf8"));
   assert.deepEqual(providers.providers.codex.command, ["exec", "--ephemeral", "--sandbox", "workspace-write"]);
   assert.equal(providers.providers.codex.command.includes("--dangerously-bypass-approvals-and-sandbox"), false);
+});
+
+test("runner backend validation uses the same explicit test environment as CI", () => {
+  const env = backendTestEnvironment({ TEST_DATABASE_URL: "postgresql+psycopg://test/contract", SECRET: "preserved" });
+  assert.equal(env.APP_ENV, "test");
+  assert.equal(env.DATABASE_URL, "postgresql+psycopg://test/contract");
+  assert.equal(env.FRONTEND_ORIGIN, "http://localhost:3000");
+  assert.equal(env.OPENAI_API_KEY, "");
+  assert.equal(env.SECRET, "preserved");
 });
 
 test("live runner initializes durable task state without starting work", () => {
