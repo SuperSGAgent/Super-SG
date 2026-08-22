@@ -1,0 +1,10 @@
+version: 0.2.0
+readiness: CONTRACT_REVIEW
+feature:
+  id: SPEC-002
+  branch: feature/SPEC-002-raw-listing-normalization
+  spec: specs/002-raw-listing-normalization/spec.md
+  plan: specs/002-raw-listing-normalization/plan.md
+tasks: []
+
+# BUILDING/REVIEW tasks intentionally remain empty until Human Contract Freeze.

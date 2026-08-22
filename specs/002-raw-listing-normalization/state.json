@@ -1,0 +1,40 @@
+{
+  "version": "0.2.0",
+  "spec_id": "SPEC-002",
+  "lifecycle": "PLANNING",
+  "gate": "CONTRACT_FREEZE_REQUIRED",
+  "current_blocker": null,
+  "head_sha": "af91bc1fe50702c368a3688b1939c74ae4edf708",
+  "semantic_input_digest": null,
+  "contract_freeze": null,
+  "evidence": {
+    "contract_validation": {
+      "result": "PASS",
+      "validated_at": "2026-08-22T15:26:48Z",
+      "proposed_semantic_input_digest": "4e0b53efce03db09e166eb2267b7c8a524bfecb5b766ffb4b7a4e8cb20af6916",
+      "spec_hash": "fd3515a5523c97126c788f7e0844104c2bd041c8fdd1ba42c6218c62194bd9ae",
+      "plan_hash": "99e9f2eb52e6ad2b2f0585df8fd1a2cd48e94a8959235727a9d52957ca958ac7",
+      "tasks_hash": "9f8a1ee18f52356315bf632e6bebaf6a0f77f125515a51a974165bd23142bd03",
+      "invariants": 15,
+      "scenarios": 14,
+      "traceability_rows": 15,
+      "uncovered_scenarios": 0
+    }
+  },
+  "provider_calls": [],
+  "events": [
+    {
+      "id": "cd972dd1-2b96-40a3-957e-4949a0ad6fb9",
+      "at": "2026-08-22T15:25:12.722Z",
+      "type": "SPEC_INITIALIZED"
+    },
+    {
+      "id": "ed3e724a-6a25-411a-9a5e-1fe75556f3b8",
+      "at": "2026-08-22T15:26:48Z",
+      "type": "CONTRACT_VALIDATION_PASSED",
+      "semantic_input_digest": "4e0b53efce03db09e166eb2267b7c8a524bfecb5b766ffb4b7a4e8cb20af6916"
+    }
+  ],
+  "merge": null,
+  "cleanup": []
+}
