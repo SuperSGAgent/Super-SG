@@ -132,6 +132,11 @@ test("QA and implementation roles have no cross-provider fallbacks", () => {
   assert.deepEqual(models.role_router.architect, { primary: "grok", fallback: null });
 });
 
+test("Qwen emits only its final QA response for strict report parsing", () => {
+  const providers = YAML.parse(readFileSync(`${repoRoot}/.ai/providers.yaml`, "utf8"));
+  assert.equal(providers.providers.qwen.output_format, "text");
+});
+
 test("Codex implementation is writable only inside its isolated worktree", () => {
   const providers = YAML.parse(readFileSync(`${repoRoot}/.ai/providers.yaml`, "utf8"));
   assert.deepEqual(providers.providers.codex.command, ["exec", "--ephemeral", "--sandbox", "workspace-write"]);

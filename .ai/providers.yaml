@@ -23,7 +23,9 @@ providers:
     adapter: qwen_cli
     executable: qwen
     authentication: token_plan_coding_plan_or_provider_api_key
-    output_format: json
+    # Emit only the final assistant response. Qwen's `json` mode includes the
+    # complete tool transcript and can be truncated before the QA report.
+    output_format: text
     approval_mode: plan
     default_timeout_minutes: 20
     max_session_turns: 20
