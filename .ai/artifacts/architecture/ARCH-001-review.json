@@ -123,6 +123,7 @@
       "Unit.id and Listing.id are independent stable UUIDs.",
       "listing.unit_id stays nullable and may later be assigned or reassigned by an audited process; observations remain keyed by listing_id.",
       "Preserve source_id plus external_listing_id when a source supplies an identifier. NULL external identifiers never participate in uniqueness and must not be treated as equal.",
+      "Different ListingSource rows may reuse the same external_listing_id because listing identity is scoped by source_id (Scenario I).",
       "Do not add uniqueness on partial Unit or Property attributes such as property_id+unit_number, property_id+bedrooms, postal_code, or address.",
       "Advertised claims retained on observations are available as later resolution features without rewriting core identity tables."
     ]
@@ -134,7 +135,7 @@
     "physical_delete": "A Listing with one or more observations cannot be physically deleted. Domain rule plus FK ON DELETE RESTRICT. History is never cascaded away.",
     "unlink_and_reassign": "Setting listing.unit_id to NULL or to another Unit must not modify, delete, or orphan observations (INV-010).",
     "current_state_consistency": "Single application operation record_listing_observation updates the approved Listing cache and inserts the Observation atomically. Transaction failure leaves neither cache nor history changed (INV-009, Scenario H).",
-    "acceptance": ["Scenario D: two prices remain two rows", "Scenario E: active then unavailable both remain queryable", "Scenario H: physical delete rejected; cache cannot diverge from the appended observation"]
+    "acceptance": ["Scenario D: two prices remain two rows", "Scenario E: active then unavailable both remain queryable", "Scenario H: physical delete rejected; cache cannot diverge from the appended observation", "Scenario J: an unchanged recapture still appends a distinct observation", "Duplicate observed_at values are deterministically ordered by created_at then id"]
   },
   "null_semantics": {
     "sql_null_means": "The fact is not established. NULL is not zero, false, SGD, available now, unfurnished, or one bathroom (INV-004, Scenario G).",
@@ -179,7 +180,7 @@
       "inline_hash": "raw_inline_payload IS NULL OR raw_content_sha256 IS NOT NULL"
     },
     "uniqueness": {
-      "listing_sources_natural_key": "UNIQUE (source_type, COALESCE(platform, '')) so one provider row exists per type/platform. This is not listing identity.",
+      "listing_sources_natural_key": "No natural-key uniqueness is frozen in SPEC-001. ListingSource identity is its UUID; multiple manual, user_import, or partner_feed sources are allowed.",
       "listings_external_id": "UNIQUE (source_id, external_listing_id) WHERE external_listing_id IS NOT NULL. Multiple NULL external_listing_id values are allowed and are not identical. Same source plus same external id is the same Listing; a new observation records change. A new external id is a new Listing.",
       "explicitly_rejected": [
         "UNIQUE (property_id, unit_number)",
@@ -195,7 +196,7 @@
         "listings (unit_id)",
         "listings (source_id)",
         "partial unique listings (source_id, external_listing_id) WHERE external_listing_id IS NOT NULL",
-        "listing_observations (listing_id, observed_at DESC, id DESC)"
+        "listing_observations (listing_id, observed_at DESC, created_at DESC, id DESC)"
       ],
       "rejected_as_speculative": ["properties (postal_code)", "listings (status)", "listings (asking_rent)"]
     },
@@ -221,9 +222,9 @@
   },
   "migration_ownership": {
     "single_history": "PostgreSQL has one authoritative ordered DDL history for these domain tables.",
-    "owner": "Alembic in the existing Python/uv API project (INV-007).",
+    "owner": "Alembic in the existing Python/uv API project is the only application schema migration source of truth (INV-007). SQLAlchemy is the ORM.",
     "approved_location": "apps/api/alembic/ including env.py and versions/. Create Alembic configuration in BE-001 if it is not already committed. Do not introduce a second migration framework.",
-    "supabase_migrations": "Do not hand-author parallel CREATE TABLE or ALTER for properties, units, listing_sources, listings, or listing_observations under supabase/migrations. Existing Supabase SQL remains only for platform objects already owned there. If deployment currently applies only supabase/migrations, BE-001 must wire a single apply path that uses Alembic as the domain DDL source.",
+    "supabase_migrations": "Supabase Local is the PostgreSQL, Auth, and Storage runtime. Do not manage the same application schema change through both Alembic and supabase/migrations. Future Supabase-specific RLS, function, or policy ownership requires a separate ADR.",
     "upgrade": "Must apply cleanly to an empty database. Order: tables, check constraints, foreign keys, indexes and partial unique indexes, observation immutability trigger.",
     "rollback": "Downgrade is required and tested for empty and development databases. After any environment contains real listing or observation rows, repair is forward-fix only. Downgrades that drop history tables are forbidden against non-empty observation data.",
     "safety": "Revisions must not backfill invented defaults. Adding NOT NULL without a true historical value is forbidden."
@@ -239,7 +240,7 @@
     "inv_008": "Business and domain logic must not live in FastAPI route handlers."
   },
   "test_contract": {
-    "must_demonstrate": ["Scenarios A through H", "INV-001 through INV-010"],
+    "must_demonstrate": ["Scenarios A through J", "INV-001 through INV-012"],
     "focus": [
       "Unknown fields remain NULL and are not defaulted",
       "Multiple listings per unit and distinct units in one property",
@@ -247,6 +248,11 @@
       "Provenance traversal from an asking-rent fact to source and observation or raw reference",
       "Observation immutability and rejected physical listing delete",
       "Transactional cache update with observation append",
+      "Independent Property, Unit, and Listing identity",
+      "Different ListingSource rows may reuse an external_listing_id",
+      "Unchanged recaptures remain append-oriented observations",
+      "Duplicate observed_at values use deterministic (observed_at, created_at, id) ordering",
+      "PostgreSQL migration/history tests run in required CI and cannot silently skip",
       "Migration upgrade on empty schema and empty-db downgrade or documented forward-fix"
     ]
   },
@@ -255,11 +261,10 @@
     "product_questions_q1_q5": "Resolved 2026-08-22. This review applies the approved options and does not change entity meaning, acceptance behavior, or provenance honesty.",
     "new_product_decisions_required": false,
     "residual_followups_non_blocking": [
-      "Optional ADR under docs/adr/ recording Alembic as domain DDL owner versus Supabase SQL after BE confirms repository wiring",
       "Future privacy/retention SPEC for raw-payload legal windows",
       "Future Entity Resolution SPEC for matching, provisional units, and audited reassignment",
       "Future taxonomy SPEC if room rentals or furnishing/lease-term enums become required"
     ],
-    "execution_readiness": "Contract is frozen for BE-001. SPEC-001 remains not ready to execute until the formal implementation gate opens. This review does not authorize code changes or devctl run implementation."
+    "execution_readiness": "Pipeline implementation and automated reviews are complete. SPEC-001 is at the Human Approval Gate; Draft PR #2 remains OPEN and must not be merged automatically."
   }
 }
