@@ -2,6 +2,99 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
+export function parseJsonObject(text, label = "provider output") {
+  let value;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    throw new Error(`${label} is not valid JSON`);
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error(`${label} must be a JSON object`);
+  return value;
+}
+
+export function extractResponsesText(body) {
+  const pieces = [];
+  for (const item of body.output ?? []) {
+    for (const content of item.content ?? []) {
+      if ((content.type === "output_text" || content.type === "text") && typeof content.text === "string") pieces.push(content.text);
+    }
+  }
+  if (pieces.length === 0 && typeof body.output_text === "string") pieces.push(body.output_text);
+  if (pieces.length === 0) throw new Error("xAI response contains no output text");
+  return pieces.join("\n");
+}
+
+export function parseResponsesSse(text) {
+  const pieces = [];
+  for (const block of text.replace(/\r\n/g, "\n").split("\n\n")) {
+    const payload = block.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trimStart()).join("\n");
+    if (!payload || payload === "[DONE]") continue;
+    const event = parseJsonObject(payload, "xAI stream event");
+    if (event.type === "response.output_text.delta" && typeof event.delta === "string") pieces.push(event.delta);
+    if (event.type === "error" || event.type === "response.failed") throw new Error(`xAI stream failed: ${event.error?.message ?? event.response?.error?.message ?? "unknown error"}`);
+  }
+  if (pieces.length === 0) throw new Error("xAI stream contains no output text");
+  return pieces.join("");
+}
+
+async function readResponsesStream(body) {
+  if (!body) throw new Error("xAI stream response has no body");
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let encoded = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    encoded += decoder.decode(value, { stream: true });
+  }
+  encoded += decoder.decode();
+  return parseResponsesSse(encoded);
+}
+
+function formatFetchError(error) {
+  const details = [error?.message, error?.cause?.code, error?.cause?.message].filter(Boolean);
+  return [...new Set(details)].join(" | ") || "unknown fetch error";
+}
+
+export const architectReviewSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["result", "summary", "contract_decisions", "concerns", "artifact_operations"],
+  properties: {
+    result: { enum: ["APPROVE", "REQUEST_CHANGES", "NEEDS_PRODUCT_DECISION", "NEEDS_ARCHITECTURE_DECISION"] },
+    summary: { type: "string" },
+    contract_decisions: { type: "array", items: { type: "string" } },
+    concerns: { type: "array", items: { type: "string" } },
+    artifact_operations: {
+      type: "array",
+      minItems: 1,
+      maxItems: 1,
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["operation", "path", "content"],
+        properties: {
+          operation: { enum: ["create", "update"] },
+          path: { const: ".ai/artifacts/architecture/ARCH-001-review.json" },
+          content: { type: "string" },
+        },
+      },
+    },
+  },
+};
+
+export function parseArchitectReview(text) {
+  const value = parseJsonObject(text, "architect review");
+  const results = new Set(["APPROVE", "REQUEST_CHANGES", "NEEDS_PRODUCT_DECISION", "NEEDS_ARCHITECTURE_DECISION"]);
+  if (!results.has(value.result)) throw new Error("architect review has an invalid result");
+  if (typeof value.summary !== "string" || !value.summary.trim()) throw new Error("architect review requires a summary");
+  if (!Array.isArray(value.contract_decisions) || !Array.isArray(value.concerns) || !Array.isArray(value.artifact_operations)) {
+    throw new Error("architect review requires contract_decisions, concerns, and artifact_operations arrays");
+  }
+  return value;
+}
+
 function commandResult(command, args, options = {}) {
   const result = spawnSync(command, args, {
     cwd: options.cwd,
@@ -49,6 +142,7 @@ export class AgentAdapter {
       stdout: raw.stdout ?? "",
       stderr: raw.stderr ?? "",
       artifact_operations: raw.artifact_operations ?? [],
+      structured_output: raw.structured_output ?? null,
     };
   }
 }
@@ -127,7 +221,9 @@ export class GrokAdapter extends AgentAdapter {
     this.runs.set(runId, { kill: () => controller.abort() });
     const timeout = setTimeout(() => controller.abort(), task.execution.timeout_minutes * 60_000);
     try {
-      const response = await fetch(`${baseUrl}${this.config.endpoint}`, {
+      let response;
+      try {
+        response = await fetch(`${baseUrl}${this.config.endpoint}`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${process.env.XAI_API_KEY}`,
@@ -136,11 +232,34 @@ export class GrokAdapter extends AgentAdapter {
         body: JSON.stringify({
           model: process.env.XAI_MODEL,
           input: context,
+          stream: true,
+          reasoning: { effort: "medium" },
+          max_output_tokens: 6_000,
+          text: {
+            format: { type: "json_schema", name: "architect_review", strict: true, schema: architectReviewSchema },
+          },
         }),
         signal: controller.signal,
+        });
+      } catch (error) {
+        return this.normalizeResult({ ok: false, exitCode: 1, stdout: "", stderr: formatFetchError(error) });
+      }
+      if (!response.ok) return this.normalizeResult({ ok: false, exitCode: 1, stdout: "", stderr: await response.text() });
+      let outputText;
+      try {
+        outputText = await readResponsesStream(response.body);
+      } catch (error) {
+        return this.normalizeResult({ ok: false, exitCode: 1, stdout: "", stderr: formatFetchError(error) });
+      }
+      const structured = parseArchitectReview(outputText);
+      return this.normalizeResult({
+        ok: true,
+        exitCode: 0,
+        stdout: outputText,
+        stderr: "",
+        structured_output: structured,
+        artifact_operations: structured.artifact_operations,
       });
-      const body = await response.text();
-      return this.normalizeResult({ ok: response.ok, exitCode: response.ok ? 0 : 1, stdout: body, stderr: response.ok ? "" : body });
     } finally {
       clearTimeout(timeout);
       this.runs.delete(runId);
