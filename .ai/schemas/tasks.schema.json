@@ -5,7 +5,7 @@
   "additionalProperties": false,
   "properties": {
     "version": {"enum": ["0.1.1", "0.2.0"]},
-    "readiness": {"enum": ["READY", "NOT_READY_FOR_EXECUTION", "CONTRACT_REVIEW"]},
+    "readiness": {"enum": ["READY", "NOT_READY_FOR_EXECUTION", "CONTRACT_REVIEW", "BUILDING_READY"]},
     "feature": {"$ref": "#/definitions/feature"},
     "tasks": {
       "type": "array",
