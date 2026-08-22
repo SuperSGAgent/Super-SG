@@ -1,0 +1,186 @@
+import { execFileSync } from "node:child_process";
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import { createAdapters, parseQwenReport } from "./adapters.mjs";
+import { appendEvent, recordProviderCall, transitionLean } from "./lean-framework.mjs";
+import { validateChangedPaths } from "./policy.mjs";
+
+function command(name, args, cwd) {
+  return execFileSync(name, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 30_000, env: process.env }).trim();
+}
+
+function atomicJson(path, value) {
+  const temporary = `${path}.${process.pid}.${Date.now()}.tmp`;
+  writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, { mode: 0o600 });
+  renameSync(temporary, path);
+}
+
+function changedPaths(worktree) {
+  return [
+    ...command("git", ["diff", "--name-only"], worktree).split("\n"),
+    ...command("git", ["ls-files", "--others", "--exclude-standard"], worktree).split("\n"),
+  ].filter(Boolean).sort();
+}
+
+function taskPrompt(task, loaded, state, repoRoot) {
+  const spec = readFileSync(join(repoRoot, loaded.document.feature.spec), "utf8");
+  const plan = readFileSync(join(repoRoot, loaded.document.feature.plan), "utf8");
+  const scope = state.contract_freeze.manifest;
+  const common = [
+    `Execute ${task.id}: ${task.title}.`,
+    `Frozen semantic input: ${state.semantic_input_digest}.`,
+    `Invariants: ${scope.invariants.join(", ")}.`,
+    `Scenarios: ${scope.scenarios.join(", ")}.`,
+    `Allowed paths: ${[...task.scope.allowed, ...(task.scope.generated ?? [])].join(", ")}.`,
+    `Forbidden paths: ${task.scope.forbidden.join(", ")}.`,
+    `SPEC:\n${spec}`,
+    `PLAN:\n${plan}`,
+  ];
+  if (task.role.primary === "reviewer") {
+    common.splice(1, 0,
+      "Perform one independent read-only review of the exact current HEAD. Do not edit files or run shell commands.",
+      "Return JSON only with result, summary, failures. result must be PASS, REQUEST_CHANGES, NEEDS_PRODUCT_DECISION, or NEEDS_ARCHITECTURE_DECISION.",
+    );
+  } else {
+    common.splice(1, 0, "Implement only this frozen contract. Do not commit, push, merge, or edit outside task scope. Run relevant deterministic tests.");
+  }
+  return common.join("\n\n");
+}
+
+function defaultPreflight(adapter, task) {
+  const health = adapter.healthcheck();
+  if (!health.cli || !health.authenticated) throw new Error(`${task.id} provider preflight failed: ${health.detail}`);
+}
+
+function createTaskWorktree(repoRoot, root, document, task, provider, attempt) {
+  const suffix = `${process.pid}-${Date.now()}`;
+  const branch = `task/${document.feature.id}-${task.id}-${provider}-${attempt}-${suffix}`;
+  const path = join(root, document.feature.id, `${task.id.toLowerCase()}-${provider}-${suffix}`);
+  mkdirSync(dirname(path), { recursive: true });
+  command("git", ["worktree", "add", "-b", branch, path, "HEAD"], repoRoot);
+  return { branch, path };
+}
+
+function removeTaskWorktree(repoRoot, worktree) {
+  try { command("git", ["worktree", "remove", "--force", worktree.path], repoRoot); } catch {}
+  try { command("git", ["branch", "-D", worktree.branch], repoRoot); } catch {}
+}
+
+function commitAndIntegrate(repoRoot, worktree, task) {
+  command("git", ["add", "-A"], worktree.path);
+  command("git", ["commit", "-m", `feat: execute ${task.id}`], worktree.path);
+  const commit = command("git", ["rev-parse", "HEAD"], worktree.path);
+  command("git", ["cherry-pick", commit], repoRoot);
+  return command("git", ["rev-parse", "HEAD"], repoRoot);
+}
+
+function persistStateCommit(repoRoot, statePath, taskId) {
+  const repoPath = relative(repoRoot, statePath);
+  command("git", ["add", repoPath], repoRoot);
+  command("git", ["commit", "-m", `chore: record ${taskId} pipeline evidence`], repoRoot);
+  return command("git", ["rev-parse", "HEAD"], repoRoot);
+}
+
+export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, providers, config, hooks = {} }) {
+  const statePath = loaded.statePath;
+  const lockPath = `${statePath}.runner.lock`;
+  let lock;
+  try { lock = openSync(lockPath, "wx"); } catch { throw new Error(`Another Lean runner is active for ${loaded.document.feature.id}`); }
+  let state = plan.state;
+  try {
+    const branch = command("git", ["branch", "--show-current"], repoRoot);
+    if (branch !== loaded.document.feature.branch) throw new Error(`Lean execution must run on ${loaded.document.feature.branch}`);
+    if (command("git", ["status", "--porcelain", "--untracked-files=no"], repoRoot)) throw new Error("Tracked working tree must be clean before Lean execution");
+    const taskId = plan.next[0];
+    if (!taskId) {
+      if (state.lifecycle === "BUILDING") {
+        state = transitionLean(state, "REVIEW", { reason: "BUILDING_DAG_INTEGRATED" });
+        atomicJson(statePath, state);
+        persistStateCommit(repoRoot, statePath, "BUILDING-DAG");
+      }
+      return { state, dispatched: false, next: null };
+    }
+    const task = loaded.document.tasks.find((candidate) => candidate.id === taskId);
+    const provider = models.role_router[task.role.primary]?.primary;
+    if (!provider || !providers.providers[provider]) throw new Error(`${task.id} has no configured provider`);
+    const adapter = (hooks.createAdapters ?? createAdapters)(providers.providers)[provider];
+    (hooks.preflight ?? defaultPreflight)(adapter, task);
+    const attempts = state.provider_calls.filter((event) => event.task === task.id && event.billable_dispatch).length;
+    const limit = config.provider_call_limits[provider];
+    if (attempts >= limit) throw new Error(`${provider} call budget exceeded for ${task.id}`);
+    state = recordProviderCall({ ...state, current_blocker: null }, {
+      spec_id: state.spec_id, task: task.id, role: task.role.primary, provider,
+      purpose: task.role.primary === "reviewer" ? "independent review" : "implementation",
+      attempt: attempts, semantic_input_hash: state.semantic_input_digest, billable_dispatch: true,
+      transport: "DISPATCHED", parse: "PENDING", accepted_result: "PENDING",
+    });
+    state = appendEvent(state, { type: "TASK_DISPATCHED", task: task.id, provider, attempt: attempts });
+    atomicJson(statePath, state);
+
+    if (task.role.primary === "reviewer") {
+      const reviewedHead = command("git", ["rev-parse", "HEAD"], repoRoot);
+      const result = await adapter.run(task, taskPrompt(task, loaded, state, repoRoot), repoRoot);
+      if (!result.ok) throw new Error(`${provider} provider failed: ${result.stderr || result.stdout}`);
+      const report = parseQwenReport(result.stdout);
+      state = recordProviderCall(state, {
+        spec_id: state.spec_id, task: task.id, role: task.role.primary, provider,
+        purpose: "independent review result", attempt: attempts, semantic_input_hash: state.semantic_input_digest,
+        billable_dispatch: false, transport: "PASS", parse: "PASS", accepted_result: report.result,
+      });
+      if (report.result !== "PASS") throw Object.assign(new Error(`Independent review ${report.result}: ${report.summary}`), { reviewResult: report.result });
+      state.evidence = { ...state.evidence, integrated_tasks: [...new Set([...(state.evidence.integrated_tasks ?? []), task.id])], independent_review: { result: "PASS", provider, head_sha: reviewedHead, semantic_input_digest: state.semantic_input_digest, summary: report.summary } };
+      state = appendEvent(state, { type: "TASK_INTEGRATED", task: task.id, provider, reviewed_head_sha: reviewedHead });
+      if (loaded.document.tasks.every((candidate) => state.evidence.integrated_tasks.includes(candidate.id))) {
+        state = transitionLean(state, "REVIEW", { reason: "BUILDING_AND_INDEPENDENT_REVIEW_INTEGRATED" });
+      }
+      writeFileSync(join(loaded.directory, "review.md"), [
+        `# ${state.spec_id} Independent Review`,
+        "",
+        `Result: ${report.result}`,
+        `Provider: ${provider}`,
+        `Reviewed HEAD: ${reviewedHead}`,
+        `Semantic input: ${state.semantic_input_digest}`,
+        "",
+        report.summary,
+        "",
+      ].join("\n"));
+      atomicJson(statePath, state);
+      command("git", ["add", relative(repoRoot, statePath), relative(repoRoot, join(loaded.directory, "review.md"))], repoRoot);
+      command("git", ["commit", "-m", `docs: record ${task.id} independent review`], repoRoot);
+      return { state, dispatched: true, task: task.id, provider, result: report.result };
+    }
+
+    const worktree = createTaskWorktree(repoRoot, join(aiRoot, "worktrees"), loaded.document, task, provider, attempts);
+    try {
+      const before = command("git", ["rev-parse", "HEAD"], worktree.path);
+      const result = await adapter.run(task, taskPrompt(task, loaded, state, repoRoot), worktree.path);
+      if (!result.ok) throw new Error(`${provider} provider failed: ${result.stderr || result.stdout}`);
+      if (command("git", ["rev-parse", "HEAD"], worktree.path) !== before) throw new Error("Provider must not create commits; runner owns integration history");
+      const changes = changedPaths(worktree.path);
+      const policy = validateChangedPaths(task, changes);
+      if (!changes.length || !policy.ok) throw new Error(`${task.id} scope validation failed: ${(policy.violations ?? []).join(", ") || "no changes"}`);
+      await (hooks.validateTask ?? (() => {}))(task, worktree.path);
+      const integratedHead = commitAndIntegrate(repoRoot, worktree, task);
+      state = recordProviderCall(state, {
+        spec_id: state.spec_id, task: task.id, role: task.role.primary, provider,
+        purpose: "implementation result", attempt: attempts, semantic_input_hash: state.semantic_input_digest,
+        billable_dispatch: false, transport: "PASS", parse: "NOT_APPLICABLE", accepted_result: "INTEGRATED",
+      });
+      state.evidence = { ...state.evidence, integrated_tasks: [...new Set([...(state.evidence.integrated_tasks ?? []), task.id])], task_commits: { ...(state.evidence.task_commits ?? {}), [task.id]: integratedHead } };
+      state = appendEvent(state, { type: "TASK_INTEGRATED", task: task.id, provider, head_sha: integratedHead });
+      state.head_sha = integratedHead;
+      atomicJson(statePath, state);
+      persistStateCommit(repoRoot, statePath, task.id);
+      return { state, dispatched: true, task: task.id, provider, result: "INTEGRATED" };
+    } finally {
+      removeTaskWorktree(repoRoot, worktree);
+    }
+  } catch (error) {
+    state = appendEvent({ ...state, current_blocker: { code: "BLOCKED_PIPELINE_EXECUTION", message: error.message, detected_at: new Date().toISOString() } }, { type: "PIPELINE_EXECUTION_BLOCKED", message: error.message });
+    atomicJson(statePath, state);
+    throw error;
+  } finally {
+    if (lock !== undefined) closeSync(lock);
+    if (existsSync(lockPath)) unlinkSync(lockPath);
+  }
+}

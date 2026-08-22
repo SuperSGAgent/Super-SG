@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import YAML from "yaml";
 import { loadFeatureDocument, leanResumePlan, validateLeanBuildingDocument } from "../orchestrator/devctl.mjs";
 import { completeFromHumanMerge, contractDelta, contractManifest, createLeanState, evidenceKey, freezeContract, providerPreflight, readyForHumanReview, recordCleanup, recordProviderCall, reusableEvidence, reviewScope, routeReviewer, transitionLean } from "../orchestrator/lean-framework.mjs";
+import { runLeanPipeline } from "../orchestrator/lean-runner.mjs";
 
 const spec = `# Objective\nShip one thing.\n## Scope\nIncluded.\n## Invariants\n### INV-001 Identity\nStable.\n## Scenarios\n### SCN-001 Create\nWorks.\n## Out of Scope\nNo UI.\n`;
 const validation = contractManifest(spec, "# Plan\nPlan", "version: 0.2.0");
@@ -102,6 +104,52 @@ test("qualification: real future-SPEC path loads, validates, dry-runs, and resum
     const completed = { ...state, evidence: { integrated_tasks: ["BUILD-001"] } };
     writeFileSync(join(directory, "state.json"), JSON.stringify(completed));
     assert.deepEqual(leanResumePlan(loadFeatureDocument("SPEC-999", root)).next, ["REVIEW-001"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("qualification: formal future-SPEC resume dispatches and integrates the next BUILDING task exactly once", async () => {
+  const root = mkdtempSync(join(tmpdir(), "lean-formal-dispatch-"));
+  const directory = join(root, "specs", "999-smoke");
+  const aiRoot = join(root, ".ai");
+  mkdirSync(directory, { recursive: true });
+  mkdirSync(join(aiRoot, "worktrees"), { recursive: true });
+  const git = (args, cwd = root) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  const feature = { id: "SPEC-999", branch: "feature/SPEC-999-smoke", spec: "specs/999-smoke/spec.md", plan: "specs/999-smoke/plan.md" };
+  const task = (id, role, dependencies, allowed) => ({ id, title: id, type: role === "reviewer" ? "review" : "backend", feature, role: { primary: role }, risk: "R1", dependencies, execution: { mode: role === "reviewer" ? "human_gated" : "automated", timeout_minutes: 10, database_mutating: role === "backend" }, scope: { allowed, forbidden: ["specs/999-smoke/spec.md"] }, budget: { repair_attempts: 2 }, gate: { human_required_on: role === "reviewer" ? ["feature_merge"] : [] } });
+  writeFileSync(join(directory, "spec.md"), spec);
+  writeFileSync(join(directory, "plan.md"), "# Plan");
+  writeFileSync(join(directory, "review.md"), "# Review");
+  writeFileSync(join(directory, "tasks.yaml"), YAML.stringify({ version: "0.2.0", readiness: "BUILDING_READY", feature, tasks: [task("BUILD-001", "backend", [], ["output.txt"]), task("REVIEW-001", "reviewer", ["BUILD-001"], ["specs/999-smoke/review.md"])] }));
+  const state = { ...createLeanState("SPEC-999", "head"), lifecycle: "BUILDING", gate: null, semantic_input_digest: "digest", contract_freeze: { decision: "APPROVED", manifest: { invariants: ["INV-001"], scenarios: ["SCN-001"] } }, evidence: { integrated_tasks: [] } };
+  writeFileSync(join(directory, "state.json"), JSON.stringify(state));
+  git(["init", "-b", "feature/SPEC-999-smoke"]);
+  git(["config", "user.name", "Framework Smoke"]);
+  git(["config", "user.email", "framework@example.invalid"]);
+  git(["add", "."]);
+  git(["commit", "-m", "fixture"]);
+  const adapters = {
+    codex: { healthcheck: () => ({ cli: true, authenticated: true }), run: async (_task, _prompt, worktree) => { writeFileSync(join(worktree, "output.txt"), "built\n"); return { ok: true, stdout: "done", stderr: "" }; } },
+    qwen: { healthcheck: () => ({ cli: true, authenticated: true }), run: async () => ({ ok: true, stdout: JSON.stringify({ result: "PASS", summary: "Exact-HEAD review passed.", failures: [] }), stderr: "" }) },
+  };
+  try {
+    let loaded = loadFeatureDocument("SPEC-999", root);
+    const result = await runLeanPipeline({ repoRoot: root, aiRoot, loaded, plan: leanResumePlan(loaded), models: { role_router: { backend: { primary: "codex" }, reviewer: { primary: "qwen" } } }, providers: { providers: { codex: {} } }, config: { provider_call_limits: { codex: 1 }, worktree_root: ".ai/worktrees" }, hooks: { createAdapters: () => adapters, preflight: () => {}, validateTask: () => {} } });
+    assert.equal(result.task, "BUILD-001");
+    assert.equal(readFileSync(join(root, "output.txt"), "utf8"), "built\n");
+    loaded = loadFeatureDocument("SPEC-999", root);
+    assert.deepEqual(leanResumePlan(loaded).next, ["REVIEW-001"]);
+    assert.equal(JSON.parse(readFileSync(join(directory, "state.json"), "utf8")).provider_calls.filter((event) => event.task === "BUILD-001" && event.billable_dispatch).length, 1);
+    assert.equal(git(["status", "--porcelain", "--untracked-files=no"]), "");
+    const reviewResult = await runLeanPipeline({ repoRoot: root, aiRoot, loaded, plan: leanResumePlan(loaded), models: { role_router: { backend: { primary: "codex" }, reviewer: { primary: "qwen" } } }, providers: { providers: { codex: {}, qwen: {} } }, config: { provider_call_limits: { codex: 1, qwen: 1 }, worktree_root: ".ai/worktrees" }, hooks: { createAdapters: () => adapters, preflight: () => {} } });
+    assert.equal(reviewResult.result, "PASS");
+    const reviewedState = JSON.parse(readFileSync(join(directory, "state.json"), "utf8"));
+    assert.equal(reviewedState.lifecycle, "REVIEW");
+    assert.deepEqual(reviewedState.evidence.integrated_tasks, ["BUILD-001", "REVIEW-001"]);
+    assert.equal(reviewedState.provider_calls.filter((event) => event.task === "REVIEW-001" && event.billable_dispatch).length, 1);
+    assert.match(readFileSync(join(directory, "review.md"), "utf8"), /Exact-HEAD review passed/);
+    assert.equal(git(["status", "--porcelain", "--untracked-files=no"]), "");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
