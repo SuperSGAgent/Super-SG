@@ -225,6 +225,12 @@ function advanceTask(state, taskId, next) {
   state.updated_at = new Date().toISOString();
 }
 
+export function resumeQaAfterRepair(state, qaId) {
+  if (state.tasks[qaId] === "PENDING") advanceTask(state, qaId, "READY");
+  if (state.tasks[qaId] === "READY" || state.tasks[qaId] === "REPAIRING") advanceTask(state, qaId, "RUNNING");
+  if (state.tasks[qaId] !== "RUNNING") throw new Error(`Cannot resume ${qaId} after repair from ${state.tasks[qaId]}`);
+}
+
 function blockPipeline(state, next, statePath, error) {
   state.state = next;
   state.error = error.message;
@@ -350,11 +356,11 @@ export async function runLivePipeline({ repoRoot, aiRoot, document, models, prov
       if (hasPendingRepair(state, backend.id, qa.id, qaReport)) {
         const repairKey = repairCommitKey(backend.id, state.attempts[qa.id]);
         state.commits[repairKey] = await runBackend(qaReport);
-        advanceTask(state, qa.id, "RUNNING");
+        resumeQaAfterRepair(state, qa.id);
         atomicJson(statePath, state);
       }
       advanceTask(state, qa.id, "READY");
-      advanceTask(state, qa.id, "RUNNING");
+      resumeQaAfterRepair(state, qa.id);
       while (true) {
       const attemptNumber = state.attempts[qa.id];
       const worktree = createWorktree(repoRoot, worktreeRoot, document, qa, "qwen", attemptNumber);
