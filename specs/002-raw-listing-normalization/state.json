@@ -1,7 +1,7 @@
 {
   "version": "0.2.0",
   "spec_id": "SPEC-002",
-  "lifecycle": "BUILDING",
+  "lifecycle": "REVIEW",
   "gate": null,
   "current_blocker": null,
   "head_sha": "85ccda41bd7460c10e4dc624f8fb983f04c96763",
@@ -86,10 +86,18 @@
       }
     ],
     "integrated_tasks": [
-      "BUILD-001"
+      "BUILD-001",
+      "REVIEW-001"
     ],
     "task_commits": {
       "BUILD-001": "85ccda41bd7460c10e4dc624f8fb983f04c96763"
+    },
+    "independent_review": {
+      "result": "PASS",
+      "provider": "qwen",
+      "head_sha": "e17ce026adccf8a00607e66b3ae48da3a8dcdfc0",
+      "semantic_input_digest": "593a75ec06d7abdb7a60d7bdba59631d1d91f6ba1d1466638b7377d4802dadbb",
+      "summary": "All 15 invariants (INV-001 through INV-015) are correctly implemented and all 14 scenarios (SCN-001 through SCN-014) are covered by code with test evidence for most. The domain layer provides pure deterministic normalization with explicit field statuses (PRESENT/MISSING/AMBIGUOUS/INVALID), stable issue codes, and rule-set provenance (spec-002-v1). The service layer correctly enforces source authorization, source-scoped Listing identity, no silent inference, no entity resolution claims, append-only Observations, and atomic rejection-before-persistence. The Alembic migration adds only approved normalization provenance columns (no raw payload persistence) with a guarded downgrade. PostgreSQL integration tests verify independent identities, rejection side-effect freedom, observation append-on-unchanged-content, duplicate-timestamp ordering, and transaction rollback. Minor observation: no dedicated integration test for SCN-005 (existing identities supplied end-to-end) or the SOURCE.UNAUTHORIZED_PROVENANCE rejection path, but the code paths are correctly implemented."
     }
   },
   "provider_calls": [
@@ -122,6 +130,36 @@
       "transport": "PASS",
       "parse": "NOT_APPLICABLE",
       "accepted_result": "INTEGRATED"
+    },
+    {
+      "call_id": "79b6b7af-c765-4c2b-9ff0-a434e9f40eb7",
+      "timestamp": "2026-08-22T16:36:17.409Z",
+      "spec_id": "SPEC-002",
+      "task": "REVIEW-001",
+      "role": "reviewer",
+      "provider": "qwen",
+      "purpose": "independent review",
+      "attempt": 0,
+      "semantic_input_hash": "593a75ec06d7abdb7a60d7bdba59631d1d91f6ba1d1466638b7377d4802dadbb",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING"
+    },
+    {
+      "call_id": "fb602c7a-3022-4a84-b117-431d37999ec2",
+      "timestamp": "2026-08-22T16:39:12.100Z",
+      "spec_id": "SPEC-002",
+      "task": "REVIEW-001",
+      "role": "reviewer",
+      "provider": "qwen",
+      "purpose": "independent review result",
+      "attempt": 0,
+      "semantic_input_hash": "593a75ec06d7abdb7a60d7bdba59631d1d91f6ba1d1466638b7377d4802dadbb",
+      "billable_dispatch": false,
+      "transport": "PASS",
+      "parse": "PASS",
+      "accepted_result": "PASS"
     }
   ],
   "events": [
@@ -193,6 +231,30 @@
       "task": "BUILD-001",
       "provider": "codex",
       "head_sha": "85ccda41bd7460c10e4dc624f8fb983f04c96763"
+    },
+    {
+      "id": "cc175d30-2c56-4f1e-900a-eb2c966110c9",
+      "at": "2026-08-22T16:36:17.412Z",
+      "type": "TASK_DISPATCHED",
+      "task": "REVIEW-001",
+      "provider": "qwen",
+      "attempt": 0
+    },
+    {
+      "id": "7b306c1a-a96b-4130-b70a-1a12200a4f5c",
+      "at": "2026-08-22T16:39:12.100Z",
+      "type": "TASK_INTEGRATED",
+      "task": "REVIEW-001",
+      "provider": "qwen",
+      "reviewed_head_sha": "e17ce026adccf8a00607e66b3ae48da3a8dcdfc0"
+    },
+    {
+      "id": "d6850073-7945-4128-b77f-7f9a71320c40",
+      "at": "2026-08-22T16:39:12.100Z",
+      "type": "LIFECYCLE_TRANSITION",
+      "from": "BUILDING",
+      "to": "REVIEW",
+      "reason": "BUILDING_AND_INDEPENDENT_REVIEW_INTEGRATED"
     }
   ],
   "merge": null,

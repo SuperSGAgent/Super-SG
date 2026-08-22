@@ -1,9 +1,8 @@
-# SPEC-002 Human Review
+# SPEC-002 Independent Review
 
-Review type: Human Contract Review
+Result: PASS
+Provider: qwen
+Reviewed HEAD: e17ce026adccf8a00607e66b3ae48da3a8dcdfc0
+Semantic input: 593a75ec06d7abdb7a60d7bdba59631d1d91f6ba1d1466638b7377d4802dadbb
 
-Status: CONTRACT FROZEN — BUILDING READY
-
-The Product Owner approved the executable plan and BUILDING DAG at semantic input digest `593a75ec06d7abdb7a60d7bdba59631d1d91f6ba1d1466638b7377d4802dadbb`, bound to review HEAD `6759bf7c9c9bc2a41062b16292fc1a624924668d`.
-
-Validated execution order: `BUILD-001` then `REVIEW-001`.
+All 15 invariants (INV-001 through INV-015) are correctly implemented and all 14 scenarios (SCN-001 through SCN-014) are covered by code with test evidence for most. The domain layer provides pure deterministic normalization with explicit field statuses (PRESENT/MISSING/AMBIGUOUS/INVALID), stable issue codes, and rule-set provenance (spec-002-v1). The service layer correctly enforces source authorization, source-scoped Listing identity, no silent inference, no entity resolution claims, append-only Observations, and atomic rejection-before-persistence. The Alembic migration adds only approved normalization provenance columns (no raw payload persistence) with a guarded downgrade. PostgreSQL integration tests verify independent identities, rejection side-effect freedom, observation append-on-unchanged-content, duplicate-timestamp ordering, and transaction rollback. Minor observation: no dedicated integration test for SCN-005 (existing identities supplied end-to-end) or the SOURCE.UNAUTHORIZED_PROVENANCE rejection path, but the code paths are correctly implemented.
