@@ -74,16 +74,50 @@ export function buildWaves(tasks) {
   return waves;
 }
 
-function featurePath(featureId) {
+function legacyFeaturePath(featureId) {
   return join(aiRoot, "features", featureId, "tasks.yaml");
 }
 
-function findLeanSpecDir(featureId) {
-  const specsRoot = join(repoRoot, "specs");
+export function findLeanSpecDir(featureId, root = repoRoot) {
+  const specsRoot = join(root, "specs");
   const prefix = featureId.replace("SPEC-", "");
   const match = readdirSync(specsRoot, { withFileTypes: true }).find((entry) => entry.isDirectory() && entry.name.startsWith(`${prefix}-`) && existsSync(join(specsRoot, entry.name, "state.json")));
   if (!match) throw new Error(`No Lean V0.2 directory exists for ${featureId}`);
   return join(specsRoot, match.name);
+}
+
+export function loadFeatureDocument(featureId, root = repoRoot) {
+  const legacy = join(root, ".ai", "features", featureId, "tasks.yaml");
+  if (existsSync(legacy)) return { kind: "legacy", directory: dirname(legacy), document: readYaml(legacy), statePath: join(root, ".ai", "state", featureId, "pipeline.json") };
+  const directory = findLeanSpecDir(featureId, root);
+  return { kind: "lean", directory, document: readYaml(join(directory, "tasks.yaml")), statePath: join(directory, "state.json") };
+}
+
+export function validateLeanBuildingDocument(loaded) {
+  const { document, directory, statePath } = loaded;
+  if (document.version !== "0.2.0") throw new Error("Future SPEC tasks must use version 0.2.0");
+  const state = JSON.parse(readFileSync(statePath, "utf8"));
+  if (state.version !== "0.2.0" || state.spec_id !== document.feature.id) throw new Error("Lean tasks/state SPEC identity mismatch");
+  if (state.lifecycle !== "BUILDING" || !state.contract_freeze || state.gate !== null) throw new Error("Human Contract Freeze is required before BUILDING DAG execution");
+  if (document.readiness !== "BUILDING_READY") throw new Error(`${document.feature.id} tasks are not BUILDING_READY`);
+  if (!Array.isArray(document.tasks) || document.tasks.length === 0) throw new Error("Frozen Contract requires a non-empty BUILDING DAG");
+  const schema = JSON.parse(readFileSync(join(repoRoot, ".ai", "schemas", "tasks.schema.json"), "utf8"));
+  validateFeatureDocument(document, schema, document.feature.id);
+  const expected = new Set(["codex", "qwen", "grok"]);
+  const models = readYaml(join(repoRoot, ".ai", "models.yaml"));
+  for (const task of document.tasks) {
+    const route = models.role_router[task.role.primary];
+    if (!route || !expected.has(route.primary)) throw new Error(`${task.id} has no valid provider route`);
+  }
+  return { state, waves: buildWaves(document.tasks), directory };
+}
+
+export function leanResumePlan(loaded) {
+  const validated = validateLeanBuildingDocument(loaded);
+  const completed = new Set(validated.state.evidence?.integrated_tasks ?? []);
+  const next = loaded.document.tasks.filter((task) => !completed.has(task.id) && task.dependencies.every((id) => completed.has(id)));
+  if (next.length === 0 && completed.size !== loaded.document.tasks.length) throw new Error("No resumable task; state evidence and DAG disagree");
+  return { ...validated, completed: [...completed], next: next.map((task) => task.id) };
 }
 
 function leanInit(featureId, slug) {
@@ -221,6 +255,17 @@ function printDryRun(document) {
   if (finalTask.execution.mode === "human_gated") console.log("final state: NEEDS_HUMAN_APPROVAL");
 }
 
+function printLeanDryRun(loaded, resume = false) {
+  const plan = resume ? leanResumePlan(loaded) : validateLeanBuildingDocument(loaded);
+  const models = readYaml(join(aiRoot, "models.yaml"));
+  console.log(`${resume ? "RESUME" : "DRY RUN"} ${loaded.document.feature.id} (Lean V0.2)`);
+  console.log(`lifecycle: ${plan.state.lifecycle}`);
+  console.log(`contract: frozen (${plan.state.semantic_input_digest})`);
+  console.log("No provider will be called. No branch, commit, or worktree will be created.");
+  plan.waves.forEach((wave, index) => console.log(`wave ${index + 1}: ${wave.map((task) => `${task.id}[${models.role_router[task.role.primary].primary}/${task.role.primary}]`).join(", ")}`));
+  if (resume) console.log(`next: ${plan.next.join(", ") || "REVIEW transition"}`);
+}
+
 function statePath(featureId) {
   return join(aiRoot, "state", featureId, "pipeline.json");
 }
@@ -258,7 +303,7 @@ function ensureCleanRepository() {
 
 function featureStart(featureId) {
   ensureCleanRepository();
-  const document = readYaml(featurePath(featureId));
+  const document = readYaml(legacyFeaturePath(featureId));
   const branch = document.feature.branch;
   if (!tryRun("git", ["show-ref", "--verify", `refs/heads/${branch}`]).ok) run("git", ["branch", branch, "main"]);
   withStateLock(featureId, () => {
@@ -317,7 +362,7 @@ function atomicWriteArtifact(path, content) {
 async function architectReview(featureId) {
   validateAll();
   ensureCleanRepository();
-  const document = readYaml(featurePath(featureId));
+  const document = readYaml(legacyFeaturePath(featureId));
   if (run("git", ["branch", "--show-current"]) !== document.feature.branch) throw new Error(`Architect review must run on ${document.feature.branch}`);
   const task = document.tasks.find((candidate) => candidate.id === "ARCH-001");
   if (!task || task.role.primary !== "architect" || task.dependencies.length !== 0) throw new Error("ARCH-001 is not a safe root architect task");
@@ -385,9 +430,12 @@ async function main() {
       break;
     case "run": {
       if (!featureId) throw new Error("run requires a feature ID");
-      const document = readYaml(featurePath(featureId));
+      const loaded = loadFeatureDocument(featureId);
+      const document = loaded.document;
       validateAll();
-      if (flags.includes("--dry-run")) printDryRun(document);
+      if (loaded.kind === "lean" && flags.includes("--dry-run")) printLeanDryRun(loaded);
+      else if (loaded.kind === "lean") throw new Error("Lean V0.2 formal dispatch must use pipeline-resume after inspecting its dry-run plan");
+      else if (flags.includes("--dry-run")) printDryRun(document);
       else if (document.readiness !== "READY") throw new Error(`${featureId} is ${document.readiness}; formal execution is blocked`);
       else {
         await runLivePipeline({
@@ -402,7 +450,8 @@ async function main() {
       break;
     }
     case "pipeline-status": {
-      const state = readState(featureId);
+      const loaded = loadFeatureDocument(featureId);
+      const state = loaded.kind === "lean" ? JSON.parse(readFileSync(loaded.statePath, "utf8")) : readState(featureId);
       console.log(JSON.stringify(state, null, 2));
       break;
     }
@@ -417,13 +466,19 @@ async function main() {
       break;
     }
     case "pipeline-resume": {
+      const loaded = loadFeatureDocument(featureId);
+      if (loaded.kind === "lean") {
+        validateAll();
+        printLeanDryRun(loaded, true);
+        break;
+      }
       withStateLock(featureId, () => {
         const state = readState(featureId);
         state.state = transition(state.state, "READY");
         state.updated_at = new Date().toISOString();
         writeState(featureId, state);
       });
-      const document = readYaml(featurePath(featureId));
+      const document = loaded.document;
       validateAll();
       await runLivePipeline({
         repoRoot,
