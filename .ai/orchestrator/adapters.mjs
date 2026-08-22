@@ -100,7 +100,14 @@ export function parseArchitectReview(text) {
 }
 
 export function parseQwenReport(text) {
-  const envelope = parseJsonObject(text, "Qwen output");
+  let envelope;
+  try {
+    envelope = parseJsonObject(text, "Qwen output");
+  } catch (error) {
+    const fencedObjects = [...text.matchAll(/```json\s*([\s\S]*?)```/gi)];
+    if (fencedObjects.length !== 1) throw error;
+    envelope = parseJsonObject(fencedObjects[0][1].trim(), "Qwen fenced report");
+  }
   const candidates = [envelope.response, envelope.result, envelope.content, envelope.output, envelope.text];
   let report = envelope;
   for (const candidate of candidates) {
