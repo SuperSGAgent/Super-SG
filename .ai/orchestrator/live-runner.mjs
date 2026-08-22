@@ -12,7 +12,7 @@ function command(commandName, args = [], options = {}) {
     encoding: "utf8",
     stdio: options.stdio ?? ["ignore", "pipe", "pipe"],
     timeout: options.timeout ?? 30_000,
-    env: process.env,
+    env: options.env ?? process.env,
   }).trim();
 }
 
@@ -149,11 +149,22 @@ function writeProviderLog(logRoot, task, attemptNumber, result) {
   });
 }
 
+export function backendTestEnvironment(environment = process.env) {
+  return {
+    ...environment,
+    APP_ENV: "test",
+    DATABASE_URL: environment.TEST_DATABASE_URL ?? "postgresql+psycopg://postgres:postgres@127.0.0.1:54322/postgres",
+    FRONTEND_ORIGIN: "http://localhost:3000",
+    OPENAI_API_KEY: "",
+  };
+}
+
 function validateBackend(worktree) {
   const api = join(worktree, "apps", "api");
+  const env = backendTestEnvironment();
   command("uv", ["sync", "--locked"], { cwd: api, timeout: 300_000 });
-  command("uv", ["run", "ruff", "check", "."], { cwd: api, timeout: 120_000 });
-  command("uv", ["run", "pytest"], { cwd: api, timeout: 600_000 });
+  command("uv", ["run", "ruff", "check", "."], { cwd: api, timeout: 120_000, env });
+  command("uv", ["run", "pytest"], { cwd: api, timeout: 600_000, env });
 }
 
 function validateRepository(repoRoot) {
