@@ -132,6 +132,12 @@ test("QA and implementation roles have no cross-provider fallbacks", () => {
   assert.deepEqual(models.role_router.architect, { primary: "grok", fallback: null });
 });
 
+test("Codex implementation is writable only inside its isolated worktree", () => {
+  const providers = YAML.parse(readFileSync(`${repoRoot}/.ai/providers.yaml`, "utf8"));
+  assert.deepEqual(providers.providers.codex.command, ["exec", "--ephemeral", "--sandbox", "workspace-write"]);
+  assert.equal(providers.providers.codex.command.includes("--dangerously-bypass-approvals-and-sandbox"), false);
+});
+
 test("live runner initializes durable task state without starting work", () => {
   const state = createPipelineState(feature, feature.feature.branch, "2026-08-22T00:00:00.000Z");
   assert.equal(state.state, "READY");
