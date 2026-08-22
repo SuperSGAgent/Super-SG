@@ -172,7 +172,7 @@ export function backendTestEnvironment(environment = process.env) {
   return {
     ...environment,
     APP_ENV: "test",
-    DATABASE_URL: environment.TEST_DATABASE_URL ?? "postgresql+psycopg://postgres:postgres@127.0.0.1:54322/postgres",
+    DATABASE_URL: environment.TEST_DATABASE_URL ?? "postgresql+psycopg://postgres:postgres@127.0.0.1:5432/postgres",
     FRONTEND_ORIGIN: "http://localhost:3000",
     OPENAI_API_KEY: "",
   };

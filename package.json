@@ -7,6 +7,7 @@
     "framework:doctor": "node .ai/orchestrator/devctl.mjs doctor",
     "framework:validate": "node .ai/orchestrator/devctl.mjs validate",
     "framework:test": "node --test .ai/tests/*.test.mjs",
+    "framework:qualify": "npm run framework:validate && node --test .ai/tests/lean-framework.test.mjs",
     "supabase:start": "supabase start",
     "supabase:stop": "supabase stop",
     "supabase:status": "supabase status"

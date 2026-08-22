@@ -20,6 +20,7 @@ jobs:
       - run: npm ci
       - run: npm run framework:validate
       - run: npm run framework:test
+      - run: npm run framework:qualify
       - run: ./devctl run SPEC-001 --dry-run
 
   backend:

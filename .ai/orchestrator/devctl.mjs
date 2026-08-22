@@ -10,6 +10,7 @@ import { createAdapters } from "./adapters.mjs";
 import { runLivePipeline } from "./live-runner.mjs";
 import { normalizeRepoPath, resolveArtifactPath, validateGrokArtifactOperations } from "./policy.mjs";
 import { transition } from "./state-machine.mjs";
+import { contractManifest, createLeanState } from "./lean-framework.mjs";
 
 export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const aiRoot = join(repoRoot, ".ai");
@@ -77,6 +78,41 @@ function featurePath(featureId) {
   return join(aiRoot, "features", featureId, "tasks.yaml");
 }
 
+function findLeanSpecDir(featureId) {
+  const specsRoot = join(repoRoot, "specs");
+  const prefix = featureId.replace("SPEC-", "");
+  const match = readdirSync(specsRoot, { withFileTypes: true }).find((entry) => entry.isDirectory() && entry.name.startsWith(`${prefix}-`) && existsSync(join(specsRoot, entry.name, "state.json")));
+  if (!match) throw new Error(`No Lean V0.2 directory exists for ${featureId}`);
+  return join(specsRoot, match.name);
+}
+
+function leanInit(featureId, slug) {
+  if (!/^SPEC-[0-9]{3}$/.test(featureId) || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug ?? "")) throw new Error("lean-init requires SPEC-NNN and a lowercase kebab-case slug");
+  const directory = join(repoRoot, "specs", `${featureId.slice(5)}-${slug}`);
+  if (existsSync(directory)) throw new Error(`SPEC directory already exists: ${relative(repoRoot, directory)}`);
+  mkdirSync(directory, { recursive: false });
+  const branch = `feature/${featureId}-${slug}`;
+  const files = {
+    "spec.md": `# ${featureId} Product Contract\n\n# Objective\n\n# Scope\n\n# Invariants\n\n# Scenarios\n\n# Out of Scope\n`,
+    "plan.md": `# ${featureId} Plan\n\nStatus: PLANNING — Human Contract Freeze required.\n`,
+    "tasks.yaml": `version: 0.2.0\nreadiness: CONTRACT_REVIEW\nfeature:\n  id: ${featureId}\n  branch: ${branch}\n  spec: specs/${featureId.slice(5)}-${slug}/spec.md\n  plan: specs/${featureId.slice(5)}-${slug}/plan.md\ntasks: []\n`,
+    "state.json": `${JSON.stringify(createLeanState(featureId, run("git", ["rev-parse", "HEAD"])), null, 2)}\n`,
+    "review.md": `# ${featureId} Human Review\n\nNot generated until REVIEW evidence is complete.\n`,
+  };
+  for (const [name, content] of Object.entries(files)) writeFileSync(join(directory, name), content);
+  console.log(JSON.stringify({ feature: featureId, lifecycle: "PLANNING", gate: "CONTRACT_FREEZE_REQUIRED", files: Object.keys(files).map((name) => relative(repoRoot, join(directory, name))) }, null, 2));
+}
+
+function leanContractValidate(featureId) {
+  const directory = findLeanSpecDir(featureId);
+  const spec = readFileSync(join(directory, "spec.md"), "utf8");
+  const plan = readFileSync(join(directory, "plan.md"), "utf8");
+  const tasks = readFileSync(join(directory, "tasks.yaml"), "utf8");
+  const result = contractManifest(spec, plan, tasks);
+  console.log(JSON.stringify({ feature: featureId, ...result }, null, 2));
+  if (!result.ok) process.exitCode = 2;
+}
+
 export function validateFeatureDocument(document, schema, expectedFeatureId = document.feature?.id) {
   const ajv = new Ajv({ allErrors: true });
   const validate = ajv.compile(schema);
@@ -95,10 +131,12 @@ export function validateFeatureDocument(document, schema, expectedFeatureId = do
 
 function validateAll() {
   const schema = JSON.parse(readFileSync(join(aiRoot, "schemas", "tasks.schema.json"), "utf8"));
+  const leanStateSchema = JSON.parse(readFileSync(join(aiRoot, "schemas", "lean-state.schema.json"), "utf8"));
   const models = readYaml(join(aiRoot, "models.yaml"));
   const providers = readYaml(join(aiRoot, "providers.yaml"));
   const config = readYaml(join(aiRoot, "config.yaml"));
   const policy = readYaml(join(aiRoot, "branch-policy.yaml"));
+  const environmentContract = readYaml(join(aiRoot, "environment.test.yaml"));
 
   const expected = ["codex", "grok", "qwen"];
   const modelNames = Object.keys(models.models).sort();
@@ -111,6 +149,14 @@ function validateAll() {
   if (config.provider_call_limits?.qwen !== 6) throw new Error("qwen provider call limit must be 6");
   if (config.provider_call_limits?.grok !== 1) throw new Error("grok provider call limit must be 1");
   if (config.main_merge !== "human_only") throw new Error("main must remain human-only");
+  if (config.version !== "0.2.0") throw new Error("Lean Framework baseline must be 0.2.0");
+  if (JSON.stringify(config.states) !== JSON.stringify(["PLANNING", "BUILDING", "REVIEW", "DONE"])) throw new Error("Lean Framework must expose exactly four lifecycle states");
+  if (JSON.stringify(config.human_gates) !== JSON.stringify(["CONTRACT_FREEZE_REQUIRED", "READY_FOR_HUMAN_REVIEW"])) throw new Error("Lean Framework must expose exactly two Human gates");
+  if (config.default_independent_reviewer !== "qwen" || config.escalation_reviewer !== "grok") throw new Error("Reviewer routing must default to Qwen with Grok escalation");
+  if (models.role_router.reviewer?.primary !== "qwen" || models.role_router.escalation_reviewer?.primary !== "grok") throw new Error("Model routing disagrees with Lean reviewer policy");
+  if (environmentContract.version !== "0.2.0" || environmentContract.services?.postgres?.required !== true) throw new Error("Shared runner/CI environment contract is invalid");
+  const stateValidator = new Ajv({ allErrors: true }).compile(leanStateSchema);
+  if (!stateValidator({ version: "0.2.0", spec_id: "SPEC-999", lifecycle: "PLANNING", gate: "CONTRACT_FREEZE_REQUIRED", current_blocker: null, head_sha: null, semantic_input_digest: null, contract_freeze: null, evidence: {}, provider_calls: [], events: [], merge: null, cleanup: [] })) throw new Error("Lean state schema cannot validate its minimum state");
   if (!policy.pull_request_required || !policy.human_merge_required) throw new Error("main branch human PR gate is required");
 
   const featuresDir = join(aiRoot, "features");
@@ -127,7 +173,7 @@ function validateAll() {
       if (!route || !expected.includes(route.primary)) throw new Error(`${task.id} has no valid provider route for ${task.role.primary}`);
     }
   }
-  return { modelNames, providerNames };
+  return { modelNames, providerNames, frameworkVersion: config.version };
 }
 
 function providerHealth() {
@@ -306,7 +352,7 @@ async function architectReview(featureId) {
 }
 
 function usage() {
-  console.log(`Usage: devctl <command> [feature] [--dry-run]\n\nCommands:\n  doctor\n  validate\n  worktree-check\n  architect-review FEATURE\n  feature-start FEATURE\n  run FEATURE --dry-run\n  pipeline-status FEATURE\n  pipeline-resume FEATURE\n  pipeline-stop FEATURE\n  feature-finish FEATURE`);
+  console.log(`Usage: devctl <command> [feature] [args]\n\nCommands:\n  doctor\n  validate\n  worktree-check\n  lean-init FEATURE slug\n  contract-validate FEATURE\n  architect-review FEATURE\n  feature-start FEATURE\n  run FEATURE --dry-run\n  pipeline-status FEATURE\n  pipeline-resume FEATURE\n  pipeline-stop FEATURE\n  feature-finish FEATURE`);
 }
 
 async function main() {
@@ -317,11 +363,17 @@ async function main() {
       break;
     case "validate": {
       const result = validateAll();
-      console.log(`FRAMEWORK VALID: models=${result.modelNames.join(",")} providers=${result.providerNames.join(",")}`);
+      console.log(`FRAMEWORK VALID: version=${result.frameworkVersion} models=${result.modelNames.join(",")} providers=${result.providerNames.join(",")}`);
       break;
     }
     case "worktree-check":
       worktreeCheck();
+      break;
+    case "lean-init":
+      leanInit(featureId, flags[0]);
+      break;
+    case "contract-validate":
+      leanContractValidate(featureId);
       break;
     case "architect-review":
       if (!featureId) throw new Error("architect-review requires a feature ID");

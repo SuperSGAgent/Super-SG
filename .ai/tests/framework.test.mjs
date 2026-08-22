@@ -130,6 +130,8 @@ test("QA and implementation roles have no cross-provider fallbacks", () => {
   assert.deepEqual(models.role_router.qa, { primary: "qwen", fallback: null });
   assert.deepEqual(models.role_router.backend, { primary: "codex", fallback: null });
   assert.deepEqual(models.role_router.architect, { primary: "grok", fallback: null });
+  assert.deepEqual(models.role_router.reviewer, { primary: "qwen", fallback: null });
+  assert.deepEqual(models.role_router.escalation_reviewer, { primary: "grok", fallback: null });
 });
 
 test("Qwen emits only its final QA response for strict report parsing", () => {
