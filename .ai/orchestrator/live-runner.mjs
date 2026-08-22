@@ -166,7 +166,14 @@ function validateRepository(repoRoot) {
   command("npm", ["run", "build"], { cwd: web, timeout: 600_000 });
   const trackedEnv = command("git", ["ls-files"], { cwd: repoRoot }).split("\n").filter((path) => /(^|\/)\.env($|\.)/.test(path) && !/(^|\/)\.env\.example$/.test(path));
   if (trackedEnv.length) throw new Error(`Tracked local environment files: ${trackedEnv.join(", ")}`);
-  const secrets = attempt("git", ["grep", "-nE", "(github_pat_|gho_[A-Za-z0-9]{20,}|sk-[A-Za-z0-9]{20,}|XAI_API_KEY=[^[:space:]]+|DASHSCOPE_API_KEY=[^[:space:]]+)", "--", ":!package-lock.json", ":!.github/workflows/ci.yml"], { cwd: repoRoot });
+  const secretPattern = [
+    "github" + "_pat_",
+    "gh" + "o_[A-Za-z0-9]{20,}",
+    "s" + "k-[A-Za-z0-9]{20,}",
+    "XAI_API" + "_KEY=[^[:space:]]+",
+    "DASHSCOPE_API" + "_KEY=[^[:space:]]+",
+  ].join("|");
+  const secrets = attempt("git", ["grep", "-nE", `(${secretPattern})`, "--", ":!package-lock.json", ":!.github/workflows/ci.yml"], { cwd: repoRoot });
   if (secrets.ok && secrets.output) throw new Error(`Possible committed secret detected:\n${secrets.output}`);
   if (!secrets.ok && secrets.exitCode !== 1) throw new Error(`Secret scan failed: ${secrets.output}`);
 }
