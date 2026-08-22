@@ -7,7 +7,7 @@ import test from "node:test";
 import YAML from "yaml";
 import { buildWaves, repoRoot, validateArchitectReviewOperations, validateFeatureDocument } from "../orchestrator/devctl.mjs";
 import { architectReviewSchema, createAdapters, createReviewSchema, extractResponsesText, parseArchitectReview, parseQwenReport, parseResponsesSse } from "../orchestrator/adapters.mjs";
-import { assertTaskScope, backendTestEnvironment, buildImplementationPrompt, buildQaPrompt, buildReviewPrompt, createPipelineState, runLivePipeline } from "../orchestrator/live-runner.mjs";
+import { assertTaskScope, backendTestEnvironment, buildImplementationPrompt, buildQaPrompt, buildReviewPrompt, consumeProviderCall, createPipelineState, runLivePipeline } from "../orchestrator/live-runner.mjs";
 import { normalizeRepoPath, validateChangedPaths, validateGrokArtifactOperations } from "../orchestrator/policy.mjs";
 import { readyTaskIds, RepairController, transition } from "../orchestrator/state-machine.mjs";
 
@@ -150,6 +150,14 @@ test("runner backend validation uses the same explicit test environment as CI", 
   assert.equal(env.FRONTEND_ORIGIN, "http://localhost:3000");
   assert.equal(env.OPENAI_API_KEY, "");
   assert.equal(env.SECRET, "preserved");
+});
+
+test("provider budgets are checked before counting audited extra calls", () => {
+  const state = { provider_calls: { codex: 3 }, authorized_extra_calls: { codex: 1 } };
+  consumeProviderCall(state, "codex", 3);
+  assert.equal(state.provider_calls.codex, 4);
+  assert.throws(() => consumeProviderCall(state, "codex", 3), /budget exceeded/);
+  assert.equal(state.provider_calls.codex, 4);
 });
 
 test("live runner initializes durable task state without starting work", () => {
