@@ -1,5 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import YAML from "yaml";
+import { loadFeatureDocument, leanResumePlan, validateLeanBuildingDocument } from "../orchestrator/devctl.mjs";
 import { completeFromHumanMerge, contractDelta, contractManifest, createLeanState, evidenceKey, freezeContract, providerPreflight, readyForHumanReview, recordCleanup, recordProviderCall, reusableEvidence, reviewScope, routeReviewer, transitionLean } from "../orchestrator/lean-framework.mjs";
 
 const spec = `# Objective\nShip one thing.\n## Scope\nIncluded.\n## Invariants\n### INV-001 Identity\nStable.\n## Scenarios\n### SCN-001 Create\nWorks.\n## Out of Scope\nNo UI.\n`;
@@ -75,4 +80,29 @@ test("qualification: Human merge is sole final authority and cleanup cannot bloc
   assert.equal(state.lifecycle, "DONE");
   state = recordCleanup(state, { ok: false, warning: "branch retained" });
   assert.equal(state.lifecycle, "DONE");
+});
+
+test("qualification: real future-SPEC path loads, validates, dry-runs, and resumes from five-file directory", () => {
+  const root = mkdtempSync(join(tmpdir(), "lean-future-spec-"));
+  const directory = join(root, "specs", "999-smoke");
+  mkdirSync(directory, { recursive: true });
+  const feature = { id: "SPEC-999", branch: "feature/SPEC-999-smoke", spec: "specs/999-smoke/spec.md", plan: "specs/999-smoke/plan.md" };
+  const task = (id, role, dependencies, allowed) => ({ id, title: id, type: role === "reviewer" ? "review" : "backend", feature, role: { primary: role }, risk: "R1", dependencies, execution: { mode: role === "reviewer" ? "human_gated" : "automated", timeout_minutes: 10, database_mutating: role === "backend" }, scope: { allowed, forbidden: ["specs/999-smoke/spec.md"] }, budget: { repair_attempts: 2 }, gate: { human_required_on: role === "reviewer" ? ["feature_merge"] : [] } });
+  writeFileSync(join(directory, "spec.md"), spec);
+  writeFileSync(join(directory, "plan.md"), "# Plan");
+  writeFileSync(join(directory, "review.md"), "# Review");
+  writeFileSync(join(directory, "tasks.yaml"), YAML.stringify({ version: "0.2.0", readiness: "BUILDING_READY", feature, tasks: [task("BUILD-001", "backend", [], ["apps/api/**"]), task("REVIEW-001", "reviewer", ["BUILD-001"], ["specs/999-smoke/review.md"])] }));
+  const state = { ...createLeanState("SPEC-999", "head"), lifecycle: "BUILDING", gate: null, semantic_input_digest: "digest", contract_freeze: { decision: "APPROVED", manifest: { invariants: ["INV-001"], scenarios: ["SCN-001"] } }, evidence: { integrated_tasks: [] } };
+  writeFileSync(join(directory, "state.json"), JSON.stringify(state));
+  try {
+    const loaded = loadFeatureDocument("SPEC-999", root);
+    assert.equal(loaded.kind, "lean");
+    assert.equal(validateLeanBuildingDocument(loaded).waves.length, 2);
+    assert.deepEqual(leanResumePlan(loaded).next, ["BUILD-001"]);
+    const completed = { ...state, evidence: { integrated_tasks: ["BUILD-001"] } };
+    writeFileSync(join(directory, "state.json"), JSON.stringify(completed));
+    assert.deepEqual(leanResumePlan(loadFeatureDocument("SPEC-999", root)).next, ["REVIEW-001"]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
