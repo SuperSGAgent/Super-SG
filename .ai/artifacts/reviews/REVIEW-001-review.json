@@ -1,0 +1,170 @@
+{
+  "id": "REVIEW-001-review",
+  "spec_id": "SPEC-001",
+  "title": "Rental Listing Intelligence Core — Independent Review",
+  "reviewer": "Grok Reviewer",
+  "result": "APPROVE",
+  "contract_status_applied": "ARCH-001 FROZEN",
+  "qa_status_applied": "QA-001 PASS",
+  "implementation_authorized_by_this_review": false,
+  "merge_authorized_by_this_review": false,
+  "reviewed_against": [
+    "SPEC-001 Product Contract",
+    "Approved Implementation Plan",
+    "ARCH-001-review frozen architect contract",
+    "QA-001-report",
+    "Feature diff against main (file manifest and sizes)"
+  ],
+  "architecture_fidelity": {
+    "verdict": "PASS",
+    "layout": "Modular monolith retained. Domain (listings entities/invariants), persistence (models, repositories, session), and a narrow listings service match the frozen module contract. No FastAPI CRUD routes added (INV-008, FR-009).",
+    "entity_boundaries": "Property, Unit, Listing, ListingSource, and ListingObservation remain distinct. Listing is not collapsed into Unit/Property. ListingSource is provider identity only; per-capture raw evidence is on ListingObservation.",
+    "scope_alignment": "Whole-unit only. No room hierarchy, no enrichment tables, no dedupe algorithm, no scraping, no Redis/Kafka/LLM stack."
+  },
+  "invariants": {
+    "INV-001": "PASS — Listing and Unit are separate tables/models; association is optional unit_id.",
+    "INV-002": "PASS — Observations are append-only; updates/deletes blocked by repository policy and BEFORE UPDATE OR DELETE trigger.",
+    "INV-003": "PASS — Trace path is Observation -> Listing.source_id -> ListingSource plus inline or hashed storage evidence.",
+    "INV-004": "PASS — No forbidden DEFAULTs on claim columns; validators preserve None; 0 bedrooms remains a stated claim.",
+    "INV-005": "PASS — Unit 1..N Listing; no uniqueness that would force one listing per unit.",
+    "INV-006": "PASS — listings.unit_id nullable; no manufactured Unit on unresolved intake (Q1-A).",
+    "INV-007": "PASS — Single Alembic history at apps/api/alembic/versions/20260822_0001_listing_foundation.py; no parallel supabase domain DDL in the diff.",
+    "INV-008": "PASS — Behavior lives in domain/services, not route handlers; no HTTP surface shipped.",
+    "INV-009": "PASS — record/append observation updates approved Listing cache in the same transaction; failure rolls back both.",
+    "INV-010": "PASS — FK ON DELETE RESTRICT; physical delete of a Listing with observations rejected; unlink/reassign does not touch observation rows."
+  },
+  "scenarios": {
+    "A": "PASS — Distinct Listings from different sources can share one Unit without identity collapse.",
+    "B": "PASS — Distinct Units under one Property remain separate; shared Property does not merge Units.",
+    "C": "PASS — Listing persists with unit_id NULL and without inventing unit_number/floor/stack.",
+    "D": "PASS — Two asking_rent observations remain two rows; earlier price is not overwritten.",
+    "E": "PASS — Active then unavailable observations both remain queryable.",
+    "F": "PASS — Asking-rent fact traces to Listing, ListingSource, and Observation/raw reference.",
+    "G": "PASS — bathrooms, available_from, furnishing, currency stay NULL; no SGD/1/unfurnished/available-now coercion.",
+    "H": "PASS — Cache write is atomic with Observation insert; physical delete with history is rejected."
+  },
+  "scope": {
+    "verdict": "PASS",
+    "in_scope_delivered": [
+      "Five domain concepts",
+      "Alembic foundation migration",
+      "Observation append service",
+      "Constraint/history/null/provenance tests"
+    ],
+    "out_of_scope_absent": [
+      "Portal scraping",
+      "CRUD API",
+      "Entity resolution/fuzzy merge",
+      "Room taxonomy",
+      "Speculative Property enrichment",
+      "Redis/Kafka/Celery/vector/LLM"
+    ]
+  },
+  "migration_safety": {
+    "verdict": "PASS",
+    "owner": "Alembic in apps/api (alembic.ini, env.py, versions).",
+    "upgrade": "Empty-DB upgrade creates tables, CHECKs, FKs RESTRICT, partial unique index, observation index, immutability trigger.",
+    "rollback": "Downgrade required for empty/dev DBs; guard rejects drop when observation history is non-empty (forward-fix thereafter).",
+    "safety": "No backfill of invented defaults; claim columns remain nullable without DEFAULT."
+  },
+  "provenance": {
+    "verdict": "PASS",
+    "provider_versus_capture": "listing_sources has no captured_at/raw payload columns.",
+    "hybrid": "Inline JSONB when raw_byte_size <= 262144; larger/non-JSON uses storage bucket/path/sha256/type/size. SHA-256 required whenever evidence exists.",
+    "retention": "No TTL or in-place overwrite in SPEC-001."
+  },
+  "null_semantics": {
+    "verdict": "PASS",
+    "sql_null": "Means not established. Currency not defaulted from asking_rent. Status NULL until observed. unit_id NULL valid indefinitely."
+  },
+  "history_protection": {
+    "verdict": "PASS",
+    "append_oriented": true,
+    "immutability": "No observation claim/provenance updates; trigger defense in depth.",
+    "ordering": "Latest is greatest (observed_at, created_at, id); duplicate observed_at allowed.",
+    "delete_behavior": "RESTRICT + domain reject; no ON DELETE CASCADE on history."
+  },
+  "constraints_indexes": {
+    "verdict": "PASS",
+    "checks_present": [
+      "property_type",
+      "source_type",
+      "portal platform required",
+      "listing_type=whole_unit",
+      "status sets",
+      "ISO currency",
+      "non-negative rent",
+      "storage provenance pair",
+      "inline hash"
+    ],
+    "uniques_present": [
+      "listing_sources natural key",
+      "partial (source_id, external_listing_id)"
+    ],
+    "uniques_absent_as_required": [
+      "property_id+unit_number",
+      "postal_code",
+      "address",
+      "listing_id+observed_at"
+    ],
+    "indexes_required_present": [
+      "units(property_id)",
+      "listings(unit_id)",
+      "listings(source_id)",
+      "listing_observations(listing_id, observed_at DESC, id DESC)"
+    ]
+  },
+  "test_evidence": {
+    "verdict": "PASS_WITH_NOTES",
+    "files": [
+      "apps/api/tests/test_domain_listings.py",
+      "apps/api/tests/test_listing_service.py",
+      "apps/api/tests/test_persistence_contract.py",
+      "apps/api/tests/test_postgres_history_contract.py",
+      "apps/api/tests/test_migration_contract.py"
+    ],
+    "covers": [
+      "Null preservation",
+      "Minimum Property identity",
+      "Partial external-id uniqueness",
+      "Provenance validation",
+      "Trigger immutability",
+      "Delete RESTRICT",
+      "Transactional cache rollback"
+    ],
+    "note": "A–H are demonstrated by schema plus targeted integration tests rather than named scenario classes. Sufficient given QA-001 PASS; naming would improve auditability."
+  },
+  "qa_findings": {
+    "result": "PASS",
+    "failures": [],
+    "independent_reviewer_agreement": true,
+    "disagreements": []
+  },
+  "contract_decisions": [
+    "Apply approved Q1-A, Q2-A, Q3, Q4 hybrid 256 KiB, Q5-B without change.",
+    "Alembic is the sole domain DDL owner at apps/api/alembic/.",
+    "No SPEC-001 CRUD API.",
+    "History protection via append-only observations, RESTRICT FKs, and immutability trigger.",
+    "Rejected partial-identity uniqueness remains rejected."
+  ],
+  "concerns": [
+    "Scenario coverage is implicit rather than named A–H tests.",
+    "test_migration_contract.py is small relative to the constraint surface.",
+    "Optional Alembic-vs-Supabase ADR not written (non-blocking per ARCH-001).",
+    "Legal raw-payload retention is explicitly deferred."
+  ],
+  "residual_followups_non_blocking": [
+    "Optional docs/adr/ for Alembic domain DDL versus supabase/migrations platform SQL.",
+    "Future privacy/retention SPEC for raw objects.",
+    "Future Entity Resolution SPEC for audited unit attach/reassign.",
+    "Future taxonomy SPEC if room rentals or furnishing/lease-term enums become required."
+  ],
+  "gates": {
+    "product_owner": "SATISFIED",
+    "architect_freeze": "SATISFIED",
+    "qa": "SATISFIED",
+    "review": "SATISFIED",
+    "ci": "PENDING",
+    "human_merge": "PENDING"
+  }
+}
