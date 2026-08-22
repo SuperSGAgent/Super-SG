@@ -3,7 +3,11 @@
   "spec_id": "SPEC-002",
   "lifecycle": "BUILDING",
   "gate": null,
-  "current_blocker": null,
+  "current_blocker": {
+    "code": "BLOCKED_FRAMEWORK_FORMAL_DISPATCH",
+    "message": "Lean V0.2 pipeline-resume currently prints the resume plan but does not dispatch BUILD-001.",
+    "detected_at": "2026-08-22T15:51:58Z"
+  },
   "head_sha": "6759bf7c9c9bc2a41062b16292fc1a624924668d",
   "semantic_input_digest": "593a75ec06d7abdb7a60d7bdba59631d1d91f6ba1d1466638b7377d4802dadbb",
   "contract_freeze": {
@@ -95,6 +99,14 @@
       "authority": "Product Owner",
       "approved_review_head_sha": "6759bf7c9c9bc2a41062b16292fc1a624924668d",
       "semantic_input_digest": "593a75ec06d7abdb7a60d7bdba59631d1d91f6ba1d1466638b7377d4802dadbb"
+    },
+    {
+      "id": "071da5de-3f23-4cc9-b3c1-ad07c1754b5e",
+      "at": "2026-08-22T15:51:58Z",
+      "type": "PIPELINE_RESUME_BLOCKED",
+      "code": "BLOCKED_FRAMEWORK_FORMAL_DISPATCH",
+      "next_task": "BUILD-001",
+      "provider_calls": 0
     }
   ],
   "merge": null,
