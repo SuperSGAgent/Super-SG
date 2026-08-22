@@ -7,7 +7,7 @@ import test from "node:test";
 import YAML from "yaml";
 import { buildWaves, repoRoot, validateArchitectReviewOperations, validateFeatureDocument } from "../orchestrator/devctl.mjs";
 import { architectReviewSchema, createAdapters, createReviewSchema, extractResponsesText, parseArchitectReview, parseQwenReport, parseResponsesSse } from "../orchestrator/adapters.mjs";
-import { assertTaskScope, backendTestEnvironment, buildImplementationPrompt, buildQaPrompt, buildReviewPrompt, consumeProviderCall, createPipelineState, hasPendingRepair, repairCommitKey, runLivePipeline } from "../orchestrator/live-runner.mjs";
+import { assertTaskScope, backendTestEnvironment, buildImplementationPrompt, buildQaPrompt, buildReviewPrompt, consumeProviderCall, createPipelineState, hasPendingRepair, repairCommitKey, resumeQaAfterRepair, runLivePipeline } from "../orchestrator/live-runner.mjs";
 import { normalizeRepoPath, validateChangedPaths, validateGrokArtifactOperations } from "../orchestrator/policy.mjs";
 import { readyTaskIds, RepairController, transition } from "../orchestrator/state-machine.mjs";
 
@@ -166,6 +166,14 @@ test("an interrupted QA repair resumes exactly until its commit is integrated", 
   assert.equal(hasPendingRepair(state, "BE-001", "QA-001", report), true);
   state.commits[repairCommitKey("BE-001", 1)] = "abc123";
   assert.equal(hasPendingRepair(state, "BE-001", "QA-001", report), false);
+});
+
+test("QA resumes through valid transitions after an integrated repair", () => {
+  for (const initial of ["PENDING", "READY", "REPAIRING", "RUNNING"]) {
+    const state = { tasks: { "QA-001": initial } };
+    resumeQaAfterRepair(state, "QA-001");
+    assert.equal(state.tasks["QA-001"], "RUNNING");
+  }
 });
 
 test("live runner initializes durable task state without starting work", () => {
