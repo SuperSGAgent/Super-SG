@@ -57,7 +57,8 @@ function formatFetchError(error) {
   return [...new Set(details)].join(" | ") || "unknown fetch error";
 }
 
-export const architectReviewSchema = {
+export function createReviewSchema(artifactPath = ".ai/artifacts/architecture/ARCH-001-review.json") {
+  return {
   type: "object",
   additionalProperties: false,
   required: ["result", "summary", "contract_decisions", "concerns", "artifact_operations"],
@@ -76,13 +77,16 @@ export const architectReviewSchema = {
         required: ["operation", "path", "content"],
         properties: {
           operation: { enum: ["create", "update"] },
-          path: { const: ".ai/artifacts/architecture/ARCH-001-review.json" },
+          path: { const: artifactPath },
           content: { type: "string" },
         },
       },
     },
   },
-};
+  };
+}
+
+export const architectReviewSchema = createReviewSchema();
 
 export function parseArchitectReview(text) {
   const value = parseJsonObject(text, "architect review");
@@ -93,6 +97,33 @@ export function parseArchitectReview(text) {
     throw new Error("architect review requires contract_decisions, concerns, and artifact_operations arrays");
   }
   return value;
+}
+
+export function parseQwenReport(text) {
+  const envelope = parseJsonObject(text, "Qwen output");
+  const candidates = [envelope.response, envelope.result, envelope.content, envelope.output, envelope.text];
+  let report = envelope;
+  for (const candidate of candidates) {
+    if (candidate && typeof candidate === "object" && !Array.isArray(candidate)) {
+      report = candidate;
+      break;
+    }
+    if (typeof candidate === "string") {
+      try {
+        report = parseJsonObject(candidate, "Qwen report");
+        break;
+      } catch {
+        // Continue through known envelope fields before rejecting the report.
+      }
+    }
+  }
+  if (!new Set(["PASS", "REQUEST_CHANGES", "NEEDS_PRODUCT_DECISION", "NEEDS_ARCHITECTURE_DECISION"]).has(report.result)) {
+    throw new Error("Qwen report has an invalid result");
+  }
+  if (typeof report.summary !== "string" || !report.summary.trim() || !Array.isArray(report.failures)) {
+    throw new Error("Qwen report requires summary and failures");
+  }
+  return report;
 }
 
 function commandResult(command, args, options = {}) {
@@ -221,6 +252,10 @@ export class GrokAdapter extends AgentAdapter {
     this.runs.set(runId, { kill: () => controller.abort() });
     const timeout = setTimeout(() => controller.abort(), task.execution.timeout_minutes * 60_000);
     try {
+      const artifactPath = task.type === "review"
+        ? `.ai/artifacts/reviews/${task.id}-review.json`
+        : ".ai/artifacts/architecture/ARCH-001-review.json";
+      const reviewSchema = createReviewSchema(artifactPath);
       let response;
       try {
         response = await fetch(`${baseUrl}${this.config.endpoint}`, {
@@ -236,7 +271,7 @@ export class GrokAdapter extends AgentAdapter {
           reasoning: { effort: "medium" },
           max_output_tokens: 6_000,
           text: {
-            format: { type: "json_schema", name: "architect_review", strict: true, schema: architectReviewSchema },
+            format: { type: "json_schema", name: task.type === "review" ? "independent_review" : "architect_review", strict: true, schema: reviewSchema },
           },
         }),
         signal: controller.signal,

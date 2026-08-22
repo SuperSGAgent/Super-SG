@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import YAML from "yaml";
 import { buildWaves, repoRoot, validateArchitectReviewOperations, validateFeatureDocument } from "../orchestrator/devctl.mjs";
-import { architectReviewSchema, createAdapters, extractResponsesText, parseArchitectReview, parseResponsesSse } from "../orchestrator/adapters.mjs";
+import { architectReviewSchema, createAdapters, createReviewSchema, extractResponsesText, parseArchitectReview, parseQwenReport, parseResponsesSse } from "../orchestrator/adapters.mjs";
+import { assertTaskScope, buildImplementationPrompt, buildQaPrompt, buildReviewPrompt, createPipelineState, runLivePipeline } from "../orchestrator/live-runner.mjs";
 import { normalizeRepoPath, validateChangedPaths, validateGrokArtifactOperations } from "../orchestrator/policy.mjs";
 import { readyTaskIds, RepairController, transition } from "../orchestrator/state-machine.mjs";
 
@@ -126,4 +130,112 @@ test("QA and implementation roles have no cross-provider fallbacks", () => {
   assert.deepEqual(models.role_router.qa, { primary: "qwen", fallback: null });
   assert.deepEqual(models.role_router.backend, { primary: "codex", fallback: null });
   assert.deepEqual(models.role_router.architect, { primary: "grok", fallback: null });
+});
+
+test("live runner initializes durable task state without starting work", () => {
+  const state = createPipelineState(feature, feature.feature.branch, "2026-08-22T00:00:00.000Z");
+  assert.equal(state.state, "READY");
+  assert.deepEqual(Object.values(state.tasks), feature.tasks.map(() => "PENDING"));
+  assert.deepEqual(Object.values(state.attempts), feature.tasks.map(() => 0));
+});
+
+test("live runner prompts pin scope and formal review outputs", () => {
+  const backend = feature.tasks.find((task) => task.id === "BE-001");
+  const qa = feature.tasks.find((task) => task.id === "QA-001");
+  const reviewer = feature.tasks.find((task) => task.id === "REVIEW-001");
+  assert.match(buildImplementationPrompt(backend, "spec", "plan", "arch"), /Do not alter Git history/);
+  assert.match(buildQaPrompt(qa, "spec", "arch"), /INV-001 through INV-010/);
+  assert.match(buildReviewPrompt(reviewer, "spec", "plan", "arch", "qa", "diff"), /REVIEW-001-review\.json/);
+});
+
+test("live runner rejects empty and out-of-scope provider changes", () => {
+  const backend = feature.tasks.find((task) => task.id === "BE-001");
+  assert.throws(() => assertTaskScope(backend, []), /no reviewable changes/);
+  assert.throws(() => assertTaskScope(backend, ["apps/web/page.tsx"]), /scope violation/);
+});
+
+test("review schemas pin task-specific artifacts and Qwen reports are strict", () => {
+  const schema = createReviewSchema(".ai/artifacts/reviews/REVIEW-001-review.json");
+  assert.equal(schema.properties.artifact_operations.items.properties.path.const, ".ai/artifacts/reviews/REVIEW-001-review.json");
+  assert.deepEqual(parseQwenReport(JSON.stringify({ result: "PASS", summary: "ok", failures: [] })), { result: "PASS", summary: "ok", failures: [] });
+  assert.throws(() => parseQwenReport(JSON.stringify({ result: "PASS", summary: "ok" })), /failures/);
+});
+
+test("running providers may transition to explicit provider blockers", () => {
+  assert.equal(transition("RUNNING", "BLOCKED_PROVIDER"), "BLOCKED_PROVIDER");
+  assert.equal(transition("RUNNING", "BLOCKED_PROVIDER_BUDGET"), "BLOCKED_PROVIDER_BUDGET");
+  assert.equal(transition("VALIDATING", "BLOCKED_CI"), "BLOCKED_CI");
+});
+
+test("live runner completes an isolated provider-to-human-gate smoke flow", async () => {
+  const root = mkdtempSync(join(tmpdir(), "super-sg-live-runner-test-"));
+  const ai = join(root, ".ai");
+  const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+  const write = (path, content) => {
+    mkdirSync(join(root, path, ".."), { recursive: true });
+    writeFileSync(join(root, path), content);
+  };
+  const branch = "feature/SPEC-999-smoke";
+  const taskFeature = { id: "SPEC-999", branch, spec: "specs/999/spec.md", plan: "specs/999/plan.md" };
+  const task = (id, type, role, dependencies, allowed, forbidden = [".github/**"]) => ({
+    id,
+    title: id,
+    type,
+    feature: taskFeature,
+    role: { primary: role },
+    risk: "R1",
+    dependencies,
+    execution: { mode: role === "reviewer" ? "human_gated" : "automated", timeout_minutes: 1, database_mutating: role === "backend" },
+    scope: { allowed, forbidden },
+    budget: { repair_attempts: 2 },
+    gate: { human_required_on: role === "reviewer" ? ["feature_merge"] : [] },
+  });
+  const document = {
+    version: "0.1.1",
+    readiness: "READY",
+    feature: taskFeature,
+    tasks: [
+      task("ARCH-001", "architecture", "architect", [], [".ai/artifacts/architecture/**"]),
+      task("BE-001", "backend", "backend", ["ARCH-001"], ["apps/api/**"]),
+      task("QA-001", "qa", "qa", ["BE-001"], [".ai/artifacts/qa/**"], ["apps/api/**"]),
+      task("REVIEW-001", "review", "reviewer", ["QA-001"], [".ai/artifacts/reviews/**"], ["apps/api/**"]),
+    ],
+  };
+  const models = { role_router: { architect: { primary: "grok", fallback: null }, backend: { primary: "codex", fallback: null }, qa: { primary: "qwen", fallback: null }, reviewer: { primary: "grok", fallback: null } } };
+  const health = () => ({ cli: true, authenticated: true, detail: "test" });
+  const adapters = {
+    codex: { healthcheck: health, run: async (_task, _prompt, cwd) => { mkdirSync(join(cwd, "apps/api"), { recursive: true }); writeFileSync(join(cwd, "apps/api/implemented.txt"), "implemented\n"); return { provider: "codex", ok: true, exit_code: 0, stdout: "done", stderr: "" }; } },
+    qwen: { healthcheck: health, run: async () => ({ provider: "qwen", ok: true, exit_code: 0, stdout: JSON.stringify({ result: "PASS", summary: "verified", failures: [] }), stderr: "" }) },
+    grok: { healthcheck: health, run: async () => { const content = JSON.stringify({ result: "APPROVE", summary: "reviewed" }); return { provider: "grok", ok: true, exit_code: 0, stdout: "", stderr: "", structured_output: { result: "APPROVE", summary: "reviewed", contract_decisions: [], concerns: [], artifact_operations: [{ operation: "create", path: ".ai/artifacts/reviews/REVIEW-001-review.json", content }] }, artifact_operations: [{ operation: "create", path: ".ai/artifacts/reviews/REVIEW-001-review.json", content }] }; } },
+  };
+  try {
+    mkdirSync(root, { recursive: true });
+    execFileSync("git", ["init", "-b", branch], { cwd: root });
+    git("config", "user.name", "Runner Test");
+    git("config", "user.email", "runner@example.invalid");
+    write(".gitignore", ".ai/state/\n.ai/logs/\n.ai/worktrees/\n");
+    write(taskFeature.spec, "approved spec");
+    write(taskFeature.plan, "approved plan");
+    write(".ai/artifacts/architecture/ARCH-001-review.json", JSON.stringify({ result: "APPROVE" }));
+    git("add", ".");
+    git("commit", "-m", "fixture");
+    git("branch", "main");
+    git("update-ref", "refs/remotes/origin/main", "HEAD");
+    const state = await runLivePipeline({
+      repoRoot: root,
+      aiRoot: ai,
+      document,
+      models,
+      providers: { providers: {} },
+      config: { worktree_root: ".ai/worktrees", logs_root: ".ai/logs" },
+      hooks: { createAdapters: () => adapters, validateBackend: () => {}, validateRepository: () => {}, finalizePullRequest: () => ({ number: 99, isDraft: true, state: "OPEN" }) },
+    });
+    assert.equal(state.state, "NEEDS_HUMAN_APPROVAL");
+    assert.deepEqual(Object.values(state.tasks), ["INTEGRATED", "INTEGRATED", "INTEGRATED", "INTEGRATED"]);
+    assert.equal(readFileSync(join(root, "apps/api/implemented.txt"), "utf8"), "implemented\n");
+    assert.equal(JSON.parse(readFileSync(join(root, ".ai/artifacts/qa/QA-001-report.json"), "utf8")).result, "PASS");
+    assert.equal(JSON.parse(readFileSync(join(root, ".ai/artifacts/reviews/REVIEW-001-review.json"), "utf8")).result, "APPROVE");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
