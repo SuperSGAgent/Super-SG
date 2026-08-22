@@ -87,11 +87,15 @@ test("task feature contracts cannot diverge from their parent feature", () => {
 
 test("Grok artifact operations cannot request shell or source changes", () => {
   const arch = feature.tasks.find((task) => task.id === "ARCH-001");
+  const archWithArchitectureArtifact = {
+    ...arch,
+    scope: { ...arch.scope, allowed: [...arch.scope.allowed, ".ai/artifacts/architecture/**"] },
+  };
   assert.equal(validateGrokArtifactOperations(arch, [{ operation: "update", path: "docs/adr/001.md", content: "decision" }]).ok, true);
   assert.equal(validateGrokArtifactOperations(arch, [{ operation: "update", path: "apps/api/main.py", content: "source" }]).ok, false);
   assert.equal(validateGrokArtifactOperations(arch, [{ operation: "shell", path: "docs/adr/001.md", content: "rm" }]).ok, false);
-  assert.equal(validateArchitectReviewOperations(arch, [{ operation: "create", path: ".ai/artifacts/architecture/ARCH-001-review.json", content: "{}" }]).ok, true);
-  assert.equal(validateArchitectReviewOperations(arch, [{ operation: "create", path: "docs/adr/001.md", content: "decision" }]).ok, false);
+  assert.equal(validateArchitectReviewOperations(archWithArchitectureArtifact, [{ operation: "create", path: ".ai/artifacts/architecture/ARCH-001-review.json", content: "{}" }]).ok, true);
+  assert.equal(validateArchitectReviewOperations(archWithArchitectureArtifact, [{ operation: "create", path: "docs/adr/001.md", content: "decision" }]).ok, false);
 });
 
 test("xAI Responses output is parsed as a strict architect review", () => {
