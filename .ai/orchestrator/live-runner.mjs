@@ -322,7 +322,7 @@ export async function runLivePipeline({ repoRoot, aiRoot, document, models, prov
       const worktree = createWorktree(repoRoot, worktreeRoot, document, backend, "codex", attemptNumber);
       try {
         const before = command("git", ["rev-parse", "HEAD"], { cwd: worktree.path });
-        consumeProviderCall(state, "codex", 3);
+        consumeProviderCall(state, "codex", config.provider_call_limits.codex);
         atomicJson(statePath, state);
         const result = await adapters.codex.run(backend, buildImplementationPrompt(backend, spec, plan, architect, repairReport), worktree.path);
         writeProviderLog(logRoot, backend, attemptNumber, result);
@@ -365,7 +365,7 @@ export async function runLivePipeline({ repoRoot, aiRoot, document, models, prov
       const attemptNumber = state.attempts[qa.id];
       const worktree = createWorktree(repoRoot, worktreeRoot, document, qa, "qwen", attemptNumber);
       try {
-        consumeProviderCall(state, "qwen", qa.budget.repair_attempts + 1);
+        consumeProviderCall(state, "qwen", config.provider_call_limits.qwen);
         atomicJson(statePath, state);
         const result = await adapters.qwen.run(qa, buildQaPrompt(qa, spec, architect), worktree.path);
         writeProviderLog(logRoot, qa, attemptNumber, result);
@@ -406,7 +406,7 @@ export async function runLivePipeline({ repoRoot, aiRoot, document, models, prov
       const reviewWorktree = createWorktree(repoRoot, worktreeRoot, document, reviewer, "grok", 0);
       try {
       const diff = command("git", ["diff", "--stat", "origin/main...HEAD"], { cwd: repoRoot });
-      consumeProviderCall(state, "grok", 1);
+      consumeProviderCall(state, "grok", config.provider_call_limits.grok);
       atomicJson(statePath, state);
       const result = await adapters.grok.run(reviewer, buildReviewPrompt(reviewer, spec, plan, architect, JSON.stringify(qaReport), diff));
       writeProviderLog(logRoot, reviewer, 0, result);

@@ -107,6 +107,9 @@ function validateAll() {
   if (JSON.stringify(providerNames) !== JSON.stringify(expected)) throw new Error("providers.yaml must contain only codex, grok, and qwen");
   if (config.max_parallel_workers !== 2) throw new Error("max_parallel_workers must be 2");
   if (config.repair_attempts !== 2) throw new Error("repair_attempts must be 2");
+  if (config.provider_call_limits?.codex !== 3) throw new Error("codex provider call limit must be 3");
+  if (config.provider_call_limits?.qwen !== 6) throw new Error("qwen provider call limit must be 6");
+  if (config.provider_call_limits?.grok !== 1) throw new Error("grok provider call limit must be 1");
   if (config.main_merge !== "human_only") throw new Error("main must remain human-only");
   if (!policy.pull_request_required || !policy.human_merge_required) throw new Error("main branch human PR gate is required");
 
