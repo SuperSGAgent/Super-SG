@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import Ajv from "ajv";
 import YAML from "yaml";
 import { createAdapters } from "./adapters.mjs";
+import { runLivePipeline } from "./live-runner.mjs";
 import { normalizeRepoPath, resolveArtifactPath, validateGrokArtifactOperations } from "./policy.mjs";
 import { transition } from "./state-machine.mjs";
 
@@ -333,7 +334,16 @@ async function main() {
       validateAll();
       if (flags.includes("--dry-run")) printDryRun(document);
       else if (document.readiness !== "READY") throw new Error(`${featureId} is ${document.readiness}; formal execution is blocked`);
-      else throw new Error("Live provider execution is disabled until all provider healthchecks pass and a real feature task contract is approved");
+      else {
+        await runLivePipeline({
+          repoRoot,
+          aiRoot,
+          document,
+          models: readYaml(join(aiRoot, "models.yaml")),
+          providers: readYaml(join(aiRoot, "providers.yaml")),
+          config: readYaml(join(aiRoot, "config.yaml")),
+        });
+      }
       break;
     }
     case "pipeline-status": {
@@ -358,7 +368,17 @@ async function main() {
         state.updated_at = new Date().toISOString();
         writeState(featureId, state);
       });
-      console.log(`${featureId}: READY`);
+      const document = readYaml(featurePath(featureId));
+      validateAll();
+      await runLivePipeline({
+        repoRoot,
+        aiRoot,
+        document,
+        models: readYaml(join(aiRoot, "models.yaml")),
+        providers: readYaml(join(aiRoot, "providers.yaml")),
+        config: readYaml(join(aiRoot, "config.yaml")),
+        resume: true,
+      });
       break;
     }
     case "feature-finish":
