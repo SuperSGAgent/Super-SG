@@ -91,12 +91,6 @@ class ListingSource(TimestampMixin, Base):
             "source_type <> 'property_portal' OR platform IS NOT NULL",
             name="ck_listing_sources_portal_platform",
         ),
-        Index(
-            "uq_listing_sources_type_platform",
-            "source_type",
-            text("COALESCE(platform, '')"),
-            unique=True,
-        ),
     )
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
@@ -153,7 +147,12 @@ class Listing(TimestampMixin, Base):
     unit: Mapped[Unit | None] = relationship(back_populates="listings")
     source: Mapped[ListingSource] = relationship(back_populates="listings")
     observations: Mapped[list["ListingObservation"]] = relationship(
-        back_populates="listing", order_by="ListingObservation.observed_at"
+        back_populates="listing",
+        order_by=lambda: (
+            ListingObservation.observed_at.desc(),
+            ListingObservation.created_at.desc(),
+            ListingObservation.id.desc(),
+        ),
     )
 
 
@@ -200,6 +199,7 @@ class ListingObservation(Base):
             "ix_listing_observations_listing_order",
             "listing_id",
             text("observed_at DESC"),
+            text("created_at DESC"),
             text("id DESC"),
         ),
     )
@@ -227,7 +227,7 @@ class ListingObservation(Base):
     unit_number: Mapped[str | None] = mapped_column(Text)
     furnishing: Mapped[str | None] = mapped_column(Text)
     lease_term: Mapped[str | None] = mapped_column(Text)
-    raw_inline_payload: Mapped[Any | None] = mapped_column(JSONB)
+    raw_inline_payload: Mapped[Any | None] = mapped_column(JSONB(none_as_null=True))
     raw_storage_bucket: Mapped[str | None] = mapped_column(Text)
     raw_storage_path: Mapped[str | None] = mapped_column(Text)
     raw_content_sha256: Mapped[str | None] = mapped_column(CHAR(64))

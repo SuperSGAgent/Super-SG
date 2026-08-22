@@ -1,6 +1,12 @@
 from sqlalchemy.dialects import postgresql
 
-from api.persistence.models import Base, Listing, ListingObservation, Unit
+from api.persistence.models import (
+    Base,
+    Listing,
+    ListingObservation,
+    ListingSource,
+    Unit,
+)
 
 
 def test_five_distinct_domain_tables_exist() -> None:
@@ -44,3 +50,22 @@ def test_postgresql_schema_compiles_with_partial_external_id_uniqueness() -> Non
         str(index.dialect_options["postgresql"]["where"].compile(dialect=dialect))
         == "external_listing_id IS NOT NULL"
     )
+
+
+def test_listing_source_has_no_unapproved_natural_key() -> None:
+    assert "uq_listing_sources_type_platform" not in {
+        index.name for index in ListingSource.__table__.indexes
+    }
+
+
+def test_observation_ordering_matches_frozen_contract() -> None:
+    index = next(
+        index
+        for index in ListingObservation.__table__.indexes
+        if index.name == "ix_listing_observations_listing_order"
+    )
+    expressions = [
+        str(expression).removeprefix("listing_observations.")
+        for expression in index.expressions
+    ]
+    assert expressions == ["listing_id", "observed_at DESC", "created_at DESC", "id DESC"]

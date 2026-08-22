@@ -3,11 +3,11 @@
 ## Status
 
 - Product status: **PRODUCT CONTRACT APPROVED**
-- Execution readiness: **READY FOR EXECUTION — PIPELINE NOT STARTED**
-- Required gate: **SATISFIED** — Product Owner approval and Architect contract freeze completed 2026-08-22
+- Execution status: **PIPELINE COMPLETE — HUMAN APPROVAL GATE**
+- Required gate: **HUMAN REVIEW REQUIRED** — implementation, QA, review, and CI completed; Draft PR #2 remains unmerged
 - Risk: **R2 — foundational domain and persistence change**
 
-This document is the approved implementation contract for the formal SPEC-001 pipeline. Approval does not itself start `devctl run SPEC-001`, authorize merge of Draft PR #2, or bypass the ARCH → BE → QA → REVIEW → CI → HUMAN gates.
+This document is the approved implementation contract for SPEC-001. The automated ARCH → BE → QA → REVIEW → CI stages have completed, but only a Human may approve or merge Draft PR #2.
 
 ## Product Goal
 
@@ -148,6 +148,8 @@ A Listing may exist with `unit_id = NULL` until entity resolution is performed. 
 - **INV-008:** Business and domain logic must not live directly in FastAPI route handlers.
 - **INV-009:** Any cached current-state fact on Listing must be updated only in the same transaction that appends the corresponding ListingObservation. ListingObservation remains the historical authority.
 - **INV-010:** Deleting, unlinking, or reassigning a Listing or Unit must not erase or orphan ListingObservation history or its provenance. A Listing with observations cannot be physically deleted in SPEC-001.
+- **INV-011:** ListingObservation history is append-oriented. Recording a later capture, including an unchanged capture, creates a distinct Observation and never updates an existing Observation in place.
+- **INV-012:** Property, Unit, and Listing each have independent internal identity. No identifier or uniqueness rule for one may substitute for the identity of another.
 
 ## Identity and Deduplication Boundary
 
@@ -223,6 +225,14 @@ A source Listing with no established bathroom count, availability date, furnishi
 
 Appending a newer Observation may update only the approved Listing current-state cache in the same transaction. The earlier Observation remains queryable, and attempts to physically delete a Listing with observations are rejected rather than cascading or orphaning its history and provenance.
 
+### Scenario I — External Listing IDs Are Source-Scoped
+
+Two different ListingSources may each use the same `external_listing_id`. They remain distinct Listings because uniqueness applies only to `(source_id, external_listing_id)`, while each ListingSource retains its own UUID identity.
+
+### Scenario J — Re-observing Unchanged Content
+
+When the same Listing is observed again with unchanged source claims, the system appends a new ListingObservation for the new capture context. Existing observations remain immutable, and any Listing current-state cache remains semantically unchanged.
+
 ## Non-Goals
 
 SPEC-001 must not implement:
@@ -294,7 +304,7 @@ SPEC-001 must not implement:
 
 ## Product Owner Decisions
 
-The Product Owner approved the complete SPEC-001 Product Contract on 2026-08-22, including Q1–Q5, INV-001–INV-010, Scenarios A–H, the 256 KiB inline provenance threshold, and the Property minimum identity contract. Grok ARCH-001 re-review returned `APPROVE` and froze the architecture contract. The formal implementation gate is ready, but the pipeline remains not started until a separate execution action invokes `devctl run SPEC-001`.
+The Product Owner approved the SPEC-001 Product Contract on 2026-08-22. Human Review subsequently restored the explicit append-oriented and independent-identity invariants and the source-scoped/exact-repeat scenarios without removing any existing invariant or scenario. The resulting contract includes Q1–Q5, INV-001–INV-012, Scenarios A–J, the 256 KiB inline provenance threshold, and the Property minimum identity contract. The automated pipeline has completed and Draft PR #2 is at the Human Approval Gate.
 
 ## Definition of Done
 
@@ -303,10 +313,10 @@ SPEC-001 is complete only when:
 - Product Owner resolves the blocking product questions.
 - Grok Architect reviews and freezes entity boundaries, null semantics, provenance, observation history, constraints, indexes, cascade behavior, timestamps, enums, and migration strategy.
 - Approved SQLAlchemy/domain organization and Alembic migration implement only the frozen contract.
-- Domain/repository/migration tests demonstrate Scenarios A–H and invariants INV-001–INV-010.
+- Domain/repository/migration tests demonstrate Scenarios A–J and invariants INV-001–INV-012.
 - Qwen independently derives acceptance expectations from the approved SPEC and reports structured QA results without modifying implementation.
 - Grok Reviewer returns `APPROVE`; any `REQUEST_CHANGES`, `NEEDS_PRODUCT_DECISION`, or `NEEDS_ARCHITECTURE_DECISION` is resolved through the formal gate.
 - CI framework, backend, frontend, and security checks pass.
 - A human approves Feature-to-main merge.
 
-The Product and Architect entry gates are satisfied, but SPEC-001 does not satisfy Definition of Done until implementation, independent QA/review, CI, and Human merge approval complete. Draft PR #2 remains unmerged.
+Implementation, independent QA/review, and CI have completed. SPEC-001 does not satisfy Definition of Done until Human merge approval completes; Draft PR #2 remains unmerged.

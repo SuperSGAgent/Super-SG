@@ -3,14 +3,14 @@
 ## Status
 
 - Product status: **PRODUCT CONTRACT APPROVED**
-- Execution readiness: **READY FOR EXECUTION — PIPELINE NOT STARTED**
-- Purpose: Execute only through the approved ARCH → BE → QA → REVIEW → CI → HUMAN pipeline
+- Execution status: **PIPELINE COMPLETE — HUMAN APPROVAL GATE**
+- Purpose: Preserve the approved ARCH → BE → QA → REVIEW → CI → HUMAN delivery gates
 
-The Product Owner approved this plan and the frozen Architect contract on 2026-08-22. This readiness transition does not itself start providers, create business code, merge PR #2, or bypass any task or Human gate.
+The Product Owner approved this plan and the Architect contract on 2026-08-22. Implementation, independent QA/review, and CI have completed; Draft PR #2 remains unmerged pending Human approval.
 
 ## Risk Assessment
 
-SPEC-001 is **R2** because it changes the database schema, establishes identity and history semantics used by multiple later SPECs, and would cause significant cross-feature rework if its domain boundaries are wrong. It is not R3 because the system has no production data or external consumers yet, the migration has not been created, and execution remains gated.
+SPEC-001 is **R2** because it changes the database schema, establishes identity and history semantics used by multiple later SPECs, and would cause significant cross-feature rework if its domain boundaries are wrong. It is not R3 because the system has no production data or external consumers yet and merge remains Human-gated.
 
 ## Proposed Architecture Boundary
 
@@ -54,17 +54,17 @@ Output must be structured artifact operations only. The Architect may update SPE
 
 After approval, implement separate persistence representations for the five domain concepts. Avoid a single oversized Listing table and avoid speculative enrichment tables. Decide explicitly whether domain objects are mapped directly or separated from ORM rows; choose the simplest approach that preserves invariant testability.
 
-No implementation occurs in this Draft round.
+The implementation follows this boundary and remains subject to Human review in Draft PR #2.
 
 ### 4. Migration Approach
 
-- Use Alembic through the existing Python/uv project.
-- Place migration artifacts only in the repository's approved existing migration scope: `supabase/migrations/**` if the Architect confirms Alembic integration there, or document an approved Alembic location before implementation.
-- Do not guess or create a second migration system during Draft preparation.
+- SQLAlchemy is the ORM and model-mapping layer.
+- Alembic under `apps/api/alembic/` is the sole authority and source of truth for application schema migrations.
+- Supabase Local supplies the PostgreSQL, Auth, and Storage runtime; it is not a parallel application-schema migration owner.
+- The same application schema change must never be managed by both Alembic and `supabase/migrations/`.
+- Any future Supabase-specific RLS, function, or policy ownership must be decided in a separate ADR.
 - Define upgrade behavior, constraint creation order, and rollback/forward-fix strategy before generating migration code.
 - Validate migration on an empty database and, once seed/fixtures exist, against representative pre-migration state.
-
-Open architecture concern: the repository has Alembic installed but no committed Alembic configuration. ARCH-001 must decide how Alembic-generated revisions and Supabase migration ownership coexist so PostgreSQL has one authoritative ordered migration history.
 
 ### 5. Repository and Domain-Service Boundary
 
@@ -112,7 +112,7 @@ Keep stable independent IDs for Unit and Listing, nullable `listing.unit_id`, pr
 
 ### Domain tests
 
-- INV-001 through INV-010.
+- INV-001 through INV-012.
 - Unknown fields remain null and are not defaulted.
 - Multiple Listings can refer to one Unit.
 - Different Units in one Property remain distinct.
@@ -131,6 +131,8 @@ Keep stable independent IDs for Unit and Listing, nullable `listing.unit_id`, pr
 - Two prices for one Listing remain as two observations.
 - Active then unavailable remains historical.
 - Append behavior does not overwrite prior rows.
+- Re-observing unchanged content appends a distinct Observation.
+- Duplicate `observed_at` values are ordered deterministically by `(observed_at, created_at, id)`.
 - Current-state cache and the appended Observation cannot diverge on transaction failure.
 
 ### Migration tests
@@ -138,7 +140,7 @@ Keep stable independent IDs for Unit and Listing, nullable `listing.unit_id`, pr
 - Upgrade from clean schema.
 - Constraint/index presence.
 - Approved downgrade or documented forward-fix behavior.
-- Repeatable CI setup using ephemeral PostgreSQL/Supabase-compatible infrastructure once implementation begins.
+- Required CI runs migration/history tests against an ephemeral PostgreSQL service and fails rather than skipping when PostgreSQL is unavailable.
 
 ### Independent QA
 
@@ -150,7 +152,7 @@ No full CRUD API is planned. If the Architect proposes a minimal API solely for 
 
 ## Validation and Gates
 
-Before implementation may be authorized:
+The completed pipeline enforced these gates:
 
 1. Product Owner resolves blocking questions.
 2. ARCH-001 freezes the contract or returns a formal blocker state.
@@ -158,11 +160,12 @@ Before implementation may be authorized:
 4. Database-mutating BE-001 remains serialized.
 5. Feature-to-main remains human-only after CI.
 
-Before the pipeline is explicitly started, readiness validation is limited to:
+The completed pipeline is revalidated with:
 
 ```text
 devctl validate
-devctl run SPEC-001 --dry-run
+full backend pytest against PostgreSQL
+GitHub framework/backend/frontend/security checks
 ```
 
-Both commands must make zero paid Provider calls and zero business-code changes. Formal execution is prepared but remains not started until an explicit `devctl run SPEC-001` action.
+Draft PR #2 remains at the Human Approval Gate and must not be merged automatically.

@@ -4,7 +4,7 @@ import importlib.util
 import os
 import uuid
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -52,9 +52,9 @@ def postgres_engine() -> Iterator[Engine]:
             connection.execute(text("SELECT 1"))
         with admin_engine.begin() as connection:
             connection.execute(text(f'CREATE SCHEMA "{schema}"'))
-    except OperationalError:
+    except OperationalError as error:
         admin_engine.dispose()
-        pytest.skip("PostgreSQL integration database is not available")
+        pytest.fail(f"PostgreSQL integration database is required: {error}")
 
     engine = create_engine(
         database_url,
@@ -215,3 +215,118 @@ def test_cache_and_observation_roll_back_together_on_database_failure(
         assert listing.asking_rent == Decimal("4500.00")
         assert listing.status == "active"
         assert observation_count == 1
+
+
+def test_distinct_sources_may_reuse_the_same_external_listing_id(
+    postgres_engine: Engine,
+) -> None:
+    external_listing_id = "shared-external-id"
+    source_ids = [uuid.uuid4(), uuid.uuid4()]
+    listing_ids = [uuid.uuid4(), uuid.uuid4()]
+    with Session(postgres_engine) as session, session.begin():
+        session.add_all(
+            [
+                ListingSource(
+                    id=source_id,
+                    source_type="manual",
+                    platform=None,
+                    name=f"Manual source {index}",
+                )
+                for index, source_id in enumerate(source_ids)
+            ]
+        )
+        session.add_all(
+            [
+                Listing(
+                    id=listing_id,
+                    source_id=source_id,
+                    external_listing_id=external_listing_id,
+                    listing_type="whole_unit",
+                )
+                for listing_id, source_id in zip(
+                    listing_ids, source_ids, strict=True
+                )
+            ]
+        )
+
+    with Session(postgres_engine) as session:
+        assert session.scalar(
+            select(func.count(Listing.id)).where(
+                Listing.external_listing_id == external_listing_id
+            )
+        ) == 2
+
+
+def test_unchanged_listing_content_still_appends_an_observation(
+    postgres_engine: Engine,
+    listing_with_observation: tuple[uuid.UUID, uuid.UUID],
+) -> None:
+    listing_id, _ = listing_with_observation
+    unchanged = ObservationCreate(
+        observed_at=datetime.now(UTC),
+        asking_rent=Decimal("4500.00"),
+        currency="SGD",
+        status="active",
+    )
+    with Session(postgres_engine) as session, session.begin():
+        record_listing_observation(session, listing_id, unchanged)
+    with Session(postgres_engine) as session, session.begin():
+        record_listing_observation(session, listing_id, unchanged)
+
+    with Session(postgres_engine) as session:
+        assert session.scalar(
+            select(func.count(ListingObservation.id)).where(
+                ListingObservation.listing_id == listing_id
+            )
+        ) == 3
+        listing = session.get_one(Listing, listing_id)
+        assert listing.asking_rent == Decimal("4500.00")
+        assert listing.status == "active"
+
+
+def test_duplicate_observed_at_has_deterministic_ordering(
+    postgres_engine: Engine,
+    listing_with_observation: tuple[uuid.UUID, uuid.UUID],
+) -> None:
+    listing_id, _ = listing_with_observation
+    observed_at = datetime(2026, 8, 22, tzinfo=UTC)
+    created_at = datetime(2026, 8, 22, 1, tzinfo=UTC)
+    ids = [uuid.UUID(int=1), uuid.UUID(int=2), uuid.UUID(int=3)]
+    with Session(postgres_engine) as session, session.begin():
+        session.add_all(
+            [
+                ListingObservation(
+                    id=ids[0],
+                    listing_id=listing_id,
+                    observed_at=observed_at,
+                    created_at=created_at,
+                ),
+                ListingObservation(
+                    id=ids[1],
+                    listing_id=listing_id,
+                    observed_at=observed_at,
+                    created_at=created_at,
+                ),
+                ListingObservation(
+                    id=ids[2],
+                    listing_id=listing_id,
+                    observed_at=observed_at,
+                    created_at=created_at + timedelta(seconds=1),
+                ),
+            ]
+        )
+
+    with Session(postgres_engine) as session:
+        ordered_ids = session.scalars(
+            select(ListingObservation.id)
+            .where(
+                ListingObservation.listing_id == listing_id,
+                ListingObservation.observed_at == observed_at,
+            )
+            .order_by(
+                ListingObservation.observed_at.desc(),
+                ListingObservation.created_at.desc(),
+                ListingObservation.id.desc(),
+            )
+        ).all()
+        assert ordered_ids == [ids[2], ids[1], ids[0]]

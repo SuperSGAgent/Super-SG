@@ -75,12 +75,6 @@ def upgrade() -> None:
             name="ck_listing_sources_portal_platform",
         ),
     )
-    op.create_index(
-        "uq_listing_sources_type_platform",
-        "listing_sources",
-        ["source_type", sa.text("COALESCE(platform, '')")],
-        unique=True,
-    )
     op.create_table(
         "units",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
@@ -236,7 +230,12 @@ def upgrade() -> None:
     op.create_index(
         "ix_listing_observations_listing_order",
         "listing_observations",
-        ["listing_id", sa.text("observed_at DESC"), sa.text("id DESC")],
+        [
+            "listing_id",
+            sa.text("observed_at DESC"),
+            sa.text("created_at DESC"),
+            sa.text("id DESC"),
+        ],
     )
     op.execute(
         """
