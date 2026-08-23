@@ -8,7 +8,7 @@ import YAML from "yaml";
 import { loadFeatureDocument, leanResumePlan, validateLeanBuildingDocument } from "../orchestrator/devctl.mjs";
 import { completeFromHumanMerge, contractDelta, contractManifest, createLeanState, evidenceKey, freezeContract, providerAttemptCount, providerPreflight, readyForHumanReview, readyForMergeEvidence, recordCleanup, recordHumanApprovalEvidence, recordProviderCall, reusableEvidence, reviewScope, routeReviewer, transitionLean, verifyExactCandidateMerge, verifyFinalCandidate } from "../orchestrator/lean-framework.mjs";
 import { appendEvidence, candidateEvidence, freezeCandidate, recordCandidateCi, recordCandidateDone, recordCandidateHumanApproval, recordCandidateReadyForMerge, verifyCandidateStatus } from "../orchestrator/lean-evidence.mjs";
-import { runLeanPipeline } from "../orchestrator/lean-runner.mjs";
+import { buildRepairContext, runLeanPipeline } from "../orchestrator/lean-runner.mjs";
 
 const spec = `# Objective\nShip one thing.\n## Scope\nIncluded.\n## Invariants\n### INV-001 Identity\nStable.\n## Scenarios\n### SCN-001 Create\nWorks.\n## Out of Scope\nNo UI.\n`;
 const validation = contractManifest(spec, "# Plan\nPlan", "version: 0.2.0");
@@ -228,4 +228,115 @@ test("qualification: formal future-SPEC resume dispatches and integrates the nex
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+function repairFixture(prefix) {
+  const root = mkdtempSync(join(tmpdir(), prefix));
+  const directory = join(root, "specs", "999-repair");
+  const aiRoot = join(root, ".ai");
+  mkdirSync(directory, { recursive: true });
+  mkdirSync(join(aiRoot, "worktrees"), { recursive: true });
+  const git = (args, cwd = root) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  const feature = { id: "SPEC-999", branch: "feature/SPEC-999-repair", spec: "specs/999-repair/spec.md", plan: "specs/999-repair/plan.md" };
+  const build = { id: "BUILD-001", title: "Build repair smoke", type: "backend", feature, role: { primary: "backend" }, risk: "R1", dependencies: [], execution: { mode: "automated", timeout_minutes: 10, database_mutating: false }, scope: { allowed: ["output.txt"], forbidden: ["forbidden.txt", feature.spec] }, budget: { repair_attempts: 2 }, gate: { human_required_on: [] } };
+  writeFileSync(join(directory, "spec.md"), spec);
+  writeFileSync(join(directory, "plan.md"), "# Plan\nFrozen repair smoke.\n");
+  writeFileSync(join(directory, "review.md"), "# Review\n");
+  writeFileSync(join(directory, "tasks.yaml"), YAML.stringify({ version: "0.2.0", readiness: "BUILDING_READY", feature, tasks: [build] }));
+  const frozen = contractManifest(spec, "# Plan\nFrozen repair smoke.\n", readFileSync(join(directory, "tasks.yaml"), "utf8"));
+  const state = { ...createLeanState("SPEC-999"), lifecycle: "BUILDING", gate: null, semantic_input_digest: frozen.semantic_input_digest, contract_freeze: { decision: "APPROVED", semantic_input_digest: frozen.semantic_input_digest, manifest: frozen.manifest }, evidence: { integrated_tasks: [] } };
+  writeFileSync(join(directory, "state.json"), JSON.stringify(state));
+  git(["init", "-b", feature.branch]);
+  git(["config", "user.name", "Framework Repair Smoke"]);
+  git(["config", "user.email", "framework@example.invalid"]);
+  git(["add", "."]); git(["commit", "-m", "fixture"]);
+  const invoke = (adapter, extraHooks = {}) => {
+    const loaded = loadFeatureDocument("SPEC-999", root);
+    return runLeanPipeline({ repoRoot: root, aiRoot, loaded, plan: leanResumePlan(loaded), models: { role_router: { backend: { primary: "codex" } } }, providers: { providers: { codex: {} } }, config: { provider_call_limits: { codex: 4 }, worktree_root: ".ai/worktrees" }, hooks: { createAdapters: () => ({ codex: adapter }), preflight: () => {}, validateTask: () => {}, ...extraHooks } });
+  };
+  const commitState = (message) => { git(["add", relativePath(directory, "state.json")]); git(["commit", "-m", message]); };
+  return { root, directory, build, git, invoke, commitState };
+}
+
+function relativePath(directory, name) {
+  return `specs/${directory.split("/").at(-1)}/${name}`;
+}
+
+test("qualification: failed BUILD propagates repair context and successful scoped repair resumes", async () => {
+  const fixture = repairFixture("lean-repair-context-");
+  let calls = 0;
+  let repairPrompt = "";
+  const adapter = {
+    healthcheck: () => ({ cli: true, authenticated: true }),
+    run: async (_task, prompt, worktree) => {
+      calls += 1;
+      if (calls === 1) return { ok: false, stdout: "", stderr: "ruff check failed: F401 unused import" };
+      repairPrompt = prompt;
+      writeFileSync(join(worktree, "output.txt"), "bounded repair\n");
+      return { ok: true, stdout: "repaired", stderr: "" };
+    },
+  };
+  try {
+    await assert.rejects(fixture.invoke(adapter), /ruff check failed/);
+    fixture.commitState("record initial blocker");
+    const result = await fixture.invoke(adapter);
+    assert.equal(result.result, "INTEGRATED");
+    assert.match(repairPrompt, /REPAIR CONTEXT/);
+    assert.match(repairPrompt, /Current attempt: 1/);
+    assert.match(repairPrompt, /Previous attempt result: BLOCKED/);
+    assert.match(repairPrompt, /ruff check failed: F401 unused import/);
+    assert.match(repairPrompt, /Allowed modification scope: output.txt/);
+    assert.match(repairPrompt, /Unrelated feature changes.*prohibited/);
+    assert.equal(readFileSync(join(fixture.root, "output.txt"), "utf8"), "bounded repair\n");
+    const state = JSON.parse(readFileSync(join(fixture.directory, "state.json"), "utf8"));
+    assert.deepEqual(state.evidence.integrated_tasks, ["BUILD-001"]);
+    assert.equal(state.current_blocker, null);
+    assert.equal(state.provider_calls.filter((item) => item.billable_dispatch).length, 2);
+  } finally { rmSync(fixture.root, { recursive: true, force: true }); }
+});
+
+test("qualification: repair scope violations and unresolved no-change repairs remain blocked", async () => {
+  for (const mode of ["forbidden", "no-change"]) {
+    const fixture = repairFixture(`lean-repair-${mode}-`);
+    let calls = 0;
+    const prompts = [];
+    const adapter = {
+      healthcheck: () => ({ cli: true, authenticated: true }),
+      run: async (_task, prompt, worktree) => {
+        calls += 1;
+        if (calls === 1) return { ok: false, stdout: "", stderr: "required check failed" };
+        prompts.push(prompt);
+        if (mode === "forbidden") writeFileSync(join(worktree, "forbidden.txt"), "unrelated\n");
+        return { ok: true, stdout: "done", stderr: "" };
+      },
+    };
+    try {
+      await assert.rejects(fixture.invoke(adapter), /required check failed/);
+      fixture.commitState("record initial blocker");
+      if (mode === "forbidden") {
+        await assert.rejects(fixture.invoke(adapter), /scope validation failed/);
+      } else {
+        await assert.rejects(fixture.invoke(adapter), /unresolved repair produced no changes/);
+        fixture.commitState("record unresolved repair");
+        await assert.rejects(fixture.invoke(adapter), /unresolved repair produced no changes/);
+        assert.match(prompts[1], /Current attempt: 2/);
+        assert.match(prompts[1], /persisted repair context remains required/);
+      }
+      const state = JSON.parse(readFileSync(join(fixture.directory, "state.json"), "utf8"));
+      assert.deepEqual(state.evidence.integrated_tasks, []);
+    } finally { rmSync(fixture.root, { recursive: true, force: true }); }
+  }
+});
+
+test("qualification: structured persisted repair request remains the prompt authority", () => {
+  const task = { id: "BUILD-001", role: { primary: "backend" }, scope: { allowed: ["allowed.py"], generated: [] } };
+  const state = { evidence: { repair_requests: [{ task: "BUILD-001", reason: "backend CI failed", failing_validation: "ruff check", objective: "remove only unused imports" }] }, provider_calls: [{ task: "BUILD-001", attempt: 0, billable_dispatch: false, accepted_result: "INTEGRATED" }], events: [], current_blocker: { message: "F401 in API tests" } };
+  assert.deepEqual(buildRepairContext(state, task, 1), {
+    attempt: 1,
+    previous_attempt_result: "INTEGRATED",
+    failing_validation_or_check: "ruff check",
+    blocker_summary: "F401 in API tests",
+    repair_objective: "remove only unused imports",
+    allowed_scope: ["allowed.py"],
+  });
 });
