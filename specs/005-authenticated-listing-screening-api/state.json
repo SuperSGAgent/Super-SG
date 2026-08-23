@@ -3,7 +3,11 @@
   "spec_id": "SPEC-005",
   "lifecycle": "BUILDING",
   "gate": null,
-  "current_blocker": null,
+  "current_blocker": {
+    "code": "BUILD_REPAIR_REQUIRED",
+    "message": "BUILD-001 validation failed: Ruff reports three unused imports in tests/test_listing_screening_api.py",
+    "detected_at": "2026-08-23T06:20:26Z"
+  },
   "head_sha": "7ba6d017f164382243c4bea05144a6190817d5a5",
   "semantic_input_digest": "59abe6510a837baedd15ef3893133d330802e7bea7d25411139df70dbfcb16c5",
   "contract_freeze": {
@@ -84,12 +88,19 @@
         "superseded_reason": "Executable BUILDING plan and DAG added after Product Contract Freeze"
       }
     ],
-    "integrated_tasks": [
-      "BUILD-001"
-    ],
+    "integrated_tasks": [],
     "task_commits": {
       "BUILD-001": "7ba6d017f164382243c4bea05144a6190817d5a5"
-    }
+    },
+    "repair_requests": [
+      {
+        "task": "BUILD-001",
+        "attempt": 1,
+        "reason": "Required Ruff gate failed on three unused imports in the new API test module",
+        "source_head_sha": "7ba6d017f164382243c4bea05144a6190817d5a5",
+        "detected_at": "2026-08-23T06:20:26Z"
+      }
+    ]
   },
   "provider_calls": [
     {
@@ -170,6 +181,15 @@
       "task": "BUILD-001",
       "provider": "codex",
       "head_sha": "7ba6d017f164382243c4bea05144a6190817d5a5"
+    },
+    {
+      "id": "4a3d4594-5a17-4d22-a322-1f30881242ca",
+      "at": "2026-08-23T06:20:26Z",
+      "type": "TASK_REPAIR_REQUIRED",
+      "task": "BUILD-001",
+      "attempt": 1,
+      "reason": "Ruff required gate failed on unused imports",
+      "source_head_sha": "7ba6d017f164382243c4bea05144a6190817d5a5"
     }
   ],
   "merge": null,
