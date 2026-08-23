@@ -52,17 +52,21 @@ Architect re-review is materiality-gated. A semantic delta outside the approved 
 
 Before a billable provider dispatch, preflight verifies the provider route, authentication, budget, isolated worktree, dependencies, required services, expected branch/HEAD, output contract, shared environment contract, and absence of reusable evidence. A failed preflight performs no dispatch and consumes no provider-call budget.
 
-Normal independent review uses one reviewer:
+Model allocation is configuration-driven in `.ai/models.yaml` and `.ai/config.yaml`:
 
-- Qwen: default independent reviewer.
-- Grok: escalation only for architecture conflict, configured high risk, repair-limit failure, or explicit Human request.
-- Codex: implementation roles.
+- ChatGPT/Codex: OpenClaw orchestration, frozen-contract interpretation, architecture/planning, task decomposition, risk decisions, and concise final governance verification.
+- Qwen: primary implementation, repository exploration needed for implementation, tests, mechanical refactors, and bounded lint/type/test repairs.
+- Grok: deep independent review of the immutable final candidate.
 
-Routine Qwen and Grok dual review is not part of V0.2.
+Qwen implements only the frozen task scope in an isolated worktree. Grok receives the frozen Contract, plan, candidate, tests, CI evidence, and exact candidate SHA and returns `PASS`, `NEEDS_FIX`, or `REJECT`, with blocking findings separated from optional suggestions. The runner rejects a reviewer provider that also performed candidate implementation.
+
+If Grok returns `NEEDS_FIX` or `REJECT`, OpenClaw validates and bounds the findings, Qwen repairs the implementation, deterministic tests and CI rerun, and Grok reviews the new frozen candidate. Any tracked change invalidates the previous review. Unchanged exact-candidate evidence is reused instead of repeating calls.
+
+After Grok `PASS`, ChatGPT/Codex performs a concise final governance verification from summarized evidence and targeted diffs. This is not a second full review and is not a new lifecycle state, Human Gate, or mandatory duplicate provider dispatch. It checks frozen-contract scope, material architecture/security risks, resolved findings, exact-SHA CI/review binding, post-review immutability, and Human Review package completeness.
 
 Immediately before independent review, the runner commits every tracked candidate artifact, transitions the tracked snapshot to `REVIEW`, verifies a clean feature branch, and freezes the resulting commit as the immutable final candidate. From that point through Human Approval, merge readiness, and post-merge closure, tracked mutation and feature-branch commits are forbidden.
 
-CI, independent Qwen/Grok review, Human Approval, timestamps, post-freeze lifecycle events, and provider-call records are appended to a hash-chained ledger under the repository's Git common directory. This ledger is local runtime evidence, is not part of the candidate tree, and complements durable GitHub check/review evidence. Each append fails closed unless current PR HEAD still equals the frozen candidate SHA. CI and AI review evidence remains bound to exact HEAD SHA, semantic-input digest, and task/review configuration digest; exact-HEAD validation is not weakened.
+CI, independent Grok review, Human Approval, timestamps, post-freeze lifecycle events, and provider-call records are appended to a hash-chained ledger under the repository's Git common directory. This ledger is local runtime evidence, is not part of the candidate tree, and complements durable GitHub check/review evidence. Each append fails closed unless current PR HEAD still equals the frozen candidate SHA. CI and AI review evidence remains bound to exact HEAD SHA, semantic-input digest, and task/review configuration digest; exact-HEAD validation is not weakened.
 
 Before freeze, `review.md` establishes the tracked review-package contract. The post-freeze evidence view reports:
 
@@ -157,7 +161,7 @@ npm run framework:qualify
 ./devctl worktree-check
 ```
 
-`framework:qualify` is a deterministic smoke suite. It exercises four-state transitions and repair loops, both Human evidence contracts with fixtures, immutable candidate freeze, tracked-mutation rejection, exact-candidate CI/review/approval/merge verification, preflight-before-dispatch, dynamic contract scope, semantic-diff rejection, Qwen/Grok routing, provider accounting across freeze, and non-blocking cleanup. It uses simulated providers and makes no paid calls.
+`framework:qualify` is a deterministic smoke suite. It exercises four-state transitions and repair loops, both Human evidence contracts with fixtures, immutable candidate freeze, tracked-mutation rejection, exact-candidate CI/review/approval/merge verification, preflight-before-dispatch, dynamic contract scope, semantic-diff rejection, Qwen implementation/Grok review routing, role independence, provider accounting across freeze, and non-blocking cleanup. It uses simulated providers and makes no paid calls.
 
 ## Provider authentication
 

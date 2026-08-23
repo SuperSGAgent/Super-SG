@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
-import { createAdapters, parseQwenReport } from "./adapters.mjs";
+import { createAdapters, parseIndependentReview } from "./adapters.mjs";
 import { appendEvent, providerAttemptCount, recordProviderCall, transitionLean } from "./lean-framework.mjs";
 import { appendEvidence, candidateEvidence, freezeCandidate } from "./lean-evidence.mjs";
 import { validateChangedPaths } from "./policy.mjs";
@@ -25,6 +25,14 @@ function changedPaths(worktree) {
 
 function latestMatching(items, predicate) {
   return [...(items ?? [])].reverse().find(predicate) ?? null;
+}
+
+export function assertIndependentReviewer(state, reviewerProvider) {
+  const candidateImplementers = new Set((state.provider_calls ?? [])
+    .filter((event) => event.billable_dispatch && event.role !== "reviewer")
+    .map((event) => event.provider));
+  if (candidateImplementers.has(reviewerProvider)) throw new Error(`Independent reviewer ${reviewerProvider} also implemented the candidate`);
+  return true;
 }
 
 export function buildRepairContext(state, task, attempt) {
@@ -64,7 +72,7 @@ export function taskPrompt(task, loaded, state, repoRoot, attempt = 0) {
   if (task.role.primary === "reviewer") {
     common.splice(1, 0,
       "Perform one independent read-only review of the exact current HEAD. Do not edit files or run shell commands.",
-      "Return JSON only with result, summary, failures. result must be PASS, REQUEST_CHANGES, NEEDS_PRODUCT_DECISION, or NEEDS_ARCHITECTURE_DECISION.",
+      "Return JSON only with result, summary, blocking_findings, optional_suggestions. result must be PASS, NEEDS_FIX, or REJECT. Keep blocking findings separate from optional suggestions.",
     );
   } else {
     common.splice(1, 0, "Implement only this frozen contract. Do not commit, push, merge, or edit outside task scope. Run relevant deterministic tests.");
@@ -140,6 +148,9 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
     const task = loaded.document.tasks.find((candidate) => candidate.id === taskId);
     const provider = models.role_router[task.role.primary]?.primary;
     if (!provider || !providers.providers[provider]) throw new Error(`${task.id} has no configured provider`);
+    if (task.role.primary === "reviewer") {
+      assertIndependentReviewer(state, provider);
+    }
     if (task.role.primary === "reviewer" && state.lifecycle === "BUILDING") {
       const buildTasks = loaded.document.tasks.filter((candidate) => candidate.role.primary !== "reviewer");
       if (!buildTasks.every((candidate) => state.evidence.integrated_tasks?.includes(candidate.id))) throw new Error("All BUILD tasks must be integrated before final candidate freeze");
@@ -183,7 +194,7 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
       const reviewedHead = frozen.candidate_sha;
       const result = await adapter.run(task, taskPrompt(task, loaded, state, repoRoot, attempts), repoRoot);
       if (!result.ok) throw new Error(`${provider} provider failed: ${result.stderr || result.stdout}`);
-      const report = parseQwenReport(result.stdout);
+      const report = parseIndependentReview(result.stdout, provider);
       const resultEvent = {
         spec_id: state.spec_id, task: task.id, role: task.role.primary, provider,
         purpose: "independent review result", attempt: attempts, semantic_input_hash: state.semantic_input_digest,

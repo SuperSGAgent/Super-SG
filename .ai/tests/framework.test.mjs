@@ -6,7 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import YAML from "yaml";
 import { buildWaves, repoRoot, validateArchitectReviewOperations, validateFeatureDocument } from "../orchestrator/devctl.mjs";
-import { architectReviewSchema, createAdapters, createReviewSchema, extractResponsesText, parseArchitectReview, parseQwenReport, parseResponsesSse } from "../orchestrator/adapters.mjs";
+import { architectReviewSchema, createAdapters, createReviewSchema, extractResponsesText, independentReviewSchema, parseArchitectReview, parseIndependentReview, parseQwenReport, parseResponsesSse } from "../orchestrator/adapters.mjs";
 import { assertTaskScope, backendTestEnvironment, buildImplementationPrompt, buildQaPrompt, buildReviewPrompt, consumeProviderCall, createPipelineState, hasPendingRepair, repairCommitKey, resumeQaAfterRepair, runLivePipeline } from "../orchestrator/live-runner.mjs";
 import { normalizeRepoPath, validateChangedPaths, validateGrokArtifactOperations } from "../orchestrator/policy.mjs";
 import { readyTaskIds, RepairController, transition } from "../orchestrator/state-machine.mjs";
@@ -125,18 +125,32 @@ test("architect review API schema is strict and pins the only writable artifact"
   assert.equal(architectReviewSchema.properties.artifact_operations.items.properties.path.const, ".ai/artifacts/architecture/ARCH-001-review.json");
 });
 
-test("QA and implementation roles have no cross-provider fallbacks", () => {
+test("model roles route reasoning to Codex, implementation to Qwen, and independent review to Grok", () => {
   const models = YAML.parse(readFileSync(`${repoRoot}/.ai/models.yaml`, "utf8"));
   assert.deepEqual(models.role_router.qa, { primary: "qwen", fallback: null });
-  assert.deepEqual(models.role_router.backend, { primary: "codex", fallback: null });
-  assert.deepEqual(models.role_router.architect, { primary: "grok", fallback: null });
-  assert.deepEqual(models.role_router.reviewer, { primary: "qwen", fallback: null });
+  assert.deepEqual(models.role_router.backend, { primary: "qwen", fallback: null });
+  assert.deepEqual(models.role_router.architect, { primary: "codex", fallback: null });
+  assert.deepEqual(models.role_router.orchestrator, { primary: "codex", fallback: null });
+  assert.deepEqual(models.role_router.final_verifier, { primary: "codex", fallback: null });
+  assert.deepEqual(models.role_router.reviewer, { primary: "grok", fallback: null });
   assert.deepEqual(models.role_router.escalation_reviewer, { primary: "grok", fallback: null });
+  assert.notEqual(models.role_router.backend.primary, models.role_router.reviewer.primary);
 });
 
 test("Qwen emits only its final QA response for strict report parsing", () => {
   const providers = YAML.parse(readFileSync(`${repoRoot}/.ai/providers.yaml`, "utf8"));
   assert.equal(providers.providers.qwen.output_format, "text");
+  assert.equal(providers.providers.qwen.review_approval_mode, "plan");
+  assert.equal(providers.providers.qwen.implementation_approval_mode, "auto-edit");
+  assert.equal(providers.providers.qwen.implementation_paths_read_only, false);
+});
+
+test("Grok independent review schema separates blocking findings from suggestions", () => {
+  assert.deepEqual(independentReviewSchema.properties.result.enum, ["PASS", "NEEDS_FIX", "REJECT"]);
+  const pass = { result: "PASS", summary: "candidate passes", blocking_findings: [], optional_suggestions: ["consider later"] };
+  assert.deepEqual(parseIndependentReview(JSON.stringify(pass), "grok"), pass);
+  assert.throws(() => parseIndependentReview(JSON.stringify({ ...pass, result: "NEEDS_FIX" }), "grok"), /requires blocking findings/);
+  assert.throws(() => parseIndependentReview(JSON.stringify({ ...pass, blocking_findings: ["bug"] }), "grok"), /PASS cannot contain/);
 });
 
 test("Codex implementation is writable only inside its isolated worktree", () => {

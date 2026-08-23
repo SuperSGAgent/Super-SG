@@ -199,13 +199,14 @@ function validateAll() {
   if (config.repair_attempts !== 2) throw new Error("repair_attempts must be 2");
   if (config.provider_call_limits?.codex !== 3) throw new Error("codex provider call limit must be 3");
   if (config.provider_call_limits?.qwen !== 6) throw new Error("qwen provider call limit must be 6");
-  if (config.provider_call_limits?.grok !== 1) throw new Error("grok provider call limit must be 1");
+  if (config.provider_call_limits?.grok !== 3) throw new Error("grok provider call limit must be 3 for bounded independent re-review");
   if (config.main_merge !== "human_only") throw new Error("main must remain human-only");
   if (config.version !== "0.2.0") throw new Error("Lean Framework baseline must be 0.2.0");
   if (JSON.stringify(config.states) !== JSON.stringify(["PLANNING", "BUILDING", "REVIEW", "DONE"])) throw new Error("Lean Framework must expose exactly four lifecycle states");
   if (JSON.stringify(config.human_gates) !== JSON.stringify(["CONTRACT_FREEZE_REQUIRED", "READY_FOR_HUMAN_REVIEW"])) throw new Error("Lean Framework must expose exactly two Human gates");
-  if (config.default_independent_reviewer !== "qwen" || config.escalation_reviewer !== "grok") throw new Error("Reviewer routing must default to Qwen with Grok escalation");
-  if (models.role_router.reviewer?.primary !== "qwen" || models.role_router.escalation_reviewer?.primary !== "grok") throw new Error("Model routing disagrees with Lean reviewer policy");
+  if (config.orchestrator !== "codex" || config.default_implementer !== "qwen" || config.default_independent_reviewer !== "grok" || config.final_verifier !== "codex") throw new Error("Lean model-role policy must route orchestration/final verification to Codex, implementation to Qwen, and review to Grok");
+  if (models.role_router.orchestrator?.primary !== "codex" || models.role_router.final_verifier?.primary !== "codex" || models.role_router.backend?.primary !== "qwen" || models.role_router.data?.primary !== "qwen" || models.role_router.frontend?.primary !== "qwen" || models.role_router.reviewer?.primary !== "grok") throw new Error("Model routing disagrees with Lean model-role policy");
+  if (models.role_router.reviewer.primary === models.role_router.backend.primary) throw new Error("Independent reviewer must not be the primary implementer");
   if (environmentContract.version !== "0.2.0" || environmentContract.services?.postgres?.required !== true) throw new Error("Shared runner/CI environment contract is invalid");
   const stateValidator = new Ajv({ allErrors: true }).compile(leanStateSchema);
   if (!stateValidator({ version: "0.2.0", spec_id: "SPEC-999", lifecycle: "PLANNING", gate: "CONTRACT_FREEZE_REQUIRED", current_blocker: null, head_sha: null, semantic_input_digest: null, contract_freeze: null, evidence: {}, provider_calls: [], events: [], merge: null, cleanup: [] })) throw new Error("Lean state schema cannot validate its minimum state");
