@@ -1,0 +1,8 @@
+version: 0.2.0
+readiness: CONTRACT_REVIEW
+feature:
+  id: SPEC-004
+  branch: feature/SPEC-004-deterministic-listing-screening
+  spec: specs/004-deterministic-listing-screening/spec.md
+  plan: specs/004-deterministic-listing-screening/plan.md
+tasks: []
