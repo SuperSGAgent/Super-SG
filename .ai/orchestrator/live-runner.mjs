@@ -317,17 +317,18 @@ export async function runLivePipeline({ repoRoot, aiRoot, document, models, prov
     }
 
     const backend = document.tasks.find((task) => task.role.primary === "backend");
+    const implementationProvider = models.role_router[backend.role.primary]?.primary ?? config.default_implementer;
     const runBackend = async (repairReport = null) => {
       const attemptNumber = state.attempts[backend.id];
-      const worktree = createWorktree(repoRoot, worktreeRoot, document, backend, "codex", attemptNumber);
+      const worktree = createWorktree(repoRoot, worktreeRoot, document, backend, implementationProvider, attemptNumber);
       try {
         const before = command("git", ["rev-parse", "HEAD"], { cwd: worktree.path });
-        consumeProviderCall(state, "codex", config.provider_call_limits.codex);
+        consumeProviderCall(state, implementationProvider, config.provider_call_limits[implementationProvider]);
         atomicJson(statePath, state);
-        const result = await adapters.codex.run(backend, buildImplementationPrompt(backend, spec, plan, architect, repairReport), worktree.path);
+        const result = await adapters[implementationProvider].run(backend, buildImplementationPrompt(backend, spec, plan, architect, repairReport), worktree.path);
         writeProviderLog(logRoot, backend, attemptNumber, result);
-        if (!result.ok) throw Object.assign(new Error(`Codex provider failed: ${result.stderr || result.stdout}`), { pipelineState: "BLOCKED_PROVIDER" });
-        if (command("git", ["rev-parse", "HEAD"], { cwd: worktree.path }) !== before) throw new Error("Codex must not create commits; runner owns integration history");
+        if (!result.ok) throw Object.assign(new Error(`${implementationProvider} provider failed: ${result.stderr || result.stdout}`), { pipelineState: "BLOCKED_PROVIDER" });
+        if (command("git", ["rev-parse", "HEAD"], { cwd: worktree.path }) !== before) throw new Error(`${implementationProvider} must not create commits; runner owns integration history`);
         assertTaskScope(backend, collectWorkingChanges(worktree.path));
         (hooks.validateBackend ?? validateBackend)(worktree.path);
         const commit = commitWorktree(backend, worktree, repairReport ? `fix: repair ${document.feature.id} acceptance failures` : `feat: implement ${document.feature.id} domain foundation`);

@@ -66,7 +66,9 @@ Model allocation is configuration-driven in `.ai/models.yaml` and `.ai/config.ya
 
 - ChatGPT/Codex: OpenClaw orchestration, frozen-contract interpretation, architecture/planning, task decomposition, risk decisions, and concise final governance verification.
 - Codex: normal SPEC BUILD and high-value orchestration/final verification.
-- Qwen: normal independent final review, QA, and bounded repair support.
+- Qwen: primary coding/implementation, QA, regression, and bounded repair support.
+- Codex: orchestration, architecture, independent final review, and final verification.
+- Grok: escalation review only.
 - Grok: escalation reviewer for R3 or explicitly escalated risk.
 
 The BUILD provider implements only the frozen task scope in an isolated worktree. The selected independent reviewer receives the frozen Contract, plan, candidate, tests, CI evidence, and exact candidate SHA and returns `PASS`, `NEEDS_FIX`, or `REJECT`, with blocking findings separated from optional suggestions. The runner rejects a reviewer provider that also performed candidate implementation.

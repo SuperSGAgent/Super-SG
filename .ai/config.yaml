@@ -16,8 +16,8 @@ main_merge: human_only
 states: [PLANNING, BUILDING, REVIEW, DONE]
 human_gates: [CONTRACT_FREEZE_REQUIRED, READY_FOR_HUMAN_REVIEW]
 orchestrator: codex
-default_implementer: codex
-default_independent_reviewer: qwen
+default_implementer: qwen
+default_independent_reviewer: codex
 escalation_reviewer: grok
 final_verifier: codex
 contract_freeze:

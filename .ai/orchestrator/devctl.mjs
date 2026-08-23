@@ -214,8 +214,8 @@ function validateAll() {
   if (config.version !== "0.3.0") throw new Error("Lean Framework baseline must be 0.3.0");
   if (JSON.stringify(config.states) !== JSON.stringify(["PLANNING", "BUILDING", "REVIEW", "DONE"])) throw new Error("Lean Framework must expose exactly four lifecycle states");
   if (JSON.stringify(config.human_gates) !== JSON.stringify(["CONTRACT_FREEZE_REQUIRED", "READY_FOR_HUMAN_REVIEW"])) throw new Error("Lean Framework must expose exactly two Human gates");
-  if (config.orchestrator !== "codex" || config.default_implementer !== "codex" || config.default_independent_reviewer !== "qwen" || config.escalation_reviewer !== "grok" || config.final_verifier !== "codex") throw new Error("Lean model-role policy must route normal BUILD/final verification to Codex, review to Qwen, and escalation review to Grok");
-  if (models.role_router.orchestrator?.primary !== "codex" || models.role_router.final_verifier?.primary !== "codex" || models.role_router.backend?.primary !== "codex" || models.role_router.data?.primary !== "codex" || models.role_router.frontend?.primary !== "codex" || models.role_router.reviewer?.primary !== "qwen" || models.role_router.escalation_reviewer?.primary !== "grok") throw new Error("Model routing disagrees with Lean V0.3 model-role policy");
+  if (config.orchestrator !== "codex" || config.default_implementer !== "qwen" || config.default_independent_reviewer !== "codex" || config.escalation_reviewer !== "grok" || config.final_verifier !== "codex") throw new Error("Lean model-role policy must route normal coding/BUILD to Qwen, independent review/final verification to Codex, and escalation review to Grok");
+  if (models.role_router.orchestrator?.primary !== "codex" || models.role_router.final_verifier?.primary !== "codex" || models.role_router.backend?.primary !== "qwen" || models.role_router.data?.primary !== "qwen" || models.role_router.frontend?.primary !== "qwen" || models.role_router.reviewer?.primary !== "codex" || models.role_router.escalation_reviewer?.primary !== "grok") throw new Error("Model routing disagrees with Lean V0.3 model-role policy");
   if (models.role_router.reviewer.primary === models.role_router.backend.primary) throw new Error("Independent reviewer must not be the primary implementer");
   if (environmentContract.version !== "0.2.0" || environmentContract.services?.postgres?.required !== true) throw new Error("Shared runner/CI environment contract is invalid");
   const stateValidator = new Ajv({ allErrors: true }).compile(leanStateSchema);
@@ -585,6 +585,7 @@ async function main() {
           models: readYaml(join(aiRoot, "models.yaml")),
           providers: readYaml(join(aiRoot, "providers.yaml")),
           config: readYaml(join(aiRoot, "config.yaml")),
+          recoverOrphan: true,
         });
         console.log(JSON.stringify({ feature: featureId, task: result.task ?? null, provider: result.provider ?? null, result: result.result ?? "REVIEW", lifecycle: result.state.lifecycle }, null, 2));
         break;

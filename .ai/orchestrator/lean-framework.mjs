@@ -84,10 +84,10 @@ export function reusableEvidence(evidence, binding) {
 }
 
 export function routeReviewer() {
-  return "qwen";
+  return "codex";
 }
 
-export function routeReviewerForRisk(taskRisk = "R2", { normal = "qwen", escalation = "grok" } = {}) {
+export function routeReviewerForRisk(taskRisk = "R2", { normal = "codex", escalation = "grok" } = {}) {
   return taskRisk === "R3" ? escalation : normal;
 }
 

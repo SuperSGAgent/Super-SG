@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import YAML from "yaml";
 import { loadFeatureDocument, leanResumePlan, validateLeanBuildingDocument } from "../orchestrator/devctl.mjs";
 import { completeFromHumanMerge, contractDelta, contractManifest, createLeanState, evidenceKey, freezeContract, providerAttemptCount, providerPreflight, readyForHumanReview, readyForMergeEvidence, recordCleanup, recordHumanApprovalEvidence, recordProviderCall, reusableEvidence, reviewScope, routeReviewer, transitionLean, verifyExactCandidateMerge, verifyFinalCandidate } from "../orchestrator/lean-framework.mjs";
 import { appendEvidence, candidateEvidence, freezeCandidate, recordCandidateCi, recordCandidateDone, recordCandidateHumanApproval, recordCandidateReadyForMerge, verifyCandidateStatus } from "../orchestrator/lean-evidence.mjs";
-import { assertIndependentReviewer, buildRepairContext, reviewerProviderForTask, runLeanPipeline } from "../orchestrator/lean-runner.mjs";
+import { acquireRunnerLock, assertIndependentReviewer, buildRepairContext, inspectRunnerLock, reviewerProviderForTask, runLeanPipeline } from "../orchestrator/lean-runner.mjs";
 import { candidateCheckPlan, qualificationKey, protocolRetryAllowed, readQualificationAttestation, reusableQualification, runParallelChecks, writeQualificationAttestation } from "../orchestrator/throughput.mjs";
 
 const spec = `# Objective\nShip one thing.\n## Scope\nIncluded.\n## Invariants\n### INV-001 Identity\nStable.\n## Scenarios\n### SCN-001 Create\nWorks.\n## Out of Scope\nNo UI.\n`;
@@ -51,6 +51,37 @@ test("qualification: preflight blocks before billable dispatch", () => {
   assert.equal(reused.dispatch, false);
 });
 
+test("qualification: runner lock distinguishes live and stale owners", () => {
+  const root = mkdtempSync(join(tmpdir(), "lean-runner-lock-"));
+  const lock = join(root, "runner.lock");
+  try {
+    writeFileSync(lock, JSON.stringify({ pid: process.pid, feature_id: "SPEC-999" }));
+    assert.equal(inspectRunnerLock(lock).live, true);
+    writeFileSync(lock, JSON.stringify({ pid: 999999, feature_id: "SPEC-999" }));
+    const stale = inspectRunnerLock(lock);
+    assert.equal(stale.exists, true);
+    assert.equal(stale.live, false);
+    assert.equal(stale.metadata.feature_id, "SPEC-999");
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("qualification: explicit orphan recovery preserves lock and pending-dispatch evidence", () => {
+  const root = mkdtempSync(join(tmpdir(), "lean-runner-recovery-"));
+  const lock = join(root, "runner.lock");
+  try {
+    writeFileSync(lock, JSON.stringify({ pid: 999999, feature_id: "SPEC-999", acquired_at: "yesterday" }));
+    let persisted;
+    const state = { provider_calls: [{ task: "BUILD-001", provider: "qwen", billable_dispatch: true, accepted_result: "PENDING", attempt: 0 }], events: [] };
+    const acquired = acquireRunnerLock(lock, "SPEC-999", { recoverOrphan: true, state, persist: (next) => { persisted = next; } });
+    assert.equal(acquired.recovered, true);
+    assert.equal(inspectRunnerLock(lock).metadata.feature_id, "SPEC-999");
+    assert.equal(persisted.events.at(-1).type, "STALE_RUNNER_LOCK_RECOVERED");
+    assert.deepEqual(persisted.events.at(-1).pending_dispatches, [{ task: "BUILD-001", provider: "qwen", attempt: 0 }]);
+    closeSync(acquired.lock);
+    unlinkSync(lock);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test("qualification: exact evidence binding reuses unchanged input only", () => {
   const binding = { head_sha: "abc", semantic_input_digest: "semantic", config_digest: "config" };
   const evidence = { key: evidenceKey(binding), result: "PASS" };
@@ -58,10 +89,10 @@ test("qualification: exact evidence binding reuses unchanged input only", () => 
   assert.equal(reusableEvidence(evidence, { ...binding, head_sha: "def" }), false);
 });
 
-test("qualification: Qwen is the normal independent reviewer and Grok is escalation-only", () => {
-  assert.equal(routeReviewer(), "qwen");
-  assert.equal(reviewerProviderForTask({ risk: "R2" }, { role_router: { reviewer: { primary: "qwen" }, escalation_reviewer: { primary: "grok" } } }, {}), "qwen");
-  assert.equal(reviewerProviderForTask({ risk: "R3" }, { role_router: { reviewer: { primary: "qwen" }, escalation_reviewer: { primary: "grok" } } }, {}), "grok");
+test("qualification: Codex is the normal independent reviewer and Grok is escalation-only", () => {
+  assert.equal(routeReviewer(), "codex");
+  assert.equal(reviewerProviderForTask({ risk: "R2" }, { role_router: { reviewer: { primary: "codex" }, escalation_reviewer: { primary: "grok" } } }, {}), "codex");
+  assert.equal(reviewerProviderForTask({ risk: "R3" }, { role_router: { reviewer: { primary: "codex" }, escalation_reviewer: { primary: "grok" } } }, {}), "grok");
 });
 
 test("qualification: independent reviewer cannot be an implementation provider for the candidate", () => {

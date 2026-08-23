@@ -5,19 +5,19 @@ models:
     primary_roles: [escalation_reviewer]
   codex:
     provider: codex_cli
-    primary_roles: [orchestrator, architect, ux_reasoning, final_verifier]
+    primary_roles: [orchestrator, architect, reviewer, final_verifier]
   qwen:
     provider: qwen_cli
-    primary_roles: [reviewer, qa, regression, eval]
+    primary_roles: [backend, data, frontend, ux_reasoning, qa, regression, eval]
 role_router:
   orchestrator: {primary: codex, fallback: null}
   architect: {primary: codex, fallback: null}
-  backend: {primary: codex, fallback: null}
-  data: {primary: codex, fallback: null}
-  frontend: {primary: codex, fallback: null}
-  ux_reasoning: {primary: codex, fallback: null}
+  backend: {primary: qwen, fallback: null}
+  data: {primary: qwen, fallback: null}
+  frontend: {primary: qwen, fallback: null}
+  ux_reasoning: {primary: qwen, fallback: null}
   qa: {primary: qwen, fallback: null}
-  reviewer: {primary: qwen, fallback: null}
+  reviewer: {primary: codex, fallback: null}
   escalation_reviewer: {primary: grok, fallback: null}
   final_verifier: {primary: codex, fallback: null}
 self_review_policy:
