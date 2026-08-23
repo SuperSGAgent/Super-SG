@@ -1,12 +1,56 @@
 {
   "version": "0.3.0",
   "spec_id": "SPEC-007",
-  "lifecycle": "PLANNING",
-  "gate": "CONTRACT_FREEZE_REQUIRED",
+  "lifecycle": "BUILDING",
+  "gate": null,
   "current_blocker": null,
-  "head_sha": "d73afb7fcf03cbb675918344e74d1efe1b54c24a",
-  "semantic_input_digest": null,
-  "contract_freeze": null,
+  "head_sha": "b7b52d28485ad03c387435eb6915d67b74c2aad7",
+  "semantic_input_digest": "52bf1f58a90a4e76c19c8b1c68a3a3b482cc943805bc55859c32df6e5aa43371",
+  "contract_freeze": {
+    "decision": "APPROVED",
+    "actor": "Rookie Kuo",
+    "authority": "Product Owner",
+    "timestamp": "2026-08-23T15:24:03.128Z",
+    "semantic_input_digest": "52bf1f58a90a4e76c19c8b1c68a3a3b482cc943805bc55859c32df6e5aa43371",
+    "manifest": {
+      "invariants": [
+        "INV-001",
+        "INV-002",
+        "INV-003",
+        "INV-004",
+        "INV-005",
+        "INV-006",
+        "INV-007",
+        "INV-008",
+        "INV-009",
+        "INV-010",
+        "INV-011",
+        "INV-012",
+        "INV-013",
+        "INV-014"
+      ],
+      "scenarios": [
+        "SCN-001",
+        "SCN-002",
+        "SCN-003",
+        "SCN-004",
+        "SCN-005",
+        "SCN-006",
+        "SCN-007",
+        "SCN-008",
+        "SCN-009",
+        "SCN-010",
+        "SCN-011",
+        "SCN-012"
+      ],
+      "non_goals_present": true,
+      "plan_ready": true,
+      "executable_dag_present": true,
+      "spec_hash": "063cd7614f39a85f437fe510cb3e5ce95b569e7d59894ed806d6dedb66c7c522",
+      "plan_hash": "f8c1284620b90b525c95c47acb6e4cde4893892496ffbbcfa3f03457c5112e47",
+      "tasks_hash": "31c6355681ad6673361a5bcc30b0963e13990541f64a8d11c57483051a73fc0f"
+    }
+  },
   "evidence": {},
   "provider_calls": [],
   "events": [
@@ -14,6 +58,16 @@
       "id": "d3049b83-7475-48f5-8694-01f2018d7371",
       "at": "2026-08-23T15:15:11.652Z",
       "type": "SPEC_INITIALIZED"
+    },
+    {
+      "id": "9c26f5e4-bc3d-42c1-8fc8-fd748da7eda7",
+      "at": "2026-08-23T15:24:03.132Z",
+      "type": "HUMAN_CONTRACT_FREEZE",
+      "from": "PLANNING",
+      "to": "BUILDING",
+      "actor": "Rookie Kuo",
+      "authority": "Product Owner",
+      "semantic_input_digest": "52bf1f58a90a4e76c19c8b1c68a3a3b482cc943805bc55859c32df6e5aa43371"
     }
   ],
   "merge": null,
