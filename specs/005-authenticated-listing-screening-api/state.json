@@ -1,0 +1,21 @@
+{
+  "version": "0.2.0",
+  "spec_id": "SPEC-005",
+  "lifecycle": "PLANNING",
+  "gate": "CONTRACT_FREEZE_REQUIRED",
+  "current_blocker": null,
+  "head_sha": "680ed9b4fab465909d790729062bc75fc96cd610",
+  "semantic_input_digest": null,
+  "contract_freeze": null,
+  "evidence": {},
+  "provider_calls": [],
+  "events": [
+    {
+      "id": "88219deb-49c7-49c5-871a-88924351eb8d",
+      "at": "2026-08-23T06:05:18.913Z",
+      "type": "SPEC_INITIALIZED"
+    }
+  ],
+  "merge": null,
+  "cleanup": []
+}

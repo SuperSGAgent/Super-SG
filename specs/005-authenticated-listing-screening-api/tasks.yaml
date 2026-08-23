@@ -1,0 +1,8 @@
+version: 0.2.0
+readiness: CONTRACT_REVIEW
+feature:
+  id: SPEC-005
+  branch: feature/SPEC-005-authenticated-listing-screening-api
+  spec: specs/005-authenticated-listing-screening-api/spec.md
+  plan: specs/005-authenticated-listing-screening-api/plan.md
+tasks: []
