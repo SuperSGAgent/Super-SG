@@ -85,7 +85,33 @@
         "Grok": 0
       },
       "original_dispatch_call_id": "9a4001f3-0581-4423-83ab-da81e32895c6",
-      "phase": "PREFLIGHT_RECORDED"
+      "phase": "PREFLIGHT_RECORDED",
+      "process_recheck": {
+        "recorded_at": "2026-08-23T16:05:58.533Z",
+        "process_check": "exact SPEC-007 runner/process check; no live runner",
+        "matching_processes": [],
+        "lock_owner": [],
+        "normalized_changed_paths": [
+          "apps/web/src/app/globals.css",
+          "apps/web/src/app/layout.tsx",
+          "apps/web/src/app/page.tsx",
+          "apps/web/src/app/error.tsx",
+          "apps/web/src/app/loading.tsx",
+          "apps/web/src/app/rentals/page.tsx",
+          "apps/web/src/app/saved/page.tsx",
+          "apps/web/src/app/settings/page.tsx",
+          "apps/web/src/components/app-shell.tsx",
+          "apps/web/src/components/demo-modal.tsx",
+          "apps/web/src/components/page-header.tsx",
+          "apps/web/src/components/ui/badge.tsx",
+          "apps/web/src/components/ui/card.tsx",
+          "apps/web/src/components/ui/input.tsx",
+          "apps/web/src/components/ui/modal.tsx",
+          "apps/web/src/components/ui/state-display.tsx"
+        ],
+        "worktree_clean_except_allowed_scope": false,
+        "allowed_scope_check_pending": true
+      }
     }
   },
   "provider_calls": [
@@ -137,8 +163,34 @@
       "reason": "stale/orphaned dispatch with no live runner",
       "worktree_path": ".ai/worktrees/SPEC-007/build-001-codex-19815-1787498702111",
       "original_dispatch_call_id": "9a4001f3-0581-4423-83ab-da81e32895c6"
+    },
+    {
+      "id": "ffe55e48-bd75-4676-910d-ce2b55988c3a",
+      "at": "2026-08-23T16:05:58.533Z",
+      "type": "ORPHAN_RECOVERY_PREFLIGHT_RECHECK",
+      "task": "BUILD-001",
+      "matching_processes": [],
+      "lock_owner": [],
+      "normalized_changed_paths": [
+        "apps/web/src/app/globals.css",
+        "apps/web/src/app/layout.tsx",
+        "apps/web/src/app/page.tsx",
+        "apps/web/src/app/error.tsx",
+        "apps/web/src/app/loading.tsx",
+        "apps/web/src/app/rentals/page.tsx",
+        "apps/web/src/app/saved/page.tsx",
+        "apps/web/src/app/settings/page.tsx",
+        "apps/web/src/components/app-shell.tsx",
+        "apps/web/src/components/demo-modal.tsx",
+        "apps/web/src/components/page-header.tsx",
+        "apps/web/src/components/ui/badge.tsx",
+        "apps/web/src/components/ui/card.tsx",
+        "apps/web/src/components/ui/input.tsx",
+        "apps/web/src/components/ui/modal.tsx",
+        "apps/web/src/components/ui/state-display.tsx"
+      ]
     }
   ],
   "merge": null,
   "cleanup": []
-}\n
+}
