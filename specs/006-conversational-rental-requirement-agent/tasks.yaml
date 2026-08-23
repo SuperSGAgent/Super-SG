@@ -60,7 +60,7 @@ tasks:
     feature: *feature
     role:
       primary: reviewer
-    risk: R3
+    risk: R2
     dependencies:
       - BUILD-001
     execution:

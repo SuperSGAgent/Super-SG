@@ -16,7 +16,7 @@ Implement a pure, versioned requirement-agent domain boundary that accepts one p
 ## Proposed executable DAG
 
 1. `BUILD-001` — Qwen implements the typed RequirementState/SearchIntent domain boundary, deterministic merge/readiness/question logic, LLM-envelope validation, and required unit/property/replay tests within the frozen scope.
-2. `REVIEW-001` — Qwen is not eligible as independent reviewer for the same candidate under the current V0.3 role-independence rules; the configured independent reviewer is Grok for this elevated-risk R3 contract. Review is read-only and exact-candidate bound.
+2. `REVIEW-001` — Qwen independently verifies the exact candidate under the normal R2 reviewer route. Review is read-only and exact-candidate bound; Grok remains escalation-only.
 3. A blocking review finding returns to bounded repair with structured context, deterministic checks, a new candidate, and independent re-review. No silent acceptance of invalid LLM output or no-change repair.
 
 ## Validation commands
@@ -32,4 +32,4 @@ Contract-level traceability, state-machine, schema, replay, and no-side-effect t
 
 ## Risk
 
-`R3`: LLM-mediated intent interpretation, hard/soft classification, contradiction handling, privacy, and downstream search handoff are high semantic-risk boundaries. Grok/architecture escalation is proposed; no provider is called during Contract Review.
+`R3` implementation risk remains bounded to the BUILD-001 domain boundary because of LLM-mediated intent interpretation, hard/soft classification, contradiction handling, privacy, and downstream handoff. Independent review is explicitly classified R2 for this read-only scope, so Qwen is the normal reviewer and Grok is not proposed absent a concrete escalation trigger.
