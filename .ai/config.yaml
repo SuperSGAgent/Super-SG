@@ -1,6 +1,6 @@
-version: 0.2.0
+version: 0.3.0
 repository_first: true
-max_parallel_workers: 2
+max_parallel_workers: 6
 repair_attempts: 2
 provider_call_limits:
   codex: 3
@@ -16,9 +16,23 @@ main_merge: human_only
 states: [PLANNING, BUILDING, REVIEW, DONE]
 human_gates: [CONTRACT_FREEZE_REQUIRED, READY_FOR_HUMAN_REVIEW]
 orchestrator: codex
-default_implementer: qwen
-default_independent_reviewer: grok
+default_implementer: codex
+default_independent_reviewer: qwen
 escalation_reviewer: grok
 final_verifier: codex
+contract_freeze:
+  mode: single_package
+  requires_executable_dag: true
+candidate_workflow:
+  deterministic_checks_parallel: true
+  ci_and_review_parallel: true
+  post_merge_closure: automatic_verification_only
+provider_protocol:
+  invalid_output_retries: 1
+risk_review:
+  normal_max_risk: R2
+  escalation_risks: [R3]
+qualification:
+  attestation_version: 1
 environment_contract: .ai/environment.test.yaml
 future_spec_artifacts: [spec.md, plan.md, tasks.yaml, state.json, review.md]

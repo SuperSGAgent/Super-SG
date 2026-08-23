@@ -47,7 +47,7 @@ npx supabase status
 
 ## AI Development Framework
 
-The repository uses Lean Framework V0.2. Its primary lifecycle is `PLANNING → BUILDING → REVIEW → DONE`, with two Human gates: Contract Freeze and GitHub PR Review + Merge. Before independent review, the runner freezes an immutable final candidate; CI, Grok review, Human Approval, merge readiness, provider accounting, and closure evidence then bind to that exact SHA without tracked commits. ChatGPT/Codex owns orchestration, architecture, and concise final governance verification; Qwen is the default implementer; Grok is the independent reviewer. OpenClaw never merges `main`.
+The repository uses Lean Framework V0.3. Its primary lifecycle is `PLANNING → BUILDING → REVIEW → DONE`, with two Human gates: Contract Freeze and GitHub PR Review + Merge. The complete spec/plan/tasks/DAG package is frozen once before implementation. After BUILD, deterministic checks run in parallel; CI and the risk-appropriate independent review bind to one immutable candidate SHA. Human approval, merge readiness, provider accounting, and closure evidence remain non-HEAD-mutating. Normal SPECs use Codex for BUILD and Qwen for independent review; Grok is reserved for elevated-risk escalation. OpenClaw never merges `main`.
 
 ```bash
 npm ci
