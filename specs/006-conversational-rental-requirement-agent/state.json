@@ -1,0 +1,39 @@
+{
+  "version": "0.3.0",
+  "spec_id": "SPEC-006",
+  "lifecycle": "PLANNING",
+  "gate": "CONTRACT_FREEZE_REQUIRED",
+  "current_blocker": null,
+  "head_sha": "e3949b83e3a562b4b3a25e23177d95c669b9b085",
+  "semantic_input_digest": "654d9fcda9c35ffbe36c1056c45e6ca82dd1a5419ebd27abd78a679c1080827c",
+  "contract_freeze": null,
+  "evidence": {
+    "contract_validation": {
+      "result": "PASS",
+      "invariants": 18,
+      "scenarios": 18,
+      "traceability_rows": 18,
+      "spec_hash": "8f143ab820b8073ab6256a1d4cdcdf6b6df7e26c5833e14578a0e0ba4c0f6a6f",
+      "plan_hash": "c054c902022f7e0e5994f0e625405b2affa054f271c6077dc4ef57bcf4522216",
+      "tasks_hash": "13dcc19357bec1dab61e093a2eb1bf17e3f25e70345cfaf3366cf0566bff3c33",
+      "proposed_semantic_input_digest": "654d9fcda9c35ffbe36c1056c45e6ca82dd1a5419ebd27abd78a679c1080827c",
+      "dag_waves": [["BUILD-001"], ["REVIEW-001"]]
+    },
+    "framework_baseline": {
+      "version": "0.3.0",
+      "main_sha": "e3949b83e3a562b4b3a25e23177d95c669b9b085",
+      "validation": "PASS",
+      "qualification": "22/22 PASS"
+    }
+  },
+  "provider_calls": [],
+  "events": [
+    {
+      "id": "cc116c7c-f9e8-4057-8eb7-dd6417dc8020",
+      "at": "2026-08-23T13:52:02.460Z",
+      "type": "SPEC_INITIALIZED"
+    }
+  ],
+  "merge": null,
+  "cleanup": []
+}
