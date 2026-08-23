@@ -161,6 +161,32 @@ test("qualification: real future-SPEC path loads, validates, dry-runs, and resum
   }
 });
 
+test("V0.3 artifact compatibility accepts matching tasks/state and rejects mismatches", () => {
+  const root = mkdtempSync(join(tmpdir(), "lean-v03-compat-"));
+  const directory = join(root, "specs", "999-v03");
+  mkdirSync(directory, { recursive: true });
+  const feature = { id: "SPEC-999", branch: "feature/SPEC-999-v03", spec: "specs/999-v03/spec.md", plan: "specs/999-v03/plan.md" };
+  const task = { id: "BUILD-001", title: "Build", type: "backend", feature, role: { primary: "backend" }, risk: "R1", dependencies: [], execution: { mode: "automated", timeout_minutes: 10, database_mutating: false }, scope: { allowed: ["output.txt"], forbidden: [feature.spec] }, budget: { repair_attempts: 1 }, gate: { human_required_on: [] } };
+  const tasksText = YAML.stringify({ version: "0.3.0", readiness: "BUILDING_READY", feature, tasks: [task] });
+  writeFileSync(join(directory, "spec.md"), spec);
+  writeFileSync(join(directory, "plan.md"), "# Plan\nExecutable plan\n");
+  writeFileSync(join(directory, "tasks.yaml"), tasksText);
+  writeFileSync(join(directory, "review.md"), "# Review\n");
+  const manifest = contractManifest(spec, "# Plan\nExecutable plan\n", tasksText);
+  const base = createLeanState("SPEC-999", "head", undefined, "0.3.0");
+  const state = { ...base, lifecycle: "BUILDING", gate: null, semantic_input_digest: manifest.semantic_input_digest, contract_freeze: { decision: "APPROVED", semantic_input_digest: manifest.semantic_input_digest, manifest: manifest.manifest }, evidence: { integrated_tasks: [] } };
+  writeFileSync(join(directory, "state.json"), JSON.stringify(state));
+  try {
+    assert.equal(validateLeanBuildingDocument(loadFeatureDocument("SPEC-999", root)).state.version, "0.3.0");
+    writeFileSync(join(directory, "state.json"), JSON.stringify({ ...state, version: "0.2.0" }));
+    assert.throws(() => validateLeanBuildingDocument(loadFeatureDocument("SPEC-999", root)), /identity\/version mismatch/);
+    writeFileSync(join(directory, "state.json"), JSON.stringify({ ...state, spec_id: "SPEC-998" }));
+    assert.throws(() => validateLeanBuildingDocument(loadFeatureDocument("SPEC-999", root)), /identity\/version mismatch/);
+    writeFileSync(join(directory, "tasks.yaml"), tasksText.replace("version: 0.3.0", "version: 0.4.0"));
+    assert.throws(() => validateLeanBuildingDocument(loadFeatureDocument("SPEC-999", root)), /Unsupported Lean artifact version/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test("qualification: BUILDING rejects plan or DAG drift after Contract Freeze", () => {
   const root = mkdtempSync(join(tmpdir(), "lean-semantic-drift-"));
   const directory = join(root, "specs", "999-smoke");
