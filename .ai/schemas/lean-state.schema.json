@@ -4,7 +4,7 @@
   "required": ["version", "spec_id", "lifecycle", "gate", "current_blocker", "head_sha", "semantic_input_digest", "contract_freeze", "evidence", "provider_calls", "events"],
   "additionalProperties": false,
   "properties": {
-    "version": {"const": "0.2.0"},
+    "version": {"enum": ["0.2.0", "0.3.0"]},
     "spec_id": {"type": "string", "pattern": "^SPEC-[0-9]{3}$"},
     "lifecycle": {"enum": ["PLANNING", "BUILDING", "REVIEW", "DONE"]},
     "gate": {"type": ["string", "null"], "enum": ["CONTRACT_FREEZE_REQUIRED", "READY_FOR_HUMAN_REVIEW", null]},

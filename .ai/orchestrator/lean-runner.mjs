@@ -2,9 +2,10 @@ import { execFileSync } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { createAdapters, parseIndependentReview } from "./adapters.mjs";
-import { appendEvent, providerAttemptCount, recordProviderCall, transitionLean } from "./lean-framework.mjs";
+import { appendEvent, providerAttemptCount, recordProviderCall, routeReviewerForRisk, transitionLean } from "./lean-framework.mjs";
 import { appendEvidence, candidateEvidence, freezeCandidate } from "./lean-evidence.mjs";
 import { validateChangedPaths } from "./policy.mjs";
+import { candidateCheckPlan, protocolRetryAllowed } from "./throughput.mjs";
 
 function command(name, args, cwd) {
   return execFileSync(name, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 30_000, env: process.env }).trim();
@@ -33,6 +34,12 @@ export function assertIndependentReviewer(state, reviewerProvider) {
     .map((event) => event.provider));
   if (candidateImplementers.has(reviewerProvider)) throw new Error(`Independent reviewer ${reviewerProvider} also implemented the candidate`);
   return true;
+}
+
+export function reviewerProviderForTask(task, models, config) {
+  const normal = config.default_independent_reviewer ?? models.role_router.reviewer?.primary;
+  const escalation = config.escalation_reviewer ?? models.role_router.escalation_reviewer?.primary ?? normal;
+  return routeReviewerForRisk(task.risk, { normal, escalation });
 }
 
 export function buildRepairContext(state, task, attempt) {
@@ -146,7 +153,9 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
       return { state, dispatched: false, next: null };
     }
     const task = loaded.document.tasks.find((candidate) => candidate.id === taskId);
-    const provider = models.role_router[task.role.primary]?.primary;
+    const provider = task.role.primary === "reviewer"
+      ? reviewerProviderForTask(task, models, config)
+      : models.role_router[task.role.primary]?.primary;
     if (!provider || !providers.providers[provider]) throw new Error(`${task.id} has no configured provider`);
     if (task.role.primary === "reviewer") {
       assertIndependentReviewer(state, provider);
@@ -155,9 +164,13 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
       const buildTasks = loaded.document.tasks.filter((candidate) => candidate.role.primary !== "reviewer");
       if (!buildTasks.every((candidate) => state.evidence.integrated_tasks?.includes(candidate.id))) throw new Error("All BUILD tasks must be integrated before final candidate freeze");
       state = transitionLean(state, "REVIEW", { reason: "FINAL_CANDIDATE_PREPARED" });
+      const candidateSha = command("git", ["rev-parse", "HEAD"], repoRoot);
+      const checkPlan = candidateCheckPlan({ candidateSha, risk: task.risk });
       writeFileSync(join(loaded.directory, "review.md"), [
         `# ${state.spec_id} Final Candidate Review`, "",
         "The tracked review package is complete at candidate freeze.",
+        "Deterministic checks run in parallel; CI and independent review bind to the same immutable candidate SHA.",
+        `Candidate check plan: ${JSON.stringify(checkPlan)}`,
         "CI, independent review, Human Approval, provider accounting, timestamps, and closure are recorded in the non-HEAD-mutating evidence ledger and GitHub evidence.", "",
       ].join("\n"));
       atomicJson(statePath, state);
@@ -177,6 +190,8 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
     const attempts = task.role.primary === "reviewer"
       ? providerAttemptCount(state, priorEvidence, task.id)
       : state.provider_calls.filter((event) => event.task === task.id && event.billable_dispatch).length;
+    const protocolInvalidAttempts = priorEvidence.filter((record) => record.type === "PROTOCOL_INVALID").length;
+    if (task.role.primary === "reviewer" && protocolInvalidAttempts >= 2) throw new Error("Provider protocol validation failed after the single allowed retry");
     const limit = config.provider_call_limits[provider];
     if (attempts >= limit) throw new Error(`${provider} call budget exceeded for ${task.id}`);
     const dispatchEvent = {
@@ -194,7 +209,16 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
       const reviewedHead = frozen.candidate_sha;
       const result = await adapter.run(task, taskPrompt(task, loaded, state, repoRoot, attempts), repoRoot);
       if (!result.ok) throw new Error(`${provider} provider failed: ${result.stderr || result.stdout}`);
-      const report = parseIndependentReview(result.stdout, provider);
+      let report;
+      try {
+        report = parseIndependentReview(result.stdout, provider);
+      } catch (error) {
+        appendEvidence(repoRoot, state.spec_id, frozen.candidate_sha, "PROTOCOL_INVALID", {
+          task: task.id, provider, attempt: attempts, message: error.message,
+          retry_allowed: protocolRetryAllowed(protocolInvalidAttempts, config.provider_protocol?.invalid_output_retries ?? 1),
+        });
+        throw new Error(`Provider protocol validation failed for ${provider}: ${error.message}`);
+      }
       const resultEvent = {
         spec_id: state.spec_id, task: task.id, role: task.role.primary, provider,
         purpose: "independent review result", attempt: attempts, semantic_input_hash: state.semantic_input_digest,

@@ -8,7 +8,8 @@ import YAML from "yaml";
 import { loadFeatureDocument, leanResumePlan, validateLeanBuildingDocument } from "../orchestrator/devctl.mjs";
 import { completeFromHumanMerge, contractDelta, contractManifest, createLeanState, evidenceKey, freezeContract, providerAttemptCount, providerPreflight, readyForHumanReview, readyForMergeEvidence, recordCleanup, recordHumanApprovalEvidence, recordProviderCall, reusableEvidence, reviewScope, routeReviewer, transitionLean, verifyExactCandidateMerge, verifyFinalCandidate } from "../orchestrator/lean-framework.mjs";
 import { appendEvidence, candidateEvidence, freezeCandidate, recordCandidateCi, recordCandidateDone, recordCandidateHumanApproval, recordCandidateReadyForMerge, verifyCandidateStatus } from "../orchestrator/lean-evidence.mjs";
-import { assertIndependentReviewer, buildRepairContext, runLeanPipeline } from "../orchestrator/lean-runner.mjs";
+import { assertIndependentReviewer, buildRepairContext, reviewerProviderForTask, runLeanPipeline } from "../orchestrator/lean-runner.mjs";
+import { candidateCheckPlan, qualificationKey, protocolRetryAllowed, readQualificationAttestation, reusableQualification, runParallelChecks, writeQualificationAttestation } from "../orchestrator/throughput.mjs";
 
 const spec = `# Objective\nShip one thing.\n## Scope\nIncluded.\n## Invariants\n### INV-001 Identity\nStable.\n## Scenarios\n### SCN-001 Create\nWorks.\n## Out of Scope\nNo UI.\n`;
 const validation = contractManifest(spec, "# Plan\nPlan", "version: 0.2.0");
@@ -57,8 +58,10 @@ test("qualification: exact evidence binding reuses unchanged input only", () => 
   assert.equal(reusableEvidence(evidence, { ...binding, head_sha: "def" }), false);
 });
 
-test("qualification: Grok is the independent reviewer", () => {
-  assert.equal(routeReviewer(), "grok");
+test("qualification: Qwen is the normal independent reviewer and Grok is escalation-only", () => {
+  assert.equal(routeReviewer(), "qwen");
+  assert.equal(reviewerProviderForTask({ risk: "R2" }, { role_router: { reviewer: { primary: "qwen" }, escalation_reviewer: { primary: "grok" } } }, {}), "qwen");
+  assert.equal(reviewerProviderForTask({ risk: "R3" }, { role_router: { reviewer: { primary: "qwen" }, escalation_reviewer: { primary: "grok" } } }, {}), "grok");
 });
 
 test("qualification: independent reviewer cannot be an implementation provider for the candidate", () => {
@@ -199,12 +202,13 @@ test("qualification: formal future-SPEC resume dispatches and integrates the nex
   git(["add", "."]);
   git(["commit", "-m", "fixture"]);
   const adapters = {
-    qwen: { healthcheck: () => ({ cli: true, authenticated: true }), run: async (_task, _prompt, worktree) => { writeFileSync(join(worktree, "output.txt"), "built\n"); return { ok: true, stdout: "done", stderr: "" }; } },
+    codex: { healthcheck: () => ({ cli: true, authenticated: true }), run: async (_task, _prompt, worktree) => { writeFileSync(join(worktree, "output.txt"), "built\n"); return { ok: true, stdout: "done", stderr: "" }; } },
+    qwen: { healthcheck: () => ({ cli: true, authenticated: true }), run: async () => ({ ok: true, stdout: JSON.stringify({ result: "PASS", summary: "Exact-HEAD review passed.", blocking_findings: [], optional_suggestions: [] }), stderr: "" }) },
     grok: { healthcheck: () => ({ cli: true, authenticated: true }), run: async () => ({ ok: true, stdout: JSON.stringify({ result: "PASS", summary: "Exact-HEAD review passed.", blocking_findings: [], optional_suggestions: [] }), stderr: "" }) },
   };
   try {
     let loaded = loadFeatureDocument("SPEC-999", root);
-    const result = await runLeanPipeline({ repoRoot: root, aiRoot, loaded, plan: leanResumePlan(loaded), models: { role_router: { backend: { primary: "qwen" }, reviewer: { primary: "grok" } } }, providers: { providers: { qwen: {} } }, config: { provider_call_limits: { qwen: 1 }, worktree_root: ".ai/worktrees" }, hooks: { createAdapters: () => adapters, preflight: () => {}, validateTask: () => {} } });
+    const result = await runLeanPipeline({ repoRoot: root, aiRoot, loaded, plan: leanResumePlan(loaded), models: { role_router: { backend: { primary: "codex" }, reviewer: { primary: "qwen" } } }, providers: { providers: { codex: {}, qwen: {} } }, config: { provider_call_limits: { codex: 1, qwen: 1 }, worktree_root: ".ai/worktrees" }, hooks: { createAdapters: () => adapters, preflight: () => {}, validateTask: () => {} } });
     assert.equal(result.task, "BUILD-001");
     assert.equal(readFileSync(join(root, "output.txt"), "utf8"), "built\n");
     loaded = loadFeatureDocument("SPEC-999", root);
@@ -212,7 +216,7 @@ test("qualification: formal future-SPEC resume dispatches and integrates the nex
     assert.equal(JSON.parse(readFileSync(join(directory, "state.json"), "utf8")).provider_calls.filter((event) => event.task === "BUILD-001" && event.billable_dispatch).length, 1);
     assert.equal(git(["status", "--porcelain", "--untracked-files=no"]), "");
     const beforeReviewCommitCount = Number(git(["rev-list", "--count", "HEAD"]));
-    const reviewResult = await runLeanPipeline({ repoRoot: root, aiRoot, loaded, plan: leanResumePlan(loaded), models: { role_router: { backend: { primary: "qwen" }, reviewer: { primary: "grok" } } }, providers: { providers: { qwen: {}, grok: {} } }, config: { provider_call_limits: { qwen: 1, grok: 1 }, worktree_root: ".ai/worktrees" }, hooks: { createAdapters: () => adapters, preflight: () => {} } });
+    const reviewResult = await runLeanPipeline({ repoRoot: root, aiRoot, loaded, plan: leanResumePlan(loaded), models: { role_router: { backend: { primary: "codex" }, reviewer: { primary: "qwen" } } }, providers: { providers: { codex: {}, qwen: {} } }, config: { provider_call_limits: { codex: 1, qwen: 1 }, worktree_root: ".ai/worktrees" }, hooks: { createAdapters: () => adapters, preflight: () => {} } });
     assert.equal(reviewResult.result, "PASS");
     const reviewedState = JSON.parse(readFileSync(join(directory, "state.json"), "utf8"));
     assert.equal(reviewedState.lifecycle, "REVIEW");
@@ -225,7 +229,7 @@ test("qualification: formal future-SPEC resume dispatches and integrates the nex
     assert.match(readFileSync(join(directory, "review.md"), "utf8"), /non-HEAD-mutating evidence ledger/);
     assert.equal(git(["status", "--porcelain", "--untracked-files=no"]), "");
     loaded = loadFeatureDocument("SPEC-999", root);
-    const reusedReview = await runLeanPipeline({ repoRoot: root, aiRoot, loaded, plan: leanResumePlan(loaded), models: { role_router: { backend: { primary: "qwen" }, reviewer: { primary: "grok" } } }, providers: { providers: { qwen: {}, grok: {} } }, config: { provider_call_limits: { qwen: 1, grok: 1 }, worktree_root: ".ai/worktrees" }, hooks: { createAdapters: () => adapters, preflight: () => {} } });
+    const reusedReview = await runLeanPipeline({ repoRoot: root, aiRoot, loaded, plan: leanResumePlan(loaded), models: { role_router: { backend: { primary: "codex" }, reviewer: { primary: "qwen" } } }, providers: { providers: { codex: {}, qwen: {} } }, config: { provider_call_limits: { codex: 1, qwen: 1 }, worktree_root: ".ai/worktrees" }, hooks: { createAdapters: () => adapters, preflight: () => {} } });
     assert.equal(reusedReview.reused, true);
     assert.equal(candidateEvidence(root, "SPEC-999").records.filter((record) => record.type === "PROVIDER_CALL" && record.payload.billable_dispatch).length, 1);
     assert.equal(git(["rev-parse", "HEAD"]), frozenEvidence.candidate_sha);
@@ -343,4 +347,40 @@ test("qualification: structured persisted repair request remains the prompt auth
     repair_objective: "remove only unused imports",
     allowed_scope: ["allowed.py"],
   });
+});
+
+test("V0.3 single freeze requires an executable contract package", () => {
+  const complete = contractManifest(spec, "# Plan\nExecutable plan", "version: 0.3.0\nreadiness: BUILDING_READY\ntasks:\n  - id: BUILD-001\n");
+  assert.equal(complete.ok, true);
+  const frozen = freezeContract(createLeanState("SPEC-999", null, undefined, "0.3.0"), complete, { actor: "human", authority: "Product Owner" });
+  assert.equal(frozen.contract_freeze.manifest.executable_dag_present, true);
+  const incomplete = contractManifest(spec, "# Plan\nPLANNING — Human Contract Freeze required.", "version: 0.3.0\ntasks: []\n");
+  assert.throws(() => freezeContract(createLeanState("SPEC-999", null, undefined, "0.3.0"), incomplete, { actor: "human", authority: "Product Owner" }), /complete executable/);
+});
+
+test("V0.3 parallel checks preserve order while running concurrently", async () => {
+  const started = [];
+  const results = await runParallelChecks(["ruff", "tests", "security"].map((name) => ({ run: async () => { started.push(name); await new Promise((resolve) => setTimeout(resolve, 5)); return `${name}:PASS`; } })), { concurrency: 3 });
+  assert.deepEqual(results, ["ruff:PASS", "tests:PASS", "security:PASS"]);
+  assert.deepEqual(started.sort(), ["ruff", "security", "tests"]);
+  assert.deepEqual(candidateCheckPlan({ candidateSha: "abc", risk: "R2" }).review_provider, "qwen");
+  assert.deepEqual(candidateCheckPlan({ candidateSha: "abc", risk: "R3" }).review_provider, "grok");
+});
+
+test("V0.3 provider protocol permits one retry and then fails closed", () => {
+  assert.equal(protocolRetryAllowed(0, 1), true);
+  assert.equal(protocolRetryAllowed(1, 1), false);
+});
+
+test("V0.3 qualification attestation is reusable only for unchanged bindings", () => {
+  const root = mkdtempSync(join(tmpdir(), "qualification-attestation-"));
+  const path = join(root, "qualification.json");
+  const binding = { frameworkSha: "framework", configDigest: "config", validatorVersion: "1" };
+  try {
+    const attestation = writeQualificationAttestation(path, binding, "PASS", "2026-08-23T00:00:00Z");
+    assert.equal(attestation.key, qualificationKey(binding));
+    assert.equal(reusableQualification(attestation, binding), true);
+    assert.equal(readQualificationAttestation(path, binding).reason, "unchanged");
+    assert.equal(readQualificationAttestation(path, { ...binding, configDigest: "changed" }).reusable, false);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });

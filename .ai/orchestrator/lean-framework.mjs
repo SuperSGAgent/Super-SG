@@ -21,9 +21,9 @@ export function appendEvent(state, event, now = new Date().toISOString()) {
   return { ...state, events: [...(state.events ?? []), { id: randomUUID(), at: now, ...event }] };
 }
 
-export function createLeanState(specId, headSha = null, now = new Date().toISOString()) {
+export function createLeanState(specId, headSha = null, now = new Date().toISOString(), version = "0.2.0") {
   return {
-    version: "0.2.0", spec_id: specId, lifecycle: "PLANNING", gate: "CONTRACT_FREEZE_REQUIRED",
+    version, spec_id: specId, lifecycle: "PLANNING", gate: "CONTRACT_FREEZE_REQUIRED",
     current_blocker: null, head_sha: headSha, semantic_input_digest: null, contract_freeze: null,
     evidence: {}, provider_calls: [], events: [{ id: randomUUID(), at: now, type: "SPEC_INITIALIZED" }], merge: null, cleanup: [],
   };
@@ -40,17 +40,24 @@ export function contractManifest(spec, plan, tasks) {
   const requiredSections = ["Objective", "Scope", "Invariants", "Scenarios", "Out of Scope"];
   const missingSections = requiredSections.filter((name) => !new RegExp(`^#{1,6}\\s+${name}\\s*$`, "im").test(spec));
   const errors = [];
+  const planReady = !/PLANNING\s*[—-]\s*Human Contract Freeze required/i.test(plan) && plan.trim().length > 0;
+  const executableDagPresent = /readiness:\s*BUILDING_READY/i.test(tasks) && /tasks:\s*\n(?:\s+-|\s+\[)/i.test(tasks);
   if (!invariants.length) errors.push("Product Contract must define at least one INV-NNN heading");
   if (!scenarios.length) errors.push("Product Contract must define at least one SCN-NNN heading");
   if (duplicates.length) errors.push(`Duplicate contract identifiers: ${[...new Set(duplicates)].join(", ")}`);
   if (missingSections.length) errors.push(`Missing Product Contract sections: ${missingSections.join(", ")}`);
-  const normalized = { invariants, scenarios, non_goals_present: !missingSections.includes("Out of Scope"), spec_hash: digest(spec), plan_hash: digest(plan), tasks_hash: digest(tasks) };
+  if (/version:\s*0\.3\.0/i.test(tasks) && !planReady) errors.push("V0.3 Contract package plan is still marked PLANNING");
+  if (/version:\s*0\.3\.0/i.test(tasks) && !executableDagPresent) errors.push("V0.3 Contract package must contain an executable BUILDING_READY DAG");
+  const normalized = { invariants, scenarios, non_goals_present: !missingSections.includes("Out of Scope"), plan_ready: planReady, executable_dag_present: executableDagPresent, spec_hash: digest(spec), plan_hash: digest(plan), tasks_hash: digest(tasks) };
   return { ok: errors.length === 0, errors, manifest: normalized, semantic_input_digest: digest(normalized) };
 }
 
 export function freezeContract(state, validation, { actor, authority, decision = "APPROVED", timestamp = new Date().toISOString() }) {
   if (state.lifecycle !== "PLANNING" || state.gate !== "CONTRACT_FREEZE_REQUIRED") throw new Error("Contract Freeze is only valid in PLANNING");
   if (!validation.ok) throw new Error(`Contract validation failed: ${validation.errors.join("; ")}`);
+  if (state.version === "0.3.0" && (!validation.manifest.plan_ready || !validation.manifest.executable_dag_present)) {
+    throw new Error("V0.3 Contract Freeze requires the complete executable spec/plan/tasks/DAG package");
+  }
   if (!actor || !authority || decision !== "APPROVED") throw new Error("Contract Freeze requires approved actor and authority");
   const contract_freeze = { decision, actor, authority, timestamp, semantic_input_digest: validation.semantic_input_digest, manifest: validation.manifest };
   return transitionLean({ ...state, contract_freeze, semantic_input_digest: validation.semantic_input_digest }, "BUILDING", { type: "HUMAN_CONTRACT_FREEZE", actor, authority, semantic_input_digest: validation.semantic_input_digest });
@@ -77,7 +84,11 @@ export function reusableEvidence(evidence, binding) {
 }
 
 export function routeReviewer() {
-  return "grok";
+  return "qwen";
+}
+
+export function routeReviewerForRisk(taskRisk = "R2", { normal = "qwen", escalation = "grok" } = {}) {
+  return taskRisk === "R3" ? escalation : normal;
 }
 
 export function providerPreflight({ route, authenticated, budgetRemaining, worktreeReady, dependenciesReady, servicesReady, reusable = false }) {

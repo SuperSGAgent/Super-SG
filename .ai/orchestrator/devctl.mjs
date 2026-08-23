@@ -11,9 +11,10 @@ import { runLivePipeline } from "./live-runner.mjs";
 import { runLeanPipeline } from "./lean-runner.mjs";
 import { normalizeRepoPath, resolveArtifactPath, validateGrokArtifactOperations } from "./policy.mjs";
 import { transition } from "./state-machine.mjs";
-import { contractManifest, createLeanState } from "./lean-framework.mjs";
+import { contractManifest, createLeanState, digest } from "./lean-framework.mjs";
 import { candidateEvidence, recordCandidateCi, recordCandidateDone, recordCandidateHumanApproval, recordCandidateReadyForMerge, verifyCandidateStatus } from "./lean-evidence.mjs";
 import { renderPrDescription } from "./pr-description.mjs";
+import { qualificationKey, readQualificationAttestation } from "./throughput.mjs";
 
 export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const aiRoot = join(repoRoot, ".ai");
@@ -98,11 +99,14 @@ export function loadFeatureDocument(featureId, root = repoRoot) {
 
 export function validateLeanBuildingDocument(loaded) {
   const { document, directory, statePath } = loaded;
-  if (document.version !== "0.2.0") throw new Error("Future SPEC tasks must use version 0.2.0");
+  if (!["0.2.0", "0.3.0"].includes(document.version)) throw new Error("Future SPEC tasks must use Lean Framework V0.2 or V0.3");
   const state = JSON.parse(readFileSync(statePath, "utf8"));
   if (state.version !== "0.2.0" || state.spec_id !== document.feature.id) throw new Error("Lean tasks/state SPEC identity mismatch");
   if (!state.contract_freeze || state.gate !== null || !["BUILDING", "REVIEW"].includes(state.lifecycle)) throw new Error("Human Contract Freeze is required before BUILDING DAG execution");
   const frozenManifest = state.contract_freeze.manifest;
+  if (state.version === "0.3.0" && (!frozenManifest?.plan_ready || !frozenManifest?.executable_dag_present)) {
+    throw new Error("V0.3 state is missing the complete single-freeze contract package");
+  }
   if (["spec_hash", "plan_hash", "tasks_hash"].every((key) => frozenManifest?.[key])) {
     const specText = readFileSync(join(loaded.root, document.feature.spec), "utf8");
     const planText = readFileSync(join(loaded.root, document.feature.plan), "utf8");
@@ -126,6 +130,10 @@ export function validateLeanBuildingDocument(loaded) {
   for (const task of document.tasks) {
     const route = models.role_router[task.role.primary];
     if (!route || !expected.has(route.primary)) throw new Error(`${task.id} has no valid provider route`);
+    if (task.role.primary === "reviewer") {
+      const expectedReviewer = task.risk === "R3" ? models.role_router.escalation_reviewer?.primary : models.role_router.reviewer?.primary;
+      if (route.primary !== expectedReviewer) throw new Error(`${task.id} reviewer route does not match its risk classification`);
+    }
   }
   return { state, waves: buildWaves(document.tasks), directory };
 }
@@ -148,7 +156,7 @@ function leanInit(featureId, slug) {
     "spec.md": `# ${featureId} Product Contract\n\n# Objective\n\n# Scope\n\n# Invariants\n\n# Scenarios\n\n# Out of Scope\n`,
     "plan.md": `# ${featureId} Plan\n\nStatus: PLANNING — Human Contract Freeze required.\n`,
     "tasks.yaml": `version: 0.2.0\nreadiness: CONTRACT_REVIEW\nfeature:\n  id: ${featureId}\n  branch: ${branch}\n  spec: specs/${featureId.slice(5)}-${slug}/spec.md\n  plan: specs/${featureId.slice(5)}-${slug}/plan.md\ntasks: []\n`,
-    "state.json": `${JSON.stringify(createLeanState(featureId, run("git", ["rev-parse", "HEAD"])), null, 2)}\n`,
+    "state.json": `${JSON.stringify(createLeanState(featureId, run("git", ["rev-parse", "HEAD"]), new Date().toISOString(), "0.3.0"), null, 2)}\n`,
     "review.md": `# ${featureId} Human Review\n\nNot generated until REVIEW evidence is complete.\n`,
   };
   for (const [name, content] of Object.entries(files)) writeFileSync(join(directory, name), content);
@@ -195,17 +203,17 @@ function validateAll() {
   const providerNames = Object.keys(providers.providers).sort();
   if (JSON.stringify(modelNames) !== JSON.stringify(expected)) throw new Error("models.yaml must contain only codex, grok, and qwen");
   if (JSON.stringify(providerNames) !== JSON.stringify(expected)) throw new Error("providers.yaml must contain only codex, grok, and qwen");
-  if (config.max_parallel_workers !== 2) throw new Error("max_parallel_workers must be 2");
+  if (config.max_parallel_workers < 2) throw new Error("max_parallel_workers must be at least 2");
   if (config.repair_attempts !== 2) throw new Error("repair_attempts must be 2");
   if (config.provider_call_limits?.codex !== 3) throw new Error("codex provider call limit must be 3");
   if (config.provider_call_limits?.qwen !== 6) throw new Error("qwen provider call limit must be 6");
   if (config.provider_call_limits?.grok !== 3) throw new Error("grok provider call limit must be 3 for bounded independent re-review");
   if (config.main_merge !== "human_only") throw new Error("main must remain human-only");
-  if (config.version !== "0.2.0") throw new Error("Lean Framework baseline must be 0.2.0");
+  if (config.version !== "0.3.0") throw new Error("Lean Framework baseline must be 0.3.0");
   if (JSON.stringify(config.states) !== JSON.stringify(["PLANNING", "BUILDING", "REVIEW", "DONE"])) throw new Error("Lean Framework must expose exactly four lifecycle states");
   if (JSON.stringify(config.human_gates) !== JSON.stringify(["CONTRACT_FREEZE_REQUIRED", "READY_FOR_HUMAN_REVIEW"])) throw new Error("Lean Framework must expose exactly two Human gates");
-  if (config.orchestrator !== "codex" || config.default_implementer !== "qwen" || config.default_independent_reviewer !== "grok" || config.final_verifier !== "codex") throw new Error("Lean model-role policy must route orchestration/final verification to Codex, implementation to Qwen, and review to Grok");
-  if (models.role_router.orchestrator?.primary !== "codex" || models.role_router.final_verifier?.primary !== "codex" || models.role_router.backend?.primary !== "qwen" || models.role_router.data?.primary !== "qwen" || models.role_router.frontend?.primary !== "qwen" || models.role_router.reviewer?.primary !== "grok") throw new Error("Model routing disagrees with Lean model-role policy");
+  if (config.orchestrator !== "codex" || config.default_implementer !== "codex" || config.default_independent_reviewer !== "qwen" || config.escalation_reviewer !== "grok" || config.final_verifier !== "codex") throw new Error("Lean model-role policy must route normal BUILD/final verification to Codex, review to Qwen, and escalation review to Grok");
+  if (models.role_router.orchestrator?.primary !== "codex" || models.role_router.final_verifier?.primary !== "codex" || models.role_router.backend?.primary !== "codex" || models.role_router.data?.primary !== "codex" || models.role_router.frontend?.primary !== "codex" || models.role_router.reviewer?.primary !== "qwen" || models.role_router.escalation_reviewer?.primary !== "grok") throw new Error("Model routing disagrees with Lean V0.3 model-role policy");
   if (models.role_router.reviewer.primary === models.role_router.backend.primary) throw new Error("Independent reviewer must not be the primary implementer");
   if (environmentContract.version !== "0.2.0" || environmentContract.services?.postgres?.required !== true) throw new Error("Shared runner/CI environment contract is invalid");
   const stateValidator = new Ajv({ allErrors: true }).compile(leanStateSchema);
@@ -417,6 +425,41 @@ async function architectReview(featureId) {
 
 function usage() {
   console.log(`Usage: devctl <command> [feature] [args]\n\nCommands:\n  doctor\n  validate\n  worktree-check\n  lean-init FEATURE slug\n  contract-validate FEATURE\n  architect-review FEATURE\n  feature-start FEATURE\n  run FEATURE --dry-run\n  pipeline-status FEATURE\n  pipeline-resume FEATURE\n  pr-render framework|spec INPUT_JSON\n  candidate-status FEATURE [PR_HEAD]\n  candidate-ci FEATURE HEAD PASS [CHECK_URL]\n  candidate-approve FEATURE ACTOR AUTHORITY [REVIEW_ID]\n  candidate-ready FEATURE PR_NUMBER\n  candidate-done FEATURE MERGED_HEAD MERGE_SHA PR_NUMBER ACTOR\n  pipeline-stop FEATURE\n  feature-finish FEATURE`);
+  console.log("V0.3 additions: candidate-close FEATURE PR_NUMBER; qualification-status");
+}
+
+function candidateClose(featureId, prNumber) {
+  if (!featureId || !prNumber) throw new Error("candidate-close requires FEATURE and PR_NUMBER");
+  const pr = JSON.parse(run("gh", ["pr", "view", String(prNumber), "--json", "state,mergedAt,mergeCommit,headRefOid"], { timeout: 30_000 }));
+  if (pr.state !== "MERGED" || !pr.mergeCommit?.oid || !pr.headRefOid) throw new Error("Post-merge closure requires a merged GitHub PR with exact head and merge SHAs");
+  const evidence = candidateEvidence(repoRoot, featureId);
+  if (!evidence || evidence.candidate_sha !== pr.headRefOid) throw new Error("Merged PR HEAD does not match the immutable candidate");
+  run("git", ["fetch", "origin", "main", "--prune"]);
+  const closurePath = join(aiRoot, "worktrees", `.closure-${featureId}-${Date.now()}`);
+  mkdirSync(dirname(closurePath), { recursive: true });
+  run("git", ["worktree", "add", "--detach", closurePath, evidence.candidate_sha]);
+  try {
+    const originMainContainsMerge = tryRun("git", ["merge-base", "--is-ancestor", pr.mergeCommit.oid, "origin/main"], { cwd: closurePath }).ok;
+    if (!originMainContainsMerge) throw new Error("Merge SHA is not reachable from origin/main");
+    recordCandidateDone(closurePath, featureId, { merged_head_sha: pr.headRefOid, merge_sha: pr.mergeCommit.oid, originMainContainsMerge, pr: Number(prNumber), actor: "GitHub merge actor" });
+  } finally {
+    tryRun("git", ["worktree", "remove", "--force", closurePath]);
+    rmSync(closurePath, { recursive: true, force: true });
+  }
+  console.log(`${featureId}: DONE verified automatically for merged PR #${prNumber} without provider calls or additional Human Approval`);
+}
+
+function qualificationStatus() {
+  const frameworkSha = run("git", ["rev-parse", "HEAD"]);
+  const configDigest = digest([
+    readFileSync(join(aiRoot, "config.yaml"), "utf8"),
+    readFileSync(join(aiRoot, "models.yaml"), "utf8"),
+    readFileSync(join(aiRoot, "providers.yaml"), "utf8"),
+  ].join("\n"));
+  const binding = { frameworkSha, configDigest, validatorVersion: "1" };
+  const commonDir = run("git", ["rev-parse", "--git-common-dir"]);
+  const path = join(commonDir, "ai-framework-qualification.json");
+  console.log(JSON.stringify({ path, key: qualificationKey(binding), ...readQualificationAttestation(path, binding) }, null, 2));
 }
 
 async function main() {
@@ -430,6 +473,9 @@ async function main() {
       console.log(`FRAMEWORK VALID: version=${result.frameworkVersion} models=${result.modelNames.join(",")} providers=${result.providerNames.join(",")}`);
       break;
     }
+    case "qualification-status":
+      qualificationStatus();
+      break;
     case "worktree-check":
       worktreeCheck();
       break;
@@ -510,6 +556,9 @@ async function main() {
       console.log(`${featureId}: DONE verified without mutating the merged candidate`);
       break;
     }
+    case "candidate-close":
+      candidateClose(featureId, flags[0]);
+      break;
     case "pipeline-stop": {
       withStateLock(featureId, () => {
         const state = readState(featureId);
