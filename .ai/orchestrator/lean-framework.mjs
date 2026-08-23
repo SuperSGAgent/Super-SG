@@ -106,11 +106,35 @@ export function readyForHumanReview(state, { pr, head_sha, ci, independent_revie
   return appendEvent({ ...state, gate: "READY_FOR_HUMAN_REVIEW", head_sha, evidence: { ...state.evidence, ci, independent_review, review_package: { pr, head_sha, material_changes, known_risks } } }, { type: "READY_FOR_HUMAN_REVIEW", head_sha, pr });
 }
 
+export function verifyFinalCandidate({ current_pr_head, candidate_sha, ci, independent_review }) {
+  if (!candidate_sha || current_pr_head !== candidate_sha || ci?.head_sha !== candidate_sha || ci?.result !== "PASS" || independent_review?.head_sha !== candidate_sha || independent_review?.result !== "PASS") {
+    throw new Error("Current PR HEAD, CI, and independent review must PASS on the same frozen candidate SHA");
+  }
+  return true;
+}
+
+export function recordHumanApprovalEvidence({ candidate_sha, current_pr_head, ci, independent_review, actor, authority, decision, timestamp = new Date().toISOString() }) {
+  verifyFinalCandidate({ current_pr_head, candidate_sha, ci, independent_review });
+  if (!actor || !authority || decision !== "APPROVED") throw new Error("Human Approval requires an approved actor and authority");
+  return { candidate_sha, actor, authority, decision, timestamp };
+}
+
+export function readyForMergeEvidence({ candidate_sha, current_pr_head, ci, independent_review, human_approval }) {
+  verifyFinalCandidate({ current_pr_head, candidate_sha, ci, independent_review });
+  if (human_approval?.decision !== "APPROVED" || human_approval.candidate_sha !== candidate_sha) throw new Error("READY_FOR_MERGE requires Human Approval bound to the frozen candidate");
+  return { status: "READY_FOR_MERGE", candidate_sha };
+}
+
 export function completeFromHumanMerge(state, { pr, approved_head_sha, merge_sha, ci, originMainContainsMerge, actor, merged_at }) {
   if (state.lifecycle !== "REVIEW" || state.gate !== "READY_FOR_HUMAN_REVIEW") throw new Error("SPEC is not ready for Human GitHub merge verification");
   if (!pr?.merged || !merge_sha || !originMainContainsMerge || ci?.result !== "PASS" || ci?.head_sha !== approved_head_sha || state.head_sha !== approved_head_sha) throw new Error("DONE requires merged PR, merge SHA, exact-HEAD CI, and origin/main ancestry");
   const next = transitionLean({ ...state, merge: { pr: pr.number, merge_sha, approved_head_sha, actor, merged_at } }, "DONE", { type: "HUMAN_GITHUB_MERGE_VERIFIED", merge_sha, actor });
   return next;
+}
+
+export function verifyExactCandidateMerge({ candidate_sha, merged_head_sha, merge_sha, originMainContainsMerge }) {
+  if (!candidate_sha || merged_head_sha !== candidate_sha || !merge_sha || !originMainContainsMerge) throw new Error("Merge must contain the exact frozen candidate SHA on origin/main");
+  return { status: "DONE", candidate_sha, merge_sha };
 }
 
 export function recordCleanup(state, result) {
