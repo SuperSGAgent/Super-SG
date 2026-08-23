@@ -88,6 +88,42 @@ The non-mutating lifecycle commands are:
 
 These commands append evidence only; they never stage files or commit. GitHub check/review identifiers remain the durable remote references.
 
+## Standard PR descriptions
+
+Every PR description created or updated by the Framework is rendered through the shared formatter:
+
+```bash
+./devctl pr-render framework path/to/input.json
+./devctl pr-render spec path/to/input.json
+```
+
+The rendered output is supplied as the GitHub PR body. Do not hand-build a parallel pipeline/log summary. Inputs contain short bullet arrays, one status, compact validation results, optional audit links or relevant SHAs/digests, and provider-call counts. Bullets are whitespace-normalized and limited to 300 characters. Provider-call counts appear exactly once under Validation.
+
+Framework PRs use exactly:
+
+```markdown
+## Why
+## What Changed
+## Validation
+## Scope
+## Status
+```
+
+The Scope section must explicitly say whether application or SPEC implementation was touched.
+
+SPEC/Feature PRs use exactly:
+
+```markdown
+## Objective
+## What Changed
+## Contract Coverage
+## Validation
+## Scope / Non-Goals
+## Status
+```
+
+Scope / Non-Goals must name the major excluded capabilities so scope creep remains visible. Status is exactly one of `DRAFT`, `READY FOR HUMAN REVIEW`, `READY FOR MERGE`, or `BLOCKED`. A blocked PR includes one concise blocker statement under Status. Test evidence uses compact PASS/FAIL summaries; raw command output and pipeline logs do not belong in the PR body.
+
 ## DONE and cleanup
 
 A future SPEC becomes `DONE` only after all of the following are verified:
