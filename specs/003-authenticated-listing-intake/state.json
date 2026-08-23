@@ -1,34 +1,33 @@
 {
   "version": "0.2.0",
   "spec_id": "SPEC-003",
-  "lifecycle": "BUILDING",
-  "gate": null,
+  "lifecycle": "PLANNING",
+  "gate": "CONTRACT_FREEZE_REQUIRED",
   "current_blocker": null,
-  "head_sha": "0dd0dd0933e4f7fbb3b3cd7e8f573f32d9efc269",
-  "semantic_input_digest": "cbd5f4c976b860ee7d497c7c14b7f61650002533e65304ec0c4394790b4b9bc4",
-  "contract_freeze": {
-    "decision": "APPROVED",
-    "actor": "Rookie Kuo",
-    "authority": "Product Owner",
-    "timestamp": "2026-08-23T03:46:40Z",
-    "approved_review_head_sha": "da44de5294c30237773562f1f5df9ba3733b9650",
-    "semantic_input_digest": "cbd5f4c976b860ee7d497c7c14b7f61650002533e65304ec0c4394790b4b9bc4",
-    "manifest": {
-      "invariants": ["INV-001", "INV-002", "INV-003", "INV-004", "INV-005", "INV-006", "INV-007", "INV-008", "INV-009", "INV-010", "INV-011", "INV-012", "INV-013", "INV-014"],
-      "scenarios": ["SCN-001", "SCN-002", "SCN-003", "SCN-004", "SCN-005", "SCN-006", "SCN-007", "SCN-008", "SCN-009", "SCN-010", "SCN-011", "SCN-012", "SCN-013", "SCN-014"],
-      "non_goals_present": true,
-      "spec_hash": "d694efb2b8d976c8f216f09c568ede462da899094831c3cad0beca294a3d0841",
-      "plan_hash": "f6fc4634470f9f0d60e8950f14f78500f1513eb2fbe83f0b010f1feb1dbfca56",
-      "tasks_hash": "19ef6ef7f89268b1969601d30343a4441e8b8e965bddef095b56565d7fb7f3ae"
-    }
-  },
+  "head_sha": "62d9129c5937629bd91b40bb2f324f77aa5d5cf1",
+  "semantic_input_digest": null,
+  "contract_freeze": null,
   "evidence": {
     "contract_validation": {
       "result": "PASS",
       "invariants": 14,
       "scenarios": 14,
-      "traceability_rows": 14
-    }
+      "traceability_rows": 14,
+      "proposed_semantic_input_digest": "9d9d2e78bc908eac62ddea3c8893f1c8db83ceb21a489dcf227380e19191614e",
+      "spec_hash": "d694efb2b8d976c8f216f09c568ede462da899094831c3cad0beca294a3d0841",
+      "plan_hash": "0c858c6b3f01fc9ef4621f17a35c84491d2c01235ef5410386edf49c6d279c06",
+      "tasks_hash": "5cc9d51cb85592224ce6747f7596d08470ed3e8fd512f437ea6004ebbe078cde",
+      "dag_waves": [["BUILD-001"], ["REVIEW-001"]]
+    },
+    "superseded_contract_freezes": [{
+      "decision": "APPROVED",
+      "actor": "Rookie Kuo",
+      "authority": "Product Owner",
+      "timestamp": "2026-08-23T03:46:40Z",
+      "approved_review_head_sha": "da44de5294c30237773562f1f5df9ba3733b9650",
+      "semantic_input_digest": "cbd5f4c976b860ee7d497c7c14b7f61650002533e65304ec0c4394790b4b9bc4",
+      "superseded_reason": "Executable BUILDING plan and DAG added after the initial Contract Freeze"
+    }]
   },
   "provider_calls": [],
   "events": [
@@ -44,6 +43,14 @@
       "actor": "Rookie Kuo",
       "authority": "Product Owner",
       "semantic_input_digest": "cbd5f4c976b860ee7d497c7c14b7f61650002533e65304ec0c4394790b4b9bc4"
+    },
+    {
+      "id": "5af0543c-c933-4856-969f-981c01ed8347",
+      "at": "2026-08-23T03:47:48Z",
+      "type": "SEMANTIC_INPUT_INVALIDATED",
+      "reason": "Executable BUILDING plan and DAG added",
+      "previous_semantic_input_digest": "cbd5f4c976b860ee7d497c7c14b7f61650002533e65304ec0c4394790b4b9bc4",
+      "proposed_semantic_input_digest": "9d9d2e78bc908eac62ddea3c8893f1c8db83ceb21a489dcf227380e19191614e"
     }
   ],
   "merge": null,
