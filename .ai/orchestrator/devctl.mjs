@@ -13,6 +13,7 @@ import { normalizeRepoPath, resolveArtifactPath, validateGrokArtifactOperations 
 import { transition } from "./state-machine.mjs";
 import { contractManifest, createLeanState } from "./lean-framework.mjs";
 import { candidateEvidence, recordCandidateCi, recordCandidateDone, recordCandidateHumanApproval, recordCandidateReadyForMerge, verifyCandidateStatus } from "./lean-evidence.mjs";
+import { renderPrDescription } from "./pr-description.mjs";
 
 export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const aiRoot = join(repoRoot, ".ai");
@@ -414,7 +415,7 @@ async function architectReview(featureId) {
 }
 
 function usage() {
-  console.log(`Usage: devctl <command> [feature] [args]\n\nCommands:\n  doctor\n  validate\n  worktree-check\n  lean-init FEATURE slug\n  contract-validate FEATURE\n  architect-review FEATURE\n  feature-start FEATURE\n  run FEATURE --dry-run\n  pipeline-status FEATURE\n  pipeline-resume FEATURE\n  candidate-status FEATURE [PR_HEAD]\n  candidate-ci FEATURE HEAD PASS [CHECK_URL]\n  candidate-approve FEATURE ACTOR AUTHORITY [REVIEW_ID]\n  candidate-ready FEATURE PR_NUMBER\n  candidate-done FEATURE MERGED_HEAD MERGE_SHA PR_NUMBER ACTOR\n  pipeline-stop FEATURE\n  feature-finish FEATURE`);
+  console.log(`Usage: devctl <command> [feature] [args]\n\nCommands:\n  doctor\n  validate\n  worktree-check\n  lean-init FEATURE slug\n  contract-validate FEATURE\n  architect-review FEATURE\n  feature-start FEATURE\n  run FEATURE --dry-run\n  pipeline-status FEATURE\n  pipeline-resume FEATURE\n  pr-render framework|spec INPUT_JSON\n  candidate-status FEATURE [PR_HEAD]\n  candidate-ci FEATURE HEAD PASS [CHECK_URL]\n  candidate-approve FEATURE ACTOR AUTHORITY [REVIEW_ID]\n  candidate-ready FEATURE PR_NUMBER\n  candidate-done FEATURE MERGED_HEAD MERGE_SHA PR_NUMBER ACTOR\n  pipeline-stop FEATURE\n  feature-finish FEATURE`);
 }
 
 async function main() {
@@ -470,6 +471,12 @@ async function main() {
       const loaded = loadFeatureDocument(featureId);
       const state = loaded.kind === "lean" ? JSON.parse(readFileSync(loaded.statePath, "utf8")) : readState(featureId);
       console.log(JSON.stringify(state, null, 2));
+      break;
+    }
+    case "pr-render": {
+      if (!featureId || !flags[0]) throw new Error("pr-render requires framework|spec and an input JSON path");
+      const input = JSON.parse(readFileSync(resolve(repoRoot, flags[0]), "utf8"));
+      console.log(renderPrDescription(featureId, input));
       break;
     }
     case "candidate-status": {
