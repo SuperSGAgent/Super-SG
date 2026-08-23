@@ -1,7 +1,7 @@
 {
   "version": "0.3.0",
   "spec_id": "SPEC-007",
-  "lifecycle": "BUILDING",
+  "lifecycle": "REVIEW",
   "gate": null,
   "current_blocker": null,
   "head_sha": "693845eb1e79efeb7d27e764ae551cc4079e1bb5",
@@ -277,6 +277,15 @@
         },
         "repair_loops": 0
       }
+    },
+    {
+      "id": "94670b05-14c4-4987-9ecc-721bceebee68",
+      "at": "2026-08-23T16:09:44.979Z",
+      "type": "LIFECYCLE_TRANSITION",
+      "from": "BUILDING",
+      "to": "REVIEW",
+      "reason": "BUILDING_DAG_INTEGRATED",
+      "recovery": true
     }
   ],
   "merge": null,
