@@ -85,3 +85,15 @@ def authorize_listing_intake(
             detail={"code": "AUTH.INTAKE_FORBIDDEN"},
         )
     return principal
+
+
+def authorize_listing_screening(
+    principal: Annotated[AuthenticatedPrincipal, Depends(verify_access_token)],
+) -> AuthenticatedPrincipal:
+    required = settings.LISTING_SCREENING_PERMISSION.strip()
+    if not required or required not in _permissions(principal.claims):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"code": "AUTH.SCREENING_FORBIDDEN"},
+        )
+    return principal
