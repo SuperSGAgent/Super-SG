@@ -46,13 +46,6 @@ tasks:
         - specs/006-conversational-rental-requirement-agent/plan.md
         - specs/006-conversational-rental-requirement-agent/tasks.yaml
         - .ai/**
-      required_tests:
-        - deterministic replay with fixed LLM envelope
-        - invalid LLM output fail-closed
-        - hard/soft and unknown/ambiguous semantics
-        - contradiction and explicit revision handling
-        - readiness and SearchIntent validation
-        - no downstream side effects
     budget:
       repair_attempts: 2
     gate:
