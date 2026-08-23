@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import YAML from "yaml";
 import { loadFeatureDocument, leanResumePlan, validateLeanBuildingDocument } from "../orchestrator/devctl.mjs";
-import { completeFromHumanMerge, contractDelta, contractManifest, createLeanState, evidenceKey, freezeContract, providerPreflight, readyForHumanReview, readyForMergeEvidence, recordCleanup, recordHumanApprovalEvidence, recordProviderCall, reusableEvidence, reviewScope, routeReviewer, transitionLean, verifyExactCandidateMerge, verifyFinalCandidate } from "../orchestrator/lean-framework.mjs";
+import { completeFromHumanMerge, contractDelta, contractManifest, createLeanState, evidenceKey, freezeContract, providerAttemptCount, providerPreflight, readyForHumanReview, readyForMergeEvidence, recordCleanup, recordHumanApprovalEvidence, recordProviderCall, reusableEvidence, reviewScope, routeReviewer, transitionLean, verifyExactCandidateMerge, verifyFinalCandidate } from "../orchestrator/lean-framework.mjs";
 import { appendEvidence, candidateEvidence, freezeCandidate, recordCandidateCi, recordCandidateDone, recordCandidateHumanApproval, recordCandidateReadyForMerge, verifyCandidateStatus } from "../orchestrator/lean-evidence.mjs";
 import { runLeanPipeline } from "../orchestrator/lean-runner.mjs";
 
@@ -69,6 +69,12 @@ test("qualification: provider ledger is append-only and minimal", () => {
   assert.equal(initial.provider_calls.length, 0);
   assert.equal(next.provider_calls.length, 1);
   assert.equal("raw_response" in next.provider_calls[0], false);
+});
+
+test("qualification: provider attempts remain cumulative across candidate freeze", () => {
+  const state = recordProviderCall(createLeanState("SPEC-999"), { spec_id: "SPEC-999", task: "REVIEW-001", role: "reviewer", provider: "qwen", purpose: "superseded review", attempt: 0, semantic_input_hash: "hash", billable_dispatch: true });
+  const external = [{ type: "PROVIDER_CALL", payload: { task: "REVIEW-001", billable_dispatch: true, attempt: 1 } }];
+  assert.equal(providerAttemptCount(state, external, "REVIEW-001"), 2);
 });
 
 test("qualification: Human merge is sole final authority and cleanup cannot block DONE", () => {
