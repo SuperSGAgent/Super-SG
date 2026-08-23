@@ -1,7 +1,10 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from api.config import settings
+from api.routes.listing_intake import router as listing_intake_router
 
 app = FastAPI(title="Super SG Agent API", version="0.1.0")
 
@@ -12,6 +15,26 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(listing_intake_router)
+
+
+@app.exception_handler(RequestValidationError)
+async def bounded_validation_error(
+    _request: Request, error: RequestValidationError
+) -> JSONResponse:
+    errors = [
+        {
+            "location": list(item["loc"]),
+            "type": item["type"],
+            "message": item["msg"],
+        }
+        for item in error.errors()
+    ]
+    return JSONResponse(
+        status_code=422,
+        content={"error": {"code": "REQUEST.INVALID", "details": errors}},
+    )
 
 
 @app.get("/health")
