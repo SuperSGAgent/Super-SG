@@ -18,10 +18,19 @@ The first-version rule surface is six fixed, typed comparisons with conservative
 
 Proposed risk is `R2`: screening can incorrectly exclude a renter option if hard/unknown aggregation is wrong, so deterministic rule coverage and independent review are required. The feature is read-only, non-autonomous, single-listing, and has no external side effects, so `R3` escalation is not proposed.
 
-## Proposed DAG after Human Contract Freeze
+## Executable DAG
 
 1. `BUILD-001` — Codex implements typed screening domain/service behavior and deterministic/read-only tests within frozen scope.
 2. `REVIEW-001` — Qwen independently verifies all frozen invariants/scenarios against the immutable final candidate.
-3. If Qwen returns a blocking defect or required-test gap, route a bounded repair task to Codex, then re-run Qwen against the new final candidate. Grok remains escalation-only.
+3. If Qwen returns a blocking defect or required-test gap, the pipeline returns to BUILDING for a bounded Codex repair, creates a new candidate, and re-runs Qwen. Grok remains escalation-only.
 
-This is a proposed DAG only. `tasks.yaml` remains non-executable until Contract Review and Human Contract Freeze permit DAG generation.
+## Validation commands
+
+```bash
+cd apps/api && uv run ruff check src tests
+cd apps/api && uv run pytest
+npm run framework:test
+npm run framework:qualify
+```
+
+PostgreSQL-backed read-only tests use the existing explicit test environment. No migration or application API work is authorized.
