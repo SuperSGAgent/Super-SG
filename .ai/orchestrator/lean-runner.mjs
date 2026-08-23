@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { createAdapters, parseQwenReport } from "./adapters.mjs";
-import { appendEvent, recordProviderCall, transitionLean } from "./lean-framework.mjs";
+import { appendEvent, providerAttemptCount, recordProviderCall, transitionLean } from "./lean-framework.mjs";
 import { appendEvidence, candidateEvidence, freezeCandidate } from "./lean-evidence.mjs";
 import { validateChangedPaths } from "./policy.mjs";
 
@@ -128,7 +128,7 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
     const adapter = (hooks.createAdapters ?? createAdapters)(providers.providers)[provider];
     (hooks.preflight ?? defaultPreflight)(adapter, task);
     const attempts = task.role.primary === "reviewer"
-      ? priorEvidence.filter((record) => record.type === "PROVIDER_CALL" && record.payload.task === task.id && record.payload.billable_dispatch).length
+      ? providerAttemptCount(state, priorEvidence, task.id)
       : state.provider_calls.filter((event) => event.task === task.id && event.billable_dispatch).length;
     const limit = config.provider_call_limits[provider];
     if (attempts >= limit) throw new Error(`${provider} call budget exceeded for ${task.id}`);
