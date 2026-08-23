@@ -101,6 +101,16 @@ export function validateLeanBuildingDocument(loaded) {
   const state = JSON.parse(readFileSync(statePath, "utf8"));
   if (state.version !== "0.2.0" || state.spec_id !== document.feature.id) throw new Error("Lean tasks/state SPEC identity mismatch");
   if (!state.contract_freeze || state.gate !== null || !["BUILDING", "REVIEW"].includes(state.lifecycle)) throw new Error("Human Contract Freeze is required before BUILDING DAG execution");
+  const frozenManifest = state.contract_freeze.manifest;
+  if (["spec_hash", "plan_hash", "tasks_hash"].every((key) => frozenManifest?.[key])) {
+    const specText = readFileSync(join(loaded.root, document.feature.spec), "utf8");
+    const planText = readFileSync(join(loaded.root, document.feature.plan), "utf8");
+    const tasksText = readFileSync(join(directory, "tasks.yaml"), "utf8");
+    const current = contractManifest(specText, planText, tasksText);
+    if (!current.ok || current.semantic_input_digest !== state.contract_freeze.semantic_input_digest || current.semantic_input_digest !== state.semantic_input_digest) {
+      throw new Error("Frozen Contract semantic inputs changed; Human Contract re-freeze is required");
+    }
+  }
   if (state.lifecycle === "REVIEW") {
     const frozen = candidateEvidence(loaded.root, state.spec_id);
     const currentHead = run("git", ["rev-parse", "HEAD"], { cwd: loaded.root });
