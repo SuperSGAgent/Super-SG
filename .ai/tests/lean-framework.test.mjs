@@ -154,6 +154,26 @@ test("qualification: real future-SPEC path loads, validates, dry-runs, and resum
   }
 });
 
+test("qualification: BUILDING rejects plan or DAG drift after Contract Freeze", () => {
+  const root = mkdtempSync(join(tmpdir(), "lean-semantic-drift-"));
+  const directory = join(root, "specs", "999-smoke");
+  mkdirSync(directory, { recursive: true });
+  const feature = { id: "SPEC-999", branch: "feature/SPEC-999-smoke", spec: "specs/999-smoke/spec.md", plan: "specs/999-smoke/plan.md" };
+  const tasksText = YAML.stringify({ version: "0.2.0", readiness: "BUILDING_READY", feature, tasks: [{ id: "BUILD-001", title: "Build", type: "backend", feature, role: { primary: "backend" }, risk: "R1", dependencies: [], execution: { mode: "automated", timeout_minutes: 10, database_mutating: false }, scope: { allowed: ["output.txt"], forbidden: [feature.spec] }, budget: { repair_attempts: 1 }, gate: { human_required_on: [] } }] });
+  writeFileSync(join(directory, "spec.md"), spec);
+  writeFileSync(join(directory, "plan.md"), "# Plan\nFrozen\n");
+  writeFileSync(join(directory, "tasks.yaml"), tasksText);
+  writeFileSync(join(directory, "review.md"), "# Review\n");
+  const frozen = contractManifest(spec, "# Plan\nFrozen\n", tasksText);
+  const state = { ...createLeanState("SPEC-999"), lifecycle: "BUILDING", gate: null, semantic_input_digest: frozen.semantic_input_digest, contract_freeze: { decision: "APPROVED", semantic_input_digest: frozen.semantic_input_digest, manifest: frozen.manifest }, evidence: { integrated_tasks: [] } };
+  writeFileSync(join(directory, "state.json"), JSON.stringify(state));
+  try {
+    assert.equal(validateLeanBuildingDocument(loadFeatureDocument("SPEC-999", root)).state.lifecycle, "BUILDING");
+    writeFileSync(join(directory, "plan.md"), "# Plan\nChanged\n");
+    assert.throws(() => validateLeanBuildingDocument(loadFeatureDocument("SPEC-999", root)), /re-freeze is required/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test("qualification: formal future-SPEC resume dispatches and integrates the next BUILDING task exactly once", async () => {
   const root = mkdtempSync(join(tmpdir(), "lean-formal-dispatch-"));
   const directory = join(root, "specs", "999-smoke");
