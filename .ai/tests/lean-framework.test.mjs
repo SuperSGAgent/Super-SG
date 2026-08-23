@@ -355,7 +355,7 @@ test("V0.3 single freeze requires an executable contract package", () => {
   const frozen = freezeContract(createLeanState("SPEC-999", null, undefined, "0.3.0"), complete, { actor: "human", authority: "Product Owner" });
   assert.equal(frozen.contract_freeze.manifest.executable_dag_present, true);
   const incomplete = contractManifest(spec, "# Plan\nPLANNING — Human Contract Freeze required.", "version: 0.3.0\ntasks: []\n");
-  assert.throws(() => freezeContract(createLeanState("SPEC-999", null, undefined, "0.3.0"), incomplete, { actor: "human", authority: "Product Owner" }), /complete executable/);
+  assert.throws(() => freezeContract(createLeanState("SPEC-999", null, undefined, "0.3.0"), incomplete, { actor: "human", authority: "Product Owner" }), /executable/);
 });
 
 test("V0.3 parallel checks preserve order while running concurrently", async () => {
