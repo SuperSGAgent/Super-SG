@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 from uuid import UUID
@@ -11,9 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from api.config import settings
 from api.domain.normalization import FieldStatus
 from api.domain.screening import (
-    CriterionKind,
     ListingSnapshot,
-    ScreeningCriterion,
     ScreeningEvidence,
     ScreenListingRequest,
     evaluate_listing_screening,
