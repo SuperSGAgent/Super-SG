@@ -23,7 +23,31 @@ function changedPaths(worktree) {
   ].filter(Boolean).sort();
 }
 
-function taskPrompt(task, loaded, state, repoRoot) {
+function latestMatching(items, predicate) {
+  return [...(items ?? [])].reverse().find(predicate) ?? null;
+}
+
+export function buildRepairContext(state, task, attempt) {
+  if (task.role.primary === "reviewer" || attempt <= 0) return null;
+  const request = latestMatching(state.evidence?.repair_requests, (item) => item.task === task.id);
+  const previousResult = latestMatching(
+    state.provider_calls,
+    (item) => item.task === task.id && item.attempt < attempt && !item.billable_dispatch && item.accepted_result,
+  );
+  const blockedEvent = latestMatching(state.events, (item) => item.type === "PIPELINE_EXECUTION_BLOCKED");
+  const blockerSummary = state.current_blocker?.message ?? request?.reason ?? blockedEvent?.message ?? "Previous BUILD attempt did not satisfy the required validation.";
+  const failingCheck = request?.failing_validation ?? request?.check ?? request?.reason ?? blockerSummary;
+  return {
+    attempt,
+    previous_attempt_result: previousResult?.accepted_result ?? (blockedEvent ? "BLOCKED" : "FAILED_OR_INCOMPLETE"),
+    failing_validation_or_check: failingCheck,
+    blocker_summary: blockerSummary,
+    repair_objective: request?.objective ?? `Resolve the persisted blocker for ${task.id} and make the required validation pass.`,
+    allowed_scope: [...task.scope.allowed, ...(task.scope.generated ?? [])],
+  };
+}
+
+export function taskPrompt(task, loaded, state, repoRoot, attempt = 0) {
   const spec = readFileSync(join(repoRoot, loaded.document.feature.spec), "utf8");
   const plan = readFileSync(join(repoRoot, loaded.document.feature.plan), "utf8");
   const scope = state.contract_freeze.manifest;
@@ -44,6 +68,18 @@ function taskPrompt(task, loaded, state, repoRoot) {
     );
   } else {
     common.splice(1, 0, "Implement only this frozen contract. Do not commit, push, merge, or edit outside task scope. Run relevant deterministic tests.");
+    const repair = buildRepairContext(state, task, attempt);
+    if (repair) common.splice(2, 0, [
+      "REPAIR CONTEXT (persisted framework evidence):",
+      `Current attempt: ${repair.attempt}`,
+      `Previous attempt result: ${repair.previous_attempt_result}`,
+      `Failing validation/check: ${repair.failing_validation_or_check}`,
+      `Blocker/error summary: ${repair.blocker_summary}`,
+      `Explicit repair objective: ${repair.repair_objective}`,
+      `Allowed modification scope: ${repair.allowed_scope.join(", ")}`,
+      "Make only the bounded changes required to resolve this blocker. Unrelated feature changes, contract changes, and edits outside the allowed scope are prohibited.",
+      "Do not report completion without either making the required repair or independently demonstrating that the persisted blocker is already resolved.",
+    ].join("\n"));
   }
   return common.join("\n\n");
 }
@@ -145,7 +181,7 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
 
     if (task.role.primary === "reviewer") {
       const reviewedHead = frozen.candidate_sha;
-      const result = await adapter.run(task, taskPrompt(task, loaded, state, repoRoot), repoRoot);
+      const result = await adapter.run(task, taskPrompt(task, loaded, state, repoRoot, attempts), repoRoot);
       if (!result.ok) throw new Error(`${provider} provider failed: ${result.stderr || result.stdout}`);
       const report = parseQwenReport(result.stdout);
       const resultEvent = {
@@ -168,12 +204,29 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
     const worktree = createTaskWorktree(repoRoot, join(aiRoot, "worktrees"), loaded.document, task, provider, attempts);
     try {
       const before = command("git", ["rev-parse", "HEAD"], worktree.path);
-      const result = await adapter.run(task, taskPrompt(task, loaded, state, repoRoot), worktree.path);
+      const repairContext = buildRepairContext(state, task, attempts);
+      const result = await adapter.run(task, taskPrompt(task, loaded, state, repoRoot, attempts), worktree.path);
       if (!result.ok) throw new Error(`${provider} provider failed: ${result.stderr || result.stdout}`);
       if (command("git", ["rev-parse", "HEAD"], worktree.path) !== before) throw new Error("Provider must not create commits; runner owns integration history");
       const changes = changedPaths(worktree.path);
       const policy = validateChangedPaths(task, changes);
-      if (!changes.length || !policy.ok) throw new Error(`${task.id} scope validation failed: ${(policy.violations ?? []).join(", ") || "no changes"}`);
+      if (!policy.ok) throw new Error(`${task.id} scope validation failed: ${(policy.violations ?? []).join(", ")}`);
+      if (!changes.length) {
+        if (attempts <= 0) throw new Error(`${task.id} scope validation failed: no changes`);
+        const independentlyResolved = await (hooks.verifyNoChangeRepair ?? (() => false))({ task, worktree: worktree.path, state, repairContext });
+        if (!independentlyResolved) throw new Error(`${task.id} unresolved repair produced no changes; persisted repair context remains required`);
+        state = recordProviderCall(state, {
+          spec_id: state.spec_id, task: task.id, role: task.role.primary, provider,
+          purpose: "implementation result", attempt: attempts, semantic_input_hash: state.semantic_input_digest,
+          billable_dispatch: false, transport: "PASS", parse: "NOT_APPLICABLE", accepted_result: "VERIFIED_NO_CHANGE",
+        });
+        state.evidence = { ...state.evidence, integrated_tasks: [...new Set([...(state.evidence.integrated_tasks ?? []), task.id])] };
+        state = appendEvent(state, { type: "TASK_INTEGRATED", task: task.id, provider, head_sha: command("git", ["rev-parse", "HEAD"], repoRoot), resolution: "INDEPENDENTLY_VERIFIED_NO_CHANGE" });
+        state.current_blocker = null;
+        atomicJson(statePath, state);
+        persistStateCommit(repoRoot, statePath, task.id);
+        return { state, dispatched: true, task: task.id, provider, result: "VERIFIED_NO_CHANGE" };
+      }
       await (hooks.validateTask ?? (() => {}))(task, worktree.path);
       const integratedHead = commitAndIntegrate(repoRoot, worktree, task);
       state = recordProviderCall(state, {
