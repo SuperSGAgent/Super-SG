@@ -1,19 +1,49 @@
 {
   "version": "0.2.0",
   "spec_id": "SPEC-003",
-  "lifecycle": "PLANNING",
-  "gate": "CONTRACT_FREEZE_REQUIRED",
+  "lifecycle": "BUILDING",
+  "gate": null,
   "current_blocker": null,
   "head_sha": "0dd0dd0933e4f7fbb3b3cd7e8f573f32d9efc269",
-  "semantic_input_digest": null,
-  "contract_freeze": null,
-  "evidence": {},
+  "semantic_input_digest": "cbd5f4c976b860ee7d497c7c14b7f61650002533e65304ec0c4394790b4b9bc4",
+  "contract_freeze": {
+    "decision": "APPROVED",
+    "actor": "Rookie Kuo",
+    "authority": "Product Owner",
+    "timestamp": "2026-08-23T03:46:40Z",
+    "approved_review_head_sha": "da44de5294c30237773562f1f5df9ba3733b9650",
+    "semantic_input_digest": "cbd5f4c976b860ee7d497c7c14b7f61650002533e65304ec0c4394790b4b9bc4",
+    "manifest": {
+      "invariants": ["INV-001", "INV-002", "INV-003", "INV-004", "INV-005", "INV-006", "INV-007", "INV-008", "INV-009", "INV-010", "INV-011", "INV-012", "INV-013", "INV-014"],
+      "scenarios": ["SCN-001", "SCN-002", "SCN-003", "SCN-004", "SCN-005", "SCN-006", "SCN-007", "SCN-008", "SCN-009", "SCN-010", "SCN-011", "SCN-012", "SCN-013", "SCN-014"],
+      "non_goals_present": true,
+      "spec_hash": "d694efb2b8d976c8f216f09c568ede462da899094831c3cad0beca294a3d0841",
+      "plan_hash": "f6fc4634470f9f0d60e8950f14f78500f1513eb2fbe83f0b010f1feb1dbfca56",
+      "tasks_hash": "19ef6ef7f89268b1969601d30343a4441e8b8e965bddef095b56565d7fb7f3ae"
+    }
+  },
+  "evidence": {
+    "contract_validation": {
+      "result": "PASS",
+      "invariants": 14,
+      "scenarios": 14,
+      "traceability_rows": 14
+    }
+  },
   "provider_calls": [],
   "events": [
     {
       "id": "c6d6c97a-6bae-49d6-a733-d3d59a275eb8",
       "at": "2026-08-23T03:41:05.283Z",
       "type": "SPEC_INITIALIZED"
+    },
+    {
+      "id": "5d865a5b-149d-4a54-8c3b-9d86c7693376",
+      "at": "2026-08-23T03:46:40Z",
+      "type": "HUMAN_CONTRACT_FREEZE",
+      "actor": "Rookie Kuo",
+      "authority": "Product Owner",
+      "semantic_input_digest": "cbd5f4c976b860ee7d497c7c14b7f61650002533e65304ec0c4394790b4b9bc4"
     }
   ],
   "merge": null,
