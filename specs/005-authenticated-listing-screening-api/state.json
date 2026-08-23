@@ -3,12 +3,8 @@
   "spec_id": "SPEC-005",
   "lifecycle": "BUILDING",
   "gate": null,
-  "current_blocker": {
-    "code": "BLOCKED_PIPELINE_EXECUTION",
-    "message": "BUILD-001 scope validation failed: no changes",
-    "detected_at": "2026-08-23T06:21:54.148Z"
-  },
-  "head_sha": "7ba6d017f164382243c4bea05144a6190817d5a5",
+  "current_blocker": null,
+  "head_sha": "28ac6f697443a886a1ece79ea31f55343755a4e4",
   "semantic_input_digest": "59abe6510a837baedd15ef3893133d330802e7bea7d25411139df70dbfcb16c5",
   "contract_freeze": {
     "decision": "APPROVED",
@@ -88,9 +84,11 @@
         "superseded_reason": "Executable BUILDING plan and DAG added after Product Contract Freeze"
       }
     ],
-    "integrated_tasks": [],
+    "integrated_tasks": [
+      "BUILD-001"
+    ],
     "task_commits": {
-      "BUILD-001": "7ba6d017f164382243c4bea05144a6190817d5a5"
+      "BUILD-001": "28ac6f697443a886a1ece79ea31f55343755a4e4"
     },
     "repair_requests": [
       {
@@ -147,6 +145,36 @@
       "transport": "DISPATCHED",
       "parse": "PENDING",
       "accepted_result": "PENDING"
+    },
+    {
+      "call_id": "d929012c-e6d3-486e-9d5e-a28b433a9432",
+      "timestamp": "2026-08-23T07:12:13.603Z",
+      "spec_id": "SPEC-005",
+      "task": "BUILD-001",
+      "role": "backend",
+      "provider": "codex",
+      "purpose": "implementation",
+      "attempt": 2,
+      "semantic_input_hash": "59abe6510a837baedd15ef3893133d330802e7bea7d25411139df70dbfcb16c5",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING"
+    },
+    {
+      "call_id": "ac84c27b-1700-45fa-8ba5-d960e712ccbe",
+      "timestamp": "2026-08-23T07:13:32.109Z",
+      "spec_id": "SPEC-005",
+      "task": "BUILD-001",
+      "role": "backend",
+      "provider": "codex",
+      "purpose": "implementation result",
+      "attempt": 2,
+      "semantic_input_hash": "59abe6510a837baedd15ef3893133d330802e7bea7d25411139df70dbfcb16c5",
+      "billable_dispatch": false,
+      "transport": "PASS",
+      "parse": "NOT_APPLICABLE",
+      "accepted_result": "INTEGRATED"
     }
   ],
   "events": [
@@ -219,6 +247,22 @@
       "at": "2026-08-23T06:21:54.148Z",
       "type": "PIPELINE_EXECUTION_BLOCKED",
       "message": "BUILD-001 scope validation failed: no changes"
+    },
+    {
+      "id": "c1399ed1-fd5d-4cd5-aed1-d83bf5581f10",
+      "at": "2026-08-23T07:12:13.608Z",
+      "type": "TASK_DISPATCHED",
+      "task": "BUILD-001",
+      "provider": "codex",
+      "attempt": 2
+    },
+    {
+      "id": "e0d69786-c3ae-448b-a67d-3c85785d6dd9",
+      "at": "2026-08-23T07:13:32.109Z",
+      "type": "TASK_INTEGRATED",
+      "task": "BUILD-001",
+      "provider": "codex",
+      "head_sha": "28ac6f697443a886a1ece79ea31f55343755a4e4"
     }
   ],
   "merge": null,
