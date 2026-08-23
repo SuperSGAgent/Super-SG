@@ -98,6 +98,12 @@ export function recordProviderCall(state, event) {
   return { ...state, provider_calls: [...state.provider_calls, { call_id: event.call_id ?? randomUUID(), timestamp: event.timestamp ?? new Date().toISOString(), ...event }] };
 }
 
+export function providerAttemptCount(state, externalRecords, taskId) {
+  const tracked = (state.provider_calls ?? []).filter((event) => event.task === taskId && event.billable_dispatch).length;
+  const postFreeze = (externalRecords ?? []).filter((record) => record.type === "PROVIDER_CALL" && record.payload?.task === taskId && record.payload.billable_dispatch).length;
+  return tracked + postFreeze;
+}
+
 export function readyForHumanReview(state, { pr, head_sha, ci, independent_review, material_changes, known_risks }) {
   if (state.lifecycle !== "REVIEW") throw new Error("Human review package requires REVIEW lifecycle");
   if (!pr || !head_sha || ci?.head_sha !== head_sha || ci.result !== "PASS" || independent_review?.head_sha !== head_sha || independent_review.result !== "PASS") {
