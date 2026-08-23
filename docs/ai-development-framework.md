@@ -10,7 +10,7 @@ V0.2 has exactly four primary states:
 PLANNING → BUILDING → REVIEW → DONE
 ```
 
-Blockers, repair reasons, CI waits, and Human readiness are fields and append-only events in `state.json`; they are not additional lifecycle states.
+Before final-candidate freeze, blockers, repair reasons, and readiness are fields and append-only events in `state.json`; they are not additional lifecycle states. After freeze, every lifecycle event is recorded in the non-HEAD-mutating evidence ledger and, where applicable, GitHub checks or reviews.
 
 The only Human gates are:
 
@@ -26,8 +26,8 @@ Future SPECs persist only five files in their SPEC directory:
 - `spec.md` — Product Contract, invariants, scenarios, scope, and explicit non-goals.
 - `plan.md` — implementation/architecture plan and material decisions.
 - `tasks.yaml` — executable DAG, scope, roles, risk, and deterministic validation commands.
-- `state.json` — lifecycle, Human evidence, evidence bindings, minimal provider-call events, blockers, and event history.
-- `review.md` — current GitHub Human Review package.
+- `state.json` — tracked lifecycle snapshot, Contract Freeze, pre-candidate provider calls, blockers, and event history.
+- `review.md` — tracked final-candidate Human Review package prepared before candidate freeze.
 
 Temporary diffs, raw provider responses, parser intermediates, worktrees, and transient diagnostics are ephemeral. Repository-root review diff files are not part of the V0.2 workflow.
 
@@ -60,9 +60,11 @@ Normal independent review uses one reviewer:
 
 Routine Qwen and Grok dual review is not part of V0.2.
 
-CI and AI review evidence is bound to exact HEAD SHA, semantic-input digest, and task/review configuration digest. Evidence is reused only while those bindings remain unchanged. A tracked commit invalidates CI for the previous HEAD and invalidates affected AI review evidence.
+Immediately before independent review, the runner commits every tracked candidate artifact, transitions the tracked snapshot to `REVIEW`, verifies a clean feature branch, and freezes the resulting commit as the immutable final candidate. From that point through Human Approval, merge readiness, and post-merge closure, tracked mutation and feature-branch commits are forbidden.
 
-Before merge, `review.md` reports:
+CI, independent Qwen/Grok review, Human Approval, timestamps, post-freeze lifecycle events, and provider-call records are appended to a hash-chained ledger under the repository's Git common directory. This ledger is local runtime evidence, is not part of the candidate tree, and complements durable GitHub check/review evidence. Each append fails closed unless current PR HEAD still equals the frozen candidate SHA. CI and AI review evidence remains bound to exact HEAD SHA, semantic-input digest, and task/review configuration digest; exact-HEAD validation is not weakened.
+
+Before freeze, `review.md` establishes the tracked review-package contract. The post-freeze evidence view reports:
 
 - PR number and URL;
 - exact HEAD SHA;
@@ -72,22 +74,35 @@ Before merge, `review.md` reports:
 - known risks and deferred items;
 - confirmation that OpenClaw will not merge `main`.
 
-The Framework then stops at `READY_FOR_HUMAN_REVIEW`.
+The Framework verifies `current PR HEAD == candidate SHA`, `CI SHA == candidate SHA`, and `independent review SHA == candidate SHA`, then stops at `READY_FOR_HUMAN_REVIEW`. Human Approval is appended outside Git history and cannot create a new candidate. `READY_FOR_MERGE` is evidence within the `REVIEW` lifecycle, not a fifth lifecycle state.
+
+The non-mutating lifecycle commands are:
+
+```bash
+./devctl candidate-ci SPEC-NNN CANDIDATE_SHA PASS CHECK_URL
+./devctl candidate-status SPEC-NNN CANDIDATE_SHA
+./devctl candidate-approve SPEC-NNN ACTOR AUTHORITY GITHUB_REVIEW_ID
+./devctl candidate-ready SPEC-NNN PR_NUMBER
+./devctl candidate-done SPEC-NNN MERGED_CANDIDATE_SHA MERGE_SHA PR_NUMBER ACTOR
+```
+
+These commands append evidence only; they never stage files or commit. GitHub check/review identifiers remain the durable remote references.
 
 ## DONE and cleanup
 
 A future SPEC becomes `DONE` only after all of the following are verified:
 
 1. The intended GitHub PR is merged by a Human.
-2. The merge SHA is recorded.
-3. Required CI passed for the approved HEAD and merged PR.
-4. The merge SHA is reachable from current `origin/main`.
+2. The PR merged the exact frozen candidate SHA; a later feature HEAD is rejected.
+3. The merge SHA is recorded.
+4. Required CI passed for that candidate SHA and merged PR.
+5. The merge SHA is reachable from current `origin/main`.
 
 The GitHub merge actor and timestamp are recorded as final approval evidence. Branch, worktree, and temporary-file cleanup is tracked separately; cleanup warnings do not block or reverse `DONE`.
 
 ## Provider events and resume safety
 
-`state.json` contains a minimal append-only provider-call ledger. Each dispatch records a call ID, SPEC/run/task/role/provider/purpose, attempt, timestamps, semantic-input hash, and billable/transport/parse/accepted outcomes. Raw responses and full prompts are not persistent SPEC artifacts.
+Before candidate freeze, `state.json` contains the minimal append-only provider-call ledger. After freeze, the same event shape and accounting continue in the external hash-chained ledger so recording a billable dispatch or accepted result cannot move HEAD. Each dispatch records a call ID, SPEC/run/task/role/provider/purpose, attempt, timestamps, semantic-input hash, and billable/transport/parse/accepted outcomes. Raw responses and full prompts are not persistent SPEC artifacts.
 
 Side effects use stable idempotency keys. Resume proceeds from the next incomplete side effect without repeating accepted provider calls, duplicating commits, incrementing budget before dispatch, or reusing invalid evidence. Successful recovery clears the active blocker while preserving the failure in event history.
 
@@ -106,7 +121,7 @@ npm run framework:qualify
 ./devctl worktree-check
 ```
 
-`framework:qualify` is a deterministic smoke suite. It exercises four-state transitions and repair loops, both Human evidence contracts with fixtures, preflight-before-dispatch, dynamic contract scope, semantic-diff rejection, evidence reuse/invalidation, Qwen/Grok routing, minimal provider events, merge verification, and non-blocking cleanup. It uses simulated providers and makes no paid calls.
+`framework:qualify` is a deterministic smoke suite. It exercises four-state transitions and repair loops, both Human evidence contracts with fixtures, immutable candidate freeze, tracked-mutation rejection, exact-candidate CI/review/approval/merge verification, preflight-before-dispatch, dynamic contract scope, semantic-diff rejection, Qwen/Grok routing, provider accounting across freeze, and non-blocking cleanup. It uses simulated providers and makes no paid calls.
 
 ## Provider authentication
 

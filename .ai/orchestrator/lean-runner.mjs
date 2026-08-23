@@ -3,6 +3,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, u
 import { dirname, join, relative } from "node:path";
 import { createAdapters, parseQwenReport } from "./adapters.mjs";
 import { appendEvent, recordProviderCall, transitionLean } from "./lean-framework.mjs";
+import { appendEvidence, candidateEvidence, freezeCandidate } from "./lean-evidence.mjs";
 import { validateChangedPaths } from "./policy.mjs";
 
 function command(name, args, cwd) {
@@ -103,50 +104,64 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
     const task = loaded.document.tasks.find((candidate) => candidate.id === taskId);
     const provider = models.role_router[task.role.primary]?.primary;
     if (!provider || !providers.providers[provider]) throw new Error(`${task.id} has no configured provider`);
+    if (task.role.primary === "reviewer" && state.lifecycle === "BUILDING") {
+      const buildTasks = loaded.document.tasks.filter((candidate) => candidate.role.primary !== "reviewer");
+      if (!buildTasks.every((candidate) => state.evidence.integrated_tasks?.includes(candidate.id))) throw new Error("All BUILD tasks must be integrated before final candidate freeze");
+      state = transitionLean(state, "REVIEW", { reason: "FINAL_CANDIDATE_PREPARED" });
+      writeFileSync(join(loaded.directory, "review.md"), [
+        `# ${state.spec_id} Final Candidate Review`, "",
+        "The tracked review package is complete at candidate freeze.",
+        "CI, independent review, Human Approval, provider accounting, timestamps, and closure are recorded in the non-HEAD-mutating evidence ledger and GitHub evidence.", "",
+      ].join("\n"));
+      atomicJson(statePath, state);
+      command("git", ["add", relative(repoRoot, statePath), relative(repoRoot, join(loaded.directory, "review.md"))], repoRoot);
+      command("git", ["commit", "-m", "chore: prepare immutable final candidate"], repoRoot);
+      state.head_sha = command("git", ["rev-parse", "HEAD"], repoRoot);
+    }
+    const frozen = task.role.primary === "reviewer" ? freezeCandidate(repoRoot, state, task.id) : null;
+    const priorEvidence = frozen ? candidateEvidence(repoRoot, state.spec_id).records : [];
+    const acceptedReview = priorEvidence.findLast((record) => record.type === "INDEPENDENT_REVIEW" && record.payload.task === task.id && record.payload.result === "PASS");
+    if (acceptedReview) {
+      state.evidence = { ...state.evidence, integrated_tasks: [...new Set([...(state.evidence.integrated_tasks ?? []), task.id])], independent_review: acceptedReview.payload };
+      return { state, dispatched: false, reused: true, task: task.id, provider: acceptedReview.payload.provider, result: "PASS" };
+    }
     const adapter = (hooks.createAdapters ?? createAdapters)(providers.providers)[provider];
     (hooks.preflight ?? defaultPreflight)(adapter, task);
-    const attempts = state.provider_calls.filter((event) => event.task === task.id && event.billable_dispatch).length;
+    const attempts = task.role.primary === "reviewer"
+      ? priorEvidence.filter((record) => record.type === "PROVIDER_CALL" && record.payload.task === task.id && record.payload.billable_dispatch).length
+      : state.provider_calls.filter((event) => event.task === task.id && event.billable_dispatch).length;
     const limit = config.provider_call_limits[provider];
     if (attempts >= limit) throw new Error(`${provider} call budget exceeded for ${task.id}`);
-    state = recordProviderCall({ ...state, current_blocker: null }, {
+    const dispatchEvent = {
       spec_id: state.spec_id, task: task.id, role: task.role.primary, provider,
       purpose: task.role.primary === "reviewer" ? "independent review" : "implementation",
       attempt: attempts, semantic_input_hash: state.semantic_input_digest, billable_dispatch: true,
       transport: "DISPATCHED", parse: "PENDING", accepted_result: "PENDING",
-    });
+    };
+    state = recordProviderCall({ ...state, current_blocker: null }, dispatchEvent);
     state = appendEvent(state, { type: "TASK_DISPATCHED", task: task.id, provider, attempt: attempts });
-    atomicJson(statePath, state);
+    if (frozen) appendEvidence(repoRoot, state.spec_id, frozen.candidate_sha, "PROVIDER_CALL", dispatchEvent);
+    else atomicJson(statePath, state);
 
     if (task.role.primary === "reviewer") {
-      const reviewedHead = command("git", ["rev-parse", "HEAD"], repoRoot);
+      const reviewedHead = frozen.candidate_sha;
       const result = await adapter.run(task, taskPrompt(task, loaded, state, repoRoot), repoRoot);
       if (!result.ok) throw new Error(`${provider} provider failed: ${result.stderr || result.stdout}`);
       const report = parseQwenReport(result.stdout);
-      state = recordProviderCall(state, {
+      const resultEvent = {
         spec_id: state.spec_id, task: task.id, role: task.role.primary, provider,
         purpose: "independent review result", attempt: attempts, semantic_input_hash: state.semantic_input_digest,
         billable_dispatch: false, transport: "PASS", parse: "PASS", accepted_result: report.result,
-      });
+      };
+      state = recordProviderCall(state, resultEvent);
+      appendEvidence(repoRoot, state.spec_id, frozen.candidate_sha, "PROVIDER_CALL", resultEvent);
       if (report.result !== "PASS") throw Object.assign(new Error(`Independent review ${report.result}: ${report.summary}`), { reviewResult: report.result });
       state.evidence = { ...state.evidence, integrated_tasks: [...new Set([...(state.evidence.integrated_tasks ?? []), task.id])], independent_review: { result: "PASS", provider, head_sha: reviewedHead, semantic_input_digest: state.semantic_input_digest, summary: report.summary } };
       state = appendEvent(state, { type: "TASK_INTEGRATED", task: task.id, provider, reviewed_head_sha: reviewedHead });
-      if (loaded.document.tasks.every((candidate) => state.evidence.integrated_tasks.includes(candidate.id))) {
-        state = transitionLean(state, "REVIEW", { reason: "BUILDING_AND_INDEPENDENT_REVIEW_INTEGRATED" });
-      }
-      writeFileSync(join(loaded.directory, "review.md"), [
-        `# ${state.spec_id} Independent Review`,
-        "",
-        `Result: ${report.result}`,
-        `Provider: ${provider}`,
-        `Reviewed HEAD: ${reviewedHead}`,
-        `Semantic input: ${state.semantic_input_digest}`,
-        "",
-        report.summary,
-        "",
-      ].join("\n"));
-      atomicJson(statePath, state);
-      command("git", ["add", relative(repoRoot, statePath), relative(repoRoot, join(loaded.directory, "review.md"))], repoRoot);
-      command("git", ["commit", "-m", `docs: record ${task.id} independent review`], repoRoot);
+      appendEvidence(repoRoot, state.spec_id, frozen.candidate_sha, "INDEPENDENT_REVIEW", {
+        task: task.id, provider, result: report.result, head_sha: reviewedHead,
+        semantic_input_digest: state.semantic_input_digest, summary: report.summary,
+      });
       return { state, dispatched: true, task: task.id, provider, result: report.result };
     }
 
@@ -177,7 +192,9 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
     }
   } catch (error) {
     state = appendEvent({ ...state, current_blocker: { code: "BLOCKED_PIPELINE_EXECUTION", message: error.message, detected_at: new Date().toISOString() } }, { type: "PIPELINE_EXECUTION_BLOCKED", message: error.message });
-    atomicJson(statePath, state);
+    const frozen = candidateEvidence(repoRoot, state.spec_id);
+    if (frozen && command("git", ["rev-parse", "HEAD"], repoRoot) === frozen.candidate_sha) appendEvidence(repoRoot, state.spec_id, frozen.candidate_sha, "PIPELINE_EXECUTION_BLOCKED", { message: error.message });
+    else atomicJson(statePath, state);
     throw error;
   } finally {
     if (lock !== undefined) closeSync(lock);
