@@ -6,7 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import YAML from "yaml";
 import { loadFeatureDocument, leanResumePlan, validateLeanBuildingDocument } from "../orchestrator/devctl.mjs";
-import { completeFromHumanMerge, contractDelta, contractManifest, createLeanState, evidenceKey, freezeContract, providerPreflight, readyForHumanReview, recordCleanup, recordProviderCall, reusableEvidence, reviewScope, routeReviewer, transitionLean } from "../orchestrator/lean-framework.mjs";
+import { completeFromHumanMerge, contractDelta, contractManifest, createLeanState, evidenceKey, freezeContract, providerPreflight, readyForHumanReview, readyForMergeEvidence, recordCleanup, recordHumanApprovalEvidence, recordProviderCall, reusableEvidence, reviewScope, routeReviewer, transitionLean, verifyExactCandidateMerge, verifyFinalCandidate } from "../orchestrator/lean-framework.mjs";
+import { appendEvidence, candidateEvidence, freezeCandidate, recordCandidateCi, recordCandidateDone, recordCandidateHumanApproval, recordCandidateReadyForMerge, verifyCandidateStatus } from "../orchestrator/lean-evidence.mjs";
 import { runLeanPipeline } from "../orchestrator/lean-runner.mjs";
 
 const spec = `# Objective\nShip one thing.\n## Scope\nIncluded.\n## Invariants\n### INV-001 Identity\nStable.\n## Scenarios\n### SCN-001 Create\nWorks.\n## Out of Scope\nNo UI.\n`;
@@ -84,6 +85,44 @@ test("qualification: Human merge is sole final authority and cleanup cannot bloc
   assert.equal(state.lifecycle, "DONE");
 });
 
+test("qualification: approval and merge evidence remain bound to the immutable candidate", () => {
+  const ci = { result: "PASS", head_sha: "candidate" };
+  const review = { result: "PASS", head_sha: "candidate" };
+  assert.equal(verifyFinalCandidate({ current_pr_head: "candidate", candidate_sha: "candidate", ci, independent_review: review }), true);
+  assert.throws(() => verifyFinalCandidate({ current_pr_head: "changed", candidate_sha: "candidate", ci, independent_review: review }), /same frozen candidate/);
+  const approval = recordHumanApprovalEvidence({ candidate_sha: "candidate", current_pr_head: "candidate", ci, independent_review: review, actor: "rookie", authority: "Product Owner", decision: "APPROVED" });
+  assert.equal(readyForMergeEvidence({ candidate_sha: "candidate", current_pr_head: "candidate", ci, independent_review: review, human_approval: approval }).status, "READY_FOR_MERGE");
+  assert.equal(verifyExactCandidateMerge({ candidate_sha: "candidate", merged_head_sha: "candidate", merge_sha: "merge", originMainContainsMerge: true }).status, "DONE");
+  assert.throws(() => verifyExactCandidateMerge({ candidate_sha: "candidate", merged_head_sha: "other", merge_sha: "merge", originMainContainsMerge: true }), /exact frozen candidate/);
+});
+
+test("qualification: post-freeze evidence is append-only and rejects tracked mutation or HEAD drift", () => {
+  const root = mkdtempSync(join(tmpdir(), "lean-candidate-evidence-"));
+  const git = (args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+  try {
+    git(["init", "-b", "feature/SPEC-999-smoke"]);
+    git(["config", "user.name", "Framework Smoke"]);
+    git(["config", "user.email", "framework@example.invalid"]);
+    writeFileSync(join(root, "tracked.txt"), "candidate\n");
+    git(["add", "."]); git(["commit", "-m", "candidate"]);
+    const state = { ...createLeanState("SPEC-999"), lifecycle: "REVIEW", gate: null, semantic_input_digest: "digest" };
+    const frozen = freezeCandidate(root, state, "REVIEW-001", "2026-08-23T00:00:00Z");
+    recordCandidateCi(root, "SPEC-999", { result: "PASS", head_sha: frozen.candidate_sha });
+    appendEvidence(root, "SPEC-999", frozen.candidate_sha, "INDEPENDENT_REVIEW", { result: "PASS", head_sha: frozen.candidate_sha, provider: "qwen" });
+    recordCandidateHumanApproval(root, "SPEC-999", { current_pr_head: frozen.candidate_sha, actor: "rookie", authority: "Product Owner", review_id: 42 });
+    recordCandidateReadyForMerge(root, "SPEC-999", { current_pr_head: frozen.candidate_sha, pr: 9 });
+    recordCandidateDone(root, "SPEC-999", { merged_head_sha: frozen.candidate_sha, merge_sha: "merge", originMainContainsMerge: true, pr: 9, actor: "rookie" });
+    const status = verifyCandidateStatus(root, "SPEC-999", frozen.candidate_sha);
+    assert.equal(status.human_approval.candidate_sha, frozen.candidate_sha);
+    assert.equal(status.ready_for_merge.status, "READY_FOR_MERGE");
+    assert.equal(status.done.status, "DONE");
+    assert.deepEqual(candidateEvidence(root, "SPEC-999").records.map((record) => record.type), ["FINAL_CANDIDATE_FROZEN", "CI", "INDEPENDENT_REVIEW", "HUMAN_APPROVAL", "READY_FOR_MERGE", "DONE"]);
+    assert.equal(git(["status", "--porcelain"]), "");
+    writeFileSync(join(root, "tracked.txt"), "mutated\n");
+    assert.throws(() => appendEvidence(root, "SPEC-999", frozen.candidate_sha, "HUMAN_APPROVAL", {}), /Tracked mutation/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test("qualification: real future-SPEC path loads, validates, dry-runs, and resumes from five-file directory", () => {
   const root = mkdtempSync(join(tmpdir(), "lean-future-spec-"));
   const directory = join(root, "specs", "999-smoke");
@@ -142,14 +181,24 @@ test("qualification: formal future-SPEC resume dispatches and integrates the nex
     assert.deepEqual(leanResumePlan(loaded).next, ["REVIEW-001"]);
     assert.equal(JSON.parse(readFileSync(join(directory, "state.json"), "utf8")).provider_calls.filter((event) => event.task === "BUILD-001" && event.billable_dispatch).length, 1);
     assert.equal(git(["status", "--porcelain", "--untracked-files=no"]), "");
+    const beforeReviewCommitCount = Number(git(["rev-list", "--count", "HEAD"]));
     const reviewResult = await runLeanPipeline({ repoRoot: root, aiRoot, loaded, plan: leanResumePlan(loaded), models: { role_router: { backend: { primary: "codex" }, reviewer: { primary: "qwen" } } }, providers: { providers: { codex: {}, qwen: {} } }, config: { provider_call_limits: { codex: 1, qwen: 1 }, worktree_root: ".ai/worktrees" }, hooks: { createAdapters: () => adapters, preflight: () => {} } });
     assert.equal(reviewResult.result, "PASS");
     const reviewedState = JSON.parse(readFileSync(join(directory, "state.json"), "utf8"));
     assert.equal(reviewedState.lifecycle, "REVIEW");
-    assert.deepEqual(reviewedState.evidence.integrated_tasks, ["BUILD-001", "REVIEW-001"]);
-    assert.equal(reviewedState.provider_calls.filter((event) => event.task === "REVIEW-001" && event.billable_dispatch).length, 1);
-    assert.match(readFileSync(join(directory, "review.md"), "utf8"), /Exact-HEAD review passed/);
+    assert.deepEqual(reviewedState.evidence.integrated_tasks, ["BUILD-001"]);
+    assert.equal(Number(git(["rev-list", "--count", "HEAD"])), beforeReviewCommitCount + 1);
+    const frozenEvidence = candidateEvidence(root, "SPEC-999");
+    assert.equal(frozenEvidence.candidate_sha, git(["rev-parse", "HEAD"]));
+    assert.equal(frozenEvidence.records.filter((record) => record.type === "PROVIDER_CALL" && record.payload.task === "REVIEW-001" && record.payload.billable_dispatch).length, 1);
+    assert.equal(frozenEvidence.records.filter((record) => record.type === "INDEPENDENT_REVIEW" && record.payload.result === "PASS").length, 1);
+    assert.match(readFileSync(join(directory, "review.md"), "utf8"), /non-HEAD-mutating evidence ledger/);
     assert.equal(git(["status", "--porcelain", "--untracked-files=no"]), "");
+    loaded = loadFeatureDocument("SPEC-999", root);
+    const reusedReview = await runLeanPipeline({ repoRoot: root, aiRoot, loaded, plan: leanResumePlan(loaded), models: { role_router: { backend: { primary: "codex" }, reviewer: { primary: "qwen" } } }, providers: { providers: { codex: {}, qwen: {} } }, config: { provider_call_limits: { codex: 1, qwen: 1 }, worktree_root: ".ai/worktrees" }, hooks: { createAdapters: () => adapters, preflight: () => {} } });
+    assert.equal(reusedReview.reused, true);
+    assert.equal(candidateEvidence(root, "SPEC-999").records.filter((record) => record.type === "PROVIDER_CALL" && record.payload.billable_dispatch).length, 1);
+    assert.equal(git(["rev-parse", "HEAD"]), frozenEvidence.candidate_sha);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

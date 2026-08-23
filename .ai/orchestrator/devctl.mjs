@@ -12,6 +12,7 @@ import { runLeanPipeline } from "./lean-runner.mjs";
 import { normalizeRepoPath, resolveArtifactPath, validateGrokArtifactOperations } from "./policy.mjs";
 import { transition } from "./state-machine.mjs";
 import { contractManifest, createLeanState } from "./lean-framework.mjs";
+import { candidateEvidence, recordCandidateCi, recordCandidateDone, recordCandidateHumanApproval, recordCandidateReadyForMerge, verifyCandidateStatus } from "./lean-evidence.mjs";
 
 export const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const aiRoot = join(repoRoot, ".ai");
@@ -89,9 +90,9 @@ export function findLeanSpecDir(featureId, root = repoRoot) {
 
 export function loadFeatureDocument(featureId, root = repoRoot) {
   const legacy = join(root, ".ai", "features", featureId, "tasks.yaml");
-  if (existsSync(legacy)) return { kind: "legacy", directory: dirname(legacy), document: readYaml(legacy), statePath: join(root, ".ai", "state", featureId, "pipeline.json") };
+  if (existsSync(legacy)) return { kind: "legacy", root, directory: dirname(legacy), document: readYaml(legacy), statePath: join(root, ".ai", "state", featureId, "pipeline.json") };
   const directory = findLeanSpecDir(featureId, root);
-  return { kind: "lean", directory, document: readYaml(join(directory, "tasks.yaml")), statePath: join(directory, "state.json") };
+  return { kind: "lean", root, directory, document: readYaml(join(directory, "tasks.yaml")), statePath: join(directory, "state.json") };
 }
 
 export function validateLeanBuildingDocument(loaded) {
@@ -99,7 +100,12 @@ export function validateLeanBuildingDocument(loaded) {
   if (document.version !== "0.2.0") throw new Error("Future SPEC tasks must use version 0.2.0");
   const state = JSON.parse(readFileSync(statePath, "utf8"));
   if (state.version !== "0.2.0" || state.spec_id !== document.feature.id) throw new Error("Lean tasks/state SPEC identity mismatch");
-  if (state.lifecycle !== "BUILDING" || !state.contract_freeze || state.gate !== null) throw new Error("Human Contract Freeze is required before BUILDING DAG execution");
+  if (!state.contract_freeze || state.gate !== null || !["BUILDING", "REVIEW"].includes(state.lifecycle)) throw new Error("Human Contract Freeze is required before BUILDING DAG execution");
+  if (state.lifecycle === "REVIEW") {
+    const frozen = candidateEvidence(loaded.root, state.spec_id);
+    const currentHead = run("git", ["rev-parse", "HEAD"], { cwd: loaded.root });
+    if (!frozen || frozen.candidate_sha !== currentHead) throw new Error("REVIEW resume requires current HEAD to equal the immutable final candidate");
+  }
   if (document.readiness !== "BUILDING_READY") throw new Error(`${document.feature.id} tasks are not BUILDING_READY`);
   if (!Array.isArray(document.tasks) || document.tasks.length === 0) throw new Error("Frozen Contract requires a non-empty BUILDING DAG");
   const schema = JSON.parse(readFileSync(join(repoRoot, ".ai", "schemas", "tasks.schema.json"), "utf8"));
@@ -398,7 +404,7 @@ async function architectReview(featureId) {
 }
 
 function usage() {
-  console.log(`Usage: devctl <command> [feature] [args]\n\nCommands:\n  doctor\n  validate\n  worktree-check\n  lean-init FEATURE slug\n  contract-validate FEATURE\n  architect-review FEATURE\n  feature-start FEATURE\n  run FEATURE --dry-run\n  pipeline-status FEATURE\n  pipeline-resume FEATURE\n  pipeline-stop FEATURE\n  feature-finish FEATURE`);
+  console.log(`Usage: devctl <command> [feature] [args]\n\nCommands:\n  doctor\n  validate\n  worktree-check\n  lean-init FEATURE slug\n  contract-validate FEATURE\n  architect-review FEATURE\n  feature-start FEATURE\n  run FEATURE --dry-run\n  pipeline-status FEATURE\n  pipeline-resume FEATURE\n  candidate-status FEATURE [PR_HEAD]\n  candidate-ci FEATURE HEAD PASS [CHECK_URL]\n  candidate-approve FEATURE ACTOR AUTHORITY [REVIEW_ID]\n  candidate-ready FEATURE PR_NUMBER\n  candidate-done FEATURE MERGED_HEAD MERGE_SHA PR_NUMBER ACTOR\n  pipeline-stop FEATURE\n  feature-finish FEATURE`);
 }
 
 async function main() {
@@ -454,6 +460,36 @@ async function main() {
       const loaded = loadFeatureDocument(featureId);
       const state = loaded.kind === "lean" ? JSON.parse(readFileSync(loaded.statePath, "utf8")) : readState(featureId);
       console.log(JSON.stringify(state, null, 2));
+      break;
+    }
+    case "candidate-status": {
+      const head = flags[0] ?? run("git", ["rev-parse", "HEAD"]);
+      console.log(JSON.stringify(verifyCandidateStatus(repoRoot, featureId, head), null, 2));
+      break;
+    }
+    case "candidate-ci": {
+      recordCandidateCi(repoRoot, featureId, { head_sha: flags[0], result: flags[1], url: flags[2] ?? null });
+      console.log(`${featureId}: exact-candidate CI evidence recorded without changing HEAD`);
+      break;
+    }
+    case "candidate-approve": {
+      const current_pr_head = run("git", ["rev-parse", "HEAD"]);
+      recordCandidateHumanApproval(repoRoot, featureId, { current_pr_head, actor: flags[0], authority: flags[1], review_id: flags[2] ?? null });
+      console.log(`${featureId}: Human Approval recorded without changing candidate HEAD`);
+      break;
+    }
+    case "candidate-ready": {
+      const current_pr_head = run("git", ["rev-parse", "HEAD"]);
+      recordCandidateReadyForMerge(repoRoot, featureId, { current_pr_head, pr: Number(flags[0]) });
+      console.log(`${featureId}: READY_FOR_MERGE on immutable candidate ${current_pr_head}`);
+      break;
+    }
+    case "candidate-done": {
+      const [merged_head_sha, merge_sha, pr, actor] = flags;
+      let originMainContainsMerge = false;
+      try { run("git", ["merge-base", "--is-ancestor", merge_sha, "origin/main"]); originMainContainsMerge = true; } catch {}
+      recordCandidateDone(repoRoot, featureId, { merged_head_sha, merge_sha, originMainContainsMerge, pr: Number(pr), actor });
+      console.log(`${featureId}: DONE verified without mutating the merged candidate`);
       break;
     }
     case "pipeline-stop": {
