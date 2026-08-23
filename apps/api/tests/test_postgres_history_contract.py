@@ -17,22 +17,31 @@ from sqlalchemy.exc import DBAPIError, IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 
 from api.domain.listings import ObservationCreate
-from api.persistence.models import Listing, ListingObservation, ListingSource
+from api.domain.normalization import NormalizeListingRequest, RawListingFields, RawRent
+from api.persistence.models import (
+    Listing,
+    ListingObservation,
+    ListingSource,
+    Property,
+    Unit,
+)
 from api.services.listings import record_listing_observation
+from api.services.normalization import normalize_single_listing
 
 
-def _load_foundation_migration():
-    migration_path = (
-        Path(__file__).parents[1]
-        / "alembic"
-        / "versions"
-        / "20260822_0001_listing_foundation.py"
-    )
-    spec = importlib.util.spec_from_file_location("listing_foundation", migration_path)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+def _load_migrations():
+    versions = Path(__file__).parents[1] / "alembic" / "versions"
+    modules = []
+    for name in (
+        "20260822_0001_listing_foundation.py",
+        "20260823_0002_listing_normalization.py",
+    ):
+        spec = importlib.util.spec_from_file_location(name, versions / name)
+        assert spec is not None and spec.loader is not None
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        modules.append(module)
+    return modules
 
 
 @pytest.fixture(scope="module")
@@ -60,12 +69,12 @@ def postgres_engine() -> Iterator[Engine]:
         database_url,
         connect_args={"options": f"-csearch_path={schema}", "connect_timeout": 2},
     )
-    migration = _load_foundation_migration()
     try:
         with engine.begin() as connection:
             context = MigrationContext.configure(connection)
             with Operations.context(context):
-                migration.upgrade()
+                for migration in _load_migrations():
+                    migration.upgrade()
         yield engine
     finally:
         engine.dispose()
@@ -255,6 +264,77 @@ def test_distinct_sources_may_reuse_the_same_external_listing_id(
                 Listing.external_listing_id == external_listing_id
             )
         ) == 2
+
+
+def test_single_listing_normalization_records_independent_identities(
+    postgres_engine: Engine,
+) -> None:
+    source_id = uuid.uuid4()
+    with Session(postgres_engine) as session, session.begin():
+        session.add(
+            ListingSource(
+                id=source_id,
+                source_type="property_portal",
+                platform="approved.example",
+                name="Approved example",
+            )
+        )
+    request = NormalizeListingRequest(
+        source_id=source_id,
+        source_provenance="approved",
+        external_listing_id="external-1",
+        observed_at=datetime(2026, 8, 23, tzinfo=UTC),
+        fields=RawListingFields(
+            property_address="1 Example Road",
+            monthly_rent_sgd=RawRent(amount="4500"),
+            bedrooms=2,
+        ),
+    )
+
+    with Session(postgres_engine) as session, session.begin():
+        result = normalize_single_listing(session, request)
+
+    assert result.outcome == "RECORDED"
+    assert len(
+        {
+            result.identity.property_id,
+            result.identity.unit_id,
+            result.identity.listing_id,
+            result.observation_id,
+        }
+    ) == 4
+    assert result.identity.entity_resolution_claimed is False
+    with Session(postgres_engine) as session:
+        observation = session.get_one(ListingObservation, result.observation_id)
+        listing = session.get_one(Listing, result.identity.listing_id)
+        assert observation.raw_inline_payload is None
+        assert observation.normalization_rule_set_version == "spec-002-v1"
+        assert observation.source_provenance == "approved"
+        assert listing.asking_rent == Decimal(4500)
+
+
+def test_normalization_rejection_has_no_side_effects(postgres_engine: Engine) -> None:
+    before = {}
+    with Session(postgres_engine) as session:
+        for model in (Property, Unit, Listing, ListingObservation):
+            before[model] = session.scalar(select(func.count(model.id)))
+
+    with Session(postgres_engine) as session, session.begin():
+        result = normalize_single_listing(
+            session,
+            NormalizeListingRequest(
+                source_id=uuid.uuid4(),
+                source_provenance="user_provided",
+                observed_at=datetime(2026, 8, 23, tzinfo=UTC),
+                fields=RawListingFields(property_address="1 Example Road"),
+            ),
+        )
+
+    assert result.outcome == "REJECTED"
+    assert result.request_issues[0].code == "SOURCE.NOT_FOUND"
+    with Session(postgres_engine) as session:
+        for model in (Property, Unit, Listing, ListingObservation):
+            assert session.scalar(select(func.count(model.id))) == before[model]
 
 
 def test_unchanged_listing_content_still_appends_an_observation(

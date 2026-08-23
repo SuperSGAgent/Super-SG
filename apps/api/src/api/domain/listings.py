@@ -113,6 +113,12 @@ class ObservationCreate(ProvenanceEvidence):
     unit_number: str | None = None
     furnishing: str | None = None
     lease_term: str | None = None
+    listing_url: str | None = None
+    title: str | None = None
+    description: str | None = None
+    normalization_rule_set_version: str | None = None
+    source_provenance: Literal["approved", "user_provided"] | None = None
+    normalization_metadata: dict[str, Any] | None = None
 
     @model_validator(mode="after")
     def normalize_observed_at(self) -> "ObservationCreate":

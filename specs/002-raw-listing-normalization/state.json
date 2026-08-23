@@ -1,0 +1,279 @@
+{
+  "version": "0.2.0",
+  "spec_id": "SPEC-002",
+  "lifecycle": "REVIEW",
+  "gate": null,
+  "current_blocker": null,
+  "head_sha": "e99c1e4807abbe9e70778e177500bf8615bac83d",
+  "semantic_input_digest": "593a75ec06d7abdb7a60d7bdba59631d1d91f6ba1d1466638b7377d4802dadbb",
+  "contract_freeze": {
+    "decision": "APPROVED",
+    "actor": "Rookie Kuo",
+    "authority": "Product Owner",
+    "timestamp": "2026-08-22T15:50:28Z",
+    "approved_review_head_sha": "6759bf7c9c9bc2a41062b16292fc1a624924668d",
+    "semantic_input_digest": "593a75ec06d7abdb7a60d7bdba59631d1d91f6ba1d1466638b7377d4802dadbb",
+    "manifest": {
+      "invariants": [
+        "INV-001",
+        "INV-002",
+        "INV-003",
+        "INV-004",
+        "INV-005",
+        "INV-006",
+        "INV-007",
+        "INV-008",
+        "INV-009",
+        "INV-010",
+        "INV-011",
+        "INV-012",
+        "INV-013",
+        "INV-014",
+        "INV-015"
+      ],
+      "scenarios": [
+        "SCN-001",
+        "SCN-002",
+        "SCN-003",
+        "SCN-004",
+        "SCN-005",
+        "SCN-006",
+        "SCN-007",
+        "SCN-008",
+        "SCN-009",
+        "SCN-010",
+        "SCN-011",
+        "SCN-012",
+        "SCN-013",
+        "SCN-014"
+      ],
+      "non_goals_present": true,
+      "spec_hash": "f19a88463952f9299e1377effa15de744ae34b50a282276530f6aa25894ae409",
+      "plan_hash": "c736c4823046a28de7af48cc72be582b11ff5c2895a17e739d60f8226bf54a6b",
+      "tasks_hash": "3ddbe6de7668d75fe539de34ac6dc11718bdb9b5115e466e7a3f6b497047d8f4"
+    }
+  },
+  "evidence": {
+    "contract_validation": {
+      "result": "PASS",
+      "validated_at": "2026-08-22T15:41:49Z",
+      "proposed_semantic_input_digest": "593a75ec06d7abdb7a60d7bdba59631d1d91f6ba1d1466638b7377d4802dadbb",
+      "spec_hash": "f19a88463952f9299e1377effa15de744ae34b50a282276530f6aa25894ae409",
+      "plan_hash": "c736c4823046a28de7af48cc72be582b11ff5c2895a17e739d60f8226bf54a6b",
+      "tasks_hash": "3ddbe6de7668d75fe539de34ac6dc11718bdb9b5115e466e7a3f6b497047d8f4",
+      "invariants": 15,
+      "scenarios": 14,
+      "traceability_rows": 15,
+      "uncovered_scenarios": 0,
+      "dag_waves": [
+        [
+          "BUILD-001"
+        ],
+        [
+          "REVIEW-001"
+        ]
+      ]
+    },
+    "superseded_contract_freezes": [
+      {
+        "decision": "APPROVED",
+        "actor": "Rookie Kuo",
+        "authority": "Product Owner",
+        "timestamp": "2026-08-22T15:29:22Z",
+        "approved_review_head_sha": "44a6690671705189fe94441ac1143164e955d856",
+        "semantic_input_digest": "1faa743a86eca44abb8eb80d868a5a267a53e061696ed8d2c1a33dda5c127b91",
+        "superseded_reason": "plan.md and tasks.yaml changed to add the executable BUILDING DAG"
+      }
+    ],
+    "integrated_tasks": [
+      "BUILD-001"
+    ],
+    "task_commits": {
+      "BUILD-001": "85ccda41bd7460c10e4dc624f8fb983f04c96763"
+    },
+    "superseded_independent_reviews": [
+      {
+        "result": "PASS",
+        "provider": "qwen",
+        "head_sha": "e17ce026adccf8a00607e66b3ae48da3a8dcdfc0",
+        "semantic_input_digest": "593a75ec06d7abdb7a60d7bdba59631d1d91f6ba1d1466638b7377d4802dadbb",
+        "superseded_reason": "Tracked review evidence commit changed PR HEAD; PR #18 final-candidate evidence fix requires review of a newly frozen immutable candidate"
+      }
+    ]
+  },
+  "provider_calls": [
+    {
+      "call_id": "545b0a2f-aa13-4812-ac61-50e07d9b37ed",
+      "timestamp": "2026-08-22T16:28:29.973Z",
+      "spec_id": "SPEC-002",
+      "task": "BUILD-001",
+      "role": "backend",
+      "provider": "codex",
+      "purpose": "implementation",
+      "attempt": 0,
+      "semantic_input_hash": "593a75ec06d7abdb7a60d7bdba59631d1d91f6ba1d1466638b7377d4802dadbb",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING"
+    },
+    {
+      "call_id": "a42db9f1-f703-40d0-9840-2f9631f98e94",
+      "timestamp": "2026-08-22T16:34:43.285Z",
+      "spec_id": "SPEC-002",
+      "task": "BUILD-001",
+      "role": "backend",
+      "provider": "codex",
+      "purpose": "implementation result",
+      "attempt": 0,
+      "semantic_input_hash": "593a75ec06d7abdb7a60d7bdba59631d1d91f6ba1d1466638b7377d4802dadbb",
+      "billable_dispatch": false,
+      "transport": "PASS",
+      "parse": "NOT_APPLICABLE",
+      "accepted_result": "INTEGRATED"
+    },
+    {
+      "call_id": "79b6b7af-c765-4c2b-9ff0-a434e9f40eb7",
+      "timestamp": "2026-08-22T16:36:17.409Z",
+      "spec_id": "SPEC-002",
+      "task": "REVIEW-001",
+      "role": "reviewer",
+      "provider": "qwen",
+      "purpose": "independent review",
+      "attempt": 0,
+      "semantic_input_hash": "593a75ec06d7abdb7a60d7bdba59631d1d91f6ba1d1466638b7377d4802dadbb",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING"
+    },
+    {
+      "call_id": "fb602c7a-3022-4a84-b117-431d37999ec2",
+      "timestamp": "2026-08-22T16:39:12.100Z",
+      "spec_id": "SPEC-002",
+      "task": "REVIEW-001",
+      "role": "reviewer",
+      "provider": "qwen",
+      "purpose": "independent review result",
+      "attempt": 0,
+      "semantic_input_hash": "593a75ec06d7abdb7a60d7bdba59631d1d91f6ba1d1466638b7377d4802dadbb",
+      "billable_dispatch": false,
+      "transport": "PASS",
+      "parse": "PASS",
+      "accepted_result": "PASS"
+    }
+  ],
+  "events": [
+    {
+      "id": "cd972dd1-2b96-40a3-957e-4949a0ad6fb9",
+      "at": "2026-08-22T15:25:12.722Z",
+      "type": "SPEC_INITIALIZED"
+    },
+    {
+      "id": "ed3e724a-6a25-411a-9a5e-1fe75556f3b8",
+      "at": "2026-08-22T15:26:48Z",
+      "type": "CONTRACT_VALIDATION_PASSED",
+      "semantic_input_digest": "4e0b53efce03db09e166eb2267b7c8a524bfecb5b766ffb4b7a4e8cb20af6916"
+    },
+    {
+      "id": "24b66061-b25a-4629-a8f3-85fd9c0d65f0",
+      "at": "2026-08-22T15:29:22Z",
+      "type": "HUMAN_CONTRACT_FREEZE",
+      "decision": "APPROVED",
+      "actor": "Rookie Kuo",
+      "authority": "Product Owner",
+      "approved_review_head_sha": "44a6690671705189fe94441ac1143164e955d856",
+      "semantic_input_digest": "1faa743a86eca44abb8eb80d868a5a267a53e061696ed8d2c1a33dda5c127b91"
+    },
+    {
+      "id": "ff65352a-6dd6-4889-a87e-2c53259c6bb6",
+      "at": "2026-08-22T15:41:49Z",
+      "type": "FRAMEWORK_DEPENDENCY_INTEGRATED",
+      "merge_sha": "73bf65f8f54ba13c4d35f7340c1a53a2095690d5"
+    },
+    {
+      "id": "3cb37c2a-1f25-4664-bb64-2124fdcde5e2",
+      "at": "2026-08-22T15:41:49Z",
+      "type": "SEMANTIC_INPUT_INVALIDATED",
+      "reason": "Executable BUILDING plan and DAG added after the previous freeze",
+      "previous_semantic_input_digest": "1faa743a86eca44abb8eb80d868a5a267a53e061696ed8d2c1a33dda5c127b91",
+      "proposed_semantic_input_digest": "593a75ec06d7abdb7a60d7bdba59631d1d91f6ba1d1466638b7377d4802dadbb"
+    },
+    {
+      "id": "140f48f2-7726-45c3-8fe4-9ab23255cd0a",
+      "at": "2026-08-22T15:50:28Z",
+      "type": "HUMAN_CONTRACT_FREEZE",
+      "decision": "APPROVED",
+      "actor": "Rookie Kuo",
+      "authority": "Product Owner",
+      "approved_review_head_sha": "6759bf7c9c9bc2a41062b16292fc1a624924668d",
+      "semantic_input_digest": "593a75ec06d7abdb7a60d7bdba59631d1d91f6ba1d1466638b7377d4802dadbb"
+    },
+    {
+      "id": "071da5de-3f23-4cc9-b3c1-ad07c1754b5e",
+      "at": "2026-08-22T15:51:58Z",
+      "type": "PIPELINE_RESUME_BLOCKED",
+      "code": "BLOCKED_FRAMEWORK_FORMAL_DISPATCH",
+      "next_task": "BUILD-001",
+      "provider_calls": 0
+    },
+    {
+      "id": "47ecfc0c-c224-4bf1-ac11-7386fe61da3a",
+      "at": "2026-08-22T16:28:29.979Z",
+      "type": "TASK_DISPATCHED",
+      "task": "BUILD-001",
+      "provider": "codex",
+      "attempt": 0
+    },
+    {
+      "id": "267f320d-ee4c-4d1a-9b0e-c3b7f47f253d",
+      "at": "2026-08-22T16:34:43.285Z",
+      "type": "TASK_INTEGRATED",
+      "task": "BUILD-001",
+      "provider": "codex",
+      "head_sha": "85ccda41bd7460c10e4dc624f8fb983f04c96763"
+    },
+    {
+      "id": "cc175d30-2c56-4f1e-900a-eb2c966110c9",
+      "at": "2026-08-22T16:36:17.412Z",
+      "type": "TASK_DISPATCHED",
+      "task": "REVIEW-001",
+      "provider": "qwen",
+      "attempt": 0
+    },
+    {
+      "id": "7b306c1a-a96b-4130-b70a-1a12200a4f5c",
+      "at": "2026-08-22T16:39:12.100Z",
+      "type": "TASK_INTEGRATED",
+      "task": "REVIEW-001",
+      "provider": "qwen",
+      "reviewed_head_sha": "e17ce026adccf8a00607e66b3ae48da3a8dcdfc0"
+    },
+    {
+      "id": "d6850073-7945-4128-b77f-7f9a71320c40",
+      "at": "2026-08-22T16:39:12.100Z",
+      "type": "LIFECYCLE_TRANSITION",
+      "from": "BUILDING",
+      "to": "REVIEW",
+      "reason": "BUILDING_AND_INDEPENDENT_REVIEW_INTEGRATED"
+    },
+    {
+      "id": "5feea20a-946e-4d42-9b97-e7b07b347b42",
+      "at": "2026-08-23T00:58:28Z",
+      "type": "INDEPENDENT_REVIEW_SUPERSEDED",
+      "reviewed_head_sha": "e17ce026adccf8a00607e66b3ae48da3a8dcdfc0",
+      "reason": "FINAL_CANDIDATE_EVIDENCE_FIX_INTEGRATED",
+      "next_task": "REVIEW-001"
+    },
+    {
+      "id": "77fa5dcf-30bb-4242-bc5a-aabf6035e5d7",
+      "at": "2026-08-23T01:05:28.287Z",
+      "type": "LIFECYCLE_TRANSITION",
+      "from": "BUILDING",
+      "to": "REVIEW",
+      "reason": "FINAL_CANDIDATE_PREPARED"
+    }
+  ],
+  "merge": null,
+  "cleanup": []
+}
