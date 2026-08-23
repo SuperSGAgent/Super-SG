@@ -88,6 +88,18 @@ export function createReviewSchema(artifactPath = ".ai/artifacts/architecture/AR
 
 export const architectReviewSchema = createReviewSchema();
 
+export const independentReviewSchema = {
+  type: "object",
+  additionalProperties: false,
+  required: ["result", "summary", "blocking_findings", "optional_suggestions"],
+  properties: {
+    result: { enum: ["PASS", "NEEDS_FIX", "REJECT"] },
+    summary: { type: "string" },
+    blocking_findings: { type: "array", items: { type: "string" } },
+    optional_suggestions: { type: "array", items: { type: "string" } },
+  },
+};
+
 export function parseArchitectReview(text) {
   const value = parseJsonObject(text, "architect review");
   const results = new Set(["APPROVE", "REQUEST_CHANGES", "NEEDS_PRODUCT_DECISION", "NEEDS_ARCHITECTURE_DECISION"]);
@@ -99,6 +111,43 @@ export function parseArchitectReview(text) {
   return value;
 }
 
+export function parseIndependentReview(text, provider = "independent reviewer") {
+  let envelope;
+  try {
+    envelope = parseJsonObject(text, `${provider} output`);
+  } catch (error) {
+    const fencedObjects = [...text.matchAll(/```json\s*([\s\S]*?)```/gi)];
+    if (fencedObjects.length !== 1) throw error;
+    envelope = parseJsonObject(fencedObjects[0][1].trim(), `${provider} fenced report`);
+  }
+  const candidates = [envelope.response, envelope.result, envelope.content, envelope.output, envelope.text];
+  let report = envelope;
+  for (const candidate of candidates) {
+    if (candidate && typeof candidate === "object" && !Array.isArray(candidate)) {
+      report = candidate;
+      break;
+    }
+    if (typeof candidate === "string") {
+      try {
+        report = parseJsonObject(candidate, `${provider} report`);
+        break;
+      } catch {
+        // Continue through known envelope fields before rejecting the report.
+      }
+    }
+  }
+  if (!new Set(["PASS", "NEEDS_FIX", "REJECT"]).has(report.result)) {
+    throw new Error(`${provider} report has an invalid result`);
+  }
+  if (typeof report.summary !== "string" || !report.summary.trim() || !Array.isArray(report.blocking_findings) || !Array.isArray(report.optional_suggestions)) {
+    throw new Error(`${provider} report requires summary, blocking_findings, and optional_suggestions`);
+  }
+  if (report.result === "PASS" && report.blocking_findings.length) throw new Error(`${provider} PASS cannot contain blocking findings`);
+  if (report.result !== "PASS" && !report.blocking_findings.length) throw new Error(`${provider} ${report.result} requires blocking findings`);
+  return report;
+}
+
+// Compatibility parser for immutable historical Qwen evidence and the V0.1 runner.
 export function parseQwenReport(text) {
   let envelope;
   try {
@@ -111,25 +160,13 @@ export function parseQwenReport(text) {
   const candidates = [envelope.response, envelope.result, envelope.content, envelope.output, envelope.text];
   let report = envelope;
   for (const candidate of candidates) {
-    if (candidate && typeof candidate === "object" && !Array.isArray(candidate)) {
-      report = candidate;
-      break;
-    }
+    if (candidate && typeof candidate === "object" && !Array.isArray(candidate)) { report = candidate; break; }
     if (typeof candidate === "string") {
-      try {
-        report = parseJsonObject(candidate, "Qwen report");
-        break;
-      } catch {
-        // Continue through known envelope fields before rejecting the report.
-      }
+      try { report = parseJsonObject(candidate, "Qwen report"); break; } catch {}
     }
   }
-  if (!new Set(["PASS", "REQUEST_CHANGES", "NEEDS_PRODUCT_DECISION", "NEEDS_ARCHITECTURE_DECISION"]).has(report.result)) {
-    throw new Error("Qwen report has an invalid result");
-  }
-  if (typeof report.summary !== "string" || !report.summary.trim() || !Array.isArray(report.failures)) {
-    throw new Error("Qwen report requires summary and failures");
-  }
+  if (!new Set(["PASS", "REQUEST_CHANGES", "NEEDS_PRODUCT_DECISION", "NEEDS_ARCHITECTURE_DECISION"]).has(report.result)) throw new Error("Qwen report has an invalid result");
+  if (typeof report.summary !== "string" || !report.summary.trim() || !Array.isArray(report.failures)) throw new Error("Qwen report requires summary and failures");
   return report;
 }
 
@@ -220,6 +257,8 @@ export class QwenAdapter extends AgentAdapter {
   }
 
   async run(task, context, worktree) {
+    const implementation = new Set(["backend", "data", "frontend", "implementation"]).has(task.role.primary);
+    const toolPolicy = implementation ? [] : ["--exclude-tools", "shell,write,edit"];
     const raw = commandResult(
       this.config.executable,
       [
@@ -228,15 +267,14 @@ export class QwenAdapter extends AgentAdapter {
         "--output-format",
         this.config.output_format,
         "--approval-mode",
-        this.config.approval_mode,
+        implementation ? this.config.implementation_approval_mode : this.config.review_approval_mode,
         "--max-wall-time",
         `${task.execution.timeout_minutes}m`,
         "--max-session-turns",
         String(this.config.max_session_turns),
         "--max-tool-calls",
         String(this.config.max_tool_calls),
-        "--exclude-tools",
-        "shell,write,edit",
+        ...toolPolicy,
       ],
       { cwd: worktree, timeoutMs: task.execution.timeout_minutes * 60_000 },
     );
@@ -259,10 +297,7 @@ export class GrokAdapter extends AgentAdapter {
     this.runs.set(runId, { kill: () => controller.abort() });
     const timeout = setTimeout(() => controller.abort(), task.execution.timeout_minutes * 60_000);
     try {
-      const artifactPath = task.type === "review"
-        ? `.ai/artifacts/reviews/${task.id}-review.json`
-        : ".ai/artifacts/architecture/ARCH-001-review.json";
-      const reviewSchema = createReviewSchema(artifactPath);
+      const reviewSchema = task.type === "review" ? independentReviewSchema : createReviewSchema();
       let response;
       try {
         response = await fetch(`${baseUrl}${this.config.endpoint}`, {
@@ -293,7 +328,7 @@ export class GrokAdapter extends AgentAdapter {
       } catch (error) {
         return this.normalizeResult({ ok: false, exitCode: 1, stdout: "", stderr: formatFetchError(error) });
       }
-      const structured = parseArchitectReview(outputText);
+      const structured = task.type === "review" ? parseIndependentReview(outputText, "Grok") : parseArchitectReview(outputText);
       return this.normalizeResult({
         ok: true,
         exitCode: 0,

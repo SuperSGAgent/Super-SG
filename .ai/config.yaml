@@ -5,7 +5,7 @@ repair_attempts: 2
 provider_call_limits:
   codex: 3
   qwen: 6
-  grok: 1
+  grok: 3
 worktree_root: .ai/worktrees
 state_root: .ai/state
 logs_root: .ai/logs
@@ -15,7 +15,10 @@ database_mutating_tasks_serial: true
 main_merge: human_only
 states: [PLANNING, BUILDING, REVIEW, DONE]
 human_gates: [CONTRACT_FREEZE_REQUIRED, READY_FOR_HUMAN_REVIEW]
-default_independent_reviewer: qwen
+orchestrator: codex
+default_implementer: qwen
+default_independent_reviewer: grok
 escalation_reviewer: grok
+final_verifier: codex
 environment_contract: .ai/environment.test.yaml
 future_spec_artifacts: [spec.md, plan.md, tasks.yaml, state.json, review.md]

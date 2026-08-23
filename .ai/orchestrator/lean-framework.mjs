@@ -76,8 +76,8 @@ export function reusableEvidence(evidence, binding) {
   return Boolean(evidence?.result && evidence.key === evidenceKey(binding));
 }
 
-export function routeReviewer({ escalation = false, highRisk = false, qwenResult = null, humanRequested = false } = {}) {
-  return escalation || highRisk || humanRequested || ["NEEDS_ARCHITECTURE_DECISION", "REPAIR_LIMIT"].includes(qwenResult) ? "grok" : "qwen";
+export function routeReviewer() {
+  return "grok";
 }
 
 export function providerPreflight({ route, authenticated, budgetRemaining, worktreeReady, dependenciesReady, servicesReady, reusable = false }) {
