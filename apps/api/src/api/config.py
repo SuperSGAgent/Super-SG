@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     JWT_SIGNATURE_ALGORITHM: str = ""
     JWT_VERIFICATION_KEY: str = ""
     LISTING_INTAKE_PERMISSION: str = "listing:intake"
+    LISTING_SCREENING_PERMISSION: str = "listing:screening"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

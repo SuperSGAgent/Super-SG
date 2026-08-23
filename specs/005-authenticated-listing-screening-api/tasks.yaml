@@ -1,0 +1,79 @@
+version: 0.2.0
+readiness: BUILDING_READY
+feature: &feature
+  id: SPEC-005
+  branch: feature/SPEC-005-authenticated-listing-screening-api
+  spec: specs/005-authenticated-listing-screening-api/spec.md
+  plan: specs/005-authenticated-listing-screening-api/plan.md
+tasks:
+  - id: BUILD-001
+    title: Implement authenticated single-listing screening API
+    type: backend
+    feature: *feature
+    role:
+      primary: backend
+    risk: R2
+    dependencies: []
+    execution:
+      mode: automated
+      timeout_minutes: 60
+      database_mutating: false
+    scope:
+      allowed:
+        - apps/api/src/api/config.py
+        - apps/api/src/api/main.py
+        - apps/api/src/api/routes/listing_screening.py
+        - apps/api/src/api/security/auth.py
+        - apps/api/tests/**
+      forbidden:
+        - apps/web/**
+        - supabase/**
+        - apps/api/alembic/**
+        - apps/api/src/api/domain/**
+        - apps/api/src/api/services/**
+        - apps/api/src/api/persistence/**
+        - specs/001-listing-core/**
+        - specs/002-raw-listing-normalization/**
+        - specs/003-authenticated-listing-intake/**
+        - specs/004-deterministic-listing-screening/**
+        - specs/005-authenticated-listing-screening-api/spec.md
+        - .ai/**
+    budget:
+      repair_attempts: 2
+    gate:
+      human_required_on:
+        - product_decision
+        - architecture_conflict
+        - provider_budget
+        - integration_conflict
+  - id: REVIEW-001
+    title: Independently review authenticated screening API
+    type: review
+    feature: *feature
+    role:
+      primary: reviewer
+    risk: R2
+    dependencies:
+      - BUILD-001
+    execution:
+      mode: human_gated
+      timeout_minutes: 30
+      database_mutating: false
+    scope:
+      allowed:
+        - specs/005-authenticated-listing-screening-api/review.md
+      forbidden:
+        - apps/**
+        - supabase/**
+        - specs/005-authenticated-listing-screening-api/spec.md
+        - specs/005-authenticated-listing-screening-api/plan.md
+        - specs/005-authenticated-listing-screening-api/tasks.yaml
+    budget:
+      repair_attempts: 0
+    gate:
+      human_required_on:
+        - product_decision
+        - architecture_conflict
+        - integration_conflict
+        - provider_budget
+        - feature_merge
