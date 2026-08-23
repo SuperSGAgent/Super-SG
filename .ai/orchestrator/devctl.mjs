@@ -99,9 +99,11 @@ export function loadFeatureDocument(featureId, root = repoRoot) {
 
 export function validateLeanBuildingDocument(loaded) {
   const { document, directory, statePath } = loaded;
-  if (!["0.2.0", "0.3.0"].includes(document.version)) throw new Error("Future SPEC tasks must use Lean Framework V0.2 or V0.3");
+  const supportedArtifactVersions = new Set(["0.2.0", "0.3.0"]);
+  if (!supportedArtifactVersions.has(document.version)) throw new Error(`Unsupported Lean artifact version: ${document.version}`);
   const state = JSON.parse(readFileSync(statePath, "utf8"));
-  if (state.version !== "0.2.0" || state.spec_id !== document.feature.id) throw new Error("Lean tasks/state SPEC identity mismatch");
+  if (!supportedArtifactVersions.has(state.version)) throw new Error(`Unsupported Lean artifact version: ${state.version}`);
+  if (state.version !== document.version || state.spec_id !== document.feature.id) throw new Error("Lean tasks/state SPEC identity/version mismatch");
   if (!state.contract_freeze || state.gate !== null || !["BUILDING", "REVIEW"].includes(state.lifecycle)) throw new Error("Human Contract Freeze is required before BUILDING DAG execution");
   const frozenManifest = state.contract_freeze.manifest;
   if (state.version === "0.3.0" && (!frozenManifest?.plan_ready || !frozenManifest?.executable_dag_present)) {
