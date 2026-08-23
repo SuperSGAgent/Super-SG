@@ -1,0 +1,8 @@
+version: 0.2.0
+readiness: CONTRACT_REVIEW
+feature:
+  id: SPEC-003
+  branch: feature/SPEC-003-authenticated-listing-intake
+  spec: specs/003-authenticated-listing-intake/spec.md
+  plan: specs/003-authenticated-listing-intake/plan.md
+tasks: []

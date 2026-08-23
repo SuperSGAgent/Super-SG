@@ -1,0 +1,21 @@
+{
+  "version": "0.2.0",
+  "spec_id": "SPEC-003",
+  "lifecycle": "PLANNING",
+  "gate": "CONTRACT_FREEZE_REQUIRED",
+  "current_blocker": null,
+  "head_sha": "0dd0dd0933e4f7fbb3b3cd7e8f573f32d9efc269",
+  "semantic_input_digest": null,
+  "contract_freeze": null,
+  "evidence": {},
+  "provider_calls": [],
+  "events": [
+    {
+      "id": "c6d6c97a-6bae-49d6-a733-d3d59a275eb8",
+      "at": "2026-08-23T03:41:05.283Z",
+      "type": "SPEC_INITIALIZED"
+    }
+  ],
+  "merge": null,
+  "cleanup": []
+}
