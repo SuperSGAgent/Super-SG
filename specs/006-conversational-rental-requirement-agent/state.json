@@ -1,0 +1,228 @@
+{
+  "version": "0.3.0",
+  "spec_id": "SPEC-006",
+  "lifecycle": "REVIEW",
+  "gate": null,
+  "current_blocker": null,
+  "head_sha": "aa07ae19be8fe508aada5e3c41bc271c4da5bc7b",
+  "semantic_input_digest": "d6f802896aeef9aaa0c79977ef08088c585236d314a293d42f0da974f6d54f2c",
+  "contract_freeze": {
+    "decision": "APPROVED",
+    "actor": "Rookie Kuo",
+    "authority": "Product Owner",
+    "timestamp": "2026-08-23T14:34:01Z",
+    "approved_review_head_sha": "bc8c754c5a91f61644e48ede19982512b7d97f12",
+    "semantic_input_digest": "d6f802896aeef9aaa0c79977ef08088c585236d314a293d42f0da974f6d54f2c",
+    "manifest": {
+      "invariants": [
+        "INV-001",
+        "INV-002",
+        "INV-003",
+        "INV-004",
+        "INV-005",
+        "INV-006",
+        "INV-007",
+        "INV-008",
+        "INV-009",
+        "INV-010",
+        "INV-011",
+        "INV-012",
+        "INV-013",
+        "INV-014",
+        "INV-015",
+        "INV-016",
+        "INV-017",
+        "INV-018"
+      ],
+      "scenarios": [
+        "SCN-001",
+        "SCN-002",
+        "SCN-003",
+        "SCN-004",
+        "SCN-005",
+        "SCN-006",
+        "SCN-007",
+        "SCN-008",
+        "SCN-009",
+        "SCN-010",
+        "SCN-011",
+        "SCN-012",
+        "SCN-013",
+        "SCN-014",
+        "SCN-015",
+        "SCN-016",
+        "SCN-017",
+        "SCN-018"
+      ],
+      "non_goals_present": true,
+      "plan_ready": true,
+      "executable_dag_present": true,
+      "spec_hash": "8f143ab820b8073ab6256a1d4cdcdf6b6df7e26c5833e14578a0e0ba4c0f6a6f",
+      "plan_hash": "ca7c0b2a5b62cc5a8549df28a63b0b44c419b3f5f7e8584999864dd0fc9bd3b6",
+      "tasks_hash": "60178056ca3e53abe8efa1ee2a1e9e4478b62ea6d415221a5cefb4cead18804f"
+    }
+  },
+  "evidence": {
+    "contract_validation": {
+      "result": "PASS",
+      "invariants": 18,
+      "scenarios": 18,
+      "traceability_rows": 18,
+      "spec_hash": "8f143ab820b8073ab6256a1d4cdcdf6b6df7e26c5833e14578a0e0ba4c0f6a6f",
+      "plan_hash": "ca7c0b2a5b62cc5a8549df28a63b0b44c419b3f5f7e8584999864dd0fc9bd3b6",
+      "tasks_hash": "60178056ca3e53abe8efa1ee2a1e9e4478b62ea6d415221a5cefb4cead18804f",
+      "proposed_semantic_input_digest": "d6f802896aeef9aaa0c79977ef08088c585236d314a293d42f0da974f6d54f2c",
+      "dag_waves": [
+        [
+          "BUILD-001"
+        ],
+        [
+          "REVIEW-001"
+        ]
+      ]
+    },
+    "framework_baseline": {
+      "version": "0.3.0",
+      "main_sha": "e3949b83e3a562b4b3a25e23177d95c669b9b085",
+      "validation": "PASS",
+      "qualification": "22/22 PASS"
+    },
+    "superseded_contract_freezes": [
+      {
+        "decision": "APPROVED",
+        "actor": "Rookie Kuo",
+        "authority": "Product Owner",
+        "timestamp": "2026-08-23T14:01:29Z",
+        "approved_review_head_sha": "683436d2e9973a3c656604df4f82524fb70c368b",
+        "semantic_input_digest": "654d9fcda9c35ffbe36c1056c45e6ca82dd1a5419ebd27abd78a679c1080827c",
+        "tasks_hash": "13dcc19357bec1dab61e093a2eb1bf17e3f25e70345cfaf3366cf0566bff3c33",
+        "superseded_reason": "Blocking tasks schema incompatibility: scope.required_tests was not supported by the frozen Framework task schema"
+      },
+      {
+        "decision": "APPROVED",
+        "actor": "Rookie Kuo",
+        "authority": "Product Owner",
+        "timestamp": "2026-08-23T14:27:45Z",
+        "approved_review_head_sha": "f0e5e3fbbdfdfaffe06101caa0d33b51c7893918",
+        "semantic_input_digest": "4239641b806d5a3630d0c4f5bff4d66d499037a941052d231b5d7f4893c571f7",
+        "plan_hash": "c054c902022f7e0e5994f0e625405b2affa054f271c6077dc4ef57bcf4522216",
+        "tasks_hash": "0bae40f054b4c724a828b9d8a3d157d0ca7fa6e6c8363c72f538764b7e350d69",
+        "superseded_reason": "Product Owner changed REVIEW-001 classification from R3 to R2 to use the normal Qwen reviewer route"
+      }
+    ],
+    "integrated_tasks": [
+      "BUILD-001"
+    ],
+    "task_commits": {
+      "BUILD-001": "aa07ae19be8fe508aada5e3c41bc271c4da5bc7b"
+    }
+  },
+  "provider_calls": [
+    {
+      "call_id": "166fd8be-107f-4dff-a7d1-7d444b4ae5fa",
+      "timestamp": "2026-08-23T14:40:27.950Z",
+      "spec_id": "SPEC-006",
+      "task": "BUILD-001",
+      "role": "backend",
+      "provider": "codex",
+      "purpose": "implementation",
+      "attempt": 0,
+      "semantic_input_hash": "d6f802896aeef9aaa0c79977ef08088c585236d314a293d42f0da974f6d54f2c",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING"
+    },
+    {
+      "call_id": "a8ebff0e-d1e3-47cb-ac11-38be4e88a331",
+      "timestamp": "2026-08-23T14:45:16.991Z",
+      "spec_id": "SPEC-006",
+      "task": "BUILD-001",
+      "role": "backend",
+      "provider": "codex",
+      "purpose": "implementation result",
+      "attempt": 0,
+      "semantic_input_hash": "d6f802896aeef9aaa0c79977ef08088c585236d314a293d42f0da974f6d54f2c",
+      "billable_dispatch": false,
+      "transport": "PASS",
+      "parse": "NOT_APPLICABLE",
+      "accepted_result": "INTEGRATED"
+    }
+  ],
+  "events": [
+    {
+      "id": "cc116c7c-f9e8-4057-8eb7-dd6417dc8020",
+      "at": "2026-08-23T13:52:02.460Z",
+      "type": "SPEC_INITIALIZED"
+    },
+    {
+      "id": "6b8a7df7-6e1a-4b73-a5d2-fb6cc2e1641e",
+      "at": "2026-08-23T14:01:29Z",
+      "type": "HUMAN_CONTRACT_FREEZE",
+      "actor": "Rookie Kuo",
+      "authority": "Product Owner",
+      "approved_review_head_sha": "683436d2e9973a3c656604df4f82524fb70c368b",
+      "semantic_input_digest": "654d9fcda9c35ffbe36c1056c45e6ca82dd1a5419ebd27abd78a679c1080827c"
+    },
+    {
+      "id": "c9c14d3d-8f62-4e7c-9b2f-8c4c9b17ce21",
+      "at": "2026-08-23T14:27:45Z",
+      "type": "SEMANTIC_INPUT_INVALIDATED",
+      "reason": "Blocking tasks schema incompatibility corrected with approved minimal DAG artifact change",
+      "previous_semantic_input_digest": "654d9fcda9c35ffbe36c1056c45e6ca82dd1a5419ebd27abd78a679c1080827c",
+      "proposed_semantic_input_digest": "4239641b806d5a3630d0c4f5bff4d66d499037a941052d231b5d7f4893c571f7"
+    },
+    {
+      "id": "f3d5a1aa-1d7f-4b6e-bf6a-3b12d3c0e1aa",
+      "at": "2026-08-23T14:27:45Z",
+      "type": "HUMAN_CONTRACT_FREEZE",
+      "actor": "Rookie Kuo",
+      "authority": "Product Owner",
+      "approved_review_head_sha": "f0e5e3fbbdfdfaffe06101caa0d33b51c7893918",
+      "semantic_input_digest": "4239641b806d5a3630d0c4f5bff4d66d499037a941052d231b5d7f4893c571f7"
+    },
+    {
+      "id": "bca1f2c7-31da-4a2b-91ce-902f5a7e8b44",
+      "at": "2026-08-23T14:34:01Z",
+      "type": "SEMANTIC_INPUT_INVALIDATED",
+      "reason": "Product Owner approved REVIEW-001 risk/routing correction from R3/Grok escalation to R2/Qwen normal review",
+      "previous_semantic_input_digest": "4239641b806d5a3630d0c4f5bff4d66d499037a941052d231b5d7f4893c571f7",
+      "proposed_semantic_input_digest": "d6f802896aeef9aaa0c79977ef08088c585236d314a293d42f0da974f6d54f2c"
+    },
+    {
+      "id": "fd4e08a2-6b18-4e4f-8d0f-13a1c9f2c76b",
+      "at": "2026-08-23T14:34:01Z",
+      "type": "HUMAN_CONTRACT_FREEZE",
+      "actor": "Rookie Kuo",
+      "authority": "Product Owner",
+      "approved_review_head_sha": "bc8c754c5a91f61644e48ede19982512b7d97f12",
+      "semantic_input_digest": "d6f802896aeef9aaa0c79977ef08088c585236d314a293d42f0da974f6d54f2c"
+    },
+    {
+      "id": "8ec1c89e-d33e-4adc-a103-50f88912548a",
+      "at": "2026-08-23T14:40:27.954Z",
+      "type": "TASK_DISPATCHED",
+      "task": "BUILD-001",
+      "provider": "codex",
+      "attempt": 0
+    },
+    {
+      "id": "d0a113c5-acd9-4945-951c-3ef315c36dd3",
+      "at": "2026-08-23T14:45:16.992Z",
+      "type": "TASK_INTEGRATED",
+      "task": "BUILD-001",
+      "provider": "codex",
+      "head_sha": "aa07ae19be8fe508aada5e3c41bc271c4da5bc7b"
+    },
+    {
+      "id": "12bff67c-8ce4-4a99-913f-cccdfb17e932",
+      "at": "2026-08-23T14:56:56.381Z",
+      "type": "LIFECYCLE_TRANSITION",
+      "from": "BUILDING",
+      "to": "REVIEW",
+      "reason": "FINAL_CANDIDATE_PREPARED"
+    }
+  ],
+  "merge": null,
+  "cleanup": []
+}
