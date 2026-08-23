@@ -1,19 +1,50 @@
 {
   "version": "0.2.0",
   "spec_id": "SPEC-004",
-  "lifecycle": "PLANNING",
-  "gate": "CONTRACT_FREEZE_REQUIRED",
+  "lifecycle": "BUILDING",
+  "gate": null,
   "current_blocker": null,
-  "head_sha": "f741058fa5082839bc345d454e03d3671260a4f4",
-  "semantic_input_digest": null,
-  "contract_freeze": null,
-  "evidence": {},
+  "head_sha": "bc7df76c89733d6f26d3fd49fe83778d2f7c7b7e",
+  "semantic_input_digest": "9bda7027a7d9c0fa839722e31f43c6c8f845e85c0ff22ed068107d5809b72b67",
+  "contract_freeze": {
+    "decision": "APPROVED",
+    "actor": "Rookie Kuo",
+    "authority": "Product Owner",
+    "timestamp": "2026-08-23T04:55:53Z",
+    "approved_review_head_sha": "bc7df76c89733d6f26d3fd49fe83778d2f7c7b7e",
+    "semantic_input_digest": "9bda7027a7d9c0fa839722e31f43c6c8f845e85c0ff22ed068107d5809b72b67",
+    "manifest": {
+      "invariants": ["INV-001", "INV-002", "INV-003", "INV-004", "INV-005", "INV-006", "INV-007", "INV-008", "INV-009", "INV-010", "INV-011", "INV-012", "INV-013", "INV-014", "INV-015"],
+      "scenarios": ["SCN-001", "SCN-002", "SCN-003", "SCN-004", "SCN-005", "SCN-006", "SCN-007", "SCN-008", "SCN-009", "SCN-010", "SCN-011", "SCN-012", "SCN-013", "SCN-014", "SCN-015", "SCN-016"],
+      "non_goals_present": true,
+      "spec_hash": "7f5c6e029d78805a1ff75ead8d9729f02c96ad864dcf93143e98d4a868d8e1ea",
+      "plan_hash": "07ba4131c8b1f6f2f24fd1d6c04329b30b3977a4f68ee788060d1a62e99fcc07",
+      "tasks_hash": "50d2c1b752d6bfc7f57eff034a54f8ddc64dac51078884b9943e7ef525b302d9"
+    }
+  },
+  "evidence": {
+    "contract_validation": {
+      "result": "PASS",
+      "invariants": 15,
+      "scenarios": 16,
+      "traceability_rows": 15
+    }
+  },
   "provider_calls": [],
   "events": [
     {
       "id": "f4afed5a-a010-4a82-a267-7ad2c2955e3d",
       "at": "2026-08-23T04:46:59.098Z",
       "type": "SPEC_INITIALIZED"
+    },
+    {
+      "id": "22834ea2-e447-4c39-8df5-6cc36a8d77a3",
+      "at": "2026-08-23T04:55:53Z",
+      "type": "HUMAN_CONTRACT_FREEZE",
+      "actor": "Rookie Kuo",
+      "authority": "Product Owner",
+      "approved_review_head_sha": "bc7df76c89733d6f26d3fd49fe83778d2f7c7b7e",
+      "semantic_input_digest": "9bda7027a7d9c0fa839722e31f43c6c8f845e85c0ff22ed068107d5809b72b67"
     }
   ],
   "merge": null,
