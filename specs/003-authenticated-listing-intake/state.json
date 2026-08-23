@@ -1,12 +1,27 @@
 {
   "version": "0.2.0",
   "spec_id": "SPEC-003",
-  "lifecycle": "PLANNING",
-  "gate": "CONTRACT_FREEZE_REQUIRED",
+  "lifecycle": "BUILDING",
+  "gate": null,
   "current_blocker": null,
-  "head_sha": "62d9129c5937629bd91b40bb2f324f77aa5d5cf1",
-  "semantic_input_digest": null,
-  "contract_freeze": null,
+  "head_sha": "43cba399d412b2a1ef40c4f04b3b571e37b8321d",
+  "semantic_input_digest": "9d9d2e78bc908eac62ddea3c8893f1c8db83ceb21a489dcf227380e19191614e",
+  "contract_freeze": {
+    "decision": "APPROVED",
+    "actor": "Rookie Kuo",
+    "authority": "Product Owner",
+    "timestamp": "2026-08-23T03:58:43Z",
+    "approved_review_head_sha": "43cba399d412b2a1ef40c4f04b3b571e37b8321d",
+    "semantic_input_digest": "9d9d2e78bc908eac62ddea3c8893f1c8db83ceb21a489dcf227380e19191614e",
+    "manifest": {
+      "invariants": ["INV-001", "INV-002", "INV-003", "INV-004", "INV-005", "INV-006", "INV-007", "INV-008", "INV-009", "INV-010", "INV-011", "INV-012", "INV-013", "INV-014"],
+      "scenarios": ["SCN-001", "SCN-002", "SCN-003", "SCN-004", "SCN-005", "SCN-006", "SCN-007", "SCN-008", "SCN-009", "SCN-010", "SCN-011", "SCN-012", "SCN-013", "SCN-014"],
+      "non_goals_present": true,
+      "spec_hash": "d694efb2b8d976c8f216f09c568ede462da899094831c3cad0beca294a3d0841",
+      "plan_hash": "0c858c6b3f01fc9ef4621f17a35c84491d2c01235ef5410386edf49c6d279c06",
+      "tasks_hash": "5cc9d51cb85592224ce6747f7596d08470ed3e8fd512f437ea6004ebbe078cde"
+    }
+  },
   "evidence": {
     "contract_validation": {
       "result": "PASS",
@@ -51,6 +66,15 @@
       "reason": "Executable BUILDING plan and DAG added",
       "previous_semantic_input_digest": "cbd5f4c976b860ee7d497c7c14b7f61650002533e65304ec0c4394790b4b9bc4",
       "proposed_semantic_input_digest": "9d9d2e78bc908eac62ddea3c8893f1c8db83ceb21a489dcf227380e19191614e"
+    },
+    {
+      "id": "b1882070-a5cd-4ff7-a591-2a4ef7984d8b",
+      "at": "2026-08-23T03:58:43Z",
+      "type": "HUMAN_CONTRACT_FREEZE",
+      "actor": "Rookie Kuo",
+      "authority": "Product Owner",
+      "approved_review_head_sha": "43cba399d412b2a1ef40c4f04b3b571e37b8321d",
+      "semantic_input_digest": "9d9d2e78bc908eac62ddea3c8893f1c8db83ceb21a489dcf227380e19191614e"
     }
   ],
   "merge": null,
