@@ -4,7 +4,7 @@
   "lifecycle": "BUILDING",
   "gate": null,
   "current_blocker": null,
-  "head_sha": "b7b52d28485ad03c387435eb6915d67b74c2aad7",
+  "head_sha": "693845eb1e79efeb7d27e764ae551cc4079e1bb5",
   "semantic_input_digest": "52bf1f58a90a4e76c19c8b1c68a3a3b482cc943805bc55859c32df6e5aa43371",
   "contract_freeze": {
     "decision": "APPROVED",
@@ -85,7 +85,7 @@
         "Grok": 0
       },
       "original_dispatch_call_id": "9a4001f3-0581-4423-83ab-da81e32895c6",
-      "phase": "PREFLIGHT_RECORDED",
+      "phase": "INTEGRATED",
       "process_recheck": {
         "recorded_at": "2026-08-23T16:05:58.533Z",
         "process_check": "exact SPEC-007 runner/process check; no live runner",
@@ -111,7 +111,21 @@
         ],
         "worktree_clean_except_allowed_scope": false,
         "allowed_scope_check_pending": true
+      },
+      "source_commit": "b4102e16da91fa4aaa7613a6e2fbbf201b4bf9ce",
+      "integrated_head": "693845eb1e79efeb7d27e764ae551cc4079e1bb5",
+      "validation": {
+        "eslint": "PASS",
+        "next_build": "PASS",
+        "build_mode": "webpack",
+        "turbopack_result": "ENVIRONMENT_BLOCKED_OPERATION_NOT_PERMITTED"
       }
+    },
+    "integrated_tasks": [
+      "BUILD-001"
+    ],
+    "task_commits": {
+      "BUILD-001": "693845eb1e79efeb7d27e764ae551cc4079e1bb5"
     }
   },
   "provider_calls": [
@@ -129,6 +143,20 @@
       "transport": "DISPATCHED",
       "parse": "PENDING",
       "accepted_result": "PENDING"
+    },
+    {
+      "spec_id": "SPEC-007",
+      "task": "BUILD-001",
+      "role": "frontend",
+      "provider": "codex",
+      "purpose": "implementation result",
+      "attempt": 0,
+      "semantic_input_hash": "52bf1f58a90a4e76c19c8b1c68a3a3b482cc943805bc55859c32df6e5aa43371",
+      "billable_dispatch": false,
+      "transport": "PASS",
+      "parse": "NOT_APPLICABLE",
+      "accepted_result": "INTEGRATED",
+      "recovery": true
     }
   ],
   "events": [
@@ -189,6 +217,23 @@
         "apps/web/src/components/ui/modal.tsx",
         "apps/web/src/components/ui/state-display.tsx"
       ]
+    },
+    {
+      "id": "4bb3e509-3857-4129-b54c-17d037d2e1e5",
+      "at": "2026-08-23T16:07:51.943Z",
+      "type": "TASK_INTEGRATED",
+      "task": "BUILD-001",
+      "provider": "codex",
+      "head_sha": "693845eb1e79efeb7d27e764ae551cc4079e1bb5",
+      "recovery": true
+    },
+    {
+      "id": "c066b48a-ebac-4ee2-8197-e4394e609972",
+      "at": "2026-08-23T16:07:51.943Z",
+      "type": "HUMAN_APPROVED_ORPHAN_RECOVERY_INTEGRATED",
+      "task": "BUILD-001",
+      "source_commit": "b4102e16da91fa4aaa7613a6e2fbbf201b4bf9ce",
+      "head_sha": "693845eb1e79efeb7d27e764ae551cc4079e1bb5"
     }
   ],
   "merge": null,
