@@ -51,8 +51,60 @@
       "tasks_hash": "31c6355681ad6673361a5bcc30b0963e13990541f64a8d11c57483051a73fc0f"
     }
   },
-  "evidence": {},
-  "provider_calls": [],
+  "evidence": {
+    "orphan_recovery": {
+      "approved": true,
+      "reason": "stale/orphaned dispatch with no live runner",
+      "approved_by": "Rookie Kuo",
+      "authority": "Human-approved one-off recovery",
+      "recorded_at": "2026-08-23T16:05:13.348Z",
+      "state_path": "specs/007-ui-foundation-application-shell/state.json",
+      "state_mtime": "2026-08-23T15:25:02.111Z",
+      "lock_path": "specs/007-ui-foundation-application-shell/state.json.runner.lock",
+      "lock_mtime": "2026-08-23T15:25:01.898Z",
+      "lock_owner": [],
+      "matching_processes": [
+        "USER               PID  %CPU %MEM      VSZ    RSS   TT  STAT STARTED      TIME COMMAND\nroot               375  30.8  0.1 435363856  13040   ??  Ss   Thu09PM 172:01.38 /usr/libexec/opendirectoryd\nrookie           40543  30.4  1.4 510221424 240688   ??  Rs   Sat10PM  58:30.91 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent\nrookie            5782  20.8  0.9 436933440 148000   ??  S    Thu11PM  95:55.49 /Applications/Telegram.app/Contents/MacOS/Telegram\nrookie             860  18.4  0.2 435379984  26272   ??  S    Thu09PM 108:35.66 /System/Library/PrivateFrameworks/AssistantServices.framework/Versions/A/Support/assistantd\n_windowserver      412  15.2  0.4 437701568  67776   ??  Ss   Thu09PM 283:09.36 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer -daemon\nrookie           22728  13.0  0.3 436121584  43360   ??  S    12:05AM   0:00.05 node --input-type=module -e import {readFileSync,writeFileSync,statSync} from \"node:fs\"; import {execFileSync} from \"node:child_process\"; import {join,relative} from \"node:path\"; const repo=process.cwd(); const feature=\"SPEC-007\"; const dir=\"specs/007-ui-foundation-application-shell\"; const statePath=join(repo,dir,\"state.json\"); const lockPath=`${statePath}.runner.lock`; const wt=join(repo,\".ai/worktrees/SPEC-007/build-001-codex-19815-1787498702111\"); const git=(cwd,args)=>execFileSync(\"git\",args,{cwd,encoding:\"utf8\"}).trim(); const state=JSON.parse(readFileSync(statePath,\"utf8\")); const changed=[...git(wt,[\"diff\",\"--name-status\"]).split(\"\\",
+        "\"); console.log(JSON.stringify(preflight,null,2));\nrookie           79038  10.8  2.8 509506096 468784   ??  Ss    8:45PM  29:58.71 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent\nrookie             616   6.4  0.9 443101552 145696   ??  S    Thu09PM  53:08.39 /System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app/Contents/MacOS/Safari\nrookie           57278   5.0  8.8 443866976 1471648   ??  Ss   Fri09PM 506:33.72 /System/Library/Frameworks/Virtualization.framework/Versions/A/XPCServices/com.apple.Virtualization.VirtualMachine.xpc/Contents/MacOS/com.apple.Virtualization.VirtualMachine\nrookie             409   3.6  0.3 435665008  46688   ??  Ss   Thu09PM  19:28.13 /System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow console\nrookie           55682   2.8  4.8 512231728 808720   ??  Rs   Fri09PM 183:32.60 /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent\nroot               377   1.6  0.1 435366768  13376   ??  Ss   Thu09PM   2:06.35 /System/Library/CoreServices/launchservicesd\n_coreaudiod        419   1.5  0.2 435383184  27024   ??  Ss   Thu09PM 125:02.64 /usr/sbin/coreaudiod\nroot               334   1.2  0.1 435419344  13632   ??  Ss   Thu09PM  11:32.88 /usr/libexec/logd\nroot               413   0.9  0.1 435369936  15056   ??  Ss   Thu09PM   4:59.65 /usr/libexec/runningboardd\nrookie            6135   0.8  0.7 435856800 121488   ??  S    Thu11PM   8:10.03 /Users/rookie/.openclaw/npm/projects/openclaw-codex-8902d781d4/node_modules/@openclaw/codex/node_modules/@openai/codex-darwin-arm64/vendor/aarch64-apple-darwin/bin/codex app-server --listen stdio://\nrookie           22726   0.6  0.0 435308432   2464   ??  Ss   12:05AM   0:00.00 /bin/zsh -lc node --input-type=module -e 'import {readFileSync,writeFileSync,statSync} from \"node:fs\"; import {execFileSync} from \"node:child_process\"; import {join,relative} from \"node:path\"; const repo=process.cwd(); const feature=\"SPEC-007\"; const dir=\"specs/007-ui-foundation-application-shell\"; const statePath=join(repo,dir,\"state.json\"); const lockPath=`${statePath}.runner.lock`; const wt=join(repo,\".ai/worktrees/SPEC-007/build-001-codex-19815-1787498702111\"); const git=(cwd,args)=>execFileSync(\"git\",args,{cwd,encoding:\"utf8\"}).trim(); const state=JSON.parse(readFileSync(statePath,\"utf8\")); const changed=[...git(wt,[\"diff\",\"--name-status\"]).split(\"\\"
+      ],
+      "worktree_path": ".ai/worktrees/SPEC-007/build-001-codex-19815-1787498702111",
+      "worktree_head": "caf256235be3a56e14a10cd14cb34155ec46c694",
+      "repo_head": "caf256235be3a56e14a10cd14cb34155ec46c694",
+      "worktree_branch": "task/SPEC-007-BUILD-001-codex-0-19815-1787498702111",
+      "changed_paths": [
+        "M\tapps/web/src/app/globals.css\nM\tapps/web/src/app/layout.tsx\nM\tapps/web/src/app/page.tsx",
+        "??\\tapps/web/src/app/error.tsx\napps/web/src/app/loading.tsx\napps/web/src/app/rentals/page.tsx\napps/web/src/app/saved/page.tsx\napps/web/src/app/settings/page.tsx\napps/web/src/components/app-shell.tsx\napps/web/src/components/demo-modal.tsx\napps/web/src/components/page-header.tsx\napps/web/src/components/ui/badge.tsx\napps/web/src/components/ui/card.tsx\napps/web/src/components/ui/input.tsx\napps/web/src/components/ui/modal.tsx\napps/web/src/components/ui/state-display.tsx"
+      ],
+      "candidate_status": {
+        "frozen": false,
+        "reason": "Final candidate is not frozen"
+      },
+      "provider_call_counters": {
+        "Codex": 1,
+        "Qwen": 0,
+        "Grok": 0
+      },
+      "original_dispatch_call_id": "9a4001f3-0581-4423-83ab-da81e32895c6",
+      "phase": "PREFLIGHT_RECORDED"
+    }
+  },
+  "provider_calls": [
+    {
+      "call_id": "9a4001f3-0581-4423-83ab-da81e32895c6",
+      "timestamp": "2026-08-23T15:25:02.105Z",
+      "spec_id": "SPEC-007",
+      "task": "BUILD-001",
+      "role": "frontend",
+      "provider": "codex",
+      "purpose": "implementation",
+      "attempt": 0,
+      "semantic_input_hash": "52bf1f58a90a4e76c19c8b1c68a3a3b482cc943805bc55859c32df6e5aa43371",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING"
+    }
+  ],
   "events": [
     {
       "id": "d3049b83-7475-48f5-8694-01f2018d7371",
@@ -68,8 +120,25 @@
       "actor": "Rookie Kuo",
       "authority": "Product Owner",
       "semantic_input_digest": "52bf1f58a90a4e76c19c8b1c68a3a3b482cc943805bc55859c32df6e5aa43371"
+    },
+    {
+      "id": "6bf8c402-6d14-40c4-8ad9-5ea560b4758f",
+      "at": "2026-08-23T15:25:02.110Z",
+      "type": "TASK_DISPATCHED",
+      "task": "BUILD-001",
+      "provider": "codex",
+      "attempt": 0
+    },
+    {
+      "id": "9a21cfaa-4127-44e1-a708-88f3c0273f7f",
+      "at": "2026-08-23T16:05:13.348Z",
+      "type": "HUMAN_APPROVED_ORPHAN_RECOVERY",
+      "task": "BUILD-001",
+      "reason": "stale/orphaned dispatch with no live runner",
+      "worktree_path": ".ai/worktrees/SPEC-007/build-001-codex-19815-1787498702111",
+      "original_dispatch_call_id": "9a4001f3-0581-4423-83ab-da81e32895c6"
     }
   ],
   "merge": null,
   "cleanup": []
-}
+}\n
