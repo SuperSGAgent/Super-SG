@@ -1,7 +1,7 @@
 {
   "version": "0.2.0",
   "spec_id": "SPEC-002",
-  "lifecycle": "BUILDING",
+  "lifecycle": "REVIEW",
   "gate": null,
   "current_blocker": null,
   "head_sha": "e99c1e4807abbe9e70778e177500bf8615bac83d",
@@ -264,6 +264,14 @@
       "reviewed_head_sha": "e17ce026adccf8a00607e66b3ae48da3a8dcdfc0",
       "reason": "FINAL_CANDIDATE_EVIDENCE_FIX_INTEGRATED",
       "next_task": "REVIEW-001"
+    },
+    {
+      "id": "77fa5dcf-30bb-4242-bc5a-aabf6035e5d7",
+      "at": "2026-08-23T01:05:28.287Z",
+      "type": "LIFECYCLE_TRANSITION",
+      "from": "BUILDING",
+      "to": "REVIEW",
+      "reason": "FINAL_CANDIDATE_PREPARED"
     }
   ],
   "merge": null,
