@@ -85,7 +85,7 @@
         "Grok": 0
       },
       "original_dispatch_call_id": "9a4001f3-0581-4423-83ab-da81e32895c6",
-      "phase": "INTEGRATED",
+      "phase": "VALIDATED",
       "process_recheck": {
         "recorded_at": "2026-08-23T16:05:58.533Z",
         "process_check": "exact SPEC-007 runner/process check; no live runner",
@@ -119,6 +119,24 @@
         "next_build": "PASS",
         "build_mode": "webpack",
         "turbopack_result": "ENVIRONMENT_BLOCKED_OPERATION_NOT_PERMITTED"
+      },
+      "deterministic_validation": {
+        "recorded_at": "2026-08-23T16:09:09.636Z",
+        "contract_validate": "PASS",
+        "framework_validate": "PASS",
+        "framework_tests": "57/57 PASS",
+        "qualification": "23/23 PASS",
+        "frontend_lint": "PASS",
+        "frontend_build": "PASS",
+        "frontend_build_mode": "webpack",
+        "turbopack": "ENVIRONMENT_BLOCKED_OPERATION_NOT_PERMITTED",
+        "diff_check": "PASS",
+        "provider_calls": {
+          "Codex": 1,
+          "Qwen": 0,
+          "Grok": 0
+        },
+        "repair_loops": 0
       }
     },
     "integrated_tasks": [
@@ -234,6 +252,31 @@
       "task": "BUILD-001",
       "source_commit": "b4102e16da91fa4aaa7613a6e2fbbf201b4bf9ce",
       "head_sha": "693845eb1e79efeb7d27e764ae551cc4079e1bb5"
+    },
+    {
+      "id": "c8abed43-29a8-4952-923f-8c6f5e23c1a0",
+      "at": "2026-08-23T16:09:09.636Z",
+      "type": "DETERMINISTIC_VALIDATION_PASS",
+      "task": "BUILD-001",
+      "recovery": true,
+      "validation": {
+        "recorded_at": "2026-08-23T16:09:09.636Z",
+        "contract_validate": "PASS",
+        "framework_validate": "PASS",
+        "framework_tests": "57/57 PASS",
+        "qualification": "23/23 PASS",
+        "frontend_lint": "PASS",
+        "frontend_build": "PASS",
+        "frontend_build_mode": "webpack",
+        "turbopack": "ENVIRONMENT_BLOCKED_OPERATION_NOT_PERMITTED",
+        "diff_check": "PASS",
+        "provider_calls": {
+          "Codex": 1,
+          "Qwen": 0,
+          "Grok": 0
+        },
+        "repair_loops": 0
+      }
     }
   ],
   "merge": null,
