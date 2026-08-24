@@ -62,6 +62,36 @@ export function buildRepairContext(state, task, attempt) {
   };
 }
 
+export function inspectRunnerLock(lockPath) {
+  if (!existsSync(lockPath)) return { exists: false, live: false, metadata: null };
+  let metadata = null;
+  try { metadata = JSON.parse(readFileSync(lockPath, "utf8")); } catch {}
+  const pid = Number(metadata?.pid);
+  let live = false;
+  if (Number.isInteger(pid) && pid > 0) {
+    try { process.kill(pid, 0); live = true; } catch (error) { live = error.code === "EPERM"; }
+  }
+  return { exists: true, live, metadata };
+}
+
+export function acquireRunnerLock(lockPath, featureId, { recoverOrphan = false, state, persist } = {}) {
+  const existing = inspectRunnerLock(lockPath);
+  if (existing.exists) {
+    if (existing.live) throw new Error(`Another Lean runner is active for ${featureId} (pid ${existing.metadata?.pid ?? "unknown"})`);
+    if (!recoverOrphan) throw new Error(`Stale Lean runner lock for ${featureId}; explicit orphan recovery is required`);
+    const stalePath = `${lockPath}.stale.${Date.now()}`;
+    renameSync(lockPath, stalePath);
+    if (state && persist) {
+      const pending = (state.provider_calls ?? []).filter((call) => call.billable_dispatch && call.accepted_result === "PENDING").map((call) => ({ task: call.task, provider: call.provider, attempt: call.attempt }));
+      state = appendEvent(state, { type: "STALE_RUNNER_LOCK_RECOVERED", feature: featureId, stale_lock: stalePath, prior_lock: existing.metadata, pending_dispatches: pending });
+      persist(state);
+    }
+  }
+  const lock = openSync(lockPath, "wx");
+  writeFileSync(lockPath, JSON.stringify({ pid: process.pid, feature_id: featureId, acquired_at: new Date().toISOString() }) + "\n");
+  return { lock, recovered: existing.exists };
+}
+
 export function taskPrompt(task, loaded, state, repoRoot, attempt = 0) {
   const spec = readFileSync(join(repoRoot, loaded.document.feature.spec), "utf8");
   const plan = readFileSync(join(repoRoot, loaded.document.feature.plan), "utf8");
@@ -133,12 +163,19 @@ function persistStateCommit(repoRoot, statePath, taskId) {
   return command("git", ["rev-parse", "HEAD"], repoRoot);
 }
 
-export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, providers, config, hooks = {} }) {
+export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, providers, config, hooks = {}, recoverOrphan = false }) {
   const statePath = loaded.statePath;
   const lockPath = `${statePath}.runner.lock`;
   let lock;
-  try { lock = openSync(lockPath, "wx"); } catch { throw new Error(`Another Lean runner is active for ${loaded.document.feature.id}`); }
   let state = plan.state;
+  try {
+    const acquired = acquireRunnerLock(lockPath, loaded.document.feature.id, {
+      recoverOrphan,
+      state,
+      persist: (next) => { state = next; atomicJson(statePath, next); },
+    });
+    lock = acquired.lock;
+  } catch (error) { throw error; }
   try {
     const branch = command("git", ["branch", "--show-current"], repoRoot);
     if (branch !== loaded.document.feature.branch) throw new Error(`Lean execution must run on ${loaded.document.feature.branch}`);

@@ -125,14 +125,14 @@ test("architect review API schema is strict and pins the only writable artifact"
   assert.equal(architectReviewSchema.properties.artifact_operations.items.properties.path.const, ".ai/artifacts/architecture/ARCH-001-review.json");
 });
 
-test("V0.3 model roles route BUILD to Codex, normal review to Qwen, and escalation to Grok", () => {
+test("V0.3 model roles route coding to Qwen, independent review to Codex, and escalation to Grok", () => {
   const models = YAML.parse(readFileSync(`${repoRoot}/.ai/models.yaml`, "utf8"));
   assert.deepEqual(models.role_router.qa, { primary: "qwen", fallback: null });
-  assert.deepEqual(models.role_router.backend, { primary: "codex", fallback: null });
+  assert.deepEqual(models.role_router.backend, { primary: "qwen", fallback: null });
   assert.deepEqual(models.role_router.architect, { primary: "codex", fallback: null });
   assert.deepEqual(models.role_router.orchestrator, { primary: "codex", fallback: null });
   assert.deepEqual(models.role_router.final_verifier, { primary: "codex", fallback: null });
-  assert.deepEqual(models.role_router.reviewer, { primary: "qwen", fallback: null });
+  assert.deepEqual(models.role_router.reviewer, { primary: "codex", fallback: null });
   assert.deepEqual(models.role_router.escalation_reviewer, { primary: "grok", fallback: null });
   assert.notEqual(models.role_router.backend.primary, models.role_router.reviewer.primary);
 });
