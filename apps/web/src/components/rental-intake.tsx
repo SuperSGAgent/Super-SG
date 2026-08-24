@@ -3,15 +3,17 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { AlertCircle, ArrowRight, LoaderCircle, Plus, Search, Sparkles, X } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { runSearch, saveSearchSession } from "@/lib/search-api";
 
 type Kind = "budget" | "bedrooms" | "area" | "commute" | "moveIn" | "lease" | "property" | "pets";
 type Constraint = { id: number; kind: Kind; value: string; strength: "hard" | "soft" };
-type ResultState = "editing" | "loading" | "empty" | "error";
+type ResultState = "editing" | "loading" | "error";
 
 const labels: Record<Kind, string> = { budget: "Budget", bedrooms: "Bedrooms", area: "Location / area", commute: "Commute", moveIn: "Move-in", lease: "Lease", property: "Property type", pets: "Pet requirement" };
 const fields: { kind: Kind; label: string; placeholder: string; type?: string; hint?: string }[] = [
@@ -52,7 +54,8 @@ export function RentalIntake() {
   const [errors, setErrors] = useState<Partial<Record<Kind | "intake", string>>>({});
   const [constraintErrors, setConstraintErrors] = useState<Record<number, string>>({});
   const [result, setResult] = useState<ResultState>("editing");
-  const [mockOutcome, setMockOutcome] = useState<"empty" | "error">("empty");
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const router = useRouter();
   const nextId = useRef(1);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -101,7 +104,23 @@ export function RentalIntake() {
     }
     setErrors({});
     setResult("loading");
-    timer.current = setTimeout(() => setResult(mockOutcome), 650);
+    setErrorMessage(null);
+    const searchConstraints = constraints.map((constraint) => ({
+      kind: constraint.kind,
+      label: labels[constraint.kind],
+      value: constraint.value,
+      strength: constraint.strength,
+      numericValue: /^(budget|bedrooms)$/.test(constraint.kind)
+        ? Number(constraint.value.replace(/[^\d.]/g, ""))
+        : undefined,
+    }));
+    void runSearch(searchConstraints).then((session) => {
+      saveSearchSession(session);
+      router.push("/rentals/results");
+    }).catch((error: unknown) => {
+      setResult("error");
+      setErrorMessage(error instanceof Error ? error.message : "Search could not continue.");
+    });
   }
 
   function resetResult() {
@@ -149,20 +168,18 @@ export function RentalIntake() {
         </Card>
 
         <Card aria-labelledby="continue-title">
-          <CardHeader><CardTitle id="continue-title">Continue to mock search</CardTitle><CardDescription>No network request or real listings will be used.</CardDescription></CardHeader>
+          <CardHeader><CardTitle id="continue-title">Search listings</CardTitle><CardDescription>Uses the configured backend search API and opens evaluated results.</CardDescription></CardHeader>
           <CardContent className="space-y-4">
-            <div><label htmlFor="mock-outcome" className="block text-sm font-medium">Demo outcome</label><select id="mock-outcome" value={mockOutcome} onChange={(event) => { setMockOutcome(event.target.value as "empty" | "error"); resetResult(); }} className="mt-1.5 h-10 w-full rounded-lg border border-input bg-background px-3 text-sm"><option value="empty">No mock matches</option><option value="error">Mock service error</option></select></div>
             <Button type="submit" size="lg" className="w-full" disabled={result === "loading"}>{result === "loading" ? <><LoaderCircle className="animate-spin" aria-hidden="true" />Checking mock requirements…</> : <>Search / Continue<ArrowRight aria-hidden="true" /></>}</Button>
             <div aria-live="polite" aria-atomic="true" className="min-h-24">
-              {result === "loading" && <div role="status" className="rounded-lg border bg-muted/40 p-4 text-sm"><p className="font-medium">Preparing mock search</p><p className="mt-1 text-muted-foreground">Validating your local requirements…</p></div>}
-              {result === "empty" && <div role="status" className="rounded-lg border bg-muted/40 p-4 text-sm"><p className="font-medium">No mock matches to show</p><p className="mt-1 text-muted-foreground">Your requirements are ready, but this demo never fetches real listings.</p><Button type="button" variant="outline" size="sm" className="mt-3" onClick={resetResult}>Edit requirements</Button></div>}
-              {result === "error" && <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm"><p className="flex items-center gap-2 font-medium text-destructive"><AlertCircle aria-hidden="true" />Mock search could not continue</p><p className="mt-1 text-muted-foreground">This is the selected demo error. Your requirements are unchanged.</p><Button type="button" variant="outline" size="sm" className="mt-3" onClick={resetResult}>Return to intake</Button></div>}
+              {result === "loading" && <div role="status" className="rounded-lg border bg-muted/40 p-4 text-sm"><p className="font-medium">Searching listings</p><p className="mt-1 text-muted-foreground">Sending supported requirements to the backend…</p></div>}
+              {result === "error" && <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm"><p className="flex items-center gap-2 font-medium text-destructive"><AlertCircle aria-hidden="true" />Search could not continue</p><p className="mt-1 text-muted-foreground">{errorMessage}</p><Button type="button" variant="outline" size="sm" className="mt-3" onClick={resetResult}>Return to intake</Button></div>}
             </div>
             <div className="border-t pt-4">
               <Link href="/rentals/results" className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2">
                 View mock listing results <ArrowRight aria-hidden="true" className="size-3.5" />
               </Link>
-              <p className="mt-1 text-xs text-muted-foreground">See deterministic evaluation of mock listings.</p>
+              <p className="mt-1 text-xs text-muted-foreground">Direct access still shows the deterministic mock dataset.</p>
             </div>
           </CardContent>
         </Card>

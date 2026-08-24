@@ -1,0 +1,88 @@
+{
+  "version": "0.3.0",
+  "spec_id": "SPEC-010",
+  "lifecycle": "REVIEW",
+  "gate": null,
+  "current_blocker": null,
+  "head_sha": "aacecb9c74e3a032f0900e2dde0592e1b0b2bd56",
+  "semantic_input_digest": "aa11683a24e675cbae7e5589ff77c0709395ae312513f4959d086ff7eda494cb",
+  "contract_freeze": {
+    "decision": "APPROVED",
+    "actor": "Rookie Kuo",
+    "authority": "Product Owner",
+    "timestamp": "2026-08-24T22:05:49+08:00",
+    "semantic_input_digest": "aa11683a24e675cbae7e5589ff77c0709395ae312513f4959d086ff7eda494cb",
+    "manifest": {
+      "invariants": ["INV-001", "INV-002", "INV-003", "INV-004", "INV-005", "INV-006", "INV-007", "INV-008", "INV-009", "INV-010", "INV-011", "INV-012", "INV-013"],
+      "scenarios": ["SCN-001", "SCN-002", "SCN-003", "SCN-004", "SCN-005", "SCN-006", "SCN-007", "SCN-008", "SCN-009", "SCN-010", "SCN-011", "SCN-012"],
+      "non_goals_present": true,
+      "plan_ready": true,
+      "executable_dag_present": true,
+      "spec_hash": "647f9eba2319f197d6ab03c7028ce961612f154f84df6c0a18398e3be00f7175",
+      "plan_hash": "a56432170c8eae335336e4a4344d71e38a85bae1bc47125e88c1083a4355805c",
+      "tasks_hash": "070445f972c68d14337d235a717212e0ac3b45192d21d03250c0f0158d243db6"
+    }
+  },
+  "evidence": {
+    "prototype_reuse": {
+      "seed_commit": "9cccbdf0a36b19b71231414b0a78695151a46f66",
+      "scope_audit": "PASS",
+      "scope_drift": false,
+      "framework_modified": false,
+      "spec_001_009_modified": false
+    },
+    "integrated_tasks": ["BUILD-001", "QA-001"],
+    "task_commits": {
+      "BUILD-001": "3a1cde2",
+      "QA-001": "f872cfd"
+    },
+    "validation": {
+      "postgresql_tests": "94 passed",
+      "frontend_lint": "PASS",
+      "frontend_typescript": "PASS",
+      "frontend_build": "PASS",
+      "framework_validation": "PASS",
+      "framework_tests": "73 passed",
+      "framework_qualification": "36 passed",
+      "git_diff_check": "PASS"
+    }
+  },
+  "provider_calls": [],
+  "events": [
+    {
+      "id": "341a2c95-5a2a-4b60-a20a-51d3647a41b1",
+      "at": "2026-08-24T14:07:20.885Z",
+      "type": "SPEC_INITIALIZED"
+    },
+    {
+      "id": "human-contract-freeze-spec-010",
+      "at": "2026-08-24T22:05:49+08:00",
+      "type": "HUMAN_CONTRACT_FREEZE",
+      "from": "PLANNING",
+      "to": "BUILDING",
+      "actor": "Rookie Kuo",
+      "authority": "Product Owner",
+      "semantic_input_digest": "aa11683a24e675cbae7e5589ff77c0709395ae312513f4959d086ff7eda494cb"
+    },
+    {
+      "id": "spec-010-prototype-reuse-and-validation",
+      "at": "2026-08-24T22:12:00+08:00",
+      "type": "BUILDING_DAG_INTEGRATED",
+      "reason": "AUDITED_PROTOTYPE_REUSED",
+      "scope_audit": "PASS",
+      "postgresql": "PASS",
+      "framework": "PASS",
+      "frontend": "PASS"
+    },
+    {
+      "id": "spec-010-review-prepared",
+      "at": "2026-08-24T22:12:00+08:00",
+      "type": "LIFECYCLE_TRANSITION",
+      "from": "BUILDING",
+      "to": "REVIEW",
+      "reason": "BUILDING_DAG_INTEGRATED"
+    }
+  ],
+  "merge": null,
+  "cleanup": []
+}

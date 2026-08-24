@@ -34,6 +34,7 @@ import type {
   SortMode,
   StatusFilter,
 } from "@/lib/listing-types";
+import { loadSearchSession, type SearchSession } from "@/lib/search-api";
 
 const SORT_LABELS: Record<SortMode, string> = {
   recommended: "Recommended",
@@ -148,7 +149,7 @@ function ListingCard({
           <div role="note" className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
             <AlertTriangle aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
             <div>
-              <p className="font-medium">Mock warnings</p>
+              <p className="font-medium">{listing.isActive === false ? "Listing warning" : "Data warnings"}</p>
               {listing.warnings.map((w, i) => <p key={i}>{w}</p>)}
             </div>
           </div>
@@ -187,7 +188,7 @@ function ListingCard({
         )}
 
         <p className="text-[11px] leading-4 text-muted-foreground">
-          Mock data — not verified for availability or accuracy.
+          {listing.isActive === false ? "This listing is not active in the backend inventory." : listing.isLatestObservation === false ? "This result is not the latest observation." : "Availability and pricing are subject to source verification."}
         </p>
       </CardContent>
     </Card>
@@ -199,13 +200,22 @@ export function ListingResults() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [sortMode, setSortMode] = useState<SortMode>("recommended");
   const [shortlist, setShortlist] = useState<Set<string>>(new Set());
+  const [searchSession] = useState<SearchSession | null>(() => (
+    typeof window === "undefined" ? null : loadSearchSession()
+  ));
+  const isApiBacked = searchSession !== null;
+
+  const sourceListings = searchSession?.listings ?? MOCK_LISTINGS;
+  const sourceConstraints = searchSession?.constraints ?? MOCK_CONSTRAINTS;
 
   const allEvaluations = useMemo(
-    () => evaluateAllListings(MOCK_LISTINGS, MOCK_CONSTRAINTS),
-    [],
+    () => searchSession
+      ? new Map(searchSession.evaluations.map((evaluation) => [evaluation.listingId, evaluation]))
+      : evaluateAllListings(sourceListings, sourceConstraints),
+    [searchSession, sourceConstraints, sourceListings],
   );
 
-  const duplicateGroups = useMemo(() => groupDuplicates(MOCK_LISTINGS), []);
+  const duplicateGroups = useMemo(() => groupDuplicates(sourceListings), [sourceListings]);
 
   const duplicateGroupMap = useMemo(() => {
     const map = new Map<string, DuplicateGroup>();
@@ -226,8 +236,8 @@ export function ListingResults() {
   }, [duplicateGroups]);
 
   const deduplicatedListings = useMemo(
-    () => MOCK_LISTINGS.filter((l) => representativeIds.has(l.id)),
-    [representativeIds],
+    () => sourceListings.filter((l) => representativeIds.has(l.id)),
+    [representativeIds, sourceListings],
   );
 
   const noViableListings = useMemo(
@@ -235,12 +245,19 @@ export function ListingResults() {
     [deduplicatedListings, allEvaluations],
   );
 
-  const stateListings = demoState === "no-viable" ? noViableListings : deduplicatedListings;
+  const noViable = deduplicatedListings.length > 0 && summaryFor(deduplicatedListings, allEvaluations).viable === 0;
+  const stateListings = !isApiBacked && demoState === "no-viable" ? noViableListings : deduplicatedListings;
 
   const summary = useMemo(
     () => summarizeListings(stateListings, allEvaluations, shortlist),
     [stateListings, allEvaluations, shortlist],
   );
+
+  function summaryFor(listings: readonly MockListing[], evaluations: ReadonlyMap<string, ListingEvaluation>) {
+    let viable = 0;
+    for (const listing of listings) if (evaluations.get(listing.id)?.status === "viable") viable += 1;
+    return { viable };
+  }
 
   const filteredListings = useMemo(() => {
     const listings = filterListings(stateListings, allEvaluations, statusFilter, "all");
@@ -256,7 +273,7 @@ export function ListingResults() {
     });
   }
 
-  if (demoState === "loading") {
+  if (!isApiBacked && demoState === "loading") {
     return (
       <>
         <PageHeader eyebrow="Listing intelligence" title="Mock search results" description="Deterministic evaluation of mock rental listings against your requirements." />
@@ -268,7 +285,7 @@ export function ListingResults() {
     );
   }
 
-  if (demoState === "error") {
+  if (!isApiBacked && demoState === "error") {
     return (
       <>
         <PageHeader eyebrow="Listing intelligence" title="Mock search results" description="Deterministic evaluation of mock rental listings against your requirements." />
@@ -277,7 +294,7 @@ export function ListingResults() {
     );
   }
 
-  if (demoState === "empty") {
+  if (!isApiBacked && demoState === "empty") {
     return (
       <>
         <PageHeader eyebrow="Listing intelligence" title="Mock search results" description="Deterministic evaluation of mock rental listings against your requirements." />
@@ -293,11 +310,11 @@ export function ListingResults() {
     <>
       <PageHeader
         eyebrow="Listing intelligence"
-        title="Mock search results"
-        description="Deterministic evaluation of mock rental listings against your requirements. All data is local and not verified."
+        title={isApiBacked ? "Search results" : "Mock search results"}
+        description={isApiBacked ? "Results returned by the authenticated listing search and evaluated from normalized observations." : "Deterministic evaluation of mock rental listings against your requirements. Direct access is a development fallback."}
       />
 
-      <div className="mb-6 flex flex-wrap items-center gap-3">
+      {!isApiBacked && <div className="mb-6 flex flex-wrap items-center gap-3">
         <label htmlFor="demo-state-select" className="text-sm font-medium">Demo state</label>
         <select
           id="demo-state-select"
@@ -311,28 +328,28 @@ export function ListingResults() {
           <option value="error">Error</option>
           <option value="no-viable">No viable</option>
         </select>
-      </div>
+      </div>}
 
-      {demoState === "no-viable" && (
+      {((!isApiBacked && demoState === "no-viable") || (isApiBacked && noViable)) && (
         <Card className="mb-6 border-destructive/20">
           <CardContent className="flex items-start gap-3 p-5">
             <XCircle aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-destructive" />
             <div>
               <p className="font-medium" role="status" aria-live="polite">No viable listings found</p>
-              <p className="mt-1 text-sm text-muted-foreground">All mock listings were rejected or incomplete with the current requirements.</p>
+              <p className="mt-1 text-sm text-muted-foreground">All returned listings were rejected or incomplete with the current requirements.</p>
               <div className="mt-3 space-y-1 text-sm">
                 <p><strong>Rejected:</strong> {summary.rejected} listing{summary.rejected === 1 ? "" : "s"} failed hard constraints.</p>
                 <p><strong>Incomplete:</strong> {summary.incomplete} listing{summary.incomplete === 1 ? "" : "s"} have missing information.</p>
               </div>
-              <Button variant="outline" size="sm" className="mt-3" onClick={() => setDemoState("populated")}>
+              {!isApiBacked && <Button variant="outline" size="sm" className="mt-3" onClick={() => setDemoState("populated")}>
                 Adjust requirements <ArrowRight aria-hidden="true" className="ml-1.5 size-3.5" />
-              </Button>
+              </Button>}
             </div>
           </CardContent>
         </Card>
       )}
 
-      {(demoState === "populated" || demoState === "no-viable") && (
+      {(isApiBacked || demoState === "populated" || demoState === "no-viable") && (
         <>
           <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-5" role="region" aria-label="Results summary">
             <Card className="p-3 text-center">
@@ -363,7 +380,7 @@ export function ListingResults() {
             </CardHeader>
             <CardContent>
               <div className="flex flex-wrap gap-2">
-                {MOCK_CONSTRAINTS.map((c) => (
+                {sourceConstraints.map((c) => (
                   <Badge key={c.kind} variant={c.strength === "hard" ? "default" : "outline"}>
                     {c.label}: {c.value}
                     {c.strength === "soft" && " (preference)"}
@@ -430,7 +447,7 @@ export function ListingResults() {
           )}
 
           <p className="mt-6 text-center text-xs text-muted-foreground">
-            All listings shown are mock data for demonstration purposes. No real availability, pricing, or CEA verification is implied.
+            {isApiBacked ? "Results are sourced from the configured backend listing inventory; availability and CEA verification are not implied." : "Direct-access results are a development-only mock fallback."}
           </p>
         </>
       )}
