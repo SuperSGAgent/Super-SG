@@ -1,10 +1,10 @@
 {
   "version": "0.3.0",
   "spec_id": "SPEC-010",
-  "lifecycle": "BUILDING",
+  "lifecycle": "REVIEW",
   "gate": null,
   "current_blocker": null,
-  "head_sha": "53e5dcb97cda9198c617ccc53842154de3ce0e22",
+  "head_sha": "f872cfd",
   "semantic_input_digest": "aa11683a24e675cbae7e5589ff77c0709395ae312513f4959d086ff7eda494cb",
   "contract_freeze": {
     "decision": "APPROVED",
@@ -23,7 +23,30 @@
       "tasks_hash": "070445f972c68d14337d235a717212e0ac3b45192d21d03250c0f0158d243db6"
     }
   },
-  "evidence": {},
+  "evidence": {
+    "prototype_reuse": {
+      "seed_commit": "9cccbdf0a36b19b71231414b0a78695151a46f66",
+      "scope_audit": "PASS",
+      "scope_drift": false,
+      "framework_modified": false,
+      "spec_001_009_modified": false
+    },
+    "integrated_tasks": ["BUILD-001", "QA-001"],
+    "task_commits": {
+      "BUILD-001": "3a1cde2",
+      "QA-001": "f872cfd"
+    },
+    "validation": {
+      "postgresql_tests": "94 passed",
+      "frontend_lint": "PASS",
+      "frontend_typescript": "PASS",
+      "frontend_build": "PASS",
+      "framework_validation": "PASS",
+      "framework_tests": "73 passed",
+      "framework_qualification": "36 passed",
+      "git_diff_check": "PASS"
+    }
+  },
   "provider_calls": [],
   "events": [
     {
@@ -40,6 +63,24 @@
       "actor": "Rookie Kuo",
       "authority": "Product Owner",
       "semantic_input_digest": "aa11683a24e675cbae7e5589ff77c0709395ae312513f4959d086ff7eda494cb"
+    },
+    {
+      "id": "spec-010-prototype-reuse-and-validation",
+      "at": "2026-08-24T22:12:00+08:00",
+      "type": "BUILDING_DAG_INTEGRATED",
+      "reason": "AUDITED_PROTOTYPE_REUSED",
+      "scope_audit": "PASS",
+      "postgresql": "PASS",
+      "framework": "PASS",
+      "frontend": "PASS"
+    },
+    {
+      "id": "spec-010-review-prepared",
+      "at": "2026-08-24T22:12:00+08:00",
+      "type": "LIFECYCLE_TRANSITION",
+      "from": "BUILDING",
+      "to": "REVIEW",
+      "reason": "BUILDING_DAG_INTEGRATED"
     }
   ],
   "merge": null,
