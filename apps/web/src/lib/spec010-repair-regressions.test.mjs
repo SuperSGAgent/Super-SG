@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const root = new URL("../..", import.meta.url).pathname;
+const root = new URL("../../../..", import.meta.url).pathname;
 const read = (path) => readFileSync(join(root, path), "utf8");
 const results = read("apps/web/src/components/listing-results.tsx");
 const mapping = read("apps/web/src/lib/search-api.ts");

@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const root = new URL("../..", import.meta.url).pathname;
+const root = new URL("../../../..", import.meta.url).pathname;
 const read = (path) => readFileSync(join(root, path), "utf8");
 
 test("SPEC-010 production integration chain is executable and candidate-bound", () => {
