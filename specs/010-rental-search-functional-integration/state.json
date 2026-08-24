@@ -1,10 +1,10 @@
 {
   "version": "0.3.0",
   "spec_id": "SPEC-010",
-  "lifecycle": "REVIEW",
-  "gate": null,
+  "lifecycle": "DONE",
+  "gate": "HUMAN_APPROVAL",
   "current_blocker": null,
-  "head_sha": "aacecb9c74e3a032f0900e2dde0592e1b0b2bd56",
+  "head_sha": "e8db104d83774290eb8052be5a473d2badd6fff9",
   "semantic_input_digest": "aa11683a24e675cbae7e5589ff77c0709395ae312513f4959d086ff7eda494cb",
   "contract_freeze": {
     "decision": "APPROVED",
@@ -44,10 +44,15 @@
       "framework_validation": "PASS",
       "framework_tests": "73 passed",
       "framework_qualification": "36 passed",
-      "git_diff_check": "PASS"
+      "git_diff_check": "PASS",
+      "exact_candidate_sha": "e8db104d83774290eb8052be5a473d2badd6fff9",
+      "exact_candidate_ci": "32740059063",
+      "evidence_package_digest": "b2512d9e40d310f875e01a26f5645f8d9113ecad2949c1f6da7a17e29e977b1b",
+      "production_regressions": "4/4 GREEN",
+      "human_independent_review": "PASS"
     }
   },
-  "provider_calls": [],
+  "provider_calls": {"Qwen": 5, "Codex": 2, "Grok": 6},
   "events": [
     {
       "id": "341a2c95-5a2a-4b60-a20a-51d3647a41b1",
@@ -81,8 +86,40 @@
       "from": "BUILDING",
       "to": "REVIEW",
       "reason": "BUILDING_DAG_INTEGRATED"
+    },
+    {
+      "id": "spec-010-human-independent-review",
+      "at": "2026-08-24T23:09:09+08:00",
+      "type": "HUMAN_INDEPENDENT_REVIEW",
+      "result": "PASS",
+      "candidate_sha": "e8db104d83774290eb8052be5a473d2badd6fff9",
+      "evidence_package_digest": "b2512d9e40d310f875e01a26f5645f8d9113ecad2949c1f6da7a17e29e977b1b",
+      "reviewed_invariants": "INV-001..013",
+      "reviewed_scenarios": "SCN-001..012",
+      "actor": "Human"
+    },
+    {
+      "id": "spec-010-post-merge-closure",
+      "at": "2026-08-24T23:10:15+08:00",
+      "type": "DONE",
+      "candidate_sha": "e8db104d83774290eb8052be5a473d2badd6fff9",
+      "merge_sha": "171a9ae132bb0986d9c43e3a92287b82f4cec693",
+      "pr": 47,
+      "pr46_status": "MERGED_AS_STACKED_SUPERSEDED",
+      "runtime_recoveries": 1,
+      "semantic_repair_cycles": 5,
+      "spec011_started": false
     }
   ],
-  "merge": null,
-  "cleanup": []
+  "merge": {
+    "pr": 47,
+    "candidate_sha": "e8db104d83774290eb8052be5a473d2badd6fff9",
+    "merge_sha": "171a9ae132bb0986d9c43e3a92287b82f4cec693",
+    "merged_at": "2026-08-24T15:09:59Z"
+  },
+  "cleanup": {
+    "local_branches_deleted": ["feature/SPEC-010-rental-search-functional-integration", "spec010/repair-red-green"],
+    "remote_branches_deleted": ["feature/SPEC-010-rental-search-functional-integration", "spec010/repair-red-green"],
+    "unrelated_artifacts_preserved": true
+  }
 }
