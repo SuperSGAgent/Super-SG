@@ -8,7 +8,7 @@ import YAML from "yaml";
 import { loadFeatureDocument, leanResumePlan, validateLeanBuildingDocument } from "../orchestrator/devctl.mjs";
 import { completeFromHumanMerge, contractDelta, contractManifest, createLeanState, evidenceKey, freezeContract, providerAttemptCount, providerPreflight, readyForHumanReview, readyForMergeEvidence, recordCleanup, recordHumanApprovalEvidence, recordProviderCall, reusableEvidence, reviewScope, routeReviewer, transitionLean, verifyExactCandidateMerge, verifyFinalCandidate } from "../orchestrator/lean-framework.mjs";
 import { appendEvidence, candidateEvidence, freezeCandidate, recordCandidateCi, recordCandidateDone, recordCandidateHumanApproval, recordCandidateReadyForMerge, verifyCandidateStatus } from "../orchestrator/lean-evidence.mjs";
-import { acquireRunnerLock, assertIndependentReviewer, buildRepairContext, inspectRunnerLock, postDispatchFallbackEligibility, reviewerProviderForTask, routedProviderCandidates, runLeanPipeline } from "../orchestrator/lean-runner.mjs";
+import { acquireRunnerLock, assertIndependentReviewer, buildRepairContext, inspectRunnerLock, persistedFailureFallbackEligibility, postDispatchFallbackEligibility, reviewerProviderForTask, routedProviderCandidates, runLeanPipeline } from "../orchestrator/lean-runner.mjs";
 import { candidateCheckPlan, qualificationKey, protocolRetryAllowed, readQualificationAttestation, reusableQualification, runParallelChecks, writeQualificationAttestation } from "../orchestrator/throughput.mjs";
 
 const spec = `# Objective\nShip one thing.\n## Scope\nIncluded.\n## Invariants\n### INV-001 Identity\nStable.\n## Scenarios\n### SCN-001 Create\nWorks.\n## Out of Scope\nNo UI.\n`;
@@ -107,6 +107,18 @@ test("qualification: post-dispatch fallback requires persisted failure, clean wo
   assert.equal(postDispatchFallbackEligibility({ ...task, primary: "qwen", fallback: "codex", providerSessionTerminated: true, failureEvidencePersisted: true, humanAuthorization: { approved: false } }).eligible, false);
   assert.equal(postDispatchFallbackEligibility({ ...task, primary: "qwen", fallback: "codex", providerSessionTerminated: true, worktreeDiff: true, failureEvidencePersisted: true, humanAuthorization: { approved: true, actor: "rookie", reason: "retry" } }).eligible, false);
   assert.equal(postDispatchFallbackEligibility({ task: { role: { primary: "reviewer" } }, primary: "qwen", fallback: "codex", providerSessionTerminated: true, failureEvidencePersisted: true, humanAuthorization: { approved: true, actor: "rookie", reason: "invalid" } }).eligible, false);
+});
+
+test("qualification: persisted primary failure authorizes one bounded fallback without redispatching primary", () => {
+  const state = { provider_calls: [{ task: "BUILD-001", provider: "qwen", billable_dispatch: true }], events: [{ type: "PIPELINE_EXECUTION_BLOCKED" }] };
+  const models = { role_router: { frontend: { primary: "qwen", fallback: "codex" } } };
+  const authorization = { approved: true, actor: "Human", reason: "terminated primary without candidate", recovery: { primary_terminated: true, no_live_session: true, no_candidate: true, worktree_safe: true } };
+  const decision = persistedFailureFallbackEligibility({ state, task: { id: "BUILD-001", role: { primary: "frontend" } }, models, humanAuthorization: authorization });
+  assert.equal(decision.eligible, true);
+  assert.equal(decision.primary, "qwen");
+  assert.equal(decision.fallback, "codex");
+  assert.equal(persistedFailureFallbackEligibility({ state, task: { id: "BUILD-001", role: { primary: "frontend" } }, models, humanAuthorization: { ...authorization, recovery: { ...authorization.recovery, no_live_session: false } } }).eligible, false);
+  assert.equal(persistedFailureFallbackEligibility({ state: { ...state, provider_calls: [...state.provider_calls, { task: "BUILD-001", provider: "codex", billable_dispatch: true }] }, task: { id: "BUILD-001", role: { primary: "frontend" } }, models, humanAuthorization: authorization }).eligible, false);
 });
 
 test("qualification: independent reviewer cannot be an implementation provider for the candidate", () => {

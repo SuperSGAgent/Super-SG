@@ -165,6 +165,22 @@ export function postDispatchFallbackEligibility({
   return { eligible: failures.length === 0, failures };
 }
 
+export function persistedFailureFallbackEligibility({ state, task, models, humanAuthorization }) {
+  const route = models?.role_router?.[task?.role?.primary] ?? {};
+  const primaryAttempts = (state?.provider_calls ?? []).filter((call) => call.task === task.id && call.provider === route.primary && call.billable_dispatch);
+  const blocked = (state?.events ?? []).some((event) => event.type === "PIPELINE_EXECUTION_BLOCKED");
+  const recovery = humanAuthorization?.recovery ?? {};
+  const failures = [];
+  if (!task || task.role?.primary === "reviewer") failures.push("fallback is limited to implementation tasks");
+  if (!route.primary || !route.fallback) failures.push("frozen primary and fallback route are required");
+  if (!primaryAttempts.length) failures.push("no persisted primary dispatch exists");
+  if (!blocked) failures.push("primary failure evidence is not persisted");
+  if (!recovery.primary_terminated || !recovery.no_live_session || !recovery.no_candidate || !recovery.worktree_safe) failures.push("recovery qualification evidence is incomplete");
+  if (!humanAuthorization?.approved || !humanAuthorization.actor || !humanAuthorization.reason) failures.push("explicit Human authorization with actor and reason is required");
+  if ((state?.provider_calls ?? []).some((call) => call.task === task.id && call.provider === route.fallback && call.billable_dispatch)) failures.push("fallback is already exhausted");
+  return { eligible: failures.length === 0, failures, primary: route.primary, fallback: route.fallback, primaryAttempts: primaryAttempts.length };
+}
+
 function createTaskWorktree(repoRoot, root, document, task, provider, attempt) {
   const suffix = `${process.pid}-${Date.now()}`;
   const branch = `task/${document.feature.id}-${task.id}-${provider}-${attempt}-${suffix}`;
@@ -225,6 +241,9 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
     if (!candidates.length) throw new Error(`${task.id} has no configured provider route`);
     let provider = candidates[0];
     let adapter;
+    const persistedFallback = task.role.primary !== "reviewer"
+      ? persistedFailureFallbackEligibility({ state, task, models, humanAuthorization: fallbackAuthorization })
+      : { eligible: false, failures: ["reviewer tasks cannot use fallback"] };
     if (task.role.primary === "reviewer") {
       assertIndependentReviewer(state, provider);
     }
@@ -255,19 +274,33 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
     }
     const adapters = (hooks.createAdapters ?? createAdapters)(providers.providers);
     let preflightError;
-    for (const candidate of candidates) {
-      if (!providers.providers[candidate] || !adapters[candidate]) continue;
-      try {
-        (hooks.preflight ?? defaultPreflight)(adapters[candidate], task);
-        provider = candidate;
-        adapter = adapters[candidate];
-        break;
-      } catch (error) { preflightError = error; }
+    if (persistedFallback.eligible) {
+      provider = persistedFallback.fallback;
+      adapter = adapters[provider];
+      state = appendEvent(state, {
+        type: "PERSISTED_PRIMARY_FAILURE_FALLBACK_AUTHORIZED",
+        task: task.id,
+        primary_provider: persistedFallback.primary,
+        fallback_provider: persistedFallback.fallback,
+        primary_attempts: persistedFallback.primaryAttempts,
+        authorization: fallbackAuthorization,
+      });
+      atomicJson(statePath, state);
+    } else {
+      for (const candidate of candidates) {
+        if (!providers.providers[candidate] || !adapters[candidate]) continue;
+        try {
+          (hooks.preflight ?? defaultPreflight)(adapters[candidate], task);
+          provider = candidate;
+          adapter = adapters[candidate];
+          break;
+        } catch (error) { preflightError = error; }
+      }
     }
     if (!adapter) throw preflightError ?? new Error(`${task.id} has no healthy routed provider`);
     const attempts = task.role.primary === "reviewer"
       ? providerAttemptCount(state, priorEvidence, task.id)
-      : state.provider_calls.filter((event) => event.task === task.id && event.billable_dispatch).length;
+      : state.provider_calls.filter((event) => event.task === task.id && event.provider === provider && event.billable_dispatch).length;
     const protocolInvalidAttempts = priorEvidence.filter((record) => record.type === "PROTOCOL_INVALID").length;
     if (task.role.primary === "reviewer" && protocolInvalidAttempts >= 2) throw new Error("Provider protocol validation failed after the single allowed retry");
     const limit = config.provider_call_limits[provider];
@@ -277,6 +310,7 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
       purpose: task.role.primary === "reviewer" ? "independent review" : "implementation",
       attempt: attempts, semantic_input_hash: state.semantic_input_digest, billable_dispatch: true,
       transport: "DISPATCHED", parse: "PENDING", accepted_result: "PENDING",
+      ...(persistedFallback.eligible ? { fallback_from: persistedFallback.primary, authorization: fallbackAuthorization } : {}),
     };
     state = recordProviderCall({ ...state, current_blocker: null }, dispatchEvent);
     state = appendEvent(state, { type: "TASK_DISPATCHED", task: task.id, provider, attempt: attempts });
