@@ -1,0 +1,73 @@
+export type PropertyType = "Condo" | "HDB" | "Apartment" | "Landed";
+export type PetPolicy = "cats" | "dogs" | "any" | "none";
+export type ListingStatus = "viable" | "rejected" | "incomplete";
+export type EvalStatus = "pass" | "fail" | "missing";
+export type ConstraintStrength = "hard" | "soft";
+export type SortMode = "recommended" | "price-asc" | "price-desc" | "commute-asc";
+export type StatusFilter = "all" | ListingStatus;
+
+export interface MockListing {
+  id: string;
+  title: string;
+  price: number;
+  bedrooms: number;
+  area: string;
+  propertyType: PropertyType;
+  commuteMinutes: number;
+  leaseMonths: number;
+  petPolicy: PetPolicy | null;
+  moveInAvailable: string | null;
+  sources: string[];
+  duplicateKey: string;
+  warnings: string[];
+  missingFields: string[];
+}
+
+export interface RentalConstraint {
+  kind: ConstraintKind;
+  label: string;
+  value: string;
+  strength: ConstraintStrength;
+  numericValue?: number;
+}
+
+export type ConstraintKind =
+  | "budget"
+  | "bedrooms"
+  | "area"
+  | "commute"
+  | "moveIn"
+  | "lease"
+  | "property"
+  | "pets";
+
+export interface ConstraintEval {
+  kind: ConstraintKind;
+  label: string;
+  strength: ConstraintStrength;
+  status: EvalStatus;
+  detail: string;
+}
+
+export interface ListingEvaluation {
+  listingId: string;
+  status: ListingStatus;
+  constraintEvals: ConstraintEval[];
+  hasWarnings: boolean;
+}
+
+export interface DuplicateGroup {
+  key: string;
+  listingIds: string[];
+  sources: string[];
+}
+
+export interface ResultsSummary {
+  total: number;
+  viable: number;
+  rejected: number;
+  incomplete: number;
+  shortlisted: number;
+}
+
+export type DemoState = "populated" | "loading" | "empty" | "error" | "no-viable";
