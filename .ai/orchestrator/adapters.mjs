@@ -93,7 +93,7 @@ export const independentReviewSchema = {
   additionalProperties: false,
   required: ["result", "summary", "blocking_findings", "optional_suggestions"],
   properties: {
-    result: { enum: ["PASS", "NEEDS_FIX", "REJECT"] },
+    result: { enum: ["PASS", "REJECT", "BLOCKED_UNVERIFIABLE"] },
     summary: { type: "string" },
     blocking_findings: { type: "array", items: { type: "string" } },
     optional_suggestions: { type: "array", items: { type: "string" } },
@@ -136,14 +136,14 @@ export function parseIndependentReview(text, provider = "independent reviewer") 
       }
     }
   }
-  if (!new Set(["PASS", "NEEDS_FIX", "REJECT"]).has(report.result)) {
+  if (!new Set(["PASS", "REJECT", "BLOCKED_UNVERIFIABLE"]).has(report.result)) {
     throw new Error(`${provider} report has an invalid result`);
   }
   if (typeof report.summary !== "string" || !report.summary.trim() || !Array.isArray(report.blocking_findings) || !Array.isArray(report.optional_suggestions)) {
     throw new Error(`${provider} report requires summary, blocking_findings, and optional_suggestions`);
   }
   if (report.result === "PASS" && report.blocking_findings.length) throw new Error(`${provider} PASS cannot contain blocking findings`);
-  if (report.result !== "PASS" && !report.blocking_findings.length) throw new Error(`${provider} ${report.result} requires blocking findings`);
+  if (report.result === "REJECT" && !report.blocking_findings.length) throw new Error(`${provider} REJECT requires blocking findings`);
   return report;
 }
 

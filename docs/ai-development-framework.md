@@ -1,10 +1,12 @@
-# Lean Framework V0.3.4
+# Lean Framework V0.3.5
 
-Lean Framework V0.3.4 is the active repository-first development baseline. The source of truth is `.ai/config.yaml` with `version: 0.3.4`, together with the merged runtime under `.ai/orchestrator/`. Existing SPEC-001–007 artifacts remain readable as immutable historical evidence.
+Lean Framework V0.3.5 is the active repository-first development baseline. The source of truth is `.ai/config.yaml` with `version: 0.3.5`, together with the merged runtime under `.ai/orchestrator/`. Existing SPEC-001–008 artifacts remain readable as immutable historical evidence.
 
 After a primary implementation provider has dispatched and failed, the runner may use one bounded fallback only when the primary session is terminated, no candidate remains, the disposable worktree is clean or safely reset, failure evidence is persisted, the fallback is present in frozen routing, and a Human provides explicit authorization with actor and reason. This includes recovery from a persisted prior pipeline failure. The path is fail-closed and cannot be used for reviewer tasks or retried indefinitely.
 
 If a bounded fallback makes the normal reviewer the candidate implementer, the runner automatically resolves the configured escalation reviewer as the independent reviewer and records the original route, actual implementer, substitution reason, and resolved provider. Normal Qwen implementation and Codex review routing is unchanged.
+
+Independent review uses an immutable, provider-agnostic Review Evidence Package bound to the exact candidate SHA. It contains the base SHA, changed files, exact diff, candidate file contents, frozen invariants and scenarios, validation results, and exact-candidate CI results, plus an independent package digest. Review outcomes are `PASS`, substantive `REJECT`, or `BLOCKED_UNVERIFIABLE` when required evidence cannot be accessed or verified. A historical evidence-only block may receive exactly one Human-authorized re-review by the same resolved independent reviewer if the candidate SHA is unchanged; substantive rejection, a changed candidate, or a second retry remains fail-closed.
 
 ## V0.3 throughput path
 
@@ -75,9 +77,9 @@ Model allocation is configuration-driven in `.ai/models.yaml` and `.ai/config.ya
 - Grok: escalation review only.
 - Grok: escalation reviewer for R3 or explicitly escalated risk.
 
-The BUILD provider implements only the frozen task scope in an isolated worktree. The selected independent reviewer receives the frozen Contract, plan, candidate, tests, CI evidence, and exact candidate SHA and returns `PASS`, `NEEDS_FIX`, or `REJECT`, with blocking findings separated from optional suggestions. The runner rejects a reviewer provider that also performed candidate implementation.
+The BUILD provider implements only the frozen task scope in an isolated worktree. The selected independent reviewer receives the immutable Review Evidence Package and returns `PASS`, substantive `REJECT`, or `BLOCKED_UNVERIFIABLE`, with blocking findings separated from optional suggestions. The runner rejects a reviewer provider that also performed candidate implementation.
 
-If the independent reviewer returns `NEEDS_FIX` or `REJECT`, OpenClaw validates and bounds the findings, the BUILD provider repairs the implementation, deterministic tests and CI rerun, and the selected reviewer reviews the new frozen candidate. Any tracked change invalidates the previous review. Unchanged exact-candidate evidence is reused instead of repeating calls.
+If the independent reviewer returns substantive `REJECT`, OpenClaw fail-closes; implementation repair and a new candidate require a separately authorized pipeline. `BLOCKED_UNVERIFIABLE` is reserved for insufficient or inaccessible evidence. Any tracked change invalidates the previous review. Unchanged exact-candidate evidence is reused instead of repeating calls.
 
 After reviewer `PASS`, ChatGPT/Codex performs a concise final governance verification from summarized evidence and targeted diffs. This is not a second full review and is not a new lifecycle state, Human Gate, or mandatory duplicate provider dispatch. It checks frozen-contract scope, material architecture/security risks, resolved findings, exact-SHA CI/review binding, post-review immutability, and Human Review package completeness.
 
