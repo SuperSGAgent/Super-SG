@@ -5,8 +5,8 @@
   "gate": null,
   "current_blocker": {
     "code": "BLOCKED_PIPELINE_EXECUTION",
-    "message": "Lean execution must run on feature/SPEC-011-shortlist-persistence",
-    "detected_at": "2026-08-24T15:26:17.099Z"
+    "message": "qwen provider failed: Run aborted: tool-call budget of 50 exceeded (--max-tool-calls); observed 51.",
+    "detected_at": "2026-08-24T15:36:10.488Z"
   },
   "head_sha": "15f0c57d357ec8ca77ec0ecebe15824adb57dacf",
   "semantic_input_digest": "5f98e6f82f6ab651dcd2cf8a2bb456afd45937a1a0bbef19ee77f77d3f5a28af",
@@ -55,7 +55,39 @@
     }
   },
   "evidence": {},
-  "provider_calls": [],
+  "provider_calls": [
+    {
+      "call_id": "ed1d812c-5934-4504-9123-cd30a3f8c24f",
+      "timestamp": "2026-08-24T15:26:31.378Z",
+      "spec_id": "SPEC-011",
+      "task": "BUILD-001",
+      "role": "backend",
+      "provider": "qwen",
+      "purpose": "implementation",
+      "attempt": 0,
+      "semantic_input_hash": "5f98e6f82f6ab651dcd2cf8a2bb456afd45937a1a0bbef19ee77f77d3f5a28af",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING"
+    },
+    {
+      "call_id": "c713d884-4e06-4327-8d52-261e03bcdd1e",
+      "timestamp": "2026-08-24T15:36:10.433Z",
+      "spec_id": "SPEC-011",
+      "task": "BUILD-001",
+      "role": "backend",
+      "provider": "qwen",
+      "purpose": "implementation result",
+      "attempt": 0,
+      "semantic_input_hash": "5f98e6f82f6ab651dcd2cf8a2bb456afd45937a1a0bbef19ee77f77d3f5a28af",
+      "billable_dispatch": false,
+      "transport": "FAILED",
+      "parse": "NOT_APPLICABLE",
+      "accepted_result": "BLOCKED",
+      "failure": "qwen provider failed: Run aborted: tool-call budget of 50 exceeded (--max-tool-calls); observed 51."
+    }
+  ],
   "events": [
     {
       "id": "977a416d-08f7-4123-9cb1-ced98a1d8d39",
@@ -77,6 +109,30 @@
       "at": "2026-08-24T15:26:17.099Z",
       "type": "PIPELINE_EXECUTION_BLOCKED",
       "message": "Lean execution must run on feature/SPEC-011-shortlist-persistence"
+    },
+    {
+      "id": "9dad78d8-e0c1-423c-b794-b6ade9d74a7f",
+      "at": "2026-08-24T15:26:31.378Z",
+      "type": "TASK_DISPATCHED",
+      "task": "BUILD-001",
+      "provider": "qwen",
+      "attempt": 0
+    },
+    {
+      "id": "aab44ca9-9e32-4999-9627-f07449d8fd74",
+      "at": "2026-08-24T15:36:10.433Z",
+      "type": "PRIMARY_PROVIDER_FAILED",
+      "task": "BUILD-001",
+      "provider": "qwen",
+      "attempt": 0,
+      "message": "qwen provider failed: Run aborted: tool-call budget of 50 exceeded (--max-tool-calls); observed 51.",
+      "fallback_eligible": false
+    },
+    {
+      "id": "291a7866-d2f6-4775-a539-19d89b1c5951",
+      "at": "2026-08-24T15:36:10.488Z",
+      "type": "PIPELINE_EXECUTION_BLOCKED",
+      "message": "qwen provider failed: Run aborted: tool-call budget of 50 exceeded (--max-tool-calls); observed 51."
     }
   ],
   "merge": null,
