@@ -5,8 +5,8 @@
   "gate": null,
   "current_blocker": {
     "code": "BLOCKED_PIPELINE_EXECUTION",
-    "message": "qwen provider failed: Run aborted: tool-call budget of 50 exceeded (--max-tool-calls); observed 51.",
-    "detected_at": "2026-08-24T15:36:10.488Z"
+    "message": "qwen provider failed: Reached max session turns for this session. Increase the number of turns by specifying maxSessionTurns in settings.json.",
+    "detected_at": "2026-08-24T16:08:13.929Z"
   },
   "head_sha": "15f0c57d357ec8ca77ec0ecebe15824adb57dacf",
   "semantic_input_digest": "5f98e6f82f6ab651dcd2cf8a2bb456afd45937a1a0bbef19ee77f77d3f5a28af",
@@ -86,6 +86,37 @@
       "parse": "NOT_APPLICABLE",
       "accepted_result": "BLOCKED",
       "failure": "qwen provider failed: Run aborted: tool-call budget of 50 exceeded (--max-tool-calls); observed 51."
+    },
+    {
+      "call_id": "44ef5a33-7c1b-4411-8fe3-d7810b3f814f",
+      "timestamp": "2026-08-24T16:05:25.622Z",
+      "spec_id": "SPEC-011",
+      "task": "BUILD-001",
+      "role": "backend",
+      "provider": "qwen",
+      "purpose": "implementation",
+      "attempt": 1,
+      "semantic_input_hash": "5f98e6f82f6ab651dcd2cf8a2bb456afd45937a1a0bbef19ee77f77d3f5a28af",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING"
+    },
+    {
+      "call_id": "81b42e61-cac6-4127-853a-8842532649a9",
+      "timestamp": "2026-08-24T16:08:13.882Z",
+      "spec_id": "SPEC-011",
+      "task": "BUILD-001",
+      "role": "backend",
+      "provider": "qwen",
+      "purpose": "implementation result",
+      "attempt": 1,
+      "semantic_input_hash": "5f98e6f82f6ab651dcd2cf8a2bb456afd45937a1a0bbef19ee77f77d3f5a28af",
+      "billable_dispatch": false,
+      "transport": "FAILED",
+      "parse": "NOT_APPLICABLE",
+      "accepted_result": "BLOCKED",
+      "failure": "qwen provider failed: Reached max session turns for this session. Increase the number of turns by specifying maxSessionTurns in settings.json."
     }
   ],
   "events": [
@@ -133,6 +164,30 @@
       "at": "2026-08-24T15:36:10.488Z",
       "type": "PIPELINE_EXECUTION_BLOCKED",
       "message": "qwen provider failed: Run aborted: tool-call budget of 50 exceeded (--max-tool-calls); observed 51."
+    },
+    {
+      "id": "33444e51-9a4e-4304-afaf-7dd1a058a2b3",
+      "at": "2026-08-24T16:05:25.622Z",
+      "type": "TASK_DISPATCHED",
+      "task": "BUILD-001",
+      "provider": "qwen",
+      "attempt": 1
+    },
+    {
+      "id": "51577626-d926-43c4-84e5-156fc7d090f1",
+      "at": "2026-08-24T16:08:13.882Z",
+      "type": "PRIMARY_PROVIDER_FAILED",
+      "task": "BUILD-001",
+      "provider": "qwen",
+      "attempt": 1,
+      "message": "qwen provider failed: Reached max session turns for this session. Increase the number of turns by specifying maxSessionTurns in settings.json.",
+      "fallback_eligible": false
+    },
+    {
+      "id": "127c0165-8502-41c3-ba42-1ae713f73696",
+      "at": "2026-08-24T16:08:13.929Z",
+      "type": "PIPELINE_EXECUTION_BLOCKED",
+      "message": "qwen provider failed: Reached max session turns for this session. Increase the number of turns by specifying maxSessionTurns in settings.json."
     }
   ],
   "merge": null,
