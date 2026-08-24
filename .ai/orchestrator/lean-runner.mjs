@@ -62,6 +62,40 @@ export function resolveReviewerForCandidate(task, models, config, state) {
   };
 }
 
+function reviewerSubstitutionFromLedger(record, taskId) {
+  const payload = record?.payload ?? record;
+  if (payload?.task !== taskId) return null;
+  if (record?.type === "REVIEWER_ROUTE_SUBSTITUTED") return payload;
+  return payload?.reviewer_substitution ?? null;
+}
+
+function sameReviewerSubstitution(actual, expected) {
+  return ["original_reviewer", "actual_implementer", "substitution_reason", "resolved_reviewer"]
+    .every((field) => actual?.[field] === expected?.[field]);
+}
+
+export function reconcileReviewerSubstitutionEvidence(state, taskId, expected, { candidateFrozen = false, ledgerRecords = [] } = {}) {
+  if (!expected) return { state, changed: false, reused: false };
+  const stateEvidence = (state.events ?? [])
+    .filter((event) => event.type === "REVIEWER_ROUTE_SUBSTITUTED" && event.task === taskId);
+  const ledgerEvidence = (ledgerRecords ?? [])
+    .map((record) => reviewerSubstitutionFromLedger(record, taskId))
+    .filter(Boolean);
+  const existing = [...stateEvidence, ...ledgerEvidence];
+  if (existing.some((evidence) => !sameReviewerSubstitution(evidence, expected))) {
+    throw new Error(`Reviewer substitution evidence conflicts with resolved route for ${taskId}`);
+  }
+  if (existing.length) return { state, changed: false, reused: true };
+  if (candidateFrozen) {
+    throw new Error(`Frozen candidate is missing reviewer substitution evidence for ${taskId}; tracked backfill is forbidden`);
+  }
+  return {
+    state: appendEvent(state, { type: "REVIEWER_ROUTE_SUBSTITUTED", task: taskId, ...expected }),
+    changed: true,
+    reused: false,
+  };
+}
+
 export function buildRepairContext(state, task, attempt) {
   if (task.role.primary === "reviewer" || attempt <= 0) return null;
   const request = latestMatching(state.evidence?.repair_requests, (item) => item.task === task.id);
@@ -275,8 +309,13 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
     if (task.role.primary === "reviewer") {
       assertIndependentReviewer(state, provider);
       if (reviewerResolution.substitution) {
-        state = appendEvent(state, { type: "REVIEWER_ROUTE_SUBSTITUTED", task: task.id, ...reviewerResolution.substitution });
-        atomicJson(statePath, state);
+        const existingCandidate = candidateEvidence(repoRoot, state.spec_id);
+        const reconciliation = reconcileReviewerSubstitutionEvidence(state, task.id, reviewerResolution.substitution, {
+          candidateFrozen: Boolean(existingCandidate),
+          ledgerRecords: existingCandidate?.records ?? [],
+        });
+        state = reconciliation.state;
+        if (reconciliation.changed) atomicJson(statePath, state);
       }
     }
     if (task.role.primary === "reviewer" && state.lifecycle === "BUILDING") {
