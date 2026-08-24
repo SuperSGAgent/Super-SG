@@ -97,6 +97,26 @@
       "consumed": true,
       "consumed_at": "2026-08-24T10:53:28.262Z",
       "outcome": "FAILED_CLOSED_APPROVAL_MODE_CONFLICT"
+    },
+    "pre_dispatch_harness_recovery": {
+      "id": "82e8d543-b009-4e9d-a9c7-04bd35d07a38",
+      "approved": true,
+      "actor": "Human",
+      "classification": "PRE_DISPATCH_INFRASTRUCTURE_CONFIGURATION_FAILURE",
+      "task": "BUILD-001",
+      "provider": "qwen",
+      "maximum_correction_cycles": 3,
+      "correction_cycles_used": 1,
+      "resolved_command": {
+        "approval_mode": "yolo",
+        "redundant_yolo_flag_removed": true,
+        "max_session_turns": 30,
+        "max_tool_calls": 60
+      },
+      "local_command_parse": "PASS",
+      "provider_api_invoked_during_validation": false,
+      "contract_semantic_digest": "581f927371718b881c786af81e67b7f0abc5af51217fb95056e34af6062a677a",
+      "authorized_at": "2026-08-24T10:56:21Z"
     }
   },
   "provider_calls": [
@@ -169,13 +189,15 @@
       "task": "BUILD-001",
       "role": "frontend",
       "provider": "qwen",
-      "purpose": "implementation",
+      "purpose": "pre-dispatch harness process launch",
       "attempt": 2,
       "semantic_input_hash": "581f927371718b881c786af81e67b7f0abc5af51217fb95056e34af6062a677a",
-      "billable_dispatch": true,
-      "transport": "DISPATCHED",
-      "parse": "PENDING",
-      "accepted_result": "PENDING"
+      "billable_dispatch": false,
+      "provider_api_invoked": false,
+      "accounting_classification": "PRE_DISPATCH_HARNESS_FAILURE",
+      "transport": "NOT_DISPATCHED",
+      "parse": "CLI_ARGUMENT_REJECTED",
+      "accepted_result": "BLOCKED"
     },
     {
       "call_id": "6868212b-1429-43fb-a220-f4117acf3d4e",
