@@ -15,6 +15,8 @@ export function parseJsonObject(text, label = "provider output") {
 
 export const QWEN_BUILD_DEFAULT_MAX_TOOL_CALLS = 70;
 export const QWEN_BUILD_MAX_TOOL_CALLS_HARD_LIMIT = 100;
+export const QWEN_BUILD_DEFAULT_MAX_SESSION_TURNS = 30;
+export const QWEN_BUILD_MAX_SESSION_TURNS_HARD_LIMIT = 60;
 
 export function resolveQwenMaxToolCalls(task, config = {}) {
   const budget = task?.execution?.max_tool_calls ?? config.max_tool_calls ?? QWEN_BUILD_DEFAULT_MAX_TOOL_CALLS;
@@ -27,6 +29,21 @@ export function resolveQwenMaxToolCalls(task, config = {}) {
 export function assertToolCallBudget(observed, budget) {
   if (!Number.isSafeInteger(observed) || !Number.isSafeInteger(budget) || observed > budget) {
     throw new Error(`QWEN_TOOL_CALL_BUDGET_EXCEEDED: observed ${observed} > budget ${budget}`);
+  }
+  return true;
+}
+
+export function resolveQwenMaxSessionTurns(task, config = {}) {
+  const turns = task?.execution?.max_session_turns ?? config.max_session_turns ?? QWEN_BUILD_DEFAULT_MAX_SESSION_TURNS;
+  if (!Number.isSafeInteger(turns) || turns < 1 || turns > QWEN_BUILD_MAX_SESSION_TURNS_HARD_LIMIT) {
+    throw new Error(`Invalid Qwen max-session-turns budget: ${turns}`);
+  }
+  return turns;
+}
+
+export function assertSessionTurnBudget(observed, budget) {
+  if (!Number.isSafeInteger(observed) || !Number.isSafeInteger(budget) || observed > budget) {
+    throw new Error(`QWEN_SESSION_TURN_BUDGET_EXCEEDED: observed ${observed} > budget ${budget}`);
   }
   return true;
 }
@@ -296,7 +313,7 @@ export class QwenAdapter extends AgentAdapter {
         "--max-wall-time",
         `${task.execution.timeout_minutes}m`,
         "--max-session-turns",
-        String(this.config.max_session_turns),
+        String(resolveQwenMaxSessionTurns(task, this.config)),
         "--max-tool-calls",
         String(resolveQwenMaxToolCalls(task, this.config)),
         ...toolPolicy,

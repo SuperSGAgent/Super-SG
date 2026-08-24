@@ -29,7 +29,7 @@ providers:
     review_approval_mode: plan
     implementation_approval_mode: auto-edit
     default_timeout_minutes: 20
-    max_session_turns: 20
+    max_session_turns: 30
     max_tool_calls: 70
     implementation_paths_read_only: false
     billing: payg

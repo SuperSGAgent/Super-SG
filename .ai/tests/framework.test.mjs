@@ -6,7 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import YAML from "yaml";
 import { buildWaves, repoRoot, validateArchitectReviewOperations, validateFeatureDocument } from "../orchestrator/devctl.mjs";
-import { architectReviewSchema, assertToolCallBudget, createAdapters, createReviewSchema, extractResponsesText, independentReviewSchema, parseArchitectReview, parseIndependentReview, parseQwenReport, parseResponsesSse, QWEN_BUILD_DEFAULT_MAX_TOOL_CALLS, resolveQwenMaxToolCalls } from "../orchestrator/adapters.mjs";
+import { architectReviewSchema, assertSessionTurnBudget, assertToolCallBudget, createAdapters, createReviewSchema, extractResponsesText, independentReviewSchema, parseArchitectReview, parseIndependentReview, parseQwenReport, parseResponsesSse, QWEN_BUILD_DEFAULT_MAX_SESSION_TURNS, QWEN_BUILD_DEFAULT_MAX_TOOL_CALLS, resolveQwenMaxSessionTurns, resolveQwenMaxToolCalls } from "../orchestrator/adapters.mjs";
 import { assertTaskScope, backendTestEnvironment, buildImplementationPrompt, buildQaPrompt, buildReviewPrompt, consumeProviderCall, createPipelineState, hasPendingRepair, repairCommitKey, resumeQaAfterRepair, runLivePipeline } from "../orchestrator/live-runner.mjs";
 import { normalizeRepoPath, validateChangedPaths, validateGrokArtifactOperations } from "../orchestrator/policy.mjs";
 import { readyTaskIds, RepairController, transition } from "../orchestrator/state-machine.mjs";
@@ -60,6 +60,18 @@ test("Qwen BUILD fails closed on the 71st tool call without consuming semantic r
   const state = { provider_calls: [{ task: "BUILD-001", accepted_result: null, runtime_failure: true }], semantic_repair_cycles: 0 };
   assert.equal(state.provider_calls[0].runtime_failure, true);
   assert.equal(state.semantic_repair_cycles, 0);
+});
+
+test("Qwen BUILD default is 30 session turns with bounded explicit overrides", () => {
+  const providers = YAML.parse(readFileSync(`${repoRoot}/.ai/providers.yaml`, "utf8")).providers;
+  assert.equal(providers.qwen.max_session_turns, QWEN_BUILD_DEFAULT_MAX_SESSION_TURNS);
+  assert.equal(resolveQwenMaxSessionTurns({ execution: {} }, providers.qwen), 30);
+  assert.equal(resolveQwenMaxSessionTurns({ execution: { max_session_turns: 25 } }, providers.qwen), 25);
+  assert.throws(() => resolveQwenMaxSessionTurns({ execution: { max_session_turns: 61 } }, providers.qwen), /Invalid Qwen/);
+  assert.equal(providers.codex.max_session_turns, undefined);
+  assert.equal(providers.grok.max_session_turns, undefined);
+  assert.doesNotThrow(() => assertSessionTurnBudget(30, 30));
+  assert.throws(() => assertSessionTurnBudget(31, 30), /QWEN_SESSION_TURN_BUDGET_EXCEEDED/);
 });
 
 test("dependencies must be integrated before the next task is ready", () => {
