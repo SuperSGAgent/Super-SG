@@ -3,7 +3,11 @@
   "spec_id": "SPEC-009",
   "lifecycle": "BUILDING",
   "gate": null,
-  "current_blocker": null,
+  "current_blocker": {
+    "code": "BLOCKED_PIPELINE_EXECUTION",
+    "message": "qwen provider failed: Reached max session turns for this session. Increase the number of turns by specifying maxSessionTurns in settings.json.",
+    "detected_at": "2026-08-24T11:43:38.242Z"
+  },
   "head_sha": "9af15a956e84842aee98dbee5805e5831240042f",
   "semantic_input_digest": "581f927371718b881c786af81e67b7f0abc5af51217fb95056e34af6062a677a",
   "contract_freeze": {
@@ -67,7 +71,10 @@
       "old_candidate_sha": "9af15a956e84842aee98dbee5805e5831240042f",
       "requires_new_candidate": true,
       "reason": "Fix substantive INV-007/013/014 and SCN-004/011 failures identified by independent review.",
-      "authorized_at": "2026-08-24T11:36:13Z"
+      "authorized_at": "2026-08-24T11:36:13Z",
+      "consumed": true,
+      "consumed_at": "2026-08-24T11:40:31.377Z",
+      "outcome": "FAILED_CLOSED_SESSION_TURN_LIMIT"
     },
     "repair_requests": [
       {
@@ -320,6 +327,37 @@
       "transport": "PASS",
       "parse": "NOT_APPLICABLE",
       "accepted_result": "INTEGRATED"
+    },
+    {
+      "call_id": "017c6a01-2c43-4945-9266-3f6c83f7660b",
+      "timestamp": "2026-08-24T11:40:31.377Z",
+      "spec_id": "SPEC-009",
+      "task": "BUILD-001",
+      "role": "frontend",
+      "provider": "qwen",
+      "purpose": "implementation",
+      "attempt": 4,
+      "semantic_input_hash": "581f927371718b881c786af81e67b7f0abc5af51217fb95056e34af6062a677a",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING"
+    },
+    {
+      "call_id": "ab4329bc-a47d-4bdb-916d-33fdaf043a01",
+      "timestamp": "2026-08-24T11:43:38.213Z",
+      "spec_id": "SPEC-009",
+      "task": "BUILD-001",
+      "role": "frontend",
+      "provider": "qwen",
+      "purpose": "implementation result",
+      "attempt": 4,
+      "semantic_input_hash": "581f927371718b881c786af81e67b7f0abc5af51217fb95056e34af6062a677a",
+      "billable_dispatch": false,
+      "transport": "FAILED",
+      "parse": "NOT_APPLICABLE",
+      "accepted_result": "BLOCKED",
+      "failure": "qwen provider failed: Reached max session turns for this session. Increase the number of turns by specifying maxSessionTurns in settings.json."
     }
   ],
   "events": [
@@ -487,6 +525,30 @@
       "repair_loop": 1,
       "old_candidate_sha": "9af15a956e84842aee98dbee5805e5831240042f",
       "reason": "Fix substantive INV-007/013/014 and SCN-004/011 failures identified by independent review."
+    },
+    {
+      "id": "d3ea1bd5-65c6-4e49-979d-71fb0d84f763",
+      "at": "2026-08-24T11:40:31.377Z",
+      "type": "TASK_DISPATCHED",
+      "task": "BUILD-001",
+      "provider": "qwen",
+      "attempt": 4
+    },
+    {
+      "id": "1603aeb2-1bbf-49fb-9dd2-92aabb818e5e",
+      "at": "2026-08-24T11:43:38.213Z",
+      "type": "PRIMARY_PROVIDER_FAILED",
+      "task": "BUILD-001",
+      "provider": "qwen",
+      "attempt": 4,
+      "message": "qwen provider failed: Reached max session turns for this session. Increase the number of turns by specifying maxSessionTurns in settings.json.",
+      "fallback_eligible": false
+    },
+    {
+      "id": "835f82f4-ddd3-478e-89cb-a13393253a2d",
+      "at": "2026-08-24T11:43:38.242Z",
+      "type": "PIPELINE_EXECUTION_BLOCKED",
+      "message": "qwen provider failed: Reached max session turns for this session. Increase the number of turns by specifying maxSessionTurns in settings.json."
     }
   ],
   "merge": null,
