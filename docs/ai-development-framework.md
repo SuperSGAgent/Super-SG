@@ -1,6 +1,6 @@
-# Lean Framework V0.3.7
+# Lean Framework V0.3.8
 
-Lean Framework V0.3.7 is the active repository-first development baseline. The source of truth is `.ai/config.yaml` with `version: 0.3.7`, together with the merged runtime under `.ai/orchestrator/`. Existing SPEC-001–008 artifacts remain readable as immutable historical evidence.
+Lean Framework V0.3.8 is the active repository-first development baseline. The source of truth is `.ai/config.yaml` with `version: 0.3.8`, together with the merged runtime under `.ai/orchestrator/`. Existing SPEC-001–008 artifacts remain readable as immutable historical evidence.
 
 Frozen-candidate reviewer resume is idempotent: an existing reviewer-substitution record is reused only when its task, original reviewer, actual implementer, reason, and resolved reviewer exactly match the executable resolution. Resume never rewrites tracked state after freeze; missing or conflicting substitution evidence fails closed.
 
@@ -11,6 +11,8 @@ If a bounded fallback makes the normal reviewer the candidate implementer, the r
 Independent review uses an immutable, provider-agnostic Review Evidence Package bound to the exact candidate SHA. It contains the base SHA, changed files, exact diff, candidate file contents, frozen invariants and scenarios, validation results, and exact-candidate CI results, plus an independent package digest. Review outcomes are `PASS`, substantive `REJECT`, or `BLOCKED_UNVERIFIABLE` when required evidence cannot be accessed or verified. A historical evidence-only block may receive exactly one Human-authorized re-review by the same resolved independent reviewer if the candidate SHA is unchanged; substantive rejection, a changed candidate, or a second retry remains fail-closed.
 
 Before remote reviewer dispatch, the runner re-reads the read-only package, verifies its embedded and recorded digest and canonical candidate SHA, serializes the complete package as inline provider-readable JSON, and enforces the configured byte limit. Reviewers never receive or depend on a local path. A writable, corrupt, mismatched, inaccessible, or oversized package fails closed as `BLOCKED_EVIDENCE_TRANSPORT`; required evidence is never truncated.
+
+Substantive review findings are regression-gated. Before any semantic repair, the exact rejected candidate must produce deterministic `RED` regression evidence for every identified invariant/scenario defect. Provider timeout, approval deadlock, or session-turn exhaustion without a candidate is recorded as runtime recovery and does not consume a semantic repair cycle. The counters `provider_attempts`, `runtime_recoveries`, and `semantic_repair_cycles` remain separate; a RED gate is a prerequisite for bounded repair.
 
 ## V0.3 throughput path
 
