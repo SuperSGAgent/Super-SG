@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { recordHumanApprovalEvidence, readyForMergeEvidence, verifyExactCandidateMerge, verifyFinalCandidate } from "./lean-framework.mjs";
 
@@ -8,8 +8,70 @@ function git(repoRoot, args) {
   return execFileSync("git", args, { cwd: repoRoot, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 }
 
+function gitRaw(repoRoot, args) {
+  return execFileSync("git", args, { cwd: repoRoot, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+}
+
 function digest(value) {
   return createHash("sha256").update(value).digest("hex");
+}
+
+export function createReviewEvidencePackage(repoRoot, state, { candidateSha, validationResults = [] } = {}) {
+  if (!candidateSha) throw new Error("Review evidence package requires an exact candidate SHA");
+  const head = git(repoRoot, ["rev-parse", "HEAD"]);
+  if (head !== candidateSha) throw new Error(`Review evidence package candidate mismatch: HEAD ${head} != ${candidateSha}`);
+  const parentLine = git(repoRoot, ["rev-list", "--parents", "-n", "1", candidateSha]);
+  const parent = parentLine.split(/\s+/)[1] ?? null;
+  const baseSha = (() => {
+    try { return git(repoRoot, ["merge-base", candidateSha, "origin/main"]); } catch { return parent; }
+  })();
+  const effectiveBaseSha = baseSha ?? candidateSha;
+  const changedFiles = git(repoRoot, ["diff", "--name-only", effectiveBaseSha, candidateSha]).split("\n").filter(Boolean).sort();
+  const exactDiff = gitRaw(repoRoot, ["diff", "--binary", effectiveBaseSha, candidateSha]);
+  const candidateFiles = Object.fromEntries(changedFiles.map((path) => [path, gitRaw(repoRoot, ["show", `${candidateSha}:${path}`])]));
+  const manifest = state.contract_freeze?.manifest ?? {};
+  const evidence = candidateEvidence(repoRoot, state.spec_id);
+  const packageData = {
+    package_version: 1,
+    spec_id: state.spec_id,
+    exact_candidate_sha: candidateSha,
+    base_sha: effectiveBaseSha,
+    changed_files: changedFiles,
+    exact_diff: exactDiff,
+    candidate_files: candidateFiles,
+    frozen_invariants: manifest.invariants ?? [],
+    frozen_scenarios: manifest.scenarios ?? [],
+    validation_results: validationResults.length ? validationResults : (evidence?.records ?? []).filter((record) => ["VALIDATION", "QUALIFICATION", "CI"].includes(record.type)),
+  };
+  const packageDigest = digest(JSON.stringify(packageData));
+  const packageValue = { ...packageData, package_digest: packageDigest };
+  const common = git(repoRoot, ["rev-parse", "--git-common-dir"]);
+  const gitDirectory = isAbsolute(common) ? common : resolve(repoRoot, common);
+  const packagePath = join(gitDirectory, "ai-framework-evidence", "review-packages", state.spec_id, `${candidateSha}.json`);
+  mkdirSync(dirname(packagePath), { recursive: true });
+  if (existsSync(packagePath)) {
+    const existing = JSON.parse(readFileSync(packagePath, "utf8"));
+    const { package_digest: existingDigest, ...existingUnsigned } = existing;
+    if (existingDigest !== digest(JSON.stringify(existingUnsigned))) throw new Error("Existing review evidence package is corrupt");
+    if (existing.exact_candidate_sha !== candidateSha) throw new Error("Existing review evidence package is bound to a different candidate");
+    return { path: packagePath, digest: existingDigest, package: existing };
+  } else {
+    writeFileSync(packagePath, `${JSON.stringify(packageValue, null, 2)}\n`, { mode: 0o444 });
+    chmodSync(packagePath, 0o444);
+  }
+  return { path: packagePath, digest: packageDigest, package: packageValue };
+}
+
+export function historicalReviewRetryEligibility({ records = [], candidateSha, reviewer, authorization }) {
+  const prior = [...records].reverse().find((record) => record.type === "INDEPENDENT_REVIEW" && record.payload?.result === "BLOCKED_UNVERIFIABLE");
+  const retryAlreadyUsed = records.some((record) => record.type === "REVIEW_RETRY_AUTHORIZED" && record.payload?.candidate_sha === candidateSha);
+  const failures = [];
+  if (!prior) failures.push("no prior BLOCKED_UNVERIFIABLE review");
+  if (prior && prior.payload.head_sha !== candidateSha) failures.push("prior review is bound to a different candidate");
+  if (prior && prior.payload.provider !== reviewer) failures.push("resolved reviewer differs from prior reviewer");
+  if (retryAlreadyUsed) failures.push("evidence-only re-review already used");
+  if (!authorization?.approved || !authorization?.actor || !authorization?.reason) failures.push("explicit Human re-review authorization is required");
+  return { eligible: failures.length === 0, failures, prior_review: prior?.payload ?? null };
 }
 
 export function evidenceLedgerPath(repoRoot, specId) {

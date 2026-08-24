@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { execFileSync } from "node:child_process";
-import { closeSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import YAML from "yaml";
 import { loadFeatureDocument, leanResumePlan, validateLeanBuildingDocument } from "../orchestrator/devctl.mjs";
 import { completeFromHumanMerge, contractDelta, contractManifest, createLeanState, evidenceKey, freezeContract, providerAttemptCount, providerPreflight, readyForHumanReview, readyForMergeEvidence, recordCleanup, recordHumanApprovalEvidence, recordProviderCall, reusableEvidence, reviewScope, routeReviewer, transitionLean, verifyExactCandidateMerge, verifyFinalCandidate } from "../orchestrator/lean-framework.mjs";
-import { appendEvidence, candidateEvidence, freezeCandidate, recordCandidateCi, recordCandidateDone, recordCandidateHumanApproval, recordCandidateReadyForMerge, verifyCandidateStatus } from "../orchestrator/lean-evidence.mjs";
+import { appendEvidence, candidateEvidence, createReviewEvidencePackage, freezeCandidate, historicalReviewRetryEligibility, recordCandidateCi, recordCandidateDone, recordCandidateHumanApproval, recordCandidateReadyForMerge, verifyCandidateStatus } from "../orchestrator/lean-evidence.mjs";
 import { acquireRunnerLock, assertIndependentReviewer, buildRepairContext, inspectRunnerLock, persistedFailureFallbackEligibility, postDispatchFallbackEligibility, resolveReviewerForCandidate, reviewerProviderForTask, routedProviderCandidates, runLeanPipeline } from "../orchestrator/lean-runner.mjs";
 import { candidateCheckPlan, qualificationKey, protocolRetryAllowed, readQualificationAttestation, reusableQualification, runParallelChecks, writeQualificationAttestation } from "../orchestrator/throughput.mjs";
 
@@ -204,6 +204,39 @@ test("qualification: post-freeze evidence is append-only and rejects tracked mut
     writeFileSync(join(root, "tracked.txt"), "mutated\n");
     assert.throws(() => appendEvidence(root, "SPEC-999", frozen.candidate_sha, "HUMAN_APPROVAL", {}), /Tracked mutation/);
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("qualification: review evidence package is exact, hashed, immutable, and provider-agnostic", () => {
+  const root = mkdtempSync(join(tmpdir(), "lean-review-package-"));
+  const git = (args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+  try {
+    git(["init", "-b", "feature/SPEC-999-package"]);
+    git(["config", "user.name", "Framework Smoke"]); git(["config", "user.email", "framework@example.invalid"]);
+    writeFileSync(join(root, "base.txt"), "base\n");
+    git(["add", "."]); git(["commit", "-m", "base"]);
+    writeFileSync(join(root, "candidate.txt"), "immutable candidate\n");
+    git(["add", "."]); git(["commit", "-m", "candidate"]);
+    const state = { ...createLeanState("SPEC-999"), lifecycle: "REVIEW", semantic_input_digest: "digest", contract_freeze: { manifest: { invariants: ["INV-001"], scenarios: ["SCN-001"] } } };
+    const frozen = freezeCandidate(root, state, "REVIEW-001", "2026-08-23T00:00:00Z");
+    const packageInfo = createReviewEvidencePackage(root, state, { candidateSha: frozen.candidate_sha, validationResults: [{ type: "CI", result: "PASS", head_sha: frozen.candidate_sha }] });
+    const packaged = JSON.parse(readFileSync(packageInfo.path, "utf8"));
+    assert.equal(packaged.exact_candidate_sha, frozen.candidate_sha);
+    assert.equal(packaged.candidate_files["candidate.txt"], "immutable candidate\n");
+    assert.deepEqual(packaged.frozen_invariants, ["INV-001"]);
+    assert.equal(packaged.package_digest, packageInfo.digest);
+    assert.equal(statSync(packageInfo.path).mode & 0o222, 0);
+    assert.equal(createReviewEvidencePackage(root, state, { candidateSha: frozen.candidate_sha }).digest, packageInfo.digest);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("qualification: evidence-only review retry requires unchanged candidate, same reviewer, and one Human authorization", () => {
+  const records = [{ type: "INDEPENDENT_REVIEW", payload: { result: "BLOCKED_UNVERIFIABLE", head_sha: "candidate", provider: "grok" } }];
+  const authorization = { approved: true, actor: "Human", reason: "make immutable evidence available" };
+  assert.equal(historicalReviewRetryEligibility({ records, candidateSha: "candidate", reviewer: "grok", authorization }).eligible, true);
+  assert.equal(historicalReviewRetryEligibility({ records, candidateSha: "changed", reviewer: "grok", authorization }).eligible, false);
+  assert.equal(historicalReviewRetryEligibility({ records, candidateSha: "candidate", reviewer: "codex", authorization }).eligible, false);
+  assert.equal(historicalReviewRetryEligibility({ records: [...records, { type: "REVIEW_RETRY_AUTHORIZED", payload: { candidate_sha: "candidate" } }], candidateSha: "candidate", reviewer: "grok", authorization }).eligible, false);
+  assert.equal(historicalReviewRetryEligibility({ records, candidateSha: "candidate", reviewer: "grok", authorization: { approved: true } }).eligible, false);
 });
 
 test("qualification: real future-SPEC path loads, validates, dry-runs, and resumes from five-file directory", () => {

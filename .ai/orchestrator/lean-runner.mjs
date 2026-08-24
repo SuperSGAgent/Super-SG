@@ -3,7 +3,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, u
 import { dirname, join, relative } from "node:path";
 import { createAdapters, parseIndependentReview } from "./adapters.mjs";
 import { appendEvent, providerAttemptCount, recordProviderCall, routeReviewerForRisk, transitionLean } from "./lean-framework.mjs";
-import { appendEvidence, candidateEvidence, freezeCandidate } from "./lean-evidence.mjs";
+import { appendEvidence, candidateEvidence, createReviewEvidencePackage, freezeCandidate, historicalReviewRetryEligibility } from "./lean-evidence.mjs";
 import { validateChangedPaths } from "./policy.mjs";
 import { candidateCheckPlan, protocolRetryAllowed } from "./throughput.mjs";
 
@@ -112,7 +112,7 @@ export function acquireRunnerLock(lockPath, featureId, { recoverOrphan = false, 
   return { lock, recovered: existing.exists };
 }
 
-export function taskPrompt(task, loaded, state, repoRoot, attempt = 0) {
+export function taskPrompt(task, loaded, state, repoRoot, attempt = 0, reviewPackage = null) {
   const spec = readFileSync(join(repoRoot, loaded.document.feature.spec), "utf8");
   const plan = readFileSync(join(repoRoot, loaded.document.feature.plan), "utf8");
   const scope = state.contract_freeze.manifest;
@@ -129,7 +129,8 @@ export function taskPrompt(task, loaded, state, repoRoot, attempt = 0) {
   if (task.role.primary === "reviewer") {
     common.splice(1, 0,
       "Perform one independent read-only review of the exact current HEAD. Do not edit files or run shell commands.",
-      "Return JSON only with result, summary, blocking_findings, optional_suggestions. result must be PASS, NEEDS_FIX, or REJECT. Keep blocking findings separate from optional suggestions.",
+      "Review the immutable Review Evidence Package supplied below; do not require shell or source access. Return JSON only with result, summary, blocking_findings, optional_suggestions. result must be PASS, REJECT, or BLOCKED_UNVERIFIABLE. Use REJECT only for a substantive invariant/scenario failure; use BLOCKED_UNVERIFIABLE only when required evidence is insufficient or inaccessible. Keep blocking findings separate from optional suggestions.",
+      ...(reviewPackage ? [`Review Evidence Package: ${reviewPackage.path}`, `Package digest: ${reviewPackage.digest}. The package is immutable and provider-agnostic; verify its exact candidate SHA, diff, files, frozen invariants/scenarios, validation, and CI evidence.`] : []),
     );
   } else {
     common.splice(1, 0, "Implement only this frozen contract. Do not commit, push, merge, or edit outside task scope. Run relevant deterministic tests.");
@@ -230,7 +231,7 @@ function persistStateCommit(repoRoot, statePath, taskId) {
   return command("git", ["rev-parse", "HEAD"], repoRoot);
 }
 
-export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, providers, config, hooks = {}, recoverOrphan = false, fallbackAuthorization = null }) {
+export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, providers, config, hooks = {}, recoverOrphan = false, fallbackAuthorization = null, reviewAuthorization = null }) {
   const statePath = loaded.statePath;
   const lockPath = `${statePath}.runner.lock`;
   let lock;
@@ -294,6 +295,19 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
     }
     const frozen = task.role.primary === "reviewer" ? freezeCandidate(repoRoot, state, task.id) : null;
     const priorEvidence = frozen ? candidateEvidence(repoRoot, state.spec_id).records : [];
+    let reviewPackage = null;
+    if (frozen) {
+      reviewPackage = createReviewEvidencePackage(repoRoot, state, { candidateSha: frozen.candidate_sha });
+      appendEvidence(repoRoot, state.spec_id, frozen.candidate_sha, "REVIEW_EVIDENCE_PACKAGE", {
+        task: task.id, candidate_sha: frozen.candidate_sha, base_sha: reviewPackage.package.base_sha, package_path: reviewPackage.path, package_digest: reviewPackage.digest,
+      });
+      const retry = historicalReviewRetryEligibility({ records: priorEvidence, candidateSha: frozen.candidate_sha, reviewer: provider, authorization: reviewAuthorization });
+      if (retry.eligible) {
+        state = appendEvent(state, { type: "REVIEW_RETRY_AUTHORIZED", task: task.id, candidate_sha: frozen.candidate_sha, original_reviewer: retry.prior_review.provider, actual_reviewer: provider, authorization: reviewAuthorization });
+        atomicJson(statePath, state);
+        appendEvidence(repoRoot, state.spec_id, frozen.candidate_sha, "REVIEW_RETRY_AUTHORIZED", { task: task.id, candidate_sha: frozen.candidate_sha, original_reviewer: retry.prior_review.provider, authorization: reviewAuthorization });
+      }
+    }
     const acceptedReview = priorEvidence.findLast((record) => record.type === "INDEPENDENT_REVIEW" && record.payload.task === task.id && record.payload.result === "PASS");
     if (acceptedReview) {
       state.evidence = { ...state.evidence, integrated_tasks: [...new Set([...(state.evidence.integrated_tasks ?? []), task.id])], independent_review: acceptedReview.payload };
@@ -348,7 +362,7 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
 
     if (task.role.primary === "reviewer") {
       const reviewedHead = frozen.candidate_sha;
-      const result = await adapter.run(task, taskPrompt(task, loaded, state, repoRoot, attempts), repoRoot);
+      const result = await adapter.run(task, taskPrompt(task, loaded, state, repoRoot, attempts, reviewPackage), repoRoot);
       if (!result.ok) throw new Error(`${provider} provider failed: ${result.stderr || result.stdout}`);
       let report;
       try {
@@ -367,13 +381,14 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
       };
       state = recordProviderCall(state, resultEvent);
       appendEvidence(repoRoot, state.spec_id, frozen.candidate_sha, "PROVIDER_CALL", resultEvent);
-      if (report.result !== "PASS") throw Object.assign(new Error(`Independent review ${report.result}: ${report.summary}`), { reviewResult: report.result });
-      state.evidence = { ...state.evidence, integrated_tasks: [...new Set([...(state.evidence.integrated_tasks ?? []), task.id])], independent_review: { result: "PASS", provider, head_sha: reviewedHead, semantic_input_digest: state.semantic_input_digest, summary: report.summary } };
-      state = appendEvent(state, { type: "TASK_INTEGRATED", task: task.id, provider, reviewed_head_sha: reviewedHead });
       appendEvidence(repoRoot, state.spec_id, frozen.candidate_sha, "INDEPENDENT_REVIEW", {
         task: task.id, provider, result: report.result, head_sha: reviewedHead,
         semantic_input_digest: state.semantic_input_digest, summary: report.summary,
+        package_digest: reviewPackage?.digest ?? null,
       });
+      if (report.result !== "PASS") throw Object.assign(new Error(`Independent review ${report.result}: ${report.summary}`), { reviewResult: report.result });
+      state.evidence = { ...state.evidence, integrated_tasks: [...new Set([...(state.evidence.integrated_tasks ?? []), task.id])], independent_review: { result: "PASS", provider, head_sha: reviewedHead, semantic_input_digest: state.semantic_input_digest, summary: report.summary } };
+      state = appendEvent(state, { type: "TASK_INTEGRATED", task: task.id, provider, reviewed_head_sha: reviewedHead });
       return { state, dispatched: true, task: task.id, provider, result: report.result };
     }
 

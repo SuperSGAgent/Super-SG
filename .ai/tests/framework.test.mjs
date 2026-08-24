@@ -146,10 +146,14 @@ test("Qwen emits only its final QA response for strict report parsing", () => {
 });
 
 test("Grok independent review schema separates blocking findings from suggestions", () => {
-  assert.deepEqual(independentReviewSchema.properties.result.enum, ["PASS", "NEEDS_FIX", "REJECT"]);
+  assert.deepEqual(independentReviewSchema.properties.result.enum, ["PASS", "REJECT", "BLOCKED_UNVERIFIABLE"]);
   const pass = { result: "PASS", summary: "candidate passes", blocking_findings: [], optional_suggestions: ["consider later"] };
   assert.deepEqual(parseIndependentReview(JSON.stringify(pass), "grok"), pass);
-  assert.throws(() => parseIndependentReview(JSON.stringify({ ...pass, result: "NEEDS_FIX" }), "grok"), /requires blocking findings/);
+  const blocked = { result: "BLOCKED_UNVERIFIABLE", summary: "package unavailable", blocking_findings: [], optional_suggestions: [] };
+  assert.deepEqual(parseIndependentReview(JSON.stringify(blocked), "grok"), blocked);
+  const reject = { result: "REJECT", summary: "substantive defect", blocking_findings: ["bug"], optional_suggestions: [] };
+  assert.deepEqual(parseIndependentReview(JSON.stringify(reject), "grok"), reject);
+  assert.throws(() => parseIndependentReview(JSON.stringify({ ...reject, blocking_findings: [] }), "grok"), /REJECT requires blocking findings/);
   assert.throws(() => parseIndependentReview(JSON.stringify({ ...pass, blocking_findings: ["bug"] }), "grok"), /PASS cannot contain/);
 });
 
