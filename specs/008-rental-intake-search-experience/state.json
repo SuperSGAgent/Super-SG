@@ -1,13 +1,9 @@
 {
   "version": "0.3.0",
   "spec_id": "SPEC-008",
-  "lifecycle": "BUILDING",
+  "lifecycle": "REVIEW",
   "gate": null,
-  "current_blocker": {
-    "code": "BLOCKED_PIPELINE_EXECUTION",
-    "message": "Independent reviewer codex also implemented the candidate",
-    "detected_at": "2026-08-24T05:32:09.971Z"
-  },
+  "current_blocker": null,
   "head_sha": "5949dfad03076337db7ec6a7bb8b4cc336a42d2d",
   "semantic_input_digest": "ebf8fa164b29fd9eb5a35980e111c23420ba2652fcbfc990138d4edc0f055425",
   "contract_freeze": {
@@ -322,6 +318,24 @@
       "at": "2026-08-24T05:32:09.971Z",
       "type": "PIPELINE_EXECUTION_BLOCKED",
       "message": "Independent reviewer codex also implemented the candidate"
+    },
+    {
+      "id": "76bc60bf-29b6-4b31-8bc4-37c26e25c9e6",
+      "at": "2026-08-24T07:07:23.784Z",
+      "type": "REVIEWER_ROUTE_SUBSTITUTED",
+      "task": "REVIEW-001",
+      "original_reviewer": "codex",
+      "actual_implementer": "codex",
+      "substitution_reason": "normal reviewer provider implemented the candidate via bounded fallback",
+      "resolved_reviewer": "grok"
+    },
+    {
+      "id": "5af4108e-6ed9-435e-9530-7c2636b70936",
+      "at": "2026-08-24T07:07:23.785Z",
+      "type": "LIFECYCLE_TRANSITION",
+      "from": "BUILDING",
+      "to": "REVIEW",
+      "reason": "FINAL_CANDIDATE_PREPARED"
     }
   ],
   "merge": null,
