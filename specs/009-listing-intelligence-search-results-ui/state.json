@@ -122,6 +122,20 @@
       "provider_api_invoked_at": "2026-08-24T10:57:28.212Z",
       "harness_outcome": "PASS",
       "build_outcome": "FAILED_CLOSED_SESSION_TURN_LIMIT"
+    },
+    "bounded_implementation_recovery": {
+      "id": "656be90d-bd71-4fbb-9074-b19dd3065528",
+      "approved": true,
+      "actor": "Human",
+      "task": "BUILD-001",
+      "provider": "qwen",
+      "redispatches_authorized": 1,
+      "max_session_turns": 50,
+      "max_tool_calls": 60,
+      "no_fallback": true,
+      "fail_closed_if_no_candidate": true,
+      "contract_semantic_digest": "581f927371718b881c786af81e67b7f0abc5af51217fb95056e34af6062a677a",
+      "authorized_at": "2026-08-24T11:13:37Z"
     }
   },
   "provider_calls": [
