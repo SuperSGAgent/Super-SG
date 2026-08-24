@@ -1,6 +1,8 @@
-# Lean Framework V0.3.6
+# Lean Framework V0.3.7
 
-Lean Framework V0.3.6 is the active repository-first development baseline. The source of truth is `.ai/config.yaml` with `version: 0.3.6`, together with the merged runtime under `.ai/orchestrator/`. Existing SPEC-001–008 artifacts remain readable as immutable historical evidence.
+Lean Framework V0.3.7 is the active repository-first development baseline. The source of truth is `.ai/config.yaml` with `version: 0.3.7`, together with the merged runtime under `.ai/orchestrator/`. Existing SPEC-001–008 artifacts remain readable as immutable historical evidence.
+
+Frozen-candidate reviewer resume is idempotent: an existing reviewer-substitution record is reused only when its task, original reviewer, actual implementer, reason, and resolved reviewer exactly match the executable resolution. Resume never rewrites tracked state after freeze; missing or conflicting substitution evidence fails closed.
 
 After a primary implementation provider has dispatched and failed, the runner may use one bounded fallback only when the primary session is terminated, no candidate remains, the disposable worktree is clean or safely reset, failure evidence is persisted, the fallback is present in frozen routing, and a Human provides explicit authorization with actor and reason. This includes recovery from a persisted prior pipeline failure. The path is fail-closed and cannot be used for reviewer tasks or retried indefinitely.
 

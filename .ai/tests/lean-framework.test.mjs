@@ -8,7 +8,7 @@ import YAML from "yaml";
 import { loadFeatureDocument, leanResumePlan, validateLeanBuildingDocument } from "../orchestrator/devctl.mjs";
 import { completeFromHumanMerge, contractDelta, contractManifest, createLeanState, evidenceKey, freezeContract, providerAttemptCount, providerPreflight, readyForHumanReview, readyForMergeEvidence, recordCleanup, recordHumanApprovalEvidence, recordProviderCall, reusableEvidence, reviewScope, routeReviewer, transitionLean, verifyExactCandidateMerge, verifyFinalCandidate } from "../orchestrator/lean-framework.mjs";
 import { appendEvidence, candidateEvidence, createReviewEvidencePackage, freezeCandidate, historicalReviewRetryEligibility, prepareReviewEvidenceTransport, recordCandidateCi, recordCandidateDone, recordCandidateHumanApproval, recordCandidateReadyForMerge, verifyCandidateStatus } from "../orchestrator/lean-evidence.mjs";
-import { acquireRunnerLock, assertIndependentReviewer, buildRepairContext, inspectRunnerLock, persistedFailureFallbackEligibility, postDispatchFallbackEligibility, resolveReviewerForCandidate, reviewerProviderForTask, routedProviderCandidates, runLeanPipeline, taskPrompt } from "../orchestrator/lean-runner.mjs";
+import { acquireRunnerLock, assertIndependentReviewer, buildRepairContext, inspectRunnerLock, persistedFailureFallbackEligibility, postDispatchFallbackEligibility, reconcileReviewerSubstitutionEvidence, resolveReviewerForCandidate, reviewerProviderForTask, routedProviderCandidates, runLeanPipeline, taskPrompt } from "../orchestrator/lean-runner.mjs";
 import { candidateCheckPlan, qualificationKey, protocolRetryAllowed, readQualificationAttestation, reusableQualification, runParallelChecks, writeQualificationAttestation } from "../orchestrator/throughput.mjs";
 
 const spec = `# Objective\nShip one thing.\n## Scope\nIncluded.\n## Invariants\n### INV-001 Identity\nStable.\n## Scenarios\n### SCN-001 Create\nWorks.\n## Out of Scope\nNo UI.\n`;
@@ -106,6 +106,59 @@ test("qualification: Codex fallback implementer resolves the independent reviewe
   assert.equal(substituted.provider, "grok");
   assert.deepEqual(substituted.substitution, { original_reviewer: "codex", actual_implementer: "codex", substitution_reason: "normal reviewer provider implemented the candidate via bounded fallback", resolved_reviewer: "grok" });
   assert.throws(() => resolveReviewerForCandidate(task, models, config, { provider_calls: [{ role: "frontend", provider: "codex", billable_dispatch: true }, { role: "frontend", provider: "grok", billable_dispatch: true }] }), /No independent reviewer/);
+});
+
+test("qualification: reviewer substitution is written once before candidate freeze", () => {
+  const state = { events: [] };
+  const substitution = { original_reviewer: "codex", actual_implementer: "codex", substitution_reason: "bounded fallback conflict", resolved_reviewer: "grok" };
+  const result = reconcileReviewerSubstitutionEvidence(state, "REVIEW-001", substitution);
+  assert.equal(result.changed, true);
+  assert.equal(result.reused, false);
+  assert.equal(result.state.events.length, 1);
+  assert.deepEqual(
+    Object.fromEntries(Object.keys(substitution).map((field) => [field, result.state.events[0][field]])),
+    substitution,
+  );
+  assert.equal(result.state.events[0].type, "REVIEWER_ROUTE_SUBSTITUTED");
+  assert.equal(result.state.events[0].task, "REVIEW-001");
+});
+
+test("qualification: frozen resume reuses identical reviewer substitution without tracked mutation", () => {
+  const root = mkdtempSync(join(tmpdir(), "lean-reviewer-resume-"));
+  const substitution = { original_reviewer: "codex", actual_implementer: "codex", substitution_reason: "bounded fallback conflict", resolved_reviewer: "grok" };
+  const state = { events: [{ type: "REVIEWER_ROUTE_SUBSTITUTED", task: "REVIEW-001", ...substitution }] };
+  try {
+    execFileSync("git", ["init", "-q"], { cwd: root });
+    execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: root });
+    execFileSync("git", ["config", "user.name", "Test"], { cwd: root });
+    writeFileSync(join(root, "candidate.txt"), "immutable\n");
+    execFileSync("git", ["add", "candidate.txt"], { cwd: root });
+    execFileSync("git", ["commit", "-qm", "candidate"], { cwd: root });
+    const beforeSha = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+    const beforeState = JSON.stringify(state);
+    const result = reconcileReviewerSubstitutionEvidence(state, "REVIEW-001", substitution, { candidateFrozen: true });
+    assert.equal(result.changed, false);
+    assert.equal(result.reused, true);
+    assert.equal(JSON.stringify(result.state), beforeState);
+    assert.equal(execFileSync("git", ["status", "--porcelain"], { cwd: root, encoding: "utf8" }), "");
+    assert.equal(execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim(), beforeSha);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("qualification: frozen resume reuses identical ledger substitution and rejects conflicts", () => {
+  const substitution = { original_reviewer: "codex", actual_implementer: "codex", substitution_reason: "bounded fallback conflict", resolved_reviewer: "grok" };
+  const ledgerRecords = [{ type: "PROVIDER_CALL", payload: { task: "REVIEW-001", reviewer_substitution: substitution } }];
+  const reused = reconcileReviewerSubstitutionEvidence({ events: [] }, "REVIEW-001", substitution, { candidateFrozen: true, ledgerRecords });
+  assert.equal(reused.reused, true);
+  assert.equal(reused.changed, false);
+  assert.throws(
+    () => reconcileReviewerSubstitutionEvidence({ events: [{ type: "REVIEWER_ROUTE_SUBSTITUTED", task: "REVIEW-001", ...substitution, resolved_reviewer: "codex" }] }, "REVIEW-001", substitution, { candidateFrozen: true }),
+    /conflicts with resolved route/,
+  );
+  assert.throws(
+    () => reconcileReviewerSubstitutionEvidence({ events: [] }, "REVIEW-001", substitution, { candidateFrozen: true }),
+    /tracked backfill is forbidden/,
+  );
 });
 
 test("qualification: Qwen coding route has bounded Codex fallback", () => {
