@@ -1,7 +1,7 @@
 {
   "version": "0.3.0",
   "spec_id": "SPEC-009",
-  "lifecycle": "BUILDING",
+  "lifecycle": "REVIEW",
   "gate": null,
   "current_blocker": null,
   "head_sha": "dccf380b74ff4a2a12395548154579f9a9399c42",
