@@ -34,6 +34,8 @@ class SearchScreening(SearchModel):
 class SearchListing(SearchModel):
     listing_id: UUID
     observation_id: UUID
+    is_active: bool
+    is_latest_observation: bool
     title: str | None = None
     source_name: str
     source_url: str | None = None

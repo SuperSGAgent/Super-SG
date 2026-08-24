@@ -6,14 +6,20 @@ const API_TOKEN = process.env.NEXT_PUBLIC_API_TOKEN;
 
 type BackendCriterion = { criterion_id: string; kind: "HARD" | "SOFT"; type: string; target: number | string };
 type BackendListing = {
-  listing_id: string; title: string | null; source_name: string; monthly_rent_sgd: number | null;
+  listing_id: string; observation_id: string; is_active: boolean; is_latest_observation: boolean;
+  title: string | null; source_name: string; source_url: string | null; monthly_rent_sgd: number | null;
   bedrooms: number | null; availability_date: string | null;
   field_statuses: Record<string, "PRESENT" | "MISSING" | "AMBIGUOUS" | "INVALID">;
   screening: { overall_hard_outcome: "HARD_PASS" | "HARD_FAIL" | "UNKNOWN" | "NO_HARD_CRITERIA"; decisions: Array<{ criterion_id: string; kind: "HARD" | "SOFT"; type: string; status: "HARD_PASS" | "HARD_FAIL" | "SOFT_MATCH" | "SOFT_MISS" | "UNKNOWN" | "UNSUPPORTED"; explanation: string }> };
 };
 type BackendSearchResponse = { listings: BackendListing[] };
 
-export type SearchSession = { constraints: RentalConstraint[]; listings: MockListing[]; evaluations: ListingEvaluation[] };
+export type SearchSession = {
+  constraints: RentalConstraint[];
+  listings: MockListing[];
+  evaluations: ListingEvaluation[];
+  normalizedListings: BackendListing[];
+};
 
 function criterionFor(constraint: RentalConstraint, index: number): BackendCriterion | null {
   const kind = constraint.strength === "hard" ? "HARD" : "SOFT";
@@ -37,13 +43,48 @@ function evaluationFor(listing: BackendListing): ListingEvaluation {
     status: decision.status === "HARD_PASS" || decision.status === "SOFT_MATCH" ? "pass" : decision.status === "HARD_FAIL" || decision.status === "SOFT_MISS" ? "fail" : "missing",
     detail: decision.explanation,
   }));
-  const status = listing.screening.overall_hard_outcome === "HARD_FAIL" ? "rejected" : listing.screening.overall_hard_outcome === "UNKNOWN" || constraintEvals.some((item) => item.status === "missing") ? "incomplete" : "viable";
+  const hasMissingFacts = Object.values(listing.field_statuses).some((value) => value !== "PRESENT");
+  const status = listing.screening.overall_hard_outcome === "HARD_FAIL"
+    ? "rejected"
+    : listing.screening.overall_hard_outcome === "UNKNOWN" || hasMissingFacts || constraintEvals.some((item) => item.status === "missing")
+      ? "incomplete"
+      : "viable";
   return { listingId: listing.listing_id, status, constraintEvals, hasWarnings: Object.values(listing.field_statuses).some((value) => value !== "PRESENT") };
 }
 
 function mockListingFor(listing: BackendListing): MockListing {
   const missingFields = Object.entries(listing.field_statuses).filter(([, status]) => status !== "PRESENT").map(([field]) => field);
-  return { id: listing.listing_id, title: listing.title ?? "Untitled listing", price: listing.monthly_rent_sgd ?? 0, bedrooms: listing.bedrooms ?? 0, area: "Backend inventory", propertyType: "Apartment", commuteMinutes: 0, leaseMonths: 0, petPolicy: null, moveInAvailable: listing.availability_date, sources: [listing.source_name], duplicateKey: listing.listing_id, warnings: missingFields.length ? ["Some normalized listing facts are unavailable."] : [], missingFields };
+  return {
+    id: listing.listing_id,
+    title: listing.title ?? "Untitled listing",
+    price: listing.monthly_rent_sgd ?? 0,
+    bedrooms: listing.bedrooms ?? 0,
+    area: "Backend inventory",
+    propertyType: "Apartment",
+    commuteMinutes: 0,
+    leaseMonths: 0,
+    petPolicy: null,
+    moveInAvailable: listing.availability_date,
+    sources: [listing.source_name],
+    duplicateKey: listing.listing_id,
+    warnings: missingFields.length ? ["Some normalized listing facts are unavailable."] : [],
+    missingFields,
+    observationId: listing.observation_id,
+    sourceUrl: listing.source_url,
+    isActive: listing.is_active,
+    isLatestObservation: listing.is_latest_observation,
+    fieldStatuses: listing.field_statuses,
+    screening: {
+      overallHardOutcome: listing.screening.overall_hard_outcome,
+      decisions: listing.screening.decisions.map((decision) => ({
+        criterionId: decision.criterion_id,
+        kind: decision.kind,
+        type: decision.type,
+        status: decision.status,
+        explanation: decision.explanation,
+      })),
+    },
+  };
 }
 
 export async function runSearch(constraints: RentalConstraint[]): Promise<SearchSession> {
@@ -56,7 +97,12 @@ export async function runSearch(constraints: RentalConstraint[]): Promise<Search
   const response = await fetch(`${API_BASE_URL}/api/v1/listings/search`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${API_TOKEN}` }, body: JSON.stringify({ criteria, limit: 50, rule_set_version: "spec-004-v1" }) });
   if (!response.ok) throw new Error(`Search API failed (${response.status}).`);
   const payload = await response.json() as BackendSearchResponse;
-  return { constraints, listings: payload.listings.map(mockListingFor), evaluations: payload.listings.map(evaluationFor) };
+  return {
+    constraints,
+    listings: payload.listings.map(mockListingFor),
+    evaluations: payload.listings.map(evaluationFor),
+    normalizedListings: payload.listings,
+  };
 }
 
 export function saveSearchSession(session: SearchSession) { window.sessionStorage.setItem(SEARCH_SESSION_KEY, JSON.stringify(session)); }

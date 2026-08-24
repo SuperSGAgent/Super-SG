@@ -21,6 +21,15 @@ export interface MockListing {
   duplicateKey: string;
   warnings: string[];
   missingFields: string[];
+  observationId?: string;
+  sourceUrl?: string | null;
+  isActive?: boolean;
+  isLatestObservation?: boolean;
+  fieldStatuses?: Record<string, "PRESENT" | "MISSING" | "AMBIGUOUS" | "INVALID">;
+  screening?: {
+    overallHardOutcome: string;
+    decisions: Array<{ criterionId: string; kind: "HARD" | "SOFT"; type: string; status: string; explanation: string }>;
+  };
 }
 
 export interface RentalConstraint {

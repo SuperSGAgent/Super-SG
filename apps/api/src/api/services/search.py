@@ -42,6 +42,8 @@ def search_listings(session: Session, request: ListingSearchRequest) -> ListingS
             SearchListing(
                 listing_id=listing.id,
                 observation_id=observation.id,
+                is_active=listing.status in (None, "active"),
+                is_latest_observation=True,
                 title=observation.title,
                 source_name=listing.source.name,
                 source_url=observation.listing_url or listing.source_url,
