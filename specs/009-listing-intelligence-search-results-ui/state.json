@@ -258,6 +258,17 @@
       "acceptance": "real production evaluator/results regression tests GREEN",
       "status": "IMPLEMENTED_VALIDATED"
     },
+    "final_product_red_reproduction": {
+      "base_candidate": "9af15a956e84842aee98dbee5805e5831240042f",
+      "test_file": "apps/web/src/lib/listing-regressions.test.mjs",
+      "execution": "direct production evaluator/results imports",
+      "old_logic": "RED",
+      "failures": [
+        "evaluation-produced missing was classified viable instead of incomplete"
+      ],
+      "static_missing_case": "known static-only incomplete behavior reproduced",
+      "recorded_before_fix": true
+    },
     "repair_accounting_after_final_product_repair": {
       "provider_attempts": {"qwen": 5, "codex": 2, "grok": 0},
       "runtime_recoveries": 1,
