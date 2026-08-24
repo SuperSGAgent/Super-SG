@@ -3,7 +3,11 @@
   "spec_id": "SPEC-008",
   "lifecycle": "BUILDING",
   "gate": null,
-  "current_blocker": null,
+  "current_blocker": {
+    "code": "BLOCKED_PIPELINE_EXECUTION",
+    "message": "Independent reviewer codex also implemented the candidate",
+    "detected_at": "2026-08-24T05:32:09.971Z"
+  },
   "head_sha": "5949dfad03076337db7ec6a7bb8b4cc336a42d2d",
   "semantic_input_digest": "ebf8fa164b29fd9eb5a35980e111c23420ba2652fcbfc990138d4edc0f055425",
   "contract_freeze": {
@@ -312,6 +316,12 @@
       "task": "BUILD-001",
       "provider": "codex",
       "head_sha": "5949dfad03076337db7ec6a7bb8b4cc336a42d2d"
+    },
+    {
+      "id": "c1d3ad24-6a7e-4f33-8cc7-73c560f2cc0e",
+      "at": "2026-08-24T05:32:09.971Z",
+      "type": "PIPELINE_EXECUTION_BLOCKED",
+      "message": "Independent reviewer codex also implemented the candidate"
     }
   ],
   "merge": null,
