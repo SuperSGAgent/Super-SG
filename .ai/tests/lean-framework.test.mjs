@@ -6,13 +6,65 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import YAML from "yaml";
 import { loadFeatureDocument, leanResumePlan, validateLeanBuildingDocument } from "../orchestrator/devctl.mjs";
+import { parseIndependentReview } from "../orchestrator/adapters.mjs";
 import { completeFromHumanMerge, contractDelta, contractManifest, createLeanState, evidenceKey, freezeContract, providerAttemptCount, providerPreflight, readyForHumanReview, readyForMergeEvidence, recordCleanup, recordHumanApprovalEvidence, recordProviderCall, reusableEvidence, reviewScope, routeReviewer, transitionLean, verifyExactCandidateMerge, verifyFinalCandidate } from "../orchestrator/lean-framework.mjs";
-import { appendEvidence, candidateEvidence, createReviewEvidencePackage, freezeCandidate, historicalReviewRetryEligibility, prepareReviewEvidenceTransport, recordCandidateCi, recordCandidateDone, recordCandidateHumanApproval, recordCandidateReadyForMerge, verifyCandidateStatus } from "../orchestrator/lean-evidence.mjs";
+import { appendEvidence, candidateEvidence, createReviewEvidencePackage, freezeCandidate, historicalReviewRetryEligibility, persistReviewerRawResponse, prepareReviewEvidenceTransport, recordCandidateCi, recordCandidateDone, recordCandidateHumanApproval, recordCandidateReadyForMerge, verifyCandidateStatus } from "../orchestrator/lean-evidence.mjs";
 import { acquireRunnerLock, assertIndependentReviewer, buildRepairContext, inspectRunnerLock, persistedFailureFallbackEligibility, postDispatchFallbackEligibility, reconcileReviewerSubstitutionEvidence, resolveReviewerForCandidate, reviewerProviderForTask, routedProviderCandidates, runLeanPipeline, taskPrompt } from "../orchestrator/lean-runner.mjs";
 import { candidateCheckPlan, qualificationKey, protocolRetryAllowed, readQualificationAttestation, reusableQualification, runParallelChecks, writeQualificationAttestation } from "../orchestrator/throughput.mjs";
 
 const spec = `# Objective\nShip one thing.\n## Scope\nIncluded.\n## Invariants\n### INV-001 Identity\nStable.\n## Scenarios\n### SCN-001 Create\nWorks.\n## Out of Scope\nNo UI.\n`;
 const validation = contractManifest(spec, "# Plan\nPlan", "version: 0.2.0");
+
+function temporaryGitRepo() {
+  const root = mkdtempSync(join(tmpdir(), "reviewer-raw-evidence-"));
+  execFileSync("git", ["init", "-q"], { cwd: root });
+  execFileSync("git", ["config", "user.email", "test@example.com"], { cwd: root });
+  execFileSync("git", ["config", "user.name", "Framework Test"], { cwd: root });
+  writeFileSync(join(root, "README.md"), "test\n");
+  execFileSync("git", ["add", "README.md"], { cwd: root });
+  execFileSync("git", ["commit", "-qm", "test"], { cwd: root });
+  return root;
+}
+
+test("qualification: reviewer raw response is persisted before schema parsing", () => {
+  const root = temporaryGitRepo();
+  const raw = JSON.stringify({ result: "PASS", summary: "verified", blocking_findings: [], optional_suggestions: [] });
+  const evidence = persistReviewerRawResponse(root, { specId: "SPEC-999", task: "REVIEW-001", provider: "grok", model: "test-model", invocationId: "inv-1", candidateSha: "candidate", packageDigest: "package", rawResponse: raw });
+  assert.equal(readFileSync(evidence.raw_response_path, "utf8"), raw);
+  assert.equal(parseIndependentReview(readFileSync(evidence.raw_response_path, "utf8"), "grok").result, "PASS");
+  assert.equal(JSON.parse(readFileSync(evidence.metadata_path, "utf8")).candidate_sha, "candidate");
+  assert.equal(statSync(evidence.raw_response_path).mode & 0o222, 0);
+  rmSync(root, { recursive: true, force: true });
+});
+
+test("qualification: malformed reviewer JSON is retained for deterministic recovery", () => {
+  const root = temporaryGitRepo();
+  const raw = "not-json-from-provider";
+  const evidence = persistReviewerRawResponse(root, { specId: "SPEC-999", task: "REVIEW-001", provider: "grok", candidateSha: "candidate", packageDigest: "package", rawResponse: raw });
+  assert.equal(readFileSync(evidence.raw_response_path, "utf8"), raw);
+  assert.throws(() => parseIndependentReview(raw, "grok"), /not valid JSON/);
+  rmSync(root, { recursive: true, force: true });
+});
+
+test("qualification: empty reviewer response is a transport failure", () => {
+  const root = temporaryGitRepo();
+  assert.throws(() => persistReviewerRawResponse(root, { specId: "SPEC-999", task: "REVIEW-001", provider: "grok", candidateSha: "candidate", packageDigest: "package", rawResponse: "" }), /REVIEW_TRANSPORT_FAILURE/);
+  rmSync(root, { recursive: true, force: true });
+});
+
+test("qualification: raw evidence binds candidate, package digest, and invocation metadata", () => {
+  const root = temporaryGitRepo();
+  const evidence = persistReviewerRawResponse(root, { specId: "SPEC-999", task: "REVIEW-001", provider: "grok", model: "grok-test", invocationId: "inv-42", timestamp: "2026-08-24T00:00:00.000Z", candidateSha: "candidate-sha", packageDigest: "package-digest", rawResponse: "{}" });
+  const metadata = JSON.parse(readFileSync(evidence.metadata_path, "utf8"));
+  assert.deepEqual({ provider: metadata.provider, model: metadata.model, invocation_id: metadata.invocation_id, timestamp: metadata.timestamp, candidate_sha: metadata.candidate_sha, evidence_package_digest: metadata.evidence_package_digest }, { provider: "grok", model: "grok-test", invocation_id: "inv-42", timestamp: "2026-08-24T00:00:00.000Z", candidate_sha: "candidate-sha", evidence_package_digest: "package-digest" });
+  rmSync(root, { recursive: true, force: true });
+});
+
+test("qualification: credentials are never persisted as reviewer raw evidence", () => {
+  const root = temporaryGitRepo();
+  assert.throws(() => persistReviewerRawResponse(root, { specId: "SPEC-999", task: "REVIEW-001", provider: "grok", candidateSha: "candidate", packageDigest: "package", rawResponse: "Authorization: Bearer secret-token" }), /credentials/);
+  rmSync(root, { recursive: true, force: true });
+});
 
 test("qualification: lifecycle has only four states and repair loop", () => {
   let state = createLeanState("SPEC-999", "a");

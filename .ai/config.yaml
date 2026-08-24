@@ -1,4 +1,4 @@
-version: 0.3.8
+version: 0.3.9
 repository_first: true
 max_parallel_workers: 6
 repair_attempts: 2
@@ -37,6 +37,9 @@ reviewer_evidence_transport:
   mode: inline_verified_json
   max_payload_bytes: 1000000
   truncation: forbidden
+  raw_response_persistence: immutable_before_parse
+  empty_response: REVIEW_TRANSPORT_FAILURE
+  credentials: forbidden
 risk_review:
   normal_max_risk: R2
   escalation_risks: [R3]

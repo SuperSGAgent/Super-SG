@@ -1,6 +1,6 @@
-# Lean Framework V0.3.8
+# Lean Framework V0.3.9
 
-Lean Framework V0.3.8 is the active repository-first development baseline. The source of truth is `.ai/config.yaml` with `version: 0.3.8`, together with the merged runtime under `.ai/orchestrator/`. Existing SPEC-001–008 artifacts remain readable as immutable historical evidence.
+Lean Framework V0.3.9 is the active repository-first development baseline. The source of truth is `.ai/config.yaml` with `version: 0.3.9`, together with the merged runtime under `.ai/orchestrator/`. Existing SPEC-001–010 artifacts remain readable as immutable historical evidence.
 
 Frozen-candidate reviewer resume is idempotent: an existing reviewer-substitution record is reused only when its task, original reviewer, actual implementer, reason, and resolved reviewer exactly match the executable resolution. Resume never rewrites tracked state after freeze; missing or conflicting substitution evidence fails closed.
 
@@ -20,7 +20,7 @@ V0.3 prepares the complete `spec.md`, `plan.md`, executable `tasks.yaml`, and DA
 
 After BUILD, deterministic checks are scheduled as a parallel group. The candidate is then frozen once, and CI plus the independent review are bound to the same exact SHA. Normal SPECs route BUILD to Qwen with Codex as the bounded fallback, and one final review to Codex. R3 or explicitly escalated work routes the review to Grok; reviewer/implementer identity is fail-closed.
 
-Provider output is validated locally. Invalid review protocol output receives at most one protocol retry; a second invalid response remains blocked and cannot consume an unbounded review budget. Repair prompts retain the failed check, blocker, relevant scope, candidate SHA, and prior attempt.
+Provider output is persisted before parsing for reviewer tasks. The immutable raw-response evidence records the provider, model, invocation identifier, timestamp, exact candidate SHA, Review Evidence Package digest, raw-response digest, and a credential-free raw response. Empty transport is recorded as `REVIEW_TRANSPORT_FAILURE` and never reaches the parser; malformed output remains retained for deterministic protocol recovery. Invalid review protocol output receives at most one protocol retry; a second invalid response remains blocked and cannot consume an unbounded review budget. Repair prompts retain the failed check, blocker, relevant scope, candidate SHA, and prior attempt.
 
 Post-merge closure can be run with `devctl candidate-close SPEC-NNN PR_NUMBER`. It verifies merged state, exact candidate HEAD, merge reachability from `origin/main`, appends DONE evidence from a detached candidate worktree, and performs no provider call or additional Human Approval. `devctl qualification-status` reports whether a framework qualification attestation remains reusable for the current framework SHA/config/validator binding.
 
@@ -51,7 +51,7 @@ Future SPECs persist only five files in their SPEC directory:
 - `state.json` — tracked lifecycle snapshot, Contract Freeze, pre-candidate provider calls, blockers, and event history.
 - `review.md` — tracked final-candidate Human Review package prepared before candidate freeze.
 
-Temporary diffs, raw provider responses, parser intermediates, worktrees, and transient diagnostics are ephemeral. Repository-root review diff files are not part of the V0.2 workflow.
+Temporary diffs, parser intermediates, worktrees, and transient diagnostics are ephemeral. Reviewer raw responses are retained only in immutable, credential-checked evidence files outside the candidate tree so a later deterministic protocol recovery can prove provenance. Repository-root review diff files are not part of the V0.2 workflow.
 
 SPEC-001 is immutable V0.1.1 legacy historical evidence. V0.2 does not migrate or rewrite its artifacts or state.
 

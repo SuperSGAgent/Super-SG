@@ -3,7 +3,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, u
 import { dirname, join, relative } from "node:path";
 import { createAdapters, parseIndependentReview } from "./adapters.mjs";
 import { appendEvent, providerAttemptCount, recordProviderCall, routeReviewerForRisk, transitionLean } from "./lean-framework.mjs";
-import { appendEvidence, candidateEvidence, createReviewEvidencePackage, freezeCandidate, historicalReviewRetryEligibility, prepareReviewEvidenceTransport } from "./lean-evidence.mjs";
+import { appendEvidence, candidateEvidence, createReviewEvidencePackage, freezeCandidate, historicalReviewRetryEligibility, persistReviewerRawResponse, prepareReviewEvidenceTransport } from "./lean-evidence.mjs";
 import { validateChangedPaths } from "./policy.mjs";
 import { candidateCheckPlan, protocolRetryAllowed } from "./throughput.mjs";
 
@@ -412,13 +412,36 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
     if (task.role.primary === "reviewer") {
       const reviewedHead = frozen.candidate_sha;
       const result = await adapter.run(task, taskPrompt(task, loaded, state, repoRoot, attempts, reviewPayload), repoRoot);
+      const rawResponse = result.raw_response ?? (result.stdout || null);
+      if (!rawResponse) {
+        appendEvidence(repoRoot, state.spec_id, frozen.candidate_sha, "REVIEW_TRANSPORT_FAILURE", {
+          task: task.id, provider, attempt: attempts, invocation_id: result.invocation_id ?? null,
+          candidate_sha: reviewedHead, package_digest: reviewPackage?.digest ?? null,
+          reason: "provider invocation returned no raw response before parser",
+        });
+        throw new Error(`REVIEW_TRANSPORT_FAILURE: ${provider} returned no raw response`);
+      }
+      let rawEvidence;
+      try {
+        rawEvidence = persistReviewerRawResponse(repoRoot, {
+          specId: state.spec_id, task: task.id, provider, model: process.env.XAI_MODEL ?? null,
+          invocationId: result.invocation_id ?? null, candidateSha: reviewedHead,
+          packageDigest: reviewPackage?.digest ?? null, rawResponse,
+        });
+      } catch (error) {
+        appendEvidence(repoRoot, state.spec_id, frozen.candidate_sha, "REVIEW_TRANSPORT_FAILURE", {
+          task: task.id, provider, attempt: attempts, invocation_id: result.invocation_id ?? null,
+          candidate_sha: reviewedHead, package_digest: reviewPackage?.digest ?? null, reason: error.message,
+        });
+        throw error;
+      }
       if (!result.ok) throw new Error(`${provider} provider failed: ${result.stderr || result.stdout}`);
       let report;
       try {
         report = parseIndependentReview(result.stdout, provider);
       } catch (error) {
         appendEvidence(repoRoot, state.spec_id, frozen.candidate_sha, "PROTOCOL_INVALID", {
-          task: task.id, provider, attempt: attempts, message: error.message,
+          task: task.id, provider, attempt: attempts, message: error.message, raw_evidence_id: rawEvidence.evidence_id,
           retry_allowed: protocolRetryAllowed(protocolInvalidAttempts, config.provider_protocol?.invalid_output_retries ?? 1),
         });
         throw new Error(`Provider protocol validation failed for ${provider}: ${error.message}`);
@@ -427,6 +450,7 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
         spec_id: state.spec_id, task: task.id, role: task.role.primary, provider,
         purpose: "independent review result", attempt: attempts, semantic_input_hash: state.semantic_input_digest,
         billable_dispatch: false, transport: "PASS", parse: "PASS", accepted_result: report.result,
+        raw_evidence_id: rawEvidence.evidence_id,
       };
       state = recordProviderCall(state, resultEvent);
       appendEvidence(repoRoot, state.spec_id, frozen.candidate_sha, "PROVIDER_CALL", resultEvent);
