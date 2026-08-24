@@ -1,0 +1,84 @@
+{
+  "version": "0.3.0",
+  "spec_id": "SPEC-011",
+  "lifecycle": "BUILDING",
+  "gate": null,
+  "current_blocker": {
+    "code": "BLOCKED_PIPELINE_EXECUTION",
+    "message": "Lean execution must run on feature/SPEC-011-shortlist-persistence",
+    "detected_at": "2026-08-24T15:26:17.099Z"
+  },
+  "head_sha": "15f0c57d357ec8ca77ec0ecebe15824adb57dacf",
+  "semantic_input_digest": "5f98e6f82f6ab651dcd2cf8a2bb456afd45937a1a0bbef19ee77f77d3f5a28af",
+  "contract_freeze": {
+    "decision": "APPROVED",
+    "actor": "Rookie Kuo",
+    "authority": "Product Owner",
+    "timestamp": "2026-08-24T23:24:00+08:00",
+    "semantic_input_digest": "5f98e6f82f6ab651dcd2cf8a2bb456afd45937a1a0bbef19ee77f77d3f5a28af",
+    "manifest": {
+      "invariants": [
+        "INV-001",
+        "INV-002",
+        "INV-003",
+        "INV-004",
+        "INV-005",
+        "INV-006",
+        "INV-007",
+        "INV-008",
+        "INV-009",
+        "INV-010",
+        "INV-011",
+        "INV-012",
+        "INV-013"
+      ],
+      "scenarios": [
+        "SCN-001",
+        "SCN-002",
+        "SCN-003",
+        "SCN-004",
+        "SCN-005",
+        "SCN-006",
+        "SCN-007",
+        "SCN-008",
+        "SCN-009",
+        "SCN-010",
+        "SCN-011",
+        "SCN-012"
+      ],
+      "non_goals_present": true,
+      "plan_ready": true,
+      "executable_dag_present": true,
+      "spec_hash": "af0f2d361ad1192e13df4f5cf5e58d22ee4f9d4d8495c7ddd54e9b7873ee6c43",
+      "plan_hash": "1d06a4a1137eaf5664edd2ca7d40136673e08d3f0a4fbdcd2db276192e96ddf6",
+      "tasks_hash": "bd144dd970b80345b4925e9e26894b93ef69db7d723468a7cc982b4093cb0b7d"
+    }
+  },
+  "evidence": {},
+  "provider_calls": [],
+  "events": [
+    {
+      "id": "977a416d-08f7-4123-9cb1-ced98a1d8d39",
+      "at": "2026-08-24T15:23:12.730Z",
+      "type": "SPEC_INITIALIZED"
+    },
+    {
+      "id": "human-contract-freeze-spec-011",
+      "at": "2026-08-24T23:22:07+08:00",
+      "type": "HUMAN_CONTRACT_FREEZE",
+      "from": "PLANNING",
+      "to": "BUILDING",
+      "actor": "Rookie Kuo",
+      "authority": "Product Owner",
+      "semantic_input_digest": "5f98e6f82f6ab651dcd2cf8a2bb456afd45937a1a0bbef19ee77f77d3f5a28af"
+    },
+    {
+      "id": "9cc3f5ad-727c-4c61-8c5a-65696eb930be",
+      "at": "2026-08-24T15:26:17.099Z",
+      "type": "PIPELINE_EXECUTION_BLOCKED",
+      "message": "Lean execution must run on feature/SPEC-011-shortlist-persistence"
+    }
+  ],
+  "merge": null,
+  "cleanup": []
+}
