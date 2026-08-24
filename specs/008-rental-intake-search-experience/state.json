@@ -4,9 +4,9 @@
   "lifecycle": "BUILDING",
   "gate": null,
   "current_blocker": {
-    "code": "BLOCKED_PIPELINE_EXECUTION",
-    "message": "qwen provider failed: Warning: Tool \"run_shell_command\" requires user approval but cannot execute in non-interactive mode.\nTo enable automatic tool execution, use the -y flag (YOLO mode):\nExample: qwen -p 'your prompt' -y\n\nReached max session turns for this session. Increase the number of turns by specifying maxSessionTurns in settings.json.",
-    "detected_at": "2026-08-24T04:23:12.029Z"
+    "code": "BLOCKED_FALLBACK_CAPABILITY",
+    "message": "Codex fallback after Qwen dispatch failure is not executable under current frozen Framework without a Framework change",
+    "detected_at": "2026-08-24T04:26:05.187Z"
   },
   "head_sha": "f1c316ece1d671b72018df641f0fb191667697d7",
   "semantic_input_digest": "ebf8fa164b29fd9eb5a35980e111c23420ba2652fcbfc990138d4edc0f055425",
@@ -71,6 +71,16 @@
       },
       "redispatch_required": true,
       "redispatch_performed": false
+    },
+    "fallback_decision": {
+      "authorized": true,
+      "result": "BLOCKED_FRAMEWORK_CAPABILITY",
+      "requested_provider": "codex",
+      "primary_provider": "qwen",
+      "reason": "V0.3.1 executable fallback is preflight-only; it does not authorize fallback after a dispatched provider failure",
+      "qwen_calls": 3,
+      "codex_calls": 0,
+      "grok_calls": 0
     }
   },
   "provider_calls": [
@@ -213,6 +223,15 @@
       "at": "2026-08-24T04:23:12.029Z",
       "type": "PIPELINE_EXECUTION_BLOCKED",
       "message": "qwen provider failed: Warning: Tool \"run_shell_command\" requires user approval but cannot execute in non-interactive mode.\nTo enable automatic tool execution, use the -y flag (YOLO mode):\nExample: qwen -p 'your prompt' -y\n\nReached max session turns for this session. Increase the number of turns by specifying maxSessionTurns in settings.json."
+    },
+    {
+      "id": "5192e767-914e-4b46-afb3-a093a203a1be",
+      "at": "2026-08-24T04:26:05.191Z",
+      "type": "FALLBACK_REQUESTED_BLOCKED",
+      "task": "BUILD-001",
+      "primary": "qwen",
+      "fallback": "codex",
+      "reason": "post-dispatch fallback is not supported by frozen V0.3.1 runner"
     }
   ],
   "merge": null,
