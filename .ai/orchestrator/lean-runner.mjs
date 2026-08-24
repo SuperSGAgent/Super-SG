@@ -134,6 +134,12 @@ function defaultPreflight(adapter, task) {
   if (!health.cli || !health.authenticated) throw new Error(`${task.id} provider preflight failed: ${health.detail}`);
 }
 
+export function routedProviderCandidates(task, models, config) {
+  if (task.role.primary === "reviewer") return [reviewerProviderForTask(task, models, config)];
+  const route = models.role_router[task.role.primary] ?? {};
+  return [route.primary, route.fallback].filter(Boolean);
+}
+
 function createTaskWorktree(repoRoot, root, document, task, provider, attempt) {
   const suffix = `${process.pid}-${Date.now()}`;
   const branch = `task/${document.feature.id}-${task.id}-${provider}-${attempt}-${suffix}`;
@@ -190,10 +196,10 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
       return { state, dispatched: false, next: null };
     }
     const task = loaded.document.tasks.find((candidate) => candidate.id === taskId);
-    const provider = task.role.primary === "reviewer"
-      ? reviewerProviderForTask(task, models, config)
-      : models.role_router[task.role.primary]?.primary;
-    if (!provider || !providers.providers[provider]) throw new Error(`${task.id} has no configured provider`);
+    const candidates = routedProviderCandidates(task, models, config);
+    if (!candidates.length) throw new Error(`${task.id} has no configured provider route`);
+    let provider = candidates[0];
+    let adapter;
     if (task.role.primary === "reviewer") {
       assertIndependentReviewer(state, provider);
     }
@@ -222,8 +228,18 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
       state.evidence = { ...state.evidence, integrated_tasks: [...new Set([...(state.evidence.integrated_tasks ?? []), task.id])], independent_review: acceptedReview.payload };
       return { state, dispatched: false, reused: true, task: task.id, provider: acceptedReview.payload.provider, result: "PASS" };
     }
-    const adapter = (hooks.createAdapters ?? createAdapters)(providers.providers)[provider];
-    (hooks.preflight ?? defaultPreflight)(adapter, task);
+    const adapters = (hooks.createAdapters ?? createAdapters)(providers.providers);
+    let preflightError;
+    for (const candidate of candidates) {
+      if (!providers.providers[candidate] || !adapters[candidate]) continue;
+      try {
+        (hooks.preflight ?? defaultPreflight)(adapters[candidate], task);
+        provider = candidate;
+        adapter = adapters[candidate];
+        break;
+      } catch (error) { preflightError = error; }
+    }
+    if (!adapter) throw preflightError ?? new Error(`${task.id} has no healthy routed provider`);
     const attempts = task.role.primary === "reviewer"
       ? providerAttemptCount(state, priorEvidence, task.id)
       : state.provider_calls.filter((event) => event.task === task.id && event.billable_dispatch).length;
