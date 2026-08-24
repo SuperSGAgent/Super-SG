@@ -1,4 +1,4 @@
-version: 0.3.7
+version: 0.3.8
 repository_first: true
 max_parallel_workers: 6
 repair_attempts: 2
@@ -29,6 +29,10 @@ candidate_workflow:
   post_merge_closure: automatic_verification_only
 provider_protocol:
   invalid_output_retries: 1
+repair_accounting:
+  counters: [provider_attempts, runtime_recoveries, semantic_repair_cycles]
+  semantic_repair_requires_red_regression_gate: true
+  runtime_failure_without_candidate_does_not_consume_semantic_repair_cycle: true
 reviewer_evidence_transport:
   mode: inline_verified_json
   max_payload_bytes: 1000000
