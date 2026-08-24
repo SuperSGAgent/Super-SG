@@ -3,7 +3,11 @@
   "spec_id": "SPEC-009",
   "lifecycle": "BUILDING",
   "gate": null,
-  "current_blocker": null,
+  "current_blocker": {
+    "code": "BLOCKED_PIPELINE_EXECUTION",
+    "message": "qwen provider failed: Run aborted: tool-call budget of 50 exceeded (--max-tool-calls); observed 51.",
+    "detected_at": "2026-08-24T10:38:33.383Z"
+  },
   "head_sha": "9a98e958bdf6a87454c6d35cbefa825853ff0c89",
   "semantic_input_digest": "581f927371718b881c786af81e67b7f0abc5af51217fb95056e34af6062a677a",
   "contract_freeze": {
@@ -12,8 +16,40 @@
     "timestamp": "2026-08-24T10:28:13Z",
     "semantic_input_digest": "581f927371718b881c786af81e67b7f0abc5af51217fb95056e34af6062a677a",
     "manifest": {
-      "invariants": ["INV-001", "INV-002", "INV-003", "INV-004", "INV-005", "INV-006", "INV-007", "INV-008", "INV-009", "INV-010", "INV-011", "INV-012", "INV-013", "INV-014", "INV-015", "INV-016"],
-      "scenarios": ["SCN-001", "SCN-002", "SCN-003", "SCN-004", "SCN-005", "SCN-006", "SCN-007", "SCN-008", "SCN-009", "SCN-010", "SCN-011", "SCN-012", "SCN-013", "SCN-014"],
+      "invariants": [
+        "INV-001",
+        "INV-002",
+        "INV-003",
+        "INV-004",
+        "INV-005",
+        "INV-006",
+        "INV-007",
+        "INV-008",
+        "INV-009",
+        "INV-010",
+        "INV-011",
+        "INV-012",
+        "INV-013",
+        "INV-014",
+        "INV-015",
+        "INV-016"
+      ],
+      "scenarios": [
+        "SCN-001",
+        "SCN-002",
+        "SCN-003",
+        "SCN-004",
+        "SCN-005",
+        "SCN-006",
+        "SCN-007",
+        "SCN-008",
+        "SCN-009",
+        "SCN-010",
+        "SCN-011",
+        "SCN-012",
+        "SCN-013",
+        "SCN-014"
+      ],
       "non_goals_present": true,
       "plan_ready": true,
       "executable_dag_present": true,
@@ -25,7 +61,39 @@
   "evidence": {
     "integrated_tasks": []
   },
-  "provider_calls": [],
+  "provider_calls": [
+    {
+      "call_id": "6136c5f1-c2e8-43ac-8cf1-6360bb6bd66d",
+      "timestamp": "2026-08-24T10:30:24.101Z",
+      "spec_id": "SPEC-009",
+      "task": "BUILD-001",
+      "role": "frontend",
+      "provider": "qwen",
+      "purpose": "implementation",
+      "attempt": 0,
+      "semantic_input_hash": "581f927371718b881c786af81e67b7f0abc5af51217fb95056e34af6062a677a",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING"
+    },
+    {
+      "call_id": "865f1045-6bab-4945-b7d0-2a93fe9ec7c4",
+      "timestamp": "2026-08-24T10:38:33.348Z",
+      "spec_id": "SPEC-009",
+      "task": "BUILD-001",
+      "role": "frontend",
+      "provider": "qwen",
+      "purpose": "implementation result",
+      "attempt": 0,
+      "semantic_input_hash": "581f927371718b881c786af81e67b7f0abc5af51217fb95056e34af6062a677a",
+      "billable_dispatch": false,
+      "transport": "FAILED",
+      "parse": "NOT_APPLICABLE",
+      "accepted_result": "BLOCKED",
+      "failure": "qwen provider failed: Run aborted: tool-call budget of 50 exceeded (--max-tool-calls); observed 51."
+    }
+  ],
   "events": [
     {
       "id": "5f7064ea-648c-41bb-aca0-c9eadb4148d4",
@@ -39,6 +107,30 @@
       "actor": "Human",
       "authority": "Product Owner",
       "semantic_input_digest": "581f927371718b881c786af81e67b7f0abc5af51217fb95056e34af6062a677a"
+    },
+    {
+      "id": "6c8cd042-53b0-4e09-a2d1-d1ab8d104e0a",
+      "at": "2026-08-24T10:30:24.101Z",
+      "type": "TASK_DISPATCHED",
+      "task": "BUILD-001",
+      "provider": "qwen",
+      "attempt": 0
+    },
+    {
+      "id": "e80f7bc5-16ae-4dab-9fe8-e8817c74aed5",
+      "at": "2026-08-24T10:38:33.348Z",
+      "type": "PRIMARY_PROVIDER_FAILED",
+      "task": "BUILD-001",
+      "provider": "qwen",
+      "attempt": 0,
+      "message": "qwen provider failed: Run aborted: tool-call budget of 50 exceeded (--max-tool-calls); observed 51.",
+      "fallback_eligible": false
+    },
+    {
+      "id": "3ca4b03a-7003-4c9b-9132-435119ae5e49",
+      "at": "2026-08-24T10:38:33.383Z",
+      "type": "PIPELINE_EXECUTION_BLOCKED",
+      "message": "qwen provider failed: Run aborted: tool-call budget of 50 exceeded (--max-tool-calls); observed 51."
     }
   ],
   "merge": null,
