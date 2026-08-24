@@ -1,4 +1,4 @@
-version: 0.3.9
+version: 0.3.10
 repository_first: true
 max_parallel_workers: 6
 repair_attempts: 2

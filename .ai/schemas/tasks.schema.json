@@ -36,6 +36,7 @@
             "properties": {
               "mode": {"enum": ["automated", "human_gated"]},
               "timeout_minutes": {"type": "integer", "minimum": 1, "maximum": 120},
+              "max_tool_calls": {"type": "integer", "minimum": 1, "maximum": 100},
               "database_mutating": {"type": "boolean"}
             }
           },
