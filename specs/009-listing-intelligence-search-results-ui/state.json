@@ -1,7 +1,7 @@
 {
   "version": "0.3.0",
   "spec_id": "SPEC-009",
-  "lifecycle": "BUILDING",
+  "lifecycle": "REVIEW",
   "gate": null,
   "current_blocker": null,
   "head_sha": "c942daab4354fe8774b4daa5bdcbc712dccb0b49",
@@ -55,7 +55,9 @@
     }
   },
   "evidence": {
-    "integrated_tasks": ["BUILD-001"],
+    "integrated_tasks": [
+      "BUILD-001"
+    ],
     "build_retry_authorization": {
       "id": "d3a733a4-8822-4ecc-ad45-867f0d88be71",
       "approved": true,
@@ -254,7 +256,13 @@
         "24fd1cbc7f7811a280424d580b816d7797151256"
       ],
       "provider_dispatch": false,
-      "scope": ["INV-007", "SCN-004", "INV-013", "SCN-011", "INV-014"],
+      "scope": [
+        "INV-007",
+        "SCN-004",
+        "INV-013",
+        "SCN-011",
+        "INV-014"
+      ],
       "acceptance": "real production evaluator/results regression tests GREEN",
       "status": "IMPLEMENTED_VALIDATED"
     },
@@ -270,7 +278,11 @@
       "recorded_before_fix": true
     },
     "repair_accounting_after_final_product_repair": {
-      "provider_attempts": {"qwen": 5, "codex": 2, "grok": 0},
+      "provider_attempts": {
+        "qwen": 5,
+        "codex": 2,
+        "grok": 0
+      },
       "runtime_recoveries": 1,
       "semantic_repair_cycles": 3,
       "new_provider_call": false
@@ -723,7 +735,31 @@
       "base_frozen_candidate": "9af15a956e84842aee98dbee5805e5831240042f",
       "provider_dispatch": false,
       "real_regression_tests": "3/3 PASS",
-      "scope": ["INV-007", "SCN-004", "INV-013", "SCN-011", "INV-014"]
+      "scope": [
+        "INV-007",
+        "SCN-004",
+        "INV-013",
+        "SCN-011",
+        "INV-014"
+      ]
+    },
+    {
+      "id": "b0359261-17f3-4a15-a120-d611666e63a5",
+      "at": "2026-08-24T12:35:45.347Z",
+      "type": "REVIEWER_ROUTE_SUBSTITUTED",
+      "task": "REVIEW-001",
+      "original_reviewer": "codex",
+      "actual_implementer": "codex",
+      "substitution_reason": "normal reviewer provider implemented the candidate via bounded fallback",
+      "resolved_reviewer": "grok"
+    },
+    {
+      "id": "a12d6a8c-920e-4706-800b-d09e80e0f180",
+      "at": "2026-08-24T12:35:45.347Z",
+      "type": "LIFECYCLE_TRANSITION",
+      "from": "BUILDING",
+      "to": "REVIEW",
+      "reason": "FINAL_CANDIDATE_PREPARED"
     }
   ],
   "merge": null,
