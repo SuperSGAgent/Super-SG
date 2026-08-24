@@ -1,0 +1,46 @@
+{
+  "version": "0.3.0",
+  "spec_id": "SPEC-009",
+  "lifecycle": "BUILDING",
+  "gate": null,
+  "current_blocker": null,
+  "head_sha": "9a98e958bdf6a87454c6d35cbefa825853ff0c89",
+  "semantic_input_digest": "581f927371718b881c786af81e67b7f0abc5af51217fb95056e34af6062a677a",
+  "contract_freeze": {
+    "actor": "Human",
+    "authority": "Product Owner",
+    "timestamp": "2026-08-24T10:28:13Z",
+    "semantic_input_digest": "581f927371718b881c786af81e67b7f0abc5af51217fb95056e34af6062a677a",
+    "manifest": {
+      "invariants": ["INV-001", "INV-002", "INV-003", "INV-004", "INV-005", "INV-006", "INV-007", "INV-008", "INV-009", "INV-010", "INV-011", "INV-012", "INV-013", "INV-014", "INV-015", "INV-016"],
+      "scenarios": ["SCN-001", "SCN-002", "SCN-003", "SCN-004", "SCN-005", "SCN-006", "SCN-007", "SCN-008", "SCN-009", "SCN-010", "SCN-011", "SCN-012", "SCN-013", "SCN-014"],
+      "non_goals_present": true,
+      "plan_ready": true,
+      "executable_dag_present": true,
+      "spec_hash": "c122349741491e6c3fcd5cddfd4f8fc2d2fd44f7991abde1790caa50e150ce19",
+      "plan_hash": "2945b16ed461835bed37f52449aebf3a0dd2e36a01b5860eedbbafc92870c6d4",
+      "tasks_hash": "4b02cc3481ffcf1966e800e367526ecb5bfb82ea489079322deb26b213e0f9cf"
+    }
+  },
+  "evidence": {
+    "integrated_tasks": []
+  },
+  "provider_calls": [],
+  "events": [
+    {
+      "id": "5f7064ea-648c-41bb-aca0-c9eadb4148d4",
+      "at": "2026-08-24T10:26:58.145Z",
+      "type": "SPEC_INITIALIZED"
+    },
+    {
+      "id": "afb6b06d-a968-4112-804f-9fcef987675d",
+      "at": "2026-08-24T10:28:13Z",
+      "type": "HUMAN_CONTRACT_FREEZE",
+      "actor": "Human",
+      "authority": "Product Owner",
+      "semantic_input_digest": "581f927371718b881c786af81e67b7f0abc5af51217fb95056e34af6062a677a"
+    }
+  ],
+  "merge": null,
+  "cleanup": []
+}
