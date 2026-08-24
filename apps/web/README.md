@@ -16,6 +16,15 @@ bun dev
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
+The Rental Intake search uses the backend when these local environment variables are configured:
+
+```bash
+NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000
+NEXT_PUBLIC_API_TOKEN=<development JWT with listing:search permission>
+```
+
+The Intake-to-Results path currently sends budget, bedroom, and move-in constraints to `POST /api/v1/listings/search`. Direct access to the results page still shows the deterministic mock dataset.
+
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.

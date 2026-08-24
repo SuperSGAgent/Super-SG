@@ -34,6 +34,7 @@ import type {
   SortMode,
   StatusFilter,
 } from "@/lib/listing-types";
+import { loadSearchSession, type SearchSession } from "@/lib/search-api";
 
 const SORT_LABELS: Record<SortMode, string> = {
   recommended: "Recommended",
@@ -199,13 +200,21 @@ export function ListingResults() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [sortMode, setSortMode] = useState<SortMode>("recommended");
   const [shortlist, setShortlist] = useState<Set<string>>(new Set());
+  const [searchSession] = useState<SearchSession | null>(() => (
+    typeof window === "undefined" ? null : loadSearchSession()
+  ));
+
+  const sourceListings = searchSession?.listings ?? MOCK_LISTINGS;
+  const sourceConstraints = searchSession?.constraints ?? MOCK_CONSTRAINTS;
 
   const allEvaluations = useMemo(
-    () => evaluateAllListings(MOCK_LISTINGS, MOCK_CONSTRAINTS),
-    [],
+    () => searchSession
+      ? new Map(searchSession.evaluations.map((evaluation) => [evaluation.listingId, evaluation]))
+      : evaluateAllListings(sourceListings, sourceConstraints),
+    [searchSession, sourceConstraints, sourceListings],
   );
 
-  const duplicateGroups = useMemo(() => groupDuplicates(MOCK_LISTINGS), []);
+  const duplicateGroups = useMemo(() => groupDuplicates(sourceListings), [sourceListings]);
 
   const duplicateGroupMap = useMemo(() => {
     const map = new Map<string, DuplicateGroup>();
@@ -226,8 +235,8 @@ export function ListingResults() {
   }, [duplicateGroups]);
 
   const deduplicatedListings = useMemo(
-    () => MOCK_LISTINGS.filter((l) => representativeIds.has(l.id)),
-    [representativeIds],
+    () => sourceListings.filter((l) => representativeIds.has(l.id)),
+    [representativeIds, sourceListings],
   );
 
   const noViableListings = useMemo(
@@ -363,7 +372,7 @@ export function ListingResults() {
             </CardHeader>
             <CardContent>
               <div className="flex flex-wrap gap-2">
-                {MOCK_CONSTRAINTS.map((c) => (
+                {sourceConstraints.map((c) => (
                   <Badge key={c.kind} variant={c.strength === "hard" ? "default" : "outline"}>
                     {c.label}: {c.value}
                     {c.strength === "soft" && " (preference)"}

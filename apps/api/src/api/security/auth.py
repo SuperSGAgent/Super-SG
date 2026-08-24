@@ -97,3 +97,12 @@ def authorize_listing_screening(
             detail={"code": "AUTH.SCREENING_FORBIDDEN"},
         )
     return principal
+
+
+def authorize_listing_search(
+    principal: Annotated[AuthenticatedPrincipal, Depends(verify_access_token)],
+) -> AuthenticatedPrincipal:
+    required = settings.LISTING_SEARCH_PERMISSION.strip()
+    if not required or required not in _permissions(principal.claims):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail={"code": "AUTH.SEARCH_FORBIDDEN"})
+    return principal
