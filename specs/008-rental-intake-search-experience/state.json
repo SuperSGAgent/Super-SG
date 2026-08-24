@@ -3,11 +3,7 @@
   "spec_id": "SPEC-008",
   "lifecycle": "BUILDING",
   "gate": null,
-  "current_blocker": {
-    "code": "BLOCKED_PIPELINE_EXECUTION",
-    "message": "Tracked working tree must be clean before Lean execution",
-    "detected_at": "2026-08-24T03:33:48.426Z"
-  },
+  "current_blocker": null,
   "head_sha": "f1c316ece1d671b72018df641f0fb191667697d7",
   "semantic_input_digest": "ebf8fa164b29fd9eb5a35980e111c23420ba2652fcbfc990138d4edc0f055425",
   "contract_freeze": {
@@ -55,7 +51,24 @@
       "tasks_hash": "3732b2617b97a9e2527bc93128279b049b5bad90af1dd88f106e926e5495c0e3"
     }
   },
-  "evidence": {},
+  "evidence": {
+    "orphan_recovery": {
+      "result": "RECOVERED_NO_DISPATCH",
+      "approved": true,
+      "reason": "stale/orphaned SPEC-008 dispatch; PID 73387 absent beyond provider timeout",
+      "original_pid": 73387,
+      "original_lock": "specs/008-rental-intake-search-experience/state.json.runner.lock.stale.1787544023161",
+      "worktree": ".ai/worktrees/SPEC-008/build-001-qwen-73387-1787542435956",
+      "pending_provider_calls_preserved": 2,
+      "provider_calls_after_recovery": {
+        "Codex": 0,
+        "Qwen": 2,
+        "Grok": 0
+      },
+      "redispatch_required": true,
+      "redispatch_performed": false
+    }
+  },
   "provider_calls": [
     {
       "call_id": "94d958ac-0cd2-45f5-9709-98247cff0372",
@@ -66,6 +79,21 @@
       "provider": "qwen",
       "purpose": "implementation",
       "attempt": 0,
+      "semantic_input_hash": "ebf8fa164b29fd9eb5a35980e111c23420ba2652fcbfc990138d4edc0f055425",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING"
+    },
+    {
+      "call_id": "499e6438-ea24-48c0-a046-977daab11e37",
+      "timestamp": "2026-08-24T03:33:55.956Z",
+      "spec_id": "SPEC-008",
+      "task": "BUILD-001",
+      "role": "frontend",
+      "provider": "qwen",
+      "purpose": "implementation",
+      "attempt": 1,
       "semantic_input_hash": "ebf8fa164b29fd9eb5a35980e111c23420ba2652fcbfc990138d4edc0f055425",
       "billable_dispatch": true,
       "transport": "DISPATCHED",
@@ -108,6 +136,50 @@
       "at": "2026-08-24T03:33:48.426Z",
       "type": "PIPELINE_EXECUTION_BLOCKED",
       "message": "Tracked working tree must be clean before Lean execution"
+    },
+    {
+      "id": "a8a303a0-ac89-4af4-8e39-0dc0b2f9359b",
+      "at": "2026-08-24T03:33:55.956Z",
+      "type": "TASK_DISPATCHED",
+      "task": "BUILD-001",
+      "provider": "qwen",
+      "attempt": 1
+    },
+    {
+      "id": "a76e1fa3-9823-4cc1-a143-4540133eb3b6",
+      "at": "2026-08-24T04:00:23.161Z",
+      "type": "STALE_RUNNER_LOCK_RECOVERED",
+      "feature": "SPEC-008",
+      "stale_lock": "specs/008-rental-intake-search-experience/state.json.runner.lock.stale.1787544023161",
+      "prior_lock": {
+        "pid": 73387,
+        "feature_id": "SPEC-008",
+        "acquired_at": "2026-08-24T03:33:55.908Z"
+      },
+      "pending_dispatches": [
+        {
+          "task": "BUILD-001",
+          "provider": "qwen",
+          "attempt": 0
+        },
+        {
+          "task": "BUILD-001",
+          "provider": "qwen",
+          "attempt": 1
+        }
+      ]
+    },
+    {
+      "id": "5549dfb8-bda8-4cf2-80f1-485f2cc4972a",
+      "at": "2026-08-24T04:00:23.165Z",
+      "type": "ORPHAN_RECOVERY_READY_FOR_REDISPATCH",
+      "task": "BUILD-001",
+      "provider_calls": {
+        "Codex": 0,
+        "Qwen": 2,
+        "Grok": 0
+      },
+      "redispatch": false
     }
   ],
   "merge": null,
