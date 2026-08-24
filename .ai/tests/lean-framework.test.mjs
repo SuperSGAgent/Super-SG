@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { execFileSync } from "node:child_process";
-import { closeSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import YAML from "yaml";
 import { loadFeatureDocument, leanResumePlan, validateLeanBuildingDocument } from "../orchestrator/devctl.mjs";
 import { completeFromHumanMerge, contractDelta, contractManifest, createLeanState, evidenceKey, freezeContract, providerAttemptCount, providerPreflight, readyForHumanReview, readyForMergeEvidence, recordCleanup, recordHumanApprovalEvidence, recordProviderCall, reusableEvidence, reviewScope, routeReviewer, transitionLean, verifyExactCandidateMerge, verifyFinalCandidate } from "../orchestrator/lean-framework.mjs";
-import { appendEvidence, candidateEvidence, createReviewEvidencePackage, freezeCandidate, historicalReviewRetryEligibility, recordCandidateCi, recordCandidateDone, recordCandidateHumanApproval, recordCandidateReadyForMerge, verifyCandidateStatus } from "../orchestrator/lean-evidence.mjs";
-import { acquireRunnerLock, assertIndependentReviewer, buildRepairContext, inspectRunnerLock, persistedFailureFallbackEligibility, postDispatchFallbackEligibility, resolveReviewerForCandidate, reviewerProviderForTask, routedProviderCandidates, runLeanPipeline } from "../orchestrator/lean-runner.mjs";
+import { appendEvidence, candidateEvidence, createReviewEvidencePackage, freezeCandidate, historicalReviewRetryEligibility, prepareReviewEvidenceTransport, recordCandidateCi, recordCandidateDone, recordCandidateHumanApproval, recordCandidateReadyForMerge, verifyCandidateStatus } from "../orchestrator/lean-evidence.mjs";
+import { acquireRunnerLock, assertIndependentReviewer, buildRepairContext, inspectRunnerLock, persistedFailureFallbackEligibility, postDispatchFallbackEligibility, resolveReviewerForCandidate, reviewerProviderForTask, routedProviderCandidates, runLeanPipeline, taskPrompt } from "../orchestrator/lean-runner.mjs";
 import { candidateCheckPlan, qualificationKey, protocolRetryAllowed, readQualificationAttestation, reusableQualification, runParallelChecks, writeQualificationAttestation } from "../orchestrator/throughput.mjs";
 
 const spec = `# Objective\nShip one thing.\n## Scope\nIncluded.\n## Invariants\n### INV-001 Identity\nStable.\n## Scenarios\n### SCN-001 Create\nWorks.\n## Out of Scope\nNo UI.\n`;
@@ -229,6 +229,48 @@ test("qualification: review evidence package is exact, hashed, immutable, and pr
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
+test("qualification: remote reviewer receives complete verified package content without a local path", () => {
+  const root = mkdtempSync(join(tmpdir(), "lean-review-transport-"));
+  const git = (args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+  try {
+    git(["init", "-b", "feature/SPEC-999-transport"]);
+    git(["config", "user.name", "Framework Smoke"]); git(["config", "user.email", "framework@example.invalid"]);
+    writeFileSync(join(root, "base.txt"), "base\n"); git(["add", "."]); git(["commit", "-m", "base"]);
+    writeFileSync(join(root, "candidate.txt"), "immutable candidate\n"); git(["add", "."]); git(["commit", "-m", "candidate"]);
+    const state = { ...createLeanState("SPEC-999"), lifecycle: "REVIEW", semantic_input_digest: "digest", contract_freeze: { manifest: { invariants: ["INV-001"], scenarios: ["SCN-001"] } } };
+    const frozen = freezeCandidate(root, state, "REVIEW-001", "2026-08-23T00:00:00Z");
+    const packageInfo = createReviewEvidencePackage(root, state, { candidateSha: frozen.candidate_sha, validationResults: [{ type: "CI", result: "PASS", head_sha: frozen.candidate_sha }] });
+    const payload = prepareReviewEvidenceTransport(packageInfo, { candidateSha: frozen.candidate_sha, maxPayloadBytes: 100_000 });
+    assert.equal(payload.transport, "inline_verified_json");
+    assert.equal(JSON.parse(payload.payload).candidate_files["candidate.txt"], "immutable candidate\n");
+    const task = { id: "REVIEW-001", title: "review", type: "review", role: { primary: "reviewer" }, scope: { allowed: [], forbidden: [] }, execution: { timeout_minutes: 1 } };
+    const loaded = { document: { feature: { spec: "base.txt", plan: "base.txt" } } };
+    const prompt = taskPrompt(task, loaded, state, root, 0, payload);
+    assert.match(prompt, /<review_evidence_package_json>/);
+    assert.match(prompt, /immutable candidate/);
+    assert.doesNotMatch(prompt, new RegExp(packageInfo.path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("qualification: evidence transport fails closed on corruption, candidate drift, writable input, or oversize payload", () => {
+  const root = mkdtempSync(join(tmpdir(), "lean-review-transport-blocked-"));
+  const git = (args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+  try {
+    git(["init", "-b", "feature/SPEC-999-transport-blocked"]);
+    git(["config", "user.name", "Framework Smoke"]); git(["config", "user.email", "framework@example.invalid"]);
+    writeFileSync(join(root, "candidate.txt"), "candidate\n"); git(["add", "."]); git(["commit", "-m", "candidate"]);
+    const state = { ...createLeanState("SPEC-999"), lifecycle: "REVIEW", semantic_input_digest: "digest", contract_freeze: { manifest: { invariants: ["INV-001"], scenarios: ["SCN-001"] } } };
+    const frozen = freezeCandidate(root, state, "REVIEW-001");
+    const packageInfo = createReviewEvidencePackage(root, state, { candidateSha: frozen.candidate_sha });
+    assert.throws(() => prepareReviewEvidenceTransport(packageInfo, { candidateSha: "different", maxPayloadBytes: 100_000 }), /BLOCKED_EVIDENCE_TRANSPORT.*candidate SHA/);
+    assert.throws(() => prepareReviewEvidenceTransport(packageInfo, { candidateSha: frozen.candidate_sha, maxPayloadBytes: 1 }), /BLOCKED_EVIDENCE_TRANSPORT.*truncation is forbidden/);
+    chmodSync(packageInfo.path, 0o644);
+    assert.throws(() => prepareReviewEvidenceTransport(packageInfo, { candidateSha: frozen.candidate_sha, maxPayloadBytes: 100_000 }), /BLOCKED_EVIDENCE_TRANSPORT.*writable/);
+    chmodSync(packageInfo.path, 0o444);
+    assert.throws(() => prepareReviewEvidenceTransport({ ...packageInfo, digest: "corrupt" }, { candidateSha: frozen.candidate_sha, maxPayloadBytes: 100_000 }), /BLOCKED_EVIDENCE_TRANSPORT.*digest/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test("qualification: evidence-only review retry requires unchanged candidate, same reviewer, and one Human authorization", () => {
   const records = [{ type: "INDEPENDENT_REVIEW", payload: { result: "BLOCKED_UNVERIFIABLE", head_sha: "candidate", provider: "grok" } }];
   const authorization = { approved: true, actor: "Human", reason: "make immutable evidence available" };
@@ -337,7 +379,7 @@ test("qualification: formal future-SPEC resume dispatches and integrates the nex
   };
   try {
     let loaded = loadFeatureDocument("SPEC-999", root);
-    const result = await runLeanPipeline({ repoRoot: root, aiRoot, loaded, plan: leanResumePlan(loaded), models: { role_router: { backend: { primary: "codex" }, reviewer: { primary: "qwen" } } }, providers: { providers: { codex: {}, qwen: {} } }, config: { provider_call_limits: { codex: 1, qwen: 1 }, worktree_root: ".ai/worktrees" }, hooks: { createAdapters: () => adapters, preflight: () => {}, validateTask: () => {} } });
+    const result = await runLeanPipeline({ repoRoot: root, aiRoot, loaded, plan: leanResumePlan(loaded), models: { role_router: { backend: { primary: "codex" }, reviewer: { primary: "qwen" } } }, providers: { providers: { codex: {}, qwen: {} } }, config: { provider_call_limits: { codex: 1, qwen: 1 }, worktree_root: ".ai/worktrees", reviewer_evidence_transport: { max_payload_bytes: 100_000 } }, hooks: { createAdapters: () => adapters, preflight: () => {}, validateTask: () => {} } });
     assert.equal(result.task, "BUILD-001");
     assert.equal(readFileSync(join(root, "output.txt"), "utf8"), "built\n");
     loaded = loadFeatureDocument("SPEC-999", root);
@@ -345,7 +387,7 @@ test("qualification: formal future-SPEC resume dispatches and integrates the nex
     assert.equal(JSON.parse(readFileSync(join(directory, "state.json"), "utf8")).provider_calls.filter((event) => event.task === "BUILD-001" && event.billable_dispatch).length, 1);
     assert.equal(git(["status", "--porcelain", "--untracked-files=no"]), "");
     const beforeReviewCommitCount = Number(git(["rev-list", "--count", "HEAD"]));
-    const reviewResult = await runLeanPipeline({ repoRoot: root, aiRoot, loaded, plan: leanResumePlan(loaded), models: { role_router: { backend: { primary: "codex" }, reviewer: { primary: "qwen" } } }, providers: { providers: { codex: {}, qwen: {} } }, config: { provider_call_limits: { codex: 1, qwen: 1 }, worktree_root: ".ai/worktrees" }, hooks: { createAdapters: () => adapters, preflight: () => {} } });
+    const reviewResult = await runLeanPipeline({ repoRoot: root, aiRoot, loaded, plan: leanResumePlan(loaded), models: { role_router: { backend: { primary: "codex" }, reviewer: { primary: "qwen" } } }, providers: { providers: { codex: {}, qwen: {} } }, config: { provider_call_limits: { codex: 1, qwen: 1 }, worktree_root: ".ai/worktrees", reviewer_evidence_transport: { max_payload_bytes: 100_000 } }, hooks: { createAdapters: () => adapters, preflight: () => {} } });
     assert.equal(reviewResult.result, "PASS");
     const reviewedState = JSON.parse(readFileSync(join(directory, "state.json"), "utf8"));
     assert.equal(reviewedState.lifecycle, "REVIEW");
@@ -358,7 +400,7 @@ test("qualification: formal future-SPEC resume dispatches and integrates the nex
     assert.match(readFileSync(join(directory, "review.md"), "utf8"), /non-HEAD-mutating evidence ledger/);
     assert.equal(git(["status", "--porcelain", "--untracked-files=no"]), "");
     loaded = loadFeatureDocument("SPEC-999", root);
-    const reusedReview = await runLeanPipeline({ repoRoot: root, aiRoot, loaded, plan: leanResumePlan(loaded), models: { role_router: { backend: { primary: "codex" }, reviewer: { primary: "qwen" } } }, providers: { providers: { codex: {}, qwen: {} } }, config: { provider_call_limits: { codex: 1, qwen: 1 }, worktree_root: ".ai/worktrees" }, hooks: { createAdapters: () => adapters, preflight: () => {} } });
+    const reusedReview = await runLeanPipeline({ repoRoot: root, aiRoot, loaded, plan: leanResumePlan(loaded), models: { role_router: { backend: { primary: "codex" }, reviewer: { primary: "qwen" } } }, providers: { providers: { codex: {}, qwen: {} } }, config: { provider_call_limits: { codex: 1, qwen: 1 }, worktree_root: ".ai/worktrees", reviewer_evidence_transport: { max_payload_bytes: 100_000 } }, hooks: { createAdapters: () => adapters, preflight: () => {} } });
     assert.equal(reusedReview.reused, true);
     assert.equal(candidateEvidence(root, "SPEC-999").records.filter((record) => record.type === "PROVIDER_CALL" && record.payload.billable_dispatch).length, 1);
     assert.equal(git(["rev-parse", "HEAD"]), frozenEvidence.candidate_sha);

@@ -1,4 +1,4 @@
-version: 0.3.5
+version: 0.3.6
 repository_first: true
 max_parallel_workers: 6
 repair_attempts: 2
@@ -29,6 +29,10 @@ candidate_workflow:
   post_merge_closure: automatic_verification_only
 provider_protocol:
   invalid_output_retries: 1
+reviewer_evidence_transport:
+  mode: inline_verified_json
+  max_payload_bytes: 1000000
+  truncation: forbidden
 risk_review:
   normal_max_risk: R2
   escalation_risks: [R3]
