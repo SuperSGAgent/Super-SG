@@ -3,7 +3,11 @@
   "spec_id": "SPEC-008",
   "lifecycle": "REVIEW",
   "gate": null,
-  "current_blocker": null,
+  "current_blocker": {
+    "code": "BLOCKED_PIPELINE_EXECUTION",
+    "message": "Independent review REJECT: reviewer could not verify the exact HEAD candidate under the frozen read-only review contract.",
+    "detected_at": "2026-08-24T07:07:23.785Z"
+  },
   "head_sha": "5949dfad03076337db7ec6a7bb8b4cc336a42d2d",
   "semantic_input_digest": "ebf8fa164b29fd9eb5a35980e111c23420ba2652fcbfc990138d4edc0f055425",
   "contract_freeze": {
@@ -172,6 +176,23 @@
       "transport": "PASS",
       "parse": "NOT_APPLICABLE",
       "accepted_result": "INTEGRATED"
+    },
+    {
+      "call_id": "grok-review-reject-20260824T070723Z",
+      "timestamp": "2026-08-24T07:07:23.785Z",
+      "spec_id": "SPEC-008",
+      "task": "REVIEW-001",
+      "role": "reviewer",
+      "provider": "grok",
+      "purpose": "independent review result",
+      "attempt": 0,
+      "semantic_input_hash": "ebf8fa164b29fd9eb5a35980e111c23420ba2652fcbfc990138d4edc0f055425",
+      "billable_dispatch": true,
+      "transport": "REJECT",
+      "parse": "PASS",
+      "accepted_result": "REJECT",
+      "head_sha": "5949dfad03076337db7ec6a7bb8b4cc336a42d2d",
+      "evidence_reconstructed": true
     }
   ],
   "events": [
@@ -336,6 +357,17 @@
       "from": "BUILDING",
       "to": "REVIEW",
       "reason": "FINAL_CANDIDATE_PREPARED"
+    },
+    {
+      "id": "grok-review-reject-event-20260824T070723Z",
+      "at": "2026-08-24T07:07:23.785Z",
+      "type": "INDEPENDENT_REVIEW_REJECTED",
+      "task": "REVIEW-001",
+      "provider": "grok",
+      "head_sha": "5949dfad03076337db7ec6a7bb8b4cc336a42d2d",
+      "result": "REJECT",
+      "reason": "Grok could not verify the exact HEAD candidate under the frozen read-only review contract",
+      "fail_closed": true
     }
   ],
   "merge": null,
