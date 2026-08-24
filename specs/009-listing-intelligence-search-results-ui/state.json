@@ -1,10 +1,10 @@
 {
   "version": "0.3.0",
   "spec_id": "SPEC-009",
-  "lifecycle": "REVIEW",
+  "lifecycle": "BUILDING",
   "gate": null,
   "current_blocker": null,
-  "head_sha": "dccf380b74ff4a2a12395548154579f9a9399c42",
+  "head_sha": "9af15a956e84842aee98dbee5805e5831240042f",
   "semantic_input_digest": "581f927371718b881c786af81e67b7f0abc5af51217fb95056e34af6062a677a",
   "contract_freeze": {
     "actor": "Human",
@@ -55,8 +55,29 @@
     }
   },
   "evidence": {
-    "integrated_tasks": [
-      "BUILD-001"
+    "integrated_tasks": [],
+    "repair_authorization": {
+      "id": "c5afe779-ff62-4a57-a087-f9e56255307d",
+      "approved": true,
+      "actor": "Human",
+      "task": "BUILD-001",
+      "provider": "qwen",
+      "repair_loops_authorized": 1,
+      "repair_loop": 1,
+      "old_candidate_sha": "9af15a956e84842aee98dbee5805e5831240042f",
+      "requires_new_candidate": true,
+      "reason": "Fix substantive INV-007/013/014 and SCN-004/011 failures identified by independent review.",
+      "authorized_at": "2026-08-24T11:36:13Z"
+    },
+    "repair_requests": [
+      {
+        "task": "BUILD-001",
+        "reason": "Codex substantive REJECT on incomplete classification and no-viable truth consistency.",
+        "failing_validation": "INV-007, INV-013, INV-014, SCN-004, SCN-011",
+        "objective": "Use static missingFields plus constraint-evaluation missing as one incomplete truth source for classification, summary, and filtering; make the no-viable demo use a real evaluated dataset with zero viable listings and feedback consistent with that dataset; add focused deterministic tests for all authorized cases.",
+        "old_candidate_sha": "9af15a956e84842aee98dbee5805e5831240042f",
+        "repair_loop": 1
+      }
     ],
     "build_retry_authorization": {
       "id": "d3a733a4-8822-4ecc-ad45-867f0d88be71",
@@ -456,6 +477,16 @@
       "task": "BUILD-001",
       "provider": "qwen",
       "head_sha": "dccf380b74ff4a2a12395548154579f9a9399c42"
+    },
+    {
+      "id": "278f0c68-acde-4c90-8fb8-22109134193a",
+      "at": "2026-08-24T11:36:13Z",
+      "type": "HUMAN_REPAIR_AUTHORIZED",
+      "task": "BUILD-001",
+      "provider": "qwen",
+      "repair_loop": 1,
+      "old_candidate_sha": "9af15a956e84842aee98dbee5805e5831240042f",
+      "reason": "Fix substantive INV-007/013/014 and SCN-004/011 failures identified by independent review."
     }
   ],
   "merge": null,
