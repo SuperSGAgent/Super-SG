@@ -1,0 +1,47 @@
+{
+  "version": "0.3.0",
+  "spec_id": "SPEC-010",
+  "lifecycle": "BUILDING",
+  "gate": null,
+  "current_blocker": null,
+  "head_sha": "53e5dcb97cda9198c617ccc53842154de3ce0e22",
+  "semantic_input_digest": "aa11683a24e675cbae7e5589ff77c0709395ae312513f4959d086ff7eda494cb",
+  "contract_freeze": {
+    "decision": "APPROVED",
+    "actor": "Rookie Kuo",
+    "authority": "Product Owner",
+    "timestamp": "2026-08-24T22:05:49+08:00",
+    "semantic_input_digest": "aa11683a24e675cbae7e5589ff77c0709395ae312513f4959d086ff7eda494cb",
+    "manifest": {
+      "invariants": ["INV-001", "INV-002", "INV-003", "INV-004", "INV-005", "INV-006", "INV-007", "INV-008", "INV-009", "INV-010", "INV-011", "INV-012", "INV-013"],
+      "scenarios": ["SCN-001", "SCN-002", "SCN-003", "SCN-004", "SCN-005", "SCN-006", "SCN-007", "SCN-008", "SCN-009", "SCN-010", "SCN-011", "SCN-012"],
+      "non_goals_present": true,
+      "plan_ready": true,
+      "executable_dag_present": true,
+      "spec_hash": "647f9eba2319f197d6ab03c7028ce961612f154f84df6c0a18398e3be00f7175",
+      "plan_hash": "a56432170c8eae335336e4a4344d71e38a85bae1bc47125e88c1083a4355805c",
+      "tasks_hash": "070445f972c68d14337d235a717212e0ac3b45192d21d03250c0f0158d243db6"
+    }
+  },
+  "evidence": {},
+  "provider_calls": [],
+  "events": [
+    {
+      "id": "341a2c95-5a2a-4b60-a20a-51d3647a41b1",
+      "at": "2026-08-24T14:07:20.885Z",
+      "type": "SPEC_INITIALIZED"
+    },
+    {
+      "id": "human-contract-freeze-spec-010",
+      "at": "2026-08-24T22:05:49+08:00",
+      "type": "HUMAN_CONTRACT_FREEZE",
+      "from": "PLANNING",
+      "to": "BUILDING",
+      "actor": "Rookie Kuo",
+      "authority": "Product Owner",
+      "semantic_input_digest": "aa11683a24e675cbae7e5589ff77c0709395ae312513f4959d086ff7eda494cb"
+    }
+  ],
+  "merge": null,
+  "cleanup": []
+}
