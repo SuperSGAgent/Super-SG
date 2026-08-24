@@ -48,7 +48,10 @@ function mockListingFor(listing: BackendListing): MockListing {
 
 export async function runSearch(constraints: RentalConstraint[]): Promise<SearchSession> {
   if (!API_TOKEN) throw new Error("API token is not configured. Set NEXT_PUBLIC_API_TOKEN for backend search.");
-  const criteria = constraints.map(criterionFor).filter((criterion): criterion is BackendCriterion => criterion !== null);
+  const mappedCriteria = constraints.map((constraint, index) => ({ constraint, criterion: criterionFor(constraint, index) }));
+  const unsupported = mappedCriteria.filter(({ criterion }) => criterion === null).map(({ constraint }) => constraint.label);
+  if (unsupported.length) throw new Error(`Unsupported constraints: ${unsupported.join(", ")}. The backend currently supports budget, bedrooms, and move-in constraints only.`);
+  const criteria = mappedCriteria.map(({ criterion }) => criterion).filter((criterion): criterion is BackendCriterion => criterion !== null);
   if (!criteria.length) throw new Error("The backend currently supports budget, bedrooms, and move-in constraints only.");
   const response = await fetch(`${API_BASE_URL}/api/v1/listings/search`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${API_TOKEN}` }, body: JSON.stringify({ criteria, limit: 50, rule_set_version: "spec-004-v1" }) });
   if (!response.ok) throw new Error(`Search API failed (${response.status}).`);
