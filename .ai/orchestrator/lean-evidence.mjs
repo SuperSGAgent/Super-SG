@@ -16,6 +16,48 @@ function digest(value) {
   return createHash("sha256").update(value).digest("hex");
 }
 
+function rawResponseContainsCredential(raw) {
+  return /(?:authorization\s*:\s*bearer\s+|x-ai-api-key|xai_api_key|api[_-]?key\s*[:=]|sk-[A-Za-z0-9_-]{16,})/i.test(raw);
+}
+
+export function persistReviewerRawResponse(repoRoot, {
+  specId,
+  task,
+  provider,
+  model = null,
+  invocationId = null,
+  timestamp = new Date().toISOString(),
+  candidateSha,
+  packageDigest,
+  rawResponse,
+} = {}) {
+  if (!specId || !task || !provider || !candidateSha || !packageDigest) throw new Error("Reviewer raw evidence requires spec, task, provider, candidate, and package binding");
+  if (typeof rawResponse !== "string" || rawResponse.length === 0) throw new Error("REVIEW_TRANSPORT_FAILURE: provider returned no raw response");
+  if (rawResponseContainsCredential(rawResponse)) throw new Error("REVIEW_TRANSPORT_FAILURE: raw response appears to contain credentials");
+  const rawDigest = digest(rawResponse);
+  const evidenceRoot = join(resolve(repoRoot, git(repoRoot, ["rev-parse", "--git-common-dir"])), "ai-framework-evidence", "reviewer-raw", specId, task);
+  mkdirSync(evidenceRoot, { recursive: true });
+  const evidenceId = randomUUID();
+  const rawPath = join(evidenceRoot, `${evidenceId}.raw`);
+  const metadataPath = join(evidenceRoot, `${evidenceId}.json`);
+  const metadata = {
+    evidence_id: evidenceId,
+    provider,
+    model,
+    invocation_id: invocationId,
+    timestamp,
+    candidate_sha: candidateSha,
+    evidence_package_digest: packageDigest,
+    raw_response_digest: rawDigest,
+    raw_response_path: rawPath,
+  };
+  writeFileSync(rawPath, rawResponse, { flag: "wx", mode: 0o444 });
+  chmodSync(rawPath, 0o444);
+  writeFileSync(metadataPath, `${JSON.stringify(metadata, null, 2)}\n`, { flag: "wx", mode: 0o444 });
+  chmodSync(metadataPath, 0o444);
+  return { ...metadata, metadata_path: metadataPath };
+}
+
 export function createReviewEvidencePackage(repoRoot, state, { candidateSha, validationResults = [] } = {}) {
   if (!candidateSha) throw new Error("Review evidence package requires an exact candidate SHA");
   const head = git(repoRoot, ["rev-parse", "HEAD"]);

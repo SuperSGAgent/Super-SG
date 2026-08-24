@@ -49,7 +49,12 @@ async function readResponsesStream(body) {
     encoded += decoder.decode(value, { stream: true });
   }
   encoded += decoder.decode();
-  return parseResponsesSse(encoded);
+  try {
+    return { raw: encoded, text: parseResponsesSse(encoded) };
+  } catch (error) {
+    error.raw = encoded;
+    throw error;
+  }
 }
 
 function formatFetchError(error) {
@@ -216,6 +221,8 @@ export class AgentAdapter {
       exit_code: raw.exitCode ?? null,
       stdout: raw.stdout ?? "",
       stderr: raw.stderr ?? "",
+      raw_response: raw.raw_response ?? null,
+      invocation_id: raw.invocation_id ?? null,
       artifact_operations: raw.artifact_operations ?? [],
       structured_output: raw.structured_output ?? null,
     };
@@ -319,21 +326,27 @@ export class GrokAdapter extends AgentAdapter {
         signal: controller.signal,
         });
       } catch (error) {
-        return this.normalizeResult({ ok: false, exitCode: 1, stdout: "", stderr: formatFetchError(error) });
+        return this.normalizeResult({ ok: false, exitCode: 1, stdout: "", stderr: formatFetchError(error), invocation_id: runId });
       }
-      if (!response.ok) return this.normalizeResult({ ok: false, exitCode: 1, stdout: "", stderr: await response.text() });
-      let outputText;
+      if (!response.ok) {
+        const raw = await response.text();
+        return this.normalizeResult({ ok: false, exitCode: 1, stdout: "", stderr: raw, raw_response: raw, invocation_id: runId });
+      }
+      let stream;
       try {
-        outputText = await readResponsesStream(response.body);
+        stream = await readResponsesStream(response.body);
       } catch (error) {
-        return this.normalizeResult({ ok: false, exitCode: 1, stdout: "", stderr: formatFetchError(error) });
+        return this.normalizeResult({ ok: false, exitCode: 1, stdout: "", stderr: formatFetchError(error), raw_response: error.raw ?? "", invocation_id: runId });
       }
+      const outputText = stream.text;
       const structured = task.type === "review" ? parseIndependentReview(outputText, "Grok") : parseArchitectReview(outputText);
       return this.normalizeResult({
         ok: true,
         exitCode: 0,
         stdout: outputText,
         stderr: "",
+        raw_response: stream.raw,
+        invocation_id: runId,
         structured_output: structured,
         artifact_operations: structured.artifact_operations,
       });
