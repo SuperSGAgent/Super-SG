@@ -6,7 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 import YAML from "yaml";
 import { buildWaves, repoRoot, validateArchitectReviewOperations, validateFeatureDocument } from "../orchestrator/devctl.mjs";
-import { architectReviewSchema, createAdapters, createReviewSchema, extractResponsesText, independentReviewSchema, parseArchitectReview, parseIndependentReview, parseQwenReport, parseResponsesSse } from "../orchestrator/adapters.mjs";
+import { architectReviewSchema, assertToolCallBudget, createAdapters, createReviewSchema, extractResponsesText, independentReviewSchema, parseArchitectReview, parseIndependentReview, parseQwenReport, parseResponsesSse, QWEN_BUILD_DEFAULT_MAX_TOOL_CALLS, resolveQwenMaxToolCalls } from "../orchestrator/adapters.mjs";
 import { assertTaskScope, backendTestEnvironment, buildImplementationPrompt, buildQaPrompt, buildReviewPrompt, consumeProviderCall, createPipelineState, hasPendingRepair, repairCommitKey, resumeQaAfterRepair, runLivePipeline } from "../orchestrator/live-runner.mjs";
 import { normalizeRepoPath, validateChangedPaths, validateGrokArtifactOperations } from "../orchestrator/policy.mjs";
 import { readyTaskIds, RepairController, transition } from "../orchestrator/state-machine.mjs";
@@ -42,6 +42,24 @@ test("database-mutating tasks are scheduled serially", () => {
 test("provider factory contains exactly the three approved providers", () => {
   const providers = YAML.parse(readFileSync(`${repoRoot}/.ai/providers.yaml`, "utf8")).providers;
   assert.deepEqual(Object.keys(createAdapters(providers)).sort(), ["codex", "grok", "qwen"]);
+});
+
+test("Qwen BUILD default is 70 with bounded explicit overrides", () => {
+  const providers = YAML.parse(readFileSync(`${repoRoot}/.ai/providers.yaml`, "utf8")).providers;
+  assert.equal(providers.qwen.max_tool_calls, QWEN_BUILD_DEFAULT_MAX_TOOL_CALLS);
+  assert.equal(resolveQwenMaxToolCalls({ execution: {} }, providers.qwen), 70);
+  assert.equal(resolveQwenMaxToolCalls({ execution: { max_tool_calls: 55 } }, providers.qwen), 55);
+  assert.throws(() => resolveQwenMaxToolCalls({ execution: { max_tool_calls: 101 } }, providers.qwen), /Invalid Qwen/);
+  assert.equal(providers.codex.max_tool_calls, undefined);
+  assert.equal(providers.grok.max_tool_calls, undefined);
+});
+
+test("Qwen BUILD fails closed on the 71st tool call without consuming semantic repair", () => {
+  assert.doesNotThrow(() => assertToolCallBudget(70, 70));
+  assert.throws(() => assertToolCallBudget(71, 70), /QWEN_TOOL_CALL_BUDGET_EXCEEDED/);
+  const state = { provider_calls: [{ task: "BUILD-001", accepted_result: null, runtime_failure: true }], semantic_repair_cycles: 0 };
+  assert.equal(state.provider_calls[0].runtime_failure, true);
+  assert.equal(state.semantic_repair_cycles, 0);
 });
 
 test("dependencies must be integrated before the next task is ready", () => {

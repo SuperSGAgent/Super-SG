@@ -30,7 +30,7 @@ providers:
     implementation_approval_mode: auto-edit
     default_timeout_minutes: 20
     max_session_turns: 20
-    max_tool_calls: 50
+    max_tool_calls: 70
     implementation_paths_read_only: false
     billing: payg
     monthly_soft_limit_usd: 10

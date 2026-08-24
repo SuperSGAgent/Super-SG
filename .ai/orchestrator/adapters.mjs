@@ -13,6 +13,24 @@ export function parseJsonObject(text, label = "provider output") {
   return value;
 }
 
+export const QWEN_BUILD_DEFAULT_MAX_TOOL_CALLS = 70;
+export const QWEN_BUILD_MAX_TOOL_CALLS_HARD_LIMIT = 100;
+
+export function resolveQwenMaxToolCalls(task, config = {}) {
+  const budget = task?.execution?.max_tool_calls ?? config.max_tool_calls ?? QWEN_BUILD_DEFAULT_MAX_TOOL_CALLS;
+  if (!Number.isSafeInteger(budget) || budget < 1 || budget > QWEN_BUILD_MAX_TOOL_CALLS_HARD_LIMIT) {
+    throw new Error(`Invalid Qwen max-tool-calls budget: ${budget}`);
+  }
+  return budget;
+}
+
+export function assertToolCallBudget(observed, budget) {
+  if (!Number.isSafeInteger(observed) || !Number.isSafeInteger(budget) || observed > budget) {
+    throw new Error(`QWEN_TOOL_CALL_BUDGET_EXCEEDED: observed ${observed} > budget ${budget}`);
+  }
+  return true;
+}
+
 export function extractResponsesText(body) {
   const pieces = [];
   for (const item of body.output ?? []) {
@@ -280,7 +298,7 @@ export class QwenAdapter extends AgentAdapter {
         "--max-session-turns",
         String(this.config.max_session_turns),
         "--max-tool-calls",
-        String(this.config.max_tool_calls),
+        String(resolveQwenMaxToolCalls(task, this.config)),
         ...toolPolicy,
       ],
       { cwd: worktree, timeoutMs: task.execution.timeout_minutes * 60_000 },
