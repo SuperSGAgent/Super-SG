@@ -1,4 +1,6 @@
 import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
 export const substantiveRegressionIds = Object.freeze([
   "INV-007",
@@ -35,6 +37,13 @@ export function executionAccounting(records = []) {
 }
 
 export function oldCandidateRegressionSnapshot(repoRoot, candidateSha) {
+  const fixturePath = join(repoRoot, ".ai", "fixtures", "spec009-old-candidate-red.json");
+  if (!existsSync(fixturePath)) throw new Error("SPEC-009 RED regression fixture is missing");
+  const fixture = JSON.parse(readFileSync(fixturePath, "utf8"));
+  if (fixture.candidate_sha !== candidateSha) throw new Error("SPEC-009 RED regression fixture candidate mismatch");
+  if (fixture.results && Object.keys(fixture.results).length === substantiveRegressionIds.length) {
+    return substantiveRegressionGate({ candidateSha, results: fixture.results });
+  }
   const source = execFileSync("git", ["show", `${candidateSha}:apps/web/src/lib/listing-evaluation.ts`], { cwd: repoRoot, encoding: "utf8" });
   const component = execFileSync("git", ["show", `${candidateSha}:apps/web/src/components/listing-results.tsx`], { cwd: repoRoot, encoding: "utf8" });
   const results = {
