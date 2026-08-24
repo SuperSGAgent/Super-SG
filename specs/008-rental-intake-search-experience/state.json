@@ -3,12 +3,8 @@
   "spec_id": "SPEC-008",
   "lifecycle": "BUILDING",
   "gate": null,
-  "current_blocker": {
-    "code": "BLOCKED_FALLBACK_CAPABILITY",
-    "message": "Codex fallback after Qwen dispatch failure is not executable under current frozen Framework without a Framework change",
-    "detected_at": "2026-08-24T04:26:05.187Z"
-  },
-  "head_sha": "f1c316ece1d671b72018df641f0fb191667697d7",
+  "current_blocker": null,
+  "head_sha": "5949dfad03076337db7ec6a7bb8b4cc336a42d2d",
   "semantic_input_digest": "ebf8fa164b29fd9eb5a35980e111c23420ba2652fcbfc990138d4edc0f055425",
   "contract_freeze": {
     "decision": "APPROVED",
@@ -81,6 +77,12 @@
       "qwen_calls": 3,
       "codex_calls": 0,
       "grok_calls": 0
+    },
+    "integrated_tasks": [
+      "BUILD-001"
+    ],
+    "task_commits": {
+      "BUILD-001": "5949dfad03076337db7ec6a7bb8b4cc336a42d2d"
     }
   },
   "provider_calls": [
@@ -128,6 +130,48 @@
       "transport": "DISPATCHED",
       "parse": "PENDING",
       "accepted_result": "PENDING"
+    },
+    {
+      "call_id": "15c67cb6-0fbf-4110-a3d7-f61b5e74a357",
+      "timestamp": "2026-08-24T05:08:47.776Z",
+      "spec_id": "SPEC-008",
+      "task": "BUILD-001",
+      "role": "frontend",
+      "provider": "codex",
+      "purpose": "implementation",
+      "attempt": 0,
+      "semantic_input_hash": "ebf8fa164b29fd9eb5a35980e111c23420ba2652fcbfc990138d4edc0f055425",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING",
+      "fallback_from": "qwen",
+      "authorization": {
+        "approved": true,
+        "actor": "Human",
+        "reason": "Enable persisted-failure bounded fallback recovery for blocked SPEC-008 after terminated Qwen primary attempts with no candidate",
+        "recovery": {
+          "primary_terminated": true,
+          "no_live_session": true,
+          "no_candidate": true,
+          "worktree_safe": true
+        }
+      }
+    },
+    {
+      "call_id": "bb3fd70a-9853-4364-9435-985d5eb95b66",
+      "timestamp": "2026-08-24T05:14:09.244Z",
+      "spec_id": "SPEC-008",
+      "task": "BUILD-001",
+      "role": "frontend",
+      "provider": "codex",
+      "purpose": "implementation result",
+      "attempt": 0,
+      "semantic_input_hash": "ebf8fa164b29fd9eb5a35980e111c23420ba2652fcbfc990138d4edc0f055425",
+      "billable_dispatch": false,
+      "transport": "PASS",
+      "parse": "NOT_APPLICABLE",
+      "accepted_result": "INTEGRATED"
     }
   ],
   "events": [
@@ -232,6 +276,42 @@
       "primary": "qwen",
       "fallback": "codex",
       "reason": "post-dispatch fallback is not supported by frozen V0.3.1 runner"
+    },
+    {
+      "id": "dd3f1838-72a1-48cc-9917-1e64a9051317",
+      "at": "2026-08-24T05:08:47.776Z",
+      "type": "PERSISTED_PRIMARY_FAILURE_FALLBACK_AUTHORIZED",
+      "task": "BUILD-001",
+      "primary_provider": "qwen",
+      "fallback_provider": "codex",
+      "primary_attempts": 3,
+      "authorization": {
+        "approved": true,
+        "actor": "Human",
+        "reason": "Enable persisted-failure bounded fallback recovery for blocked SPEC-008 after terminated Qwen primary attempts with no candidate",
+        "recovery": {
+          "primary_terminated": true,
+          "no_live_session": true,
+          "no_candidate": true,
+          "worktree_safe": true
+        }
+      }
+    },
+    {
+      "id": "494fc2cc-8168-4eb0-bef2-4cfb23adaff5",
+      "at": "2026-08-24T05:08:47.776Z",
+      "type": "TASK_DISPATCHED",
+      "task": "BUILD-001",
+      "provider": "codex",
+      "attempt": 0
+    },
+    {
+      "id": "1f756c79-135c-4746-9e5d-073a1e3e1cde",
+      "at": "2026-08-24T05:14:09.244Z",
+      "type": "TASK_INTEGRATED",
+      "task": "BUILD-001",
+      "provider": "codex",
+      "head_sha": "5949dfad03076337db7ec6a7bb8b4cc336a42d2d"
     }
   ],
   "merge": null,
