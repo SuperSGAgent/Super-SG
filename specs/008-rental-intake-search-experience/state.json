@@ -3,7 +3,11 @@
   "spec_id": "SPEC-008",
   "lifecycle": "BUILDING",
   "gate": null,
-  "current_blocker": null,
+  "current_blocker": {
+    "code": "BLOCKED_PIPELINE_EXECUTION",
+    "message": "qwen provider failed: Warning: Tool \"run_shell_command\" requires user approval but cannot execute in non-interactive mode.\nTo enable automatic tool execution, use the -y flag (YOLO mode):\nExample: qwen -p 'your prompt' -y\n\nReached max session turns for this session. Increase the number of turns by specifying maxSessionTurns in settings.json.",
+    "detected_at": "2026-08-24T04:23:12.029Z"
+  },
   "head_sha": "f1c316ece1d671b72018df641f0fb191667697d7",
   "semantic_input_digest": "ebf8fa164b29fd9eb5a35980e111c23420ba2652fcbfc990138d4edc0f055425",
   "contract_freeze": {
@@ -99,6 +103,21 @@
       "transport": "DISPATCHED",
       "parse": "PENDING",
       "accepted_result": "PENDING"
+    },
+    {
+      "call_id": "d664fb32-4e7e-415e-a2f8-bf75a9809923",
+      "timestamp": "2026-08-24T04:16:42.817Z",
+      "spec_id": "SPEC-008",
+      "task": "BUILD-001",
+      "role": "frontend",
+      "provider": "qwen",
+      "purpose": "implementation",
+      "attempt": 2,
+      "semantic_input_hash": "ebf8fa164b29fd9eb5a35980e111c23420ba2652fcbfc990138d4edc0f055425",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING"
     }
   ],
   "events": [
@@ -180,6 +199,20 @@
         "Grok": 0
       },
       "redispatch": false
+    },
+    {
+      "id": "ea883470-a0c3-40f7-8168-589530bfdf52",
+      "at": "2026-08-24T04:16:42.817Z",
+      "type": "TASK_DISPATCHED",
+      "task": "BUILD-001",
+      "provider": "qwen",
+      "attempt": 2
+    },
+    {
+      "id": "d6de9cad-8ee2-488f-b2b9-bf156422d6cd",
+      "at": "2026-08-24T04:23:12.029Z",
+      "type": "PIPELINE_EXECUTION_BLOCKED",
+      "message": "qwen provider failed: Warning: Tool \"run_shell_command\" requires user approval but cannot execute in non-interactive mode.\nTo enable automatic tool execution, use the -y flag (YOLO mode):\nExample: qwen -p 'your prompt' -y\n\nReached max session turns for this session. Increase the number of turns by specifying maxSessionTurns in settings.json."
     }
   ],
   "merge": null,
