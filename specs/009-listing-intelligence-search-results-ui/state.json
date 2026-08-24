@@ -1,10 +1,10 @@
 {
   "version": "0.3.0",
   "spec_id": "SPEC-009",
-  "lifecycle": "REVIEW",
+  "lifecycle": "BUILDING",
   "gate": null,
   "current_blocker": null,
-  "head_sha": "c942daab4354fe8774b4daa5bdcbc712dccb0b49",
+  "head_sha": "a0c60fc3d9c7d4f3ceb627f4daa0d8e0fc5d6578",
   "semantic_input_digest": "581f927371718b881c786af81e67b7f0abc5af51217fb95056e34af6062a677a",
   "contract_freeze": {
     "actor": "Human",
@@ -140,7 +140,7 @@
       "integrated_head_sha": "dccf380b74ff4a2a12395548154579f9a9399c42"
     },
     "task_commits": {
-      "BUILD-001": "c942daab4354fe8774b4daa5bdcbc712dccb0b49"
+      "BUILD-001": "a0c60fc3d9c7d4f3ceb627f4daa0d8e0fc5d6578"
     },
     "accounting_reconciliation": {
       "id": "spec009-v038-accounting-reconciliation",
@@ -265,6 +265,15 @@
       ],
       "acceptance": "real production evaluator/results regression tests GREEN",
       "status": "IMPLEMENTED_VALIDATED"
+    },
+    "final_fixture_repair": {
+      "id": "spec009-final-incomplete-fixture-repair",
+      "base_candidate": "7812a66c302409e48f8d99cc0be07482f303e5a6",
+      "provider_dispatch": false,
+      "scope": ["INV-007", "SCN-004"],
+      "change": "listing-009 commute adjusted to satisfy all hard constraints while pet policy remains missing",
+      "acceptance": "production mock dataset -> evaluateAllListings -> Results derived state",
+      "status": "READY_FOR_FREEZE"
     },
     "final_product_red_reproduction": {
       "base_candidate": "9af15a956e84842aee98dbee5805e5831240042f",
