@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import Link from "next/link";
 import { AlertCircle, ArrowRight, LoaderCircle, Plus, Search, Sparkles, X } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
@@ -156,6 +157,12 @@ export function RentalIntake() {
               {result === "loading" && <div role="status" className="rounded-lg border bg-muted/40 p-4 text-sm"><p className="font-medium">Preparing mock search</p><p className="mt-1 text-muted-foreground">Validating your local requirements…</p></div>}
               {result === "empty" && <div role="status" className="rounded-lg border bg-muted/40 p-4 text-sm"><p className="font-medium">No mock matches to show</p><p className="mt-1 text-muted-foreground">Your requirements are ready, but this demo never fetches real listings.</p><Button type="button" variant="outline" size="sm" className="mt-3" onClick={resetResult}>Edit requirements</Button></div>}
               {result === "error" && <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm"><p className="flex items-center gap-2 font-medium text-destructive"><AlertCircle aria-hidden="true" />Mock search could not continue</p><p className="mt-1 text-muted-foreground">This is the selected demo error. Your requirements are unchanged.</p><Button type="button" variant="outline" size="sm" className="mt-3" onClick={resetResult}>Return to intake</Button></div>}
+            </div>
+            <div className="border-t pt-4">
+              <Link href="/rentals/results" className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2">
+                View mock listing results <ArrowRight aria-hidden="true" className="size-3.5" />
+              </Link>
+              <p className="mt-1 text-xs text-muted-foreground">See deterministic evaluation of mock listings.</p>
             </div>
           </CardContent>
         </Card>
