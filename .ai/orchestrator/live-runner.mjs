@@ -242,11 +242,22 @@ function requireHealthyProviders(adapters, document, models) {
   const needed = new Set(document.tasks.map((task) => task.role.primary));
   for (const role of needed) {
     const route = models.role_router[role];
-    if (!route || route.fallback !== null) throw new Error(`Role ${role} must have one primary provider and no fallback`);
-    const provider = route.primary;
-    const health = adapters[provider].healthcheck();
-    if (!health.cli || !health.authenticated) throw new Error(`${provider} healthcheck failed: ${health.detail}`);
+    if (!route) throw new Error(`Role ${role} has no provider route`);
+    const candidates = [route.primary, route.fallback].filter(Boolean);
+    if (role === "reviewer" || role === "architect" || role === "escalation_reviewer") candidates.splice(1);
+    if (!candidates.some((provider) => { const health = adapters[provider].healthcheck(); return health.cli && health.authenticated; })) {
+      throw new Error(`${role} provider route is unavailable: ${candidates.join(", ")}`);
+    }
   }
+}
+
+function selectImplementationProvider(adapters, task, models) {
+  const route = models.role_router[task.role.primary];
+  for (const provider of [route?.primary, route?.fallback].filter(Boolean)) {
+    const health = adapters[provider].healthcheck();
+    if (health.cli && health.authenticated) return provider;
+  }
+  throw new Error(`${task.id} has no healthy implementation provider`);
 }
 
 function clearInterruptedTaskWorktrees(repoRoot, worktreeRoot, document, state, models) {
@@ -317,9 +328,9 @@ export async function runLivePipeline({ repoRoot, aiRoot, document, models, prov
     }
 
     const backend = document.tasks.find((task) => task.role.primary === "backend");
-    const implementationProvider = models.role_router[backend.role.primary]?.primary ?? config.default_implementer;
     const runBackend = async (repairReport = null) => {
       const attemptNumber = state.attempts[backend.id];
+      const implementationProvider = selectImplementationProvider(adapters, backend, models);
       const worktree = createWorktree(repoRoot, worktreeRoot, document, backend, implementationProvider, attemptNumber);
       try {
         const before = command("git", ["rev-parse", "HEAD"], { cwd: worktree.path });

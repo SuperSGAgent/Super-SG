@@ -12,10 +12,10 @@ models:
 role_router:
   orchestrator: {primary: codex, fallback: null}
   architect: {primary: codex, fallback: null}
-  backend: {primary: qwen, fallback: null}
-  data: {primary: qwen, fallback: null}
-  frontend: {primary: qwen, fallback: null}
-  ux_reasoning: {primary: qwen, fallback: null}
+  backend: {primary: qwen, fallback: codex}
+  data: {primary: qwen, fallback: codex}
+  frontend: {primary: qwen, fallback: codex}
+  ux_reasoning: {primary: qwen, fallback: codex}
   qa: {primary: qwen, fallback: null}
   reviewer: {primary: codex, fallback: null}
   escalation_reviewer: {primary: grok, fallback: null}

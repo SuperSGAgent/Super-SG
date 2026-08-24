@@ -128,7 +128,7 @@ test("architect review API schema is strict and pins the only writable artifact"
 test("V0.3 model roles route coding to Qwen, independent review to Codex, and escalation to Grok", () => {
   const models = YAML.parse(readFileSync(`${repoRoot}/.ai/models.yaml`, "utf8"));
   assert.deepEqual(models.role_router.qa, { primary: "qwen", fallback: null });
-  assert.deepEqual(models.role_router.backend, { primary: "qwen", fallback: null });
+  assert.deepEqual(models.role_router.backend, { primary: "qwen", fallback: "codex" });
   assert.deepEqual(models.role_router.architect, { primary: "codex", fallback: null });
   assert.deepEqual(models.role_router.orchestrator, { primary: "codex", fallback: null });
   assert.deepEqual(models.role_router.final_verifier, { primary: "codex", fallback: null });

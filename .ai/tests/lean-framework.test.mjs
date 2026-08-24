@@ -8,7 +8,7 @@ import YAML from "yaml";
 import { loadFeatureDocument, leanResumePlan, validateLeanBuildingDocument } from "../orchestrator/devctl.mjs";
 import { completeFromHumanMerge, contractDelta, contractManifest, createLeanState, evidenceKey, freezeContract, providerAttemptCount, providerPreflight, readyForHumanReview, readyForMergeEvidence, recordCleanup, recordHumanApprovalEvidence, recordProviderCall, reusableEvidence, reviewScope, routeReviewer, transitionLean, verifyExactCandidateMerge, verifyFinalCandidate } from "../orchestrator/lean-framework.mjs";
 import { appendEvidence, candidateEvidence, freezeCandidate, recordCandidateCi, recordCandidateDone, recordCandidateHumanApproval, recordCandidateReadyForMerge, verifyCandidateStatus } from "../orchestrator/lean-evidence.mjs";
-import { acquireRunnerLock, assertIndependentReviewer, buildRepairContext, inspectRunnerLock, reviewerProviderForTask, runLeanPipeline } from "../orchestrator/lean-runner.mjs";
+import { acquireRunnerLock, assertIndependentReviewer, buildRepairContext, inspectRunnerLock, reviewerProviderForTask, routedProviderCandidates, runLeanPipeline } from "../orchestrator/lean-runner.mjs";
 import { candidateCheckPlan, qualificationKey, protocolRetryAllowed, readQualificationAttestation, reusableQualification, runParallelChecks, writeQualificationAttestation } from "../orchestrator/throughput.mjs";
 
 const spec = `# Objective\nShip one thing.\n## Scope\nIncluded.\n## Invariants\n### INV-001 Identity\nStable.\n## Scenarios\n### SCN-001 Create\nWorks.\n## Out of Scope\nNo UI.\n`;
@@ -93,6 +93,11 @@ test("qualification: Codex is the normal independent reviewer and Grok is escala
   assert.equal(routeReviewer(), "codex");
   assert.equal(reviewerProviderForTask({ risk: "R2" }, { role_router: { reviewer: { primary: "codex" }, escalation_reviewer: { primary: "grok" } } }, {}), "codex");
   assert.equal(reviewerProviderForTask({ risk: "R3" }, { role_router: { reviewer: { primary: "codex" }, escalation_reviewer: { primary: "grok" } } }, {}), "grok");
+});
+
+test("qualification: Qwen coding route has bounded Codex fallback", () => {
+  assert.deepEqual(routedProviderCandidates({ role: { primary: "backend" } }, { role_router: { backend: { primary: "qwen", fallback: "codex" } } }, {}), ["qwen", "codex"]);
+  assert.deepEqual(routedProviderCandidates({ role: { primary: "reviewer" }, risk: "R2" }, { role_router: { reviewer: { primary: "codex" }, escalation_reviewer: { primary: "grok" } } }, {}), ["codex"]);
 });
 
 test("qualification: independent reviewer cannot be an implementation provider for the candidate", () => {

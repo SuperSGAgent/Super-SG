@@ -199,6 +199,7 @@ function validateAll() {
   const config = readYaml(join(aiRoot, "config.yaml"));
   const policy = readYaml(join(aiRoot, "branch-policy.yaml"));
   const environmentContract = readYaml(join(aiRoot, "environment.test.yaml"));
+  const frameworkFreeze = JSON.parse(readFileSync(join(aiRoot, "framework-freeze.json"), "utf8"));
 
   const expected = ["codex", "grok", "qwen"];
   const modelNames = Object.keys(models.models).sort();
@@ -211,11 +212,14 @@ function validateAll() {
   if (config.provider_call_limits?.qwen !== 6) throw new Error("qwen provider call limit must be 6");
   if (config.provider_call_limits?.grok !== 3) throw new Error("grok provider call limit must be 3 for bounded independent re-review");
   if (config.main_merge !== "human_only") throw new Error("main must remain human-only");
-  if (config.version !== "0.3.0") throw new Error("Lean Framework baseline must be 0.3.0");
+  if (config.version !== "0.3.1") throw new Error("Lean Framework baseline must be 0.3.1");
+  const frozenFiles = frameworkFreeze.frozen_files.map((file) => readFileSync(join(repoRoot, file), "utf8"));
+  const freezeDigest = digest(frameworkFreeze.frozen_files.map((file, index) => `${file}\0${frozenFiles[index]}`).join(""));
+  if (frameworkFreeze.version !== config.version || frameworkFreeze.semantic_digest !== freezeDigest) throw new Error("Framework semantic freeze is stale; re-freeze is required");
   if (JSON.stringify(config.states) !== JSON.stringify(["PLANNING", "BUILDING", "REVIEW", "DONE"])) throw new Error("Lean Framework must expose exactly four lifecycle states");
   if (JSON.stringify(config.human_gates) !== JSON.stringify(["CONTRACT_FREEZE_REQUIRED", "READY_FOR_HUMAN_REVIEW"])) throw new Error("Lean Framework must expose exactly two Human gates");
-  if (config.orchestrator !== "codex" || config.default_implementer !== "qwen" || config.default_independent_reviewer !== "codex" || config.escalation_reviewer !== "grok" || config.final_verifier !== "codex") throw new Error("Lean model-role policy must route normal coding/BUILD to Qwen, independent review/final verification to Codex, and escalation review to Grok");
-  if (models.role_router.orchestrator?.primary !== "codex" || models.role_router.final_verifier?.primary !== "codex" || models.role_router.backend?.primary !== "qwen" || models.role_router.data?.primary !== "qwen" || models.role_router.frontend?.primary !== "qwen" || models.role_router.reviewer?.primary !== "codex" || models.role_router.escalation_reviewer?.primary !== "grok") throw new Error("Model routing disagrees with Lean V0.3 model-role policy");
+  if (config.orchestrator !== "codex" || config.default_implementer !== "qwen" || config.default_independent_reviewer !== "codex" || config.escalation_reviewer !== "grok" || config.final_verifier !== "codex") throw new Error("Lean model-role policy must route normal coding/BUILD to Qwen, Codex fallback/review/final verification, and Grok escalation review");
+  if (models.role_router.orchestrator?.primary !== "codex" || models.role_router.final_verifier?.primary !== "codex" || models.role_router.backend?.primary !== "qwen" || models.role_router.backend?.fallback !== "codex" || models.role_router.data?.primary !== "qwen" || models.role_router.data?.fallback !== "codex" || models.role_router.frontend?.primary !== "qwen" || models.role_router.frontend?.fallback !== "codex" || models.role_router.reviewer?.primary !== "codex" || models.role_router.escalation_reviewer?.primary !== "grok") throw new Error("Model routing disagrees with Lean V0.3.1 model-role policy");
   if (models.role_router.reviewer.primary === models.role_router.backend.primary) throw new Error("Independent reviewer must not be the primary implementer");
   if (environmentContract.version !== "0.2.0" || environmentContract.services?.postgres?.required !== true) throw new Error("Shared runner/CI environment contract is invalid");
   const stateValidator = new Ajv({ allErrors: true }).compile(leanStateSchema);

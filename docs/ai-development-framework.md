@@ -1,12 +1,12 @@
-# Lean Framework V0.3
+# Lean Framework V0.3.1
 
-Lean Framework V0.3 is the active repository-first development baseline. The source of truth is `.ai/config.yaml` with `version: 0.3.0`, together with the merged runtime under `.ai/orchestrator/`. Existing SPEC-001–005 artifacts remain readable as immutable V0.2 historical evidence.
+Lean Framework V0.3.1 is the active repository-first development baseline. The source of truth is `.ai/config.yaml` with `version: 0.3.1`, together with the merged runtime under `.ai/orchestrator/`. Existing SPEC-001–007 artifacts remain readable as immutable historical evidence.
 
 ## V0.3 throughput path
 
 V0.3 prepares the complete `spec.md`, `plan.md`, executable `tasks.yaml`, and DAG before the single Human Contract Freeze. A V0.3 freeze rejects an incomplete or still-PLANNING package; adding the executable DAG after approval therefore cannot create a second semantic freeze.
 
-After BUILD, deterministic checks are scheduled as a parallel group. The candidate is then frozen once, and CI plus the independent review are bound to the same exact SHA. Normal SPECs route BUILD to Codex and one final review to Qwen. R3 or explicitly escalated work routes the review to Grok; reviewer/implementer identity is fail-closed.
+After BUILD, deterministic checks are scheduled as a parallel group. The candidate is then frozen once, and CI plus the independent review are bound to the same exact SHA. Normal SPECs route BUILD to Qwen with Codex as the bounded fallback, and one final review to Codex. R3 or explicitly escalated work routes the review to Grok; reviewer/implementer identity is fail-closed.
 
 Provider output is validated locally. Invalid review protocol output receives at most one protocol retry; a second invalid response remains blocked and cannot consume an unbounded review budget. Repair prompts retain the failed check, blocker, relevant scope, candidate SHA, and prior attempt.
 

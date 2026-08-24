@@ -1,0 +1,11 @@
+{
+  "version": "0.3.1",
+  "semantic_digest": "26bb27fe94b4aec5e7b7a79308851a0e7af3522aff9507d28a01bf808c3204ef",
+  "routing": {
+    "primary_coding": "qwen",
+    "fallback_coding": "codex",
+    "normal_reviewer": "codex",
+    "escalation_reviewer": "grok"
+  },
+  "frozen_files": [".ai/config.yaml", ".ai/models.yaml", ".ai/providers.yaml", ".ai/constitution.md"]
+}
