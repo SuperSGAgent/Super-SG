@@ -3,12 +3,8 @@
   "spec_id": "SPEC-009",
   "lifecycle": "BUILDING",
   "gate": null,
-  "current_blocker": {
-    "code": "BLOCKED_PIPELINE_EXECUTION",
-    "message": "qwen provider failed: Warning: running headless with --yolo / approval-mode=yolo and no sandbox. All tool calls (shell, write, edit) auto-execute at this process's privilege level. Enable a sandbox via --sandbox / QWEN_SANDBOX, or set QWEN_CODE_SUPPRESS_YOLO_WARNING=1 to silence this notice.\nReached max session turns for this session. Increase the number of turns by specifying maxSessionTurns in settings.json.",
-    "detected_at": "2026-08-24T11:10:47.212Z"
-  },
-  "head_sha": "9a98e958bdf6a87454c6d35cbefa825853ff0c89",
+  "current_blocker": null,
+  "head_sha": "dccf380b74ff4a2a12395548154579f9a9399c42",
   "semantic_input_digest": "581f927371718b881c786af81e67b7f0abc5af51217fb95056e34af6062a677a",
   "contract_freeze": {
     "actor": "Human",
@@ -59,7 +55,9 @@
     }
   },
   "evidence": {
-    "integrated_tasks": [],
+    "integrated_tasks": [
+      "BUILD-001"
+    ],
     "build_retry_authorization": {
       "id": "d3a733a4-8822-4ecc-ad45-867f0d88be71",
       "approved": true,
@@ -136,6 +134,9 @@
       "fail_closed_if_no_candidate": true,
       "contract_semantic_digest": "581f927371718b881c786af81e67b7f0abc5af51217fb95056e34af6062a677a",
       "authorized_at": "2026-08-24T11:13:37Z"
+    },
+    "task_commits": {
+      "BUILD-001": "dccf380b74ff4a2a12395548154579f9a9399c42"
     }
   },
   "provider_calls": [
@@ -264,6 +265,36 @@
       "parse": "NOT_APPLICABLE",
       "accepted_result": "BLOCKED",
       "failure": "qwen provider failed: Warning: running headless with --yolo / approval-mode=yolo and no sandbox. All tool calls (shell, write, edit) auto-execute at this process's privilege level. Enable a sandbox via --sandbox / QWEN_SANDBOX, or set QWEN_CODE_SUPPRESS_YOLO_WARNING=1 to silence this notice.\nReached max session turns for this session. Increase the number of turns by specifying maxSessionTurns in settings.json."
+    },
+    {
+      "call_id": "544e64e6-d627-4dc8-a7d9-3a71b4f48893",
+      "timestamp": "2026-08-24T11:14:20.886Z",
+      "spec_id": "SPEC-009",
+      "task": "BUILD-001",
+      "role": "frontend",
+      "provider": "qwen",
+      "purpose": "implementation",
+      "attempt": 3,
+      "semantic_input_hash": "581f927371718b881c786af81e67b7f0abc5af51217fb95056e34af6062a677a",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING"
+    },
+    {
+      "call_id": "bdfa6c92-2b60-4cf2-aa21-094ea6d07b5f",
+      "timestamp": "2026-08-24T11:23:40.633Z",
+      "spec_id": "SPEC-009",
+      "task": "BUILD-001",
+      "role": "frontend",
+      "provider": "qwen",
+      "purpose": "implementation result",
+      "attempt": 3,
+      "semantic_input_hash": "581f927371718b881c786af81e67b7f0abc5af51217fb95056e34af6062a677a",
+      "billable_dispatch": false,
+      "transport": "PASS",
+      "parse": "NOT_APPLICABLE",
+      "accepted_result": "INTEGRATED"
     }
   ],
   "events": [
@@ -405,6 +436,22 @@
       "at": "2026-08-24T11:10:47.212Z",
       "type": "PIPELINE_EXECUTION_BLOCKED",
       "message": "qwen provider failed: Warning: running headless with --yolo / approval-mode=yolo and no sandbox. All tool calls (shell, write, edit) auto-execute at this process's privilege level. Enable a sandbox via --sandbox / QWEN_SANDBOX, or set QWEN_CODE_SUPPRESS_YOLO_WARNING=1 to silence this notice.\nReached max session turns for this session. Increase the number of turns by specifying maxSessionTurns in settings.json."
+    },
+    {
+      "id": "a776134f-f96c-4398-8f32-530a4ddaaff2",
+      "at": "2026-08-24T11:14:20.886Z",
+      "type": "TASK_DISPATCHED",
+      "task": "BUILD-001",
+      "provider": "qwen",
+      "attempt": 3
+    },
+    {
+      "id": "5ca74af3-0484-4ea8-a94b-9a43cd11e7b8",
+      "at": "2026-08-24T11:23:40.633Z",
+      "type": "TASK_INTEGRATED",
+      "task": "BUILD-001",
+      "provider": "qwen",
+      "head_sha": "dccf380b74ff4a2a12395548154579f9a9399c42"
     }
   ],
   "merge": null,
