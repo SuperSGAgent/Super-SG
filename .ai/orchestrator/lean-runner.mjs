@@ -140,6 +140,31 @@ export function routedProviderCandidates(task, models, config) {
   return [route.primary, route.fallback].filter(Boolean);
 }
 
+export function postDispatchFallbackEligibility({
+  task,
+  primary,
+  fallback,
+  providerSessionTerminated = false,
+  candidatePresent = false,
+  worktreeDiff = false,
+  failureEvidencePersisted = false,
+  humanAuthorization,
+  fallbackAttempts = 0,
+}) {
+  const failures = [];
+  if (!task || task.role?.primary === "reviewer") failures.push("fallback is limited to implementation tasks");
+  if (!primary || !fallback || primary === fallback) failures.push("a distinct frozen fallback provider is required");
+  if (!providerSessionTerminated) failures.push("primary provider session is still live");
+  if (candidatePresent) failures.push("an acceptable candidate already exists");
+  if (worktreeDiff) failures.push("worktree contains unhandled changes");
+  if (!failureEvidencePersisted) failures.push("primary failure evidence is not persisted");
+  if (fallbackAttempts > 0) failures.push("fallback is already exhausted");
+  if (!humanAuthorization?.approved || !humanAuthorization.actor || !humanAuthorization.reason) {
+    failures.push("explicit Human authorization with actor and reason is required");
+  }
+  return { eligible: failures.length === 0, failures };
+}
+
 function createTaskWorktree(repoRoot, root, document, task, provider, attempt) {
   const suffix = `${process.pid}-${Date.now()}`;
   const branch = `task/${document.feature.id}-${task.id}-${provider}-${attempt}-${suffix}`;
@@ -169,7 +194,7 @@ function persistStateCommit(repoRoot, statePath, taskId) {
   return command("git", ["rev-parse", "HEAD"], repoRoot);
 }
 
-export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, providers, config, hooks = {}, recoverOrphan = false }) {
+export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, providers, config, hooks = {}, recoverOrphan = false, fallbackAuthorization = null }) {
   const statePath = loaded.statePath;
   const lockPath = `${statePath}.runner.lock`;
   let lock;
@@ -293,8 +318,64 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
     try {
       const before = command("git", ["rev-parse", "HEAD"], worktree.path);
       const repairContext = buildRepairContext(state, task, attempts);
-      const result = await adapter.run(task, taskPrompt(task, loaded, state, repoRoot, attempts), worktree.path);
-      if (!result.ok) throw new Error(`${provider} provider failed: ${result.stderr || result.stdout}`);
+      let resultAttempt = attempts;
+      let result;
+      try {
+        result = await adapter.run(task, taskPrompt(task, loaded, state, repoRoot, attempts), worktree.path);
+      } catch (error) {
+        result = { ok: false, stderr: error.message };
+      }
+      if (!result.ok) {
+        const primaryFailure = `${provider} provider failed: ${result.stderr || result.stdout || "unknown provider failure"}`;
+        const fallback = candidates[1];
+        const primaryWorktreeDiff = changedPaths(worktree.path).length > 0;
+        state = recordProviderCall(state, {
+          spec_id: state.spec_id, task: task.id, role: task.role.primary, provider,
+          purpose: "implementation result", attempt: attempts, semantic_input_hash: state.semantic_input_digest,
+          billable_dispatch: false, transport: "FAILED", parse: "NOT_APPLICABLE", accepted_result: "BLOCKED",
+          failure: primaryFailure,
+        });
+        state = appendEvent(state, { type: "PRIMARY_PROVIDER_FAILED", task: task.id, provider, attempt: attempts, message: primaryFailure, fallback_eligible: false });
+        atomicJson(statePath, state);
+        const fallbackDecision = postDispatchFallbackEligibility({
+          task,
+          primary: provider,
+          fallback,
+          providerSessionTerminated: true,
+          candidatePresent: false,
+          worktreeDiff: primaryWorktreeDiff,
+          failureEvidencePersisted: true,
+          humanAuthorization: fallbackAuthorization,
+          fallbackAttempts: state.provider_calls.filter((event) => event.task === task.id && event.provider === fallback && event.billable_dispatch).length,
+        });
+        state.events[state.events.length - 1].fallback_eligible = fallbackDecision.eligible;
+        atomicJson(statePath, state);
+        if (!fallbackDecision.eligible) throw new Error(primaryFailure);
+        command("git", ["reset", "--hard", before], worktree.path);
+        command("git", ["clean", "-fd"], worktree.path);
+        state = appendEvent(state, { type: "POST_DISPATCH_FALLBACK_AUTHORIZED", task: task.id, primary_provider: provider, fallback_provider: fallback, authorization: fallbackAuthorization, reason: "primary dispatched then failed without candidate; disposable worktree reset" });
+        state = appendEvent(state, { type: "FALLBACK_WORKTREE_RESET", task: task.id, worktree: worktree.path });
+        atomicJson(statePath, state);
+        if (!providers.providers[fallback] || !adapters[fallback]) throw new Error(`${task.id} fallback provider ${fallback} is not configured`);
+        (hooks.preflight ?? defaultPreflight)(adapters[fallback], task);
+        provider = fallback;
+        adapter = adapters[fallback];
+        const fallbackAttempts = state.provider_calls.filter((event) => event.task === task.id && event.provider === fallback && event.billable_dispatch).length;
+        if (fallbackAttempts >= config.provider_call_limits[fallback]) throw new Error(`${fallback} fallback call budget exceeded for ${task.id}`);
+        const fallbackDispatch = {
+          spec_id: state.spec_id, task: task.id, role: task.role.primary, provider,
+          purpose: "bounded post-dispatch fallback implementation", attempt: fallbackAttempts,
+          semantic_input_hash: state.semantic_input_digest, billable_dispatch: true,
+          transport: "DISPATCHED", parse: "PENDING", accepted_result: "PENDING",
+          fallback_from: candidates[0], authorization: fallbackAuthorization,
+        };
+        state = recordProviderCall(state, fallbackDispatch);
+        state = appendEvent(state, { type: "FALLBACK_PROVIDER_DISPATCHED", task: task.id, provider, attempt: fallbackAttempts, from: candidates[0] });
+        atomicJson(statePath, state);
+        resultAttempt = fallbackAttempts;
+        result = await adapter.run(task, taskPrompt(task, loaded, state, repoRoot, fallbackAttempts), worktree.path);
+        if (!result.ok) throw new Error(`${provider} fallback provider failed: ${result.stderr || result.stdout || "unknown provider failure"}`);
+      }
       if (command("git", ["rev-parse", "HEAD"], worktree.path) !== before) throw new Error("Provider must not create commits; runner owns integration history");
       const changes = changedPaths(worktree.path);
       const policy = validateChangedPaths(task, changes);
@@ -319,7 +400,7 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
       const integratedHead = commitAndIntegrate(repoRoot, worktree, task);
       state = recordProviderCall(state, {
         spec_id: state.spec_id, task: task.id, role: task.role.primary, provider,
-        purpose: "implementation result", attempt: attempts, semantic_input_hash: state.semantic_input_digest,
+        purpose: "implementation result", attempt: resultAttempt, semantic_input_hash: state.semantic_input_digest,
         billable_dispatch: false, transport: "PASS", parse: "NOT_APPLICABLE", accepted_result: "INTEGRATED",
       });
       state.evidence = { ...state.evidence, integrated_tasks: [...new Set([...(state.evidence.integrated_tasks ?? []), task.id])], task_commits: { ...(state.evidence.task_commits ?? {}), [task.id]: integratedHead } };
