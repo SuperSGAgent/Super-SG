@@ -1,6 +1,6 @@
 {
-  "version": "0.3.3",
-  "semantic_digest": "e29dd2b9d7020c5522bb380c7e6143c985f1192b1b9999c412a8cc621f098c1c",
+  "version": "0.3.4",
+  "semantic_digest": "b6ecee4d3f3b4b4ae1795c00e58db289c50e8ce7cefe48d724ef264f17c9f266",
   "routing": {
     "primary_coding": "qwen",
     "fallback_coding": "codex",

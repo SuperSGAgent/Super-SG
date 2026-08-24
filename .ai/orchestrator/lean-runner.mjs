@@ -42,6 +42,26 @@ export function reviewerProviderForTask(task, models, config) {
   return routeReviewerForRisk(task.risk, { normal, escalation });
 }
 
+export function resolveReviewerForCandidate(task, models, config, state) {
+  const original = reviewerProviderForTask(task, models, config);
+  const implementers = new Set((state?.provider_calls ?? [])
+    .filter((event) => event.billable_dispatch && event.role !== "reviewer")
+    .map((event) => event.provider));
+  if (!implementers.has(original)) return { provider: original, original, substitution: null };
+  const escalation = config.escalation_reviewer ?? models.role_router.escalation_reviewer?.primary;
+  if (!escalation || implementers.has(escalation)) throw new Error(`No independent reviewer available after ${original} implemented the candidate`);
+  return {
+    provider: escalation,
+    original,
+    substitution: {
+      original_reviewer: original,
+      actual_implementer: original,
+      substitution_reason: "normal reviewer provider implemented the candidate via bounded fallback",
+      resolved_reviewer: escalation,
+    },
+  };
+}
+
 export function buildRepairContext(state, task, attempt) {
   if (task.role.primary === "reviewer" || attempt <= 0) return null;
   const request = latestMatching(state.evidence?.repair_requests, (item) => item.task === task.id);
@@ -239,13 +259,20 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
     const task = loaded.document.tasks.find((candidate) => candidate.id === taskId);
     const candidates = routedProviderCandidates(task, models, config);
     if (!candidates.length) throw new Error(`${task.id} has no configured provider route`);
-    let provider = candidates[0];
+    const reviewerResolution = task.role.primary === "reviewer"
+      ? resolveReviewerForCandidate(task, models, config, state)
+      : null;
+    let provider = reviewerResolution?.provider ?? candidates[0];
     let adapter;
     const persistedFallback = task.role.primary !== "reviewer"
       ? persistedFailureFallbackEligibility({ state, task, models, humanAuthorization: fallbackAuthorization })
       : { eligible: false, failures: ["reviewer tasks cannot use fallback"] };
     if (task.role.primary === "reviewer") {
       assertIndependentReviewer(state, provider);
+      if (reviewerResolution.substitution) {
+        state = appendEvent(state, { type: "REVIEWER_ROUTE_SUBSTITUTED", task: task.id, ...reviewerResolution.substitution });
+        atomicJson(statePath, state);
+      }
     }
     if (task.role.primary === "reviewer" && state.lifecycle === "BUILDING") {
       const buildTasks = loaded.document.tasks.filter((candidate) => candidate.role.primary !== "reviewer");
@@ -287,7 +314,8 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
       });
       atomicJson(statePath, state);
     } else {
-      for (const candidate of candidates) {
+      const preflightCandidates = task.role.primary === "reviewer" ? [provider] : candidates;
+      for (const candidate of preflightCandidates) {
         if (!providers.providers[candidate] || !adapters[candidate]) continue;
         try {
           (hooks.preflight ?? defaultPreflight)(adapters[candidate], task);
@@ -310,6 +338,7 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
       purpose: task.role.primary === "reviewer" ? "independent review" : "implementation",
       attempt: attempts, semantic_input_hash: state.semantic_input_digest, billable_dispatch: true,
       transport: "DISPATCHED", parse: "PENDING", accepted_result: "PENDING",
+      ...(reviewerResolution?.substitution ? { reviewer_substitution: reviewerResolution.substitution } : {}),
       ...(persistedFallback.eligible ? { fallback_from: persistedFallback.primary, authorization: fallbackAuthorization } : {}),
     };
     state = recordProviderCall({ ...state, current_blocker: null }, dispatchEvent);
