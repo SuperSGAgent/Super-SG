@@ -75,6 +75,25 @@
       "outcome": "FAILED_CLOSED",
       "reason": "Primary BUILD exceeded tool-call budget by one call before candidate formation",
       "authorized_at": "2026-08-24T10:42:02Z"
+    },
+    "provider_harness_recovery_authorization": {
+      "id": "bcd6a3ed-081a-48da-8c69-d63c999d7f0a",
+      "approved": true,
+      "actor": "Human",
+      "classification": "PROVIDER_HARNESS_FAILURE",
+      "task": "BUILD-001",
+      "provider": "qwen",
+      "redispatch": 1,
+      "implementation_retry": false,
+      "no_fallback": true,
+      "corrected_execution": {
+        "non_interactive_approval": "qwen -y",
+        "max_session_turns": 30,
+        "max_tool_calls": 60,
+        "wrapper_sha256": "a1d270da762dde2a795179d9675dd93a932bf88a718817c1a09b9cc481605641"
+      },
+      "contract_semantic_digest": "581f927371718b881c786af81e67b7f0abc5af51217fb95056e34af6062a677a",
+      "authorized_at": "2026-08-24T10:52:30Z"
     }
   },
   "provider_calls": [
@@ -215,6 +234,23 @@
       "at": "2026-08-24T10:49:21.272Z",
       "type": "PIPELINE_EXECUTION_BLOCKED",
       "message": "qwen provider failed: Warning: Tool \"run_shell_command\" requires user approval but cannot execute in non-interactive mode.\nTo enable automatic tool execution, use the -y flag (YOLO mode):\nExample: qwen -p 'your prompt' -y\n\nReached max session turns for this session. Increase the number of turns by specifying maxSessionTurns in settings.json."
+    },
+    {
+      "id": "bcd6a3ed-081a-48da-8c69-d63c999d7f0a",
+      "at": "2026-08-24T10:52:30Z",
+      "type": "HUMAN_PROVIDER_HARNESS_RECOVERY_AUTHORIZED",
+      "actor": "Human",
+      "classification": "PROVIDER_HARNESS_FAILURE",
+      "task": "BUILD-001",
+      "provider": "qwen",
+      "redispatch": 1,
+      "implementation_retry": false,
+      "no_fallback": true,
+      "non_interactive_approval": "qwen -y",
+      "max_session_turns": 30,
+      "max_tool_calls": 60,
+      "wrapper_sha256": "a1d270da762dde2a795179d9675dd93a932bf88a718817c1a09b9cc481605641",
+      "contract_semantic_digest": "581f927371718b881c786af81e67b7f0abc5af51217fb95056e34af6062a677a"
     }
   ],
   "merge": null,
