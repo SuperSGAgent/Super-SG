@@ -1,7 +1,7 @@
 {
   "version": "0.3.0",
   "spec_id": "SPEC-009",
-  "lifecycle": "BUILDING",
+  "lifecycle": "REVIEW",
   "gate": null,
   "current_blocker": null,
   "head_sha": "a0c60fc3d9c7d4f3ceb627f4daa0d8e0fc5d6578",
@@ -270,7 +270,10 @@
       "id": "spec009-final-incomplete-fixture-repair",
       "base_candidate": "7812a66c302409e48f8d99cc0be07482f303e5a6",
       "provider_dispatch": false,
-      "scope": ["INV-007", "SCN-004"],
+      "scope": [
+        "INV-007",
+        "SCN-004"
+      ],
       "change": "listing-009 commute adjusted to satisfy all hard constraints while pet policy remains missing",
       "acceptance": "production mock dataset -> evaluateAllListings -> Results derived state",
       "status": "READY_FOR_FREEZE"
@@ -765,6 +768,14 @@
     {
       "id": "a12d6a8c-920e-4706-800b-d09e80e0f180",
       "at": "2026-08-24T12:35:45.347Z",
+      "type": "LIFECYCLE_TRANSITION",
+      "from": "BUILDING",
+      "to": "REVIEW",
+      "reason": "FINAL_CANDIDATE_PREPARED"
+    },
+    {
+      "id": "d9655a94-b423-4ec1-a464-a11a05e4bdbf",
+      "at": "2026-08-24T12:52:23.521Z",
       "type": "LIFECYCLE_TRANSITION",
       "from": "BUILDING",
       "to": "REVIEW",
