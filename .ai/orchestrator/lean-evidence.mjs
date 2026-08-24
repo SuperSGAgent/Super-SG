@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { recordHumanApprovalEvidence, readyForMergeEvidence, verifyExactCandidateMerge, verifyFinalCandidate } from "./lean-framework.mjs";
 
@@ -60,6 +60,42 @@ export function createReviewEvidencePackage(repoRoot, state, { candidateSha, val
     chmodSync(packagePath, 0o444);
   }
   return { path: packagePath, digest: packageDigest, package: packageValue };
+}
+
+export function prepareReviewEvidenceTransport(reviewPackage, { candidateSha, maxPayloadBytes } = {}) {
+  const blocked = (message) => {
+    throw new Error(`BLOCKED_EVIDENCE_TRANSPORT: ${message}`);
+  };
+  if (!reviewPackage?.path || !reviewPackage?.digest) blocked("verified immutable package path and digest are required");
+  if (!candidateSha) blocked("canonical candidate SHA is required");
+  if (!Number.isSafeInteger(maxPayloadBytes) || maxPayloadBytes <= 0) blocked("a positive provider payload byte limit is required");
+  let metadata;
+  try {
+    metadata = statSync(reviewPackage.path);
+  } catch (error) {
+    blocked(`source package is inaccessible: ${error.message}`);
+  }
+  if (metadata.mode & 0o222) blocked("source package is writable");
+  let packaged;
+  try {
+    packaged = JSON.parse(readFileSync(reviewPackage.path, "utf8"));
+  } catch (error) {
+    blocked(`source package is inaccessible or invalid JSON: ${error.message}`);
+  }
+  const { package_digest: embeddedDigest, ...unsigned } = packaged;
+  const verifiedDigest = digest(JSON.stringify(unsigned));
+  if (embeddedDigest !== verifiedDigest || reviewPackage.digest !== verifiedDigest) blocked("source package digest verification failed");
+  if (packaged.exact_candidate_sha !== candidateSha) blocked("source package candidate SHA differs from the canonical candidate");
+  const serialized = JSON.stringify(packaged);
+  const payloadBytes = Buffer.byteLength(serialized, "utf8");
+  if (payloadBytes > maxPayloadBytes) blocked(`complete package is ${payloadBytes} bytes, exceeding provider limit ${maxPayloadBytes}; truncation is forbidden`);
+  return {
+    candidate_sha: candidateSha,
+    package_digest: verifiedDigest,
+    payload: serialized,
+    payload_bytes: payloadBytes,
+    transport: "inline_verified_json",
+  };
 }
 
 export function historicalReviewRetryEligibility({ records = [], candidateSha, reviewer, authorization }) {

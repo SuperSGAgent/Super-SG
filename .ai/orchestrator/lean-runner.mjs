@@ -3,7 +3,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, u
 import { dirname, join, relative } from "node:path";
 import { createAdapters, parseIndependentReview } from "./adapters.mjs";
 import { appendEvent, providerAttemptCount, recordProviderCall, routeReviewerForRisk, transitionLean } from "./lean-framework.mjs";
-import { appendEvidence, candidateEvidence, createReviewEvidencePackage, freezeCandidate, historicalReviewRetryEligibility } from "./lean-evidence.mjs";
+import { appendEvidence, candidateEvidence, createReviewEvidencePackage, freezeCandidate, historicalReviewRetryEligibility, prepareReviewEvidenceTransport } from "./lean-evidence.mjs";
 import { validateChangedPaths } from "./policy.mjs";
 import { candidateCheckPlan, protocolRetryAllowed } from "./throughput.mjs";
 
@@ -112,7 +112,7 @@ export function acquireRunnerLock(lockPath, featureId, { recoverOrphan = false, 
   return { lock, recovered: existing.exists };
 }
 
-export function taskPrompt(task, loaded, state, repoRoot, attempt = 0, reviewPackage = null) {
+export function taskPrompt(task, loaded, state, repoRoot, attempt = 0, reviewPayload = null) {
   const spec = readFileSync(join(repoRoot, loaded.document.feature.spec), "utf8");
   const plan = readFileSync(join(repoRoot, loaded.document.feature.plan), "utf8");
   const scope = state.contract_freeze.manifest;
@@ -130,7 +130,11 @@ export function taskPrompt(task, loaded, state, repoRoot, attempt = 0, reviewPac
     common.splice(1, 0,
       "Perform one independent read-only review of the exact current HEAD. Do not edit files or run shell commands.",
       "Review the immutable Review Evidence Package supplied below; do not require shell or source access. Return JSON only with result, summary, blocking_findings, optional_suggestions. result must be PASS, REJECT, or BLOCKED_UNVERIFIABLE. Use REJECT only for a substantive invariant/scenario failure; use BLOCKED_UNVERIFIABLE only when required evidence is insufficient or inaccessible. Keep blocking findings separate from optional suggestions.",
-      ...(reviewPackage ? [`Review Evidence Package: ${reviewPackage.path}`, `Package digest: ${reviewPackage.digest}. The package is immutable and provider-agnostic; verify its exact candidate SHA, diff, files, frozen invariants/scenarios, validation, and CI evidence.`] : []),
+      ...(reviewPayload ? [
+        `Review Evidence Package digest: ${reviewPayload.package_digest}. Transport: ${reviewPayload.transport}. Bytes: ${reviewPayload.payload_bytes}.`,
+        "The complete verified package is embedded below. Do not use a local filesystem path or request repository/worktree access.",
+        `<review_evidence_package_json>${reviewPayload.payload}</review_evidence_package_json>`,
+      ] : []),
     );
   } else {
     common.splice(1, 0, "Implement only this frozen contract. Do not commit, push, merge, or edit outside task scope. Run relevant deterministic tests.");
@@ -296,10 +300,16 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
     const frozen = task.role.primary === "reviewer" ? freezeCandidate(repoRoot, state, task.id) : null;
     const priorEvidence = frozen ? candidateEvidence(repoRoot, state.spec_id).records : [];
     let reviewPackage = null;
+    let reviewPayload = null;
     if (frozen) {
       reviewPackage = createReviewEvidencePackage(repoRoot, state, { candidateSha: frozen.candidate_sha });
+      reviewPayload = prepareReviewEvidenceTransport(reviewPackage, {
+        candidateSha: frozen.candidate_sha,
+        maxPayloadBytes: config.reviewer_evidence_transport?.max_payload_bytes,
+      });
       appendEvidence(repoRoot, state.spec_id, frozen.candidate_sha, "REVIEW_EVIDENCE_PACKAGE", {
-        task: task.id, candidate_sha: frozen.candidate_sha, base_sha: reviewPackage.package.base_sha, package_path: reviewPackage.path, package_digest: reviewPackage.digest,
+        task: task.id, candidate_sha: frozen.candidate_sha, base_sha: reviewPackage.package.base_sha,
+        package_digest: reviewPackage.digest, transport: reviewPayload.transport, payload_bytes: reviewPayload.payload_bytes,
       });
       const retry = historicalReviewRetryEligibility({ records: priorEvidence, candidateSha: frozen.candidate_sha, reviewer: provider, authorization: reviewAuthorization });
       if (retry.eligible) {
@@ -362,7 +372,7 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
 
     if (task.role.primary === "reviewer") {
       const reviewedHead = frozen.candidate_sha;
-      const result = await adapter.run(task, taskPrompt(task, loaded, state, repoRoot, attempts, reviewPackage), repoRoot);
+      const result = await adapter.run(task, taskPrompt(task, loaded, state, repoRoot, attempts, reviewPayload), repoRoot);
       if (!result.ok) throw new Error(`${provider} provider failed: ${result.stderr || result.stdout}`);
       let report;
       try {
