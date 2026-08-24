@@ -133,7 +133,11 @@
       "no_fallback": true,
       "fail_closed_if_no_candidate": true,
       "contract_semantic_digest": "581f927371718b881c786af81e67b7f0abc5af51217fb95056e34af6062a677a",
-      "authorized_at": "2026-08-24T11:13:37Z"
+      "authorized_at": "2026-08-24T11:13:37Z",
+      "consumed": true,
+      "consumed_at": "2026-08-24T11:14:20.886Z",
+      "outcome": "BUILD_INTEGRATED",
+      "integrated_head_sha": "dccf380b74ff4a2a12395548154579f9a9399c42"
     },
     "task_commits": {
       "BUILD-001": "dccf380b74ff4a2a12395548154579f9a9399c42"
