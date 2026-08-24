@@ -23,6 +23,7 @@ import { PageHeader } from "@/components/page-header";
 import { MOCK_CONSTRAINTS, MOCK_LISTINGS } from "@/lib/mock-listings";
 import { evaluateAllListings } from "@/lib/listing-evaluation";
 import { groupDuplicates } from "@/lib/listing-dedup";
+import { deriveNoViableListings, filterListings, sortListings, summarizeListings } from "@/lib/listing-results";
 import { cn } from "@/lib/utils";
 import type {
   ConstraintEval,
@@ -30,7 +31,6 @@ import type {
   DuplicateGroup,
   ListingEvaluation,
   MockListing,
-  ResultsSummary,
   SortMode,
   StatusFilter,
 } from "@/lib/listing-types";
@@ -53,40 +53,6 @@ function statusBadgeVariant(status: ListingEvaluation["status"]) {
   if (status === "viable") return "success" as const;
   if (status === "rejected") return "default" as const;
   return "outline" as const;
-}
-
-function sortListings(
-  listings: MockListing[],
-  evaluations: Map<string, ListingEvaluation>,
-  mode: SortMode,
-): MockListing[] {
-  const sorted = [...listings];
-  sorted.sort((a, b) => {
-    const evalA = evaluations.get(a.id);
-    const evalB = evaluations.get(b.id);
-    const statusOrder = { viable: 0, incomplete: 1, rejected: 2 };
-    if (mode === "recommended") {
-      const statusDiff = (evalA?.status ? statusOrder[evalA.status] : 2) - (evalB?.status ? statusOrder[evalB.status] : 2);
-      if (statusDiff !== 0) return statusDiff;
-      const priceDiff = a.price - b.price;
-      if (priceDiff !== 0) return priceDiff;
-      return a.id.localeCompare(b.id);
-    }
-    if (mode === "price-asc") {
-      const diff = a.price - b.price;
-      return diff !== 0 ? diff : a.id.localeCompare(b.id);
-    }
-    if (mode === "price-desc") {
-      const diff = b.price - a.price;
-      return diff !== 0 ? diff : a.id.localeCompare(b.id);
-    }
-    if (mode === "commute-asc") {
-      const diff = a.commuteMinutes - b.commuteMinutes;
-      return diff !== 0 ? diff : a.id.localeCompare(b.id);
-    }
-    return 0;
-  });
-  return sorted;
 }
 
 function ConstraintEvalRow({ eval: e }: { eval: ConstraintEval }) {
@@ -264,30 +230,22 @@ export function ListingResults() {
     [representativeIds],
   );
 
-  const summary: ResultsSummary = useMemo(() => {
-    let viable = 0, rejected = 0, incomplete = 0;
-    for (const listing of deduplicatedListings) {
-      const ev = allEvaluations.get(listing.id);
-      if (ev?.status === "viable") viable++;
-      else if (ev?.status === "rejected") rejected++;
-      else if (ev?.status === "incomplete") incomplete++;
-    }
-    return {
-      total: deduplicatedListings.length,
-      viable,
-      rejected,
-      incomplete,
-      shortlisted: shortlist.size,
-    };
-  }, [deduplicatedListings, allEvaluations, shortlist]);
+  const noViableListings = useMemo(
+    () => deriveNoViableListings(deduplicatedListings, allEvaluations),
+    [deduplicatedListings, allEvaluations],
+  );
+
+  const stateListings = demoState === "no-viable" ? noViableListings : deduplicatedListings;
+
+  const summary = useMemo(
+    () => summarizeListings(stateListings, allEvaluations, shortlist),
+    [stateListings, allEvaluations, shortlist],
+  );
 
   const filteredListings = useMemo(() => {
-    let listings = deduplicatedListings;
-    if (statusFilter !== "all") {
-      listings = listings.filter((l) => allEvaluations.get(l.id)?.status === statusFilter);
-    }
+    const listings = filterListings(stateListings, allEvaluations, statusFilter, "all");
     return sortListings(listings, allEvaluations, sortMode);
-  }, [deduplicatedListings, allEvaluations, statusFilter, sortMode]);
+  }, [stateListings, allEvaluations, statusFilter, sortMode]);
 
   function toggleShortlist(id: string) {
     setShortlist((prev) => {
@@ -360,7 +318,7 @@ export function ListingResults() {
           <CardContent className="flex items-start gap-3 p-5">
             <XCircle aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-destructive" />
             <div>
-              <p className="font-medium">No viable listings found</p>
+              <p className="font-medium" role="status" aria-live="polite">No viable listings found</p>
               <p className="mt-1 text-sm text-muted-foreground">All mock listings were rejected or incomplete with the current requirements.</p>
               <div className="mt-3 space-y-1 text-sm">
                 <p><strong>Rejected:</strong> {summary.rejected} listing{summary.rejected === 1 ? "" : "s"} failed hard constraints.</p>
@@ -374,7 +332,7 @@ export function ListingResults() {
         </Card>
       )}
 
-      {demoState === "populated" && (
+      {(demoState === "populated" || demoState === "no-viable") && (
         <>
           <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-5" role="region" aria-label="Results summary">
             <Card className="p-3 text-center">

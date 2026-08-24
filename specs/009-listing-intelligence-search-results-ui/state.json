@@ -1,10 +1,10 @@
 {
   "version": "0.3.0",
   "spec_id": "SPEC-009",
-  "lifecycle": "REVIEW",
+  "lifecycle": "BUILDING",
   "gate": null,
   "current_blocker": null,
-  "head_sha": "dccf380b74ff4a2a12395548154579f9a9399c42",
+  "head_sha": "24fd1cbc7f7811a280424d580b816d7797151256",
   "semantic_input_digest": "581f927371718b881c786af81e67b7f0abc5af51217fb95056e34af6062a677a",
   "contract_freeze": {
     "actor": "Human",
@@ -55,9 +55,7 @@
     }
   },
   "evidence": {
-    "integrated_tasks": [
-      "BUILD-001"
-    ],
+    "integrated_tasks": [],
     "build_retry_authorization": {
       "id": "d3a733a4-8822-4ecc-ad45-867f0d88be71",
       "approved": true,
@@ -140,7 +138,131 @@
       "integrated_head_sha": "dccf380b74ff4a2a12395548154579f9a9399c42"
     },
     "task_commits": {
-      "BUILD-001": "dccf380b74ff4a2a12395548154579f9a9399c42"
+      "BUILD-001": "24fd1cbc7f7811a280424d580b816d7797151256"
+    },
+    "accounting_reconciliation": {
+      "id": "spec009-v038-accounting-reconciliation",
+      "framework_version": "0.3.8",
+      "framework_semantic_digest": "eab4ddb3cb937f0f1135486d99ffa60498886f1daac56e1b981d218fe3c4e172",
+      "base_frozen_candidate": "9af15a956e84842aee98dbee5805e5831240042f",
+      "abandoned_repair_head": "25e35e2a188d008ad189985c325e9d7fa523b302",
+      "historical_classification": {
+        "qwen_repair": {
+          "provider_attempts": 1,
+          "runtime_recoveries": 1,
+          "semantic_repair_cycles": 0,
+          "reason": "session-turn exhaustion without candidate"
+        },
+        "codex_repair": {
+          "provider_attempts": 1,
+          "runtime_recoveries": 0,
+          "semantic_repair_cycles": 1,
+          "reason": "repair head formed; defect-level semantic validation failed"
+        }
+      },
+      "reconciled_totals_before_new_repair": {
+        "provider_attempts": 2,
+        "runtime_recoveries": 1,
+        "semantic_repair_cycles": 1
+      },
+      "historical_evidence_preserved": true
+    },
+    "red_regression_gate": {
+      "status": "RED",
+      "candidate_sha": "9af15a956e84842aee98dbee5805e5831240042f",
+      "required": [
+        "INV-007",
+        "SCN-004",
+        "INV-013",
+        "SCN-011",
+        "INV-014"
+      ],
+      "missing": [],
+      "test_file": ".ai/tests/spec009-regression.test.mjs",
+      "fixture": ".ai/fixtures/spec009-old-candidate-red.json"
+    },
+    "repair_requests": [
+      {
+        "id": "spec009-codex-red-green-repair-2",
+        "task": "BUILD-001",
+        "provider": "codex",
+        "objective": "Make only the authorized INV-007/SCN-004/INV-013/SCN-011/INV-014 regression tests GREEN.",
+        "failing_validation": "SPEC-009 substantive RED regression gate",
+        "reason": "Human-approved bounded Codex RED-to-GREEN repair",
+        "allowed_defects": [
+          "INV-007",
+          "SCN-004",
+          "INV-013",
+          "SCN-011",
+          "INV-014"
+        ],
+        "base_frozen_candidate": "9af15a956e84842aee98dbee5805e5831240042f",
+        "abandoned_repair_head": "25e35e2a188d008ad189985c325e9d7fa523b302",
+        "single_use": true,
+        "no_qwen": true
+      }
+    ],
+    "codex_repair_authorization": {
+      "id": "spec009-human-codex-repair-recovery-2",
+      "approved": true,
+      "actor": "Human",
+      "task": "BUILD-001",
+      "provider": "codex",
+      "single_use": true,
+      "no_qwen": true,
+      "no_second_repair": true,
+      "reason": "Qwen authorized repair exhausted session-turn budget without candidate; perform one bounded repair for already identified substantive review defects.",
+      "authorized_at": "2026-08-24T12:06:53Z",
+      "red_gate_required": true,
+      "base_frozen_candidate": "9af15a956e84842aee98dbee5805e5831240042f"
+    },
+    "semantic_repair_failure": {
+      "id": "spec009-codex-red-green-repair-2-failed",
+      "provider": "codex",
+      "repair_head": "24fd1cbc7f7811a280424d580b816d7797151256",
+      "base_frozen_candidate": "9af15a956e84842aee98dbee5805e5831240042f",
+      "status": "FAILED_CLOSED",
+      "red_results": {
+        "INV-007": "RED",
+        "SCN-004": "RED",
+        "INV-013": "RED",
+        "SCN-011": "RED",
+        "INV-014": "RED"
+      },
+      "candidate_frozen": false,
+      "exact_candidate_ci": false,
+      "review_dispatched": false,
+      "second_repair_forbidden": true
+    },
+    "repair_accounting_after_failure": {
+      "provider_attempts": {
+        "qwen": 5,
+        "codex": 2,
+        "grok": 0
+      },
+      "runtime_recoveries": 1,
+      "semantic_repair_cycles": 2,
+      "new_cycle": "codex-red-gate-failed",
+      "additional_retry": false
+    },
+    "final_product_repair": {
+      "id": "spec009-final-product-repair",
+      "actor": "Human-approved controlled repair",
+      "base_frozen_candidate": "9af15a956e84842aee98dbee5805e5831240042f",
+      "supersedes_failed_repair_heads": [
+        "25e35e2a188d008ad189985c325e9d7fa523b302",
+        "24fd1cbc7f7811a280424d580b816d7797151256"
+      ],
+      "provider_dispatch": false,
+      "scope": ["INV-007", "SCN-004", "INV-013", "SCN-011", "INV-014"],
+      "acceptance": "real production evaluator/results regression tests GREEN",
+      "status": "IMPLEMENTED_VALIDATED"
+    },
+    "repair_accounting_after_final_product_repair": {
+      "provider_attempts": {"qwen": 5, "codex": 2, "grok": 0},
+      "runtime_recoveries": 1,
+      "semantic_repair_cycles": 3,
+      "new_provider_call": false
     }
   },
   "provider_calls": [
@@ -294,6 +416,48 @@
       "provider": "qwen",
       "purpose": "implementation result",
       "attempt": 3,
+      "semantic_input_hash": "581f927371718b881c786af81e67b7f0abc5af51217fb95056e34af6062a677a",
+      "billable_dispatch": false,
+      "transport": "PASS",
+      "parse": "NOT_APPLICABLE",
+      "accepted_result": "INTEGRATED"
+    },
+    {
+      "call_id": "b6a66881-3b4d-48a3-b52f-a3bd5e2f2213",
+      "timestamp": "2026-08-24T12:12:50.376Z",
+      "spec_id": "SPEC-009",
+      "task": "BUILD-001",
+      "role": "frontend",
+      "provider": "codex",
+      "purpose": "implementation",
+      "attempt": 0,
+      "semantic_input_hash": "581f927371718b881c786af81e67b7f0abc5af51217fb95056e34af6062a677a",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING",
+      "fallback_from": "qwen",
+      "authorization": {
+        "approved": true,
+        "actor": "Human",
+        "reason": "Qwen authorized repair exhausted session-turn budget without candidate; perform one bounded repair for already identified substantive review defects.",
+        "recovery": {
+          "primary_terminated": true,
+          "no_live_session": true,
+          "no_candidate": true,
+          "worktree_safe": true
+        }
+      }
+    },
+    {
+      "call_id": "a51da619-753f-4012-8e5c-e8492ef16930",
+      "timestamp": "2026-08-24T12:16:07.878Z",
+      "spec_id": "SPEC-009",
+      "task": "BUILD-001",
+      "role": "frontend",
+      "provider": "codex",
+      "purpose": "implementation result",
+      "attempt": 0,
       "semantic_input_hash": "581f927371718b881c786af81e67b7f0abc5af51217fb95056e34af6062a677a",
       "billable_dispatch": false,
       "transport": "PASS",
@@ -456,6 +620,99 @@
       "task": "BUILD-001",
       "provider": "qwen",
       "head_sha": "dccf380b74ff4a2a12395548154579f9a9399c42"
+    },
+    {
+      "id": "spec009-v038-accounting-reconciliation-event",
+      "at": "2026-08-24T12:07:10Z",
+      "type": "ACCOUNTING_RECONCILIATION",
+      "framework_version": "0.3.8",
+      "base_frozen_candidate": "9af15a956e84842aee98dbee5805e5831240042f",
+      "abandoned_repair_head": "25e35e2a188d008ad189985c325e9d7fa523b302",
+      "provider_attempts": 2,
+      "runtime_recoveries": 1,
+      "semantic_repair_cycles": 1,
+      "historical_evidence_preserved": true
+    },
+    {
+      "id": "spec009-v038-red-gate-confirmed",
+      "at": "2026-08-24T12:07:11Z",
+      "type": "RED_REGRESSION_GATE_CONFIRMED",
+      "candidate_sha": "9af15a956e84842aee98dbee5805e5831240042f",
+      "required": [
+        "INV-007",
+        "SCN-004",
+        "INV-013",
+        "SCN-011",
+        "INV-014"
+      ],
+      "status": "RED",
+      "test_file": ".ai/tests/spec009-regression.test.mjs"
+    },
+    {
+      "id": "6fd592af-6749-470a-b722-6a54d7a95ab6",
+      "at": "2026-08-24T12:12:50.376Z",
+      "type": "PERSISTED_PRIMARY_FAILURE_FALLBACK_AUTHORIZED",
+      "task": "BUILD-001",
+      "primary_provider": "qwen",
+      "fallback_provider": "codex",
+      "primary_attempts": 4,
+      "authorization": {
+        "approved": true,
+        "actor": "Human",
+        "reason": "Qwen authorized repair exhausted session-turn budget without candidate; perform one bounded repair for already identified substantive review defects.",
+        "recovery": {
+          "primary_terminated": true,
+          "no_live_session": true,
+          "no_candidate": true,
+          "worktree_safe": true
+        }
+      }
+    },
+    {
+      "id": "4b4bbcc3-d639-42d0-a1a1-e1922a1cb227",
+      "at": "2026-08-24T12:12:50.376Z",
+      "type": "TASK_DISPATCHED",
+      "task": "BUILD-001",
+      "provider": "codex",
+      "attempt": 0
+    },
+    {
+      "id": "41221678-24c8-44ab-8912-9b170cf2d050",
+      "at": "2026-08-24T12:16:07.878Z",
+      "type": "TASK_INTEGRATED",
+      "task": "BUILD-001",
+      "provider": "codex",
+      "head_sha": "24fd1cbc7f7811a280424d580b816d7797151256"
+    },
+    {
+      "id": "spec009-codex-red-green-repair-2-failed-event",
+      "at": "2026-08-24T12:17:30Z",
+      "type": "SEMANTIC_REPAIR_VALIDATION_FAILED",
+      "task": "BUILD-001",
+      "provider": "codex",
+      "repair_head": "24fd1cbc7f7811a280424d580b816d7797151256",
+      "base_frozen_candidate": "9af15a956e84842aee98dbee5805e5831240042f",
+      "red_results": {
+        "INV-007": "RED",
+        "SCN-004": "RED",
+        "INV-013": "RED",
+        "SCN-011": "RED",
+        "INV-014": "RED"
+      },
+      "candidate_frozen": false,
+      "exact_candidate_ci": false,
+      "review_dispatched": false,
+      "fail_closed": true,
+      "additional_retry_forbidden": true
+    },
+    {
+      "id": "spec009-final-product-repair-validated",
+      "at": "2026-08-24T12:31:00Z",
+      "type": "FINAL_PRODUCT_REPAIR_VALIDATED",
+      "base_frozen_candidate": "9af15a956e84842aee98dbee5805e5831240042f",
+      "provider_dispatch": false,
+      "real_regression_tests": "3/3 PASS",
+      "scope": ["INV-007", "SCN-004", "INV-013", "SCN-011", "INV-014"]
     }
   ],
   "merge": null,

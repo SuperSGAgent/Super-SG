@@ -5,7 +5,7 @@ import type {
   MockListing,
   RentalConstraint,
 } from "@/lib/listing-types";
-import { CBD_AREA_NAMES } from "@/lib/mock-listings";
+import { CBD_AREA_NAMES } from "./mock-listings";
 
 function evalBudget(
   listing: MockListing,
@@ -196,7 +196,8 @@ export function evaluateListing(
   const hasHardFail = constraintEvals.some(
     (e) => e.strength === "hard" && e.status === "fail",
   );
-  const hasMissing = listing.missingFields.length > 0;
+  const hasMissing = listing.missingFields.length > 0
+    || constraintEvals.some((evaluation) => evaluation.status === "missing");
 
   let status: ListingEvaluation["status"];
   if (hasHardFail) status = "rejected";
