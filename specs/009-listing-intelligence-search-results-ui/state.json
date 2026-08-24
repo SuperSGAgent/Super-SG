@@ -4,7 +4,7 @@
   "lifecycle": "BUILDING",
   "gate": null,
   "current_blocker": null,
-  "head_sha": "24fd1cbc7f7811a280424d580b816d7797151256",
+  "head_sha": "c942daab4354fe8774b4daa5bdcbc712dccb0b49",
   "semantic_input_digest": "581f927371718b881c786af81e67b7f0abc5af51217fb95056e34af6062a677a",
   "contract_freeze": {
     "actor": "Human",
@@ -55,7 +55,7 @@
     }
   },
   "evidence": {
-    "integrated_tasks": [],
+    "integrated_tasks": ["BUILD-001"],
     "build_retry_authorization": {
       "id": "d3a733a4-8822-4ecc-ad45-867f0d88be71",
       "approved": true,
@@ -138,7 +138,7 @@
       "integrated_head_sha": "dccf380b74ff4a2a12395548154579f9a9399c42"
     },
     "task_commits": {
-      "BUILD-001": "24fd1cbc7f7811a280424d580b816d7797151256"
+      "BUILD-001": "c942daab4354fe8774b4daa5bdcbc712dccb0b49"
     },
     "accounting_reconciliation": {
       "id": "spec009-v038-accounting-reconciliation",
