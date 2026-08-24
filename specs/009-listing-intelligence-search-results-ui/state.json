@@ -59,7 +59,20 @@
     }
   },
   "evidence": {
-    "integrated_tasks": []
+    "integrated_tasks": [],
+    "build_retry_authorization": {
+      "id": "d3a733a4-8822-4ecc-ad45-867f0d88be71",
+      "approved": true,
+      "actor": "Human",
+      "task": "BUILD-001",
+      "provider": "qwen",
+      "attempt": 1,
+      "max_tool_calls": 60,
+      "single_use": true,
+      "no_fallback": true,
+      "reason": "Primary BUILD exceeded tool-call budget by one call before candidate formation",
+      "authorized_at": "2026-08-24T10:42:02Z"
+    }
   },
   "provider_calls": [
     {
@@ -131,6 +144,19 @@
       "at": "2026-08-24T10:38:33.383Z",
       "type": "PIPELINE_EXECUTION_BLOCKED",
       "message": "qwen provider failed: Run aborted: tool-call budget of 50 exceeded (--max-tool-calls); observed 51."
+    },
+    {
+      "id": "d3a733a4-8822-4ecc-ad45-867f0d88be71",
+      "at": "2026-08-24T10:42:02Z",
+      "type": "HUMAN_QWEN_RETRY_AUTHORIZED",
+      "actor": "Human",
+      "task": "BUILD-001",
+      "provider": "qwen",
+      "attempt": 1,
+      "max_tool_calls": 60,
+      "single_use": true,
+      "no_fallback": true,
+      "reason": "Primary BUILD exceeded tool-call budget by one call before candidate formation"
     }
   ],
   "merge": null,
