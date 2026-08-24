@@ -1,0 +1,15 @@
+{
+  "candidate_sha": "9af15a956e84842aee98dbee5805e5831240042f",
+  "source": "SPEC-009 independent review evidence, frozen 2026-08-24",
+  "results": {
+    "INV-007": "RED",
+    "SCN-004": "RED",
+    "INV-013": "RED",
+    "SCN-011": "RED",
+    "INV-014": "RED"
+  },
+  "observations": [
+    "Evaluation-produced missing facts were not included in incomplete classification.",
+    "No-viable feedback reused populated evaluation/summary and could display a non-zero viable count."
+  ]
+}
