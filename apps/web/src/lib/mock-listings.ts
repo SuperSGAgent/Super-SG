@@ -144,7 +144,7 @@ export const MOCK_LISTINGS: MockListing[] = [
     bedrooms: 2,
     area: "Queenstown",
     propertyType: "HDB",
-    commuteMinutes: 35,
+    commuteMinutes: 30,
     leaseMonths: 12,
     petPolicy: null,
     moveInAvailable: null,

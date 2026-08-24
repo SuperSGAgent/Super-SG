@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { evaluateListing } from "./listing-evaluation.ts";
+import { evaluateAllListings, evaluateListing } from "./listing-evaluation.ts";
+import { MOCK_CONSTRAINTS, MOCK_LISTINGS } from "./mock-listings.ts";
 import { deriveNoViableListings, filterListings, summarizeListings } from "./listing-results.ts";
 
 const baseListing = {
@@ -65,4 +66,22 @@ test("summary, filter, and no-viable state share one evaluated dataset", () => {
   assert.equal(summary.incomplete, 1);
   assert.equal(summary.rejected, 1);
   assert.equal(filterListings(noViable, evaluations, "incomplete", "all").length, summary.incomplete);
+});
+
+test("production mock results expose an observable incomplete listing", () => {
+  const evaluations = evaluateAllListings(MOCK_LISTINGS, MOCK_CONSTRAINTS);
+  const incomplete = MOCK_LISTINGS.find(({ id }) => id === "listing-009");
+  const evaluation = evaluations.get("listing-009");
+
+  assert.ok(incomplete);
+  assert.ok(evaluation);
+  assert.equal(evaluation.status, "incomplete");
+  assert.equal(evaluation.constraintEvals.filter(({ strength, status }) => strength === "hard" && status === "fail").length, 0);
+  assert.ok(evaluation.constraintEvals.some(({ kind, status }) => kind === "pets" && status === "missing"));
+
+  const summary = summarizeListings(MOCK_LISTINGS, evaluations, new Set());
+  assert.equal(summary.incomplete, 1);
+  assert.equal(filterListings(MOCK_LISTINGS, evaluations, "incomplete", "all").map(({ id }) => id).includes("listing-009"), true);
+  assert.ok(incomplete.missingFields.includes("petPolicy"));
+  assert.ok(incomplete.missingFields.includes("moveInAvailable"));
 });
