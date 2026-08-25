@@ -5,8 +5,8 @@
   "gate": null,
   "current_blocker": {
     "code": "BLOCKED_PIPELINE_EXECUTION",
-    "message": "qwen provider failed: Reached max session turns for this session. Increase the number of turns by specifying maxSessionTurns in settings.json.",
-    "detected_at": "2026-08-24T16:08:13.929Z"
+    "message": "qwen provider failed: Warning: Tool \"run_shell_command\" requires user approval but cannot execute in non-interactive mode.\nTo enable automatic tool execution, use the -y flag (YOLO mode):\nExample: qwen -p 'your prompt' -y\n\nRun aborted: tool-call budget of 70 exceeded (--max-tool-calls); observed 71.",
+    "detected_at": "2026-08-25T01:25:25.791Z"
   },
   "head_sha": "15f0c57d357ec8ca77ec0ecebe15824adb57dacf",
   "semantic_input_digest": "5f98e6f82f6ab651dcd2cf8a2bb456afd45937a1a0bbef19ee77f77d3f5a28af",
@@ -117,6 +117,37 @@
       "parse": "NOT_APPLICABLE",
       "accepted_result": "BLOCKED",
       "failure": "qwen provider failed: Reached max session turns for this session. Increase the number of turns by specifying maxSessionTurns in settings.json."
+    },
+    {
+      "call_id": "826ca3b9-9108-4db6-a4c4-f75f15085f68",
+      "timestamp": "2026-08-25T01:17:43.333Z",
+      "spec_id": "SPEC-011",
+      "task": "BUILD-001",
+      "role": "backend",
+      "provider": "qwen",
+      "purpose": "implementation",
+      "attempt": 2,
+      "semantic_input_hash": "5f98e6f82f6ab651dcd2cf8a2bb456afd45937a1a0bbef19ee77f77d3f5a28af",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING"
+    },
+    {
+      "call_id": "1ffca8ab-6206-4d00-8289-42c8a7f02339",
+      "timestamp": "2026-08-25T01:25:25.748Z",
+      "spec_id": "SPEC-011",
+      "task": "BUILD-001",
+      "role": "backend",
+      "provider": "qwen",
+      "purpose": "implementation result",
+      "attempt": 2,
+      "semantic_input_hash": "5f98e6f82f6ab651dcd2cf8a2bb456afd45937a1a0bbef19ee77f77d3f5a28af",
+      "billable_dispatch": false,
+      "transport": "FAILED",
+      "parse": "NOT_APPLICABLE",
+      "accepted_result": "BLOCKED",
+      "failure": "qwen provider failed: Warning: Tool \"run_shell_command\" requires user approval but cannot execute in non-interactive mode.\nTo enable automatic tool execution, use the -y flag (YOLO mode):\nExample: qwen -p 'your prompt' -y\n\nRun aborted: tool-call budget of 70 exceeded (--max-tool-calls); observed 71."
     }
   ],
   "events": [
@@ -188,6 +219,30 @@
       "at": "2026-08-24T16:08:13.929Z",
       "type": "PIPELINE_EXECUTION_BLOCKED",
       "message": "qwen provider failed: Reached max session turns for this session. Increase the number of turns by specifying maxSessionTurns in settings.json."
+    },
+    {
+      "id": "6241bba1-e9c6-48b3-9e16-586acc689745",
+      "at": "2026-08-25T01:17:43.333Z",
+      "type": "TASK_DISPATCHED",
+      "task": "BUILD-001",
+      "provider": "qwen",
+      "attempt": 2
+    },
+    {
+      "id": "95686abe-1960-4843-ace3-0326e5e4ec4d",
+      "at": "2026-08-25T01:25:25.748Z",
+      "type": "PRIMARY_PROVIDER_FAILED",
+      "task": "BUILD-001",
+      "provider": "qwen",
+      "attempt": 2,
+      "message": "qwen provider failed: Warning: Tool \"run_shell_command\" requires user approval but cannot execute in non-interactive mode.\nTo enable automatic tool execution, use the -y flag (YOLO mode):\nExample: qwen -p 'your prompt' -y\n\nRun aborted: tool-call budget of 70 exceeded (--max-tool-calls); observed 71.",
+      "fallback_eligible": false
+    },
+    {
+      "id": "38eac743-535c-436b-a6d2-eeb9ff7bc49e",
+      "at": "2026-08-25T01:25:25.791Z",
+      "type": "PIPELINE_EXECUTION_BLOCKED",
+      "message": "qwen provider failed: Warning: Tool \"run_shell_command\" requires user approval but cannot execute in non-interactive mode.\nTo enable automatic tool execution, use the -y flag (YOLO mode):\nExample: qwen -p 'your prompt' -y\n\nRun aborted: tool-call budget of 70 exceeded (--max-tool-calls); observed 71."
     }
   ],
   "merge": null,
