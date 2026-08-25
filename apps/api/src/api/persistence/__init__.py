@@ -1,3 +1,3 @@
-from api.persistence.models import Base, Shortlist
+from api.persistence.models import Base
 
-__all__ = ["Base", "Shortlist"]
+__all__ = ["Base"]

@@ -15,7 +15,7 @@
         "required": ["id", "title", "type", "feature", "role", "risk", "dependencies", "execution", "scope", "budget", "gate"],
         "additionalProperties": false,
         "properties": {
-          "id": {"type": "string", "pattern": "^[A-Z]+-[0-9]{3}[A-Z]?$"},
+          "id": {"type": "string", "pattern": "^[A-Z]+-[0-9]{3}$"},
           "title": {"type": "string", "minLength": 1},
           "type": {"enum": ["architecture", "backend", "frontend", "qa", "review", "framework"]},
           "feature": {"$ref": "#/definitions/feature"},

@@ -106,15 +106,3 @@ def authorize_listing_search(
     if not required or required not in _permissions(principal.claims):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail={"code": "AUTH.SEARCH_FORBIDDEN"})
     return principal
-
-
-def authorize_shortlist(
-    principal: Annotated[AuthenticatedPrincipal, Depends(verify_access_token)],
-) -> AuthenticatedPrincipal:
-    required = settings.SHORTLIST_PERMISSION.strip()
-    if not required or required not in _permissions(principal.claims):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail={"code": "AUTH.SHORTLIST_FORBIDDEN"},
-        )
-    return principal

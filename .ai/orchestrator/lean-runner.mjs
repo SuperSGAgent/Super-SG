@@ -184,7 +184,15 @@ export function taskPrompt(task, loaded, state, repoRoot, attempt = 0, reviewPay
       ] : []),
     );
   } else {
-    common.splice(1, 0, "Implement only this frozen contract. Do not commit, push, merge, or edit outside task scope. Run relevant deterministic tests.", executionPolicy(task));
+    common.splice(1, 0, "Implement only this frozen contract. Do not commit, push, merge, or edit outside task scope. Run relevant deterministic tests.");
+    if (task.id === "BUILD-002") common.splice(2, 0, [
+      "FOCUSED BUILD-002 EXECUTION POLICY:",
+      "Authoritative file map (complete; use as primary context): apps/web/src/components/listing-results.tsx; apps/web/src/app/saved/page.tsx; apps/web/src/components/saved/**; apps/web/src/lib/search-api.ts; apps/web/src/lib/listing-types.ts; apps/web/src/lib/listing-results.ts; apps/web/src/**/shortlist*.*; apps/web/src/**/__tests__/**.",
+      "Do not use broad repository scans or directory listing. Do not re-list unchanged directories or reread unchanged files. Inspect only files in the authoritative map and only when required to implement BUILD-002.",
+      "Move to implementation after the minimum dependency reads. Implement only Results shortlist actions, Saved page/components, shortlist API client integration, related frontend types, and BUILD-002 frontend tests. Do not inspect or modify backend, Framework, other SPEC paths, or unrelated frontend features.",
+      "Run only BUILD-002-relevant frontend tests and validation for the changed scope; do not run unrelated suites, broad linting, or build diagnostics.",
+      "Stop immediately after scoped implementation, required validation, and a concise candidate summary. Do not spend turns on bookkeeping or post-summary exploration.",
+    ].join("\n"));
     const repair = buildRepairContext(state, task, attempt);
     if (repair) common.splice(2, 0, [
       "REPAIR CONTEXT (persisted framework evidence):",
@@ -199,40 +207,6 @@ export function taskPrompt(task, loaded, state, repoRoot, attempt = 0, reviewPay
     ].join("\n"));
   }
   return common.join("\n\n");
-}
-
-export function executionPolicy(task) {
-  const allowed = [...(task.scope?.allowed ?? []), ...(task.scope?.generated ?? [])];
-  const testPaths = allowed.filter((path) => /test|spec/i.test(path));
-  if (task.id === "BUILD-001B") return [
-    "FOCUSED BUILD-001B EXECUTION POLICY:",
-    `Precomputed file map (authoritative): ${allowed.join(", ")}.`,
-    "Start implementation immediately from this map. Do not perform broad repository scans, directory-wide discovery, or repeated reads of unchanged files unless a specific implementation error requires it.",
-    "Implement only the authenticated shortlist API foundation: domain/service, routes, auth/config integration, and API/service tests. Do not inspect or modify frontend, migrations, persistence foundation, Framework, or other SPEC paths.",
-    `After implementation, run only the BUILD-001B API/service tests in the map: ${testPaths.join(", ") || "the task-scoped API/service tests"}.`,
-    "Stop immediately after scoped implementation, required validation, and a concise candidate summary. Do not spend turns on todo bookkeeping, speculative refactoring, broad linting, or unrelated test suites.",
-  ].join("\n");
-  if (task.id === "BUILD-002") return [
-    "FOCUSED BUILD-002 EXECUTION POLICY:",
-    "Authoritative file map (complete; use as primary context): apps/web/src/components/listing-results.tsx; apps/web/src/app/saved/page.tsx; apps/web/src/components/saved/**; apps/web/src/lib/search-api.ts; apps/web/src/lib/listing-types.ts; apps/web/src/lib/listing-results.ts; apps/web/src/**/shortlist*.*; apps/web/src/**/__tests__/**.",
-    "Do not use broad repository scans or directory listing. Do not re-list unchanged directories or reread unchanged files. Inspect only files in the authoritative map and only when required to implement BUILD-002.",
-    "Move to implementation after the minimum dependency reads. Implement only Results shortlist actions, Saved page/components, shortlist API client integration, related frontend types, and BUILD-002 frontend tests. Do not inspect or modify backend, Framework, other SPEC paths, or unrelated frontend features.",
-    "Run only BUILD-002-relevant frontend tests and validation for the changed scope; do not run unrelated suites, broad linting, or build diagnostics.",
-    "Stop immediately after scoped implementation, required validation, and a concise candidate summary. Do not spend turns on bookkeeping or post-summary exploration.",
-  ].join("\n");
-  if (task.id !== "BUILD-001A") return [
-    "Execution policy: stay within the precomputed allowed-path map; avoid broad repository scans, repeated reads of unchanged files, and unrelated validation.",
-    `Precomputed file map: ${allowed.join(", ")}.`,
-    "Implementation first; validate only the task-scoped behavior, then stop with a concise candidate summary.",
-  ].join("\n");
-  return [
-    "FOCUSED BUILD-001A EXECUTION POLICY:",
-    `Precomputed file map (authoritative): ${allowed.join(", ")}.`,
-    "Start implementation immediately from this map. Do not perform broad repository scans, directory-wide discovery, or repeated reads of unchanged files unless a specific implementation error requires it.",
-    "Implement only the persistence foundation: model, migration, repository, and persistence-contract tests. Do not inspect or modify API routes, services, auth, frontend, Framework, or other SPEC paths.",
-    `After implementation, run only the persistence-contract tests in the map: ${testPaths.join(", ") || "the task-scoped persistence tests"}.`,
-    "Stop immediately after scoped implementation, required validation, and a concise candidate summary. Do not spend turns on todo bookkeeping, speculative refactoring, broad linting, or unrelated test suites.",
-  ].join("\n");
 }
 
 function defaultPreflight(adapter, task) {

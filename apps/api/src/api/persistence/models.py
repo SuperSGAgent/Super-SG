@@ -14,7 +14,6 @@ from sqlalchemy import (
     Numeric,
     SmallInteger,
     Text,
-    UniqueConstraint,
     func,
     text,
 )
@@ -249,23 +248,3 @@ class ListingObservation(Base):
     raw_content_type: Mapped[str | None] = mapped_column(Text)
     raw_byte_size: Mapped[int | None] = mapped_column(Integer)
     listing: Mapped[Listing] = relationship(back_populates="observations")
-
-
-class Shortlist(TimestampMixin, Base):
-    __tablename__ = "shortlists"
-    __table_args__ = (
-        UniqueConstraint("user_id", "listing_id", name="uq_shortlists_user_listing"),
-        Index("ix_shortlists_user_id", "user_id"),
-    )
-    id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
-    )
-    user_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), nullable=False
-    )
-    listing_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True),
-        ForeignKey("listings.id", ondelete="CASCADE", onupdate="RESTRICT"),
-        nullable=False,
-    )
-    listing: Mapped[Listing] = relationship()

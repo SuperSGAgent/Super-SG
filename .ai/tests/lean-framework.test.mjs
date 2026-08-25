@@ -6,10 +6,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import YAML from "yaml";
 import { loadFeatureDocument, leanResumePlan, validateLeanBuildingDocument } from "../orchestrator/devctl.mjs";
-import { parseIndependentReview, parseQwenExecutionTelemetry } from "../orchestrator/adapters.mjs";
+import { parseIndependentReview } from "../orchestrator/adapters.mjs";
 import { completeFromHumanMerge, contractDelta, contractManifest, createLeanState, evidenceKey, freezeContract, providerAttemptCount, providerPreflight, readyForHumanReview, readyForMergeEvidence, recordCleanup, recordHumanApprovalEvidence, recordProviderCall, reusableEvidence, reviewScope, routeReviewer, transitionLean, verifyExactCandidateMerge, verifyFinalCandidate } from "../orchestrator/lean-framework.mjs";
 import { appendEvidence, candidateEvidence, createReviewEvidencePackage, freezeCandidate, historicalReviewRetryEligibility, persistReviewerRawResponse, prepareReviewEvidenceTransport, recordCandidateCi, recordCandidateDone, recordCandidateHumanApproval, recordCandidateReadyForMerge, verifyCandidateStatus } from "../orchestrator/lean-evidence.mjs";
-import { acquireRunnerLock, assertIndependentReviewer, buildRepairContext, executionPolicy, inspectRunnerLock, persistedFailureFallbackEligibility, postDispatchFallbackEligibility, reconcileReviewerSubstitutionEvidence, resolveReviewerForCandidate, reviewerProviderForTask, routedProviderCandidates, runLeanPipeline, taskPrompt } from "../orchestrator/lean-runner.mjs";
+import { acquireRunnerLock, assertIndependentReviewer, buildRepairContext, inspectRunnerLock, persistedFailureFallbackEligibility, postDispatchFallbackEligibility, reconcileReviewerSubstitutionEvidence, resolveReviewerForCandidate, reviewerProviderForTask, routedProviderCandidates, runLeanPipeline, taskPrompt } from "../orchestrator/lean-runner.mjs";
 import { candidateCheckPlan, qualificationKey, protocolRetryAllowed, readQualificationAttestation, reusableQualification, runParallelChecks, writeQualificationAttestation } from "../orchestrator/throughput.mjs";
 
 const spec = `# Objective\nShip one thing.\n## Scope\nIncluded.\n## Invariants\n### INV-001 Identity\nStable.\n## Scenarios\n### SCN-001 Create\nWorks.\n## Out of Scope\nNo UI.\n`;
@@ -215,6 +215,36 @@ test("qualification: frozen resume reuses identical ledger substitution and reje
 test("qualification: Codex BUILD route has bounded Qwen fallback", () => {
   assert.deepEqual(routedProviderCandidates({ role: { primary: "backend" } }, { role_router: { backend: { primary: "codex", fallback: "qwen" } } }, {}), ["codex", "qwen"]);
   assert.deepEqual(routedProviderCandidates({ role: { primary: "reviewer" }, risk: "R2" }, { role_router: { reviewer: { primary: "grok" }, escalation_reviewer: { primary: "qwen" } } }, {}), ["grok"]);
+});
+
+test("qualification: BUILD-002 prompt uses authoritative frontend file map and bounded policy", () => {
+  const root = temporaryGitRepo();
+  try {
+    mkdirSync(join(root, "specs"), { recursive: true });
+    writeFileSync(join(root, "spec.md"), spec);
+    writeFileSync(join(root, "plan.md"), "# Plan\nPlan\n");
+    const task = {
+      id: "BUILD-002",
+      title: "Integrate frontend",
+      role: { primary: "frontend" },
+      scope: { allowed: ["apps/web/src/**"], generated: [], forbidden: ["backend/**"] },
+    };
+    const state = {
+      semantic_input_digest: "digest",
+      contract_freeze: { manifest: { invariants: ["INV-001"], scenarios: ["SCN-001"] } },
+    };
+    const prompt = taskPrompt(task, { document: { feature: { spec: "spec.md", plan: "plan.md" } } }, state, root);
+    assert.match(prompt, /FOCUSED BUILD-002 EXECUTION POLICY/);
+    assert.match(prompt, /listing-results\.tsx/);
+    assert.match(prompt, /app\/saved\/page\.tsx/);
+    assert.match(prompt, /search-api\.ts/);
+    assert.match(prompt, /listing-types\.ts/);
+    assert.match(prompt, /Do not use broad repository scans/);
+    assert.match(prompt, /Do not re-list unchanged directories/);
+    assert.match(prompt, /Move to implementation/);
+    assert.match(prompt, /BUILD-002-relevant frontend tests/);
+    assert.match(prompt, /Stop immediately/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
 test("qualification: post-dispatch fallback requires persisted failure, clean worktree, and explicit Human authorization", () => {
@@ -622,85 +652,6 @@ test("qualification: structured persisted repair request remains the prompt auth
     repair_objective: "remove only unused imports",
     allowed_scope: ["allowed.py"],
   });
-});
-
-test("qualification: BUILD-001A prompt uses focused file map and implementation-first policy", () => {
-  const task = {
-    id: "BUILD-001A",
-    scope: { allowed: ["apps/api/alembic/versions/**", "apps/api/src/api/persistence/**", "apps/api/tests/test_persistence_contract.py"], generated: [] },
-  };
-  const policy = executionPolicy(task);
-  assert.match(policy, /Precomputed file map/);
-  assert.match(policy, /Do not perform broad repository scans/);
-  assert.match(policy, /Implement only the persistence foundation/);
-  assert.match(policy, /test_persistence_contract\.py/);
-  assert.match(policy, /Stop immediately/);
-});
-
-test("qualification: BUILD-001B prompt uses focused API file map and tests", () => {
-  const task = {
-    id: "BUILD-001B",
-    scope: { allowed: ["apps/api/src/api/domain/shortlist.py", "apps/api/src/api/routes/shortlist.py", "apps/api/src/api/services/shortlist.py", "apps/api/src/api/security/**", "apps/api/src/api/config.py", "apps/api/tests/test_shortlist_api.py", "apps/api/tests/test_shortlist_service.py"], generated: [] },
-  };
-  const policy = executionPolicy(task);
-  assert.match(policy, /FOCUSED BUILD-001B EXECUTION POLICY/);
-  assert.match(policy, /domain\/shortlist\.py/);
-  assert.match(policy, /routes\/shortlist\.py/);
-  assert.match(policy, /security/);
-  assert.match(policy, /test_shortlist_api\.py/);
-  assert.match(policy, /test_shortlist_service\.py/);
-  assert.match(policy, /Do not perform broad repository scans/);
-  assert.match(policy, /Stop immediately/);
-});
-
-test("qualification: BUILD-002 prompt uses authoritative frontend file map and bounded policy", () => {
-  const task = {
-    id: "BUILD-002",
-    scope: { allowed: [
-      "apps/web/src/app/saved/**",
-      "apps/web/src/components/listing-results.tsx",
-      "apps/web/src/components/saved/**",
-      "apps/web/src/lib/**",
-      "apps/web/src/types/**",
-      "apps/web/src/**/shortlist*.*",
-      "apps/web/src/**/__tests__/**",
-    ], generated: [] },
-  };
-  const policy = executionPolicy(task);
-  assert.match(policy, /FOCUSED BUILD-002 EXECUTION POLICY/);
-  assert.match(policy, /listing-results\.tsx/);
-  assert.match(policy, /app\/saved\/page\.tsx/);
-  assert.match(policy, /search-api\.ts/);
-  assert.match(policy, /listing-types\.ts/);
-  assert.match(policy, /Do not use broad repository scans/);
-  assert.match(policy, /Do not re-list unchanged directories/);
-  assert.match(policy, /Move to implementation/);
-  assert.match(policy, /BUILD-002-relevant frontend tests/);
-  assert.match(policy, /Stop immediately/);
-});
-
-test("qualification: Qwen execution telemetry parses trace and terminal failure", () => {
-  const output = [
-    JSON.stringify({ type: "tool_call", tool_name: "read_file", session_turn: 4 }),
-    JSON.stringify({ type: "tool_call", tool_name: "run_shell_command", session_turn: 5 }),
-    "Reached max session turns for this session.",
-  ].join("\n");
-  const telemetry = parseQwenExecutionTelemetry(output);
-  assert.equal(telemetry.session_turns_used, 5);
-  assert.equal(telemetry.tool_calls_used, 2);
-  assert.equal(telemetry.last_tool_call, "run_shell_command");
-  assert.equal(telemetry.termination_reason, "session_turn_limit");
-  assert.equal(telemetry.tool_calls_used_source, "provider_trace");
-  assert.equal(telemetry.per_call_trace.length, 2);
-});
-
-test("qualification: Qwen telemetry preserves unreported usage and terminal reason", () => {
-  const telemetry = parseQwenExecutionTelemetry("Run aborted: tool-call budget of 70 exceeded --max-tool-calls; observed 71.");
-  assert.equal(telemetry.session_turns_used, null);
-  assert.equal(telemetry.tool_calls_used, null);
-  assert.equal(telemetry.last_tool_call, null);
-  assert.equal(telemetry.termination_reason, "tool_call_limit");
-  assert.equal(telemetry.telemetry_source, "terminal_output_only");
 });
 
 test("V0.3 single freeze requires an executable contract package", () => {

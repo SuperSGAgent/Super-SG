@@ -13,7 +13,6 @@ class Settings(BaseSettings):
     LISTING_INTAKE_PERMISSION: str = "listing:intake"
     LISTING_SCREENING_PERMISSION: str = "listing:screening"
     LISTING_SEARCH_PERMISSION: str = "listing:search"
-    SHORTLIST_PERMISSION: str = "shortlist:write"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
