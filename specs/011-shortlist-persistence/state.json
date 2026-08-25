@@ -3,13 +3,8 @@
   "spec_id": "SPEC-011",
   "lifecycle": "BUILDING",
   "gate": null,
-  "current_blocker": {
-    "code": "PROVIDER_BUDGET_EXHAUSTED",
-    "message": "grok provider failed: Grok session-turn budget exceeded: 20",
-    "detected_at": "2026-08-25T07:53:06.046Z",
-    "telemetry": null
-  },
-  "head_sha": "73baa9fcfc6e761e4c1d0b5182b0ff20b1ac2447",
+  "current_blocker": null,
+  "head_sha": "1786060725555b2d43994b3d1dca70332dcf8f1b",
   "semantic_input_digest": "a5b59f7f7c1e2854e2c32b37ae6b820856d270ed0d7fb6fc213a8029e1beb91c",
   "contract_freeze": {
     "decision": "APPROVED",
@@ -58,11 +53,13 @@
   "evidence": {
     "integrated_tasks": [
       "BUILD-001A",
-      "BUILD-001B"
+      "BUILD-001B",
+      "BUILD-002"
     ],
     "task_commits": {
       "BUILD-001A": "4201800d9eb2fd54bf98ef091a6a8f8976517f19",
-      "BUILD-001B": "73baa9fcfc6e761e4c1d0b5182b0ff20b1ac2447"
+      "BUILD-001B": "73baa9fcfc6e761e4c1d0b5182b0ff20b1ac2447",
+      "BUILD-002": "1786060725555b2d43994b3d1dca70332dcf8f1b"
     }
   },
   "provider_calls": [
@@ -984,6 +981,40 @@
           }
         ]
       }
+    },
+    {
+      "call_id": "9ae88c06-3e49-4e88-b009-c5aa351943ec",
+      "timestamp": "2026-08-25T09:30:23.738Z",
+      "spec_id": "SPEC-011",
+      "task": "BUILD-002",
+      "role": "frontend",
+      "provider": "codex",
+      "purpose": "implementation",
+      "attempt": 0,
+      "semantic_input_hash": "a5b59f7f7c1e2854e2c32b37ae6b820856d270ed0d7fb6fc213a8029e1beb91c",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING",
+      "runtime_qualification": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "call_id": "67e24e0e-fd6b-4790-bf9f-3c6ea7ba49dc",
+      "timestamp": "2026-08-25T09:33:51.754Z",
+      "spec_id": "SPEC-011",
+      "task": "BUILD-002",
+      "role": "frontend",
+      "provider": "codex",
+      "purpose": "implementation result",
+      "attempt": 0,
+      "semantic_input_hash": "a5b59f7f7c1e2854e2c32b37ae6b820856d270ed0d7fb6fc213a8029e1beb91c",
+      "billable_dispatch": false,
+      "transport": "PASS",
+      "parse": "NOT_APPLICABLE",
+      "accepted_result": "INTEGRATED"
     }
   ],
   "events": [
@@ -1933,6 +1964,33 @@
       "classification": "PROVIDER_BUDGET_EXHAUSTED",
       "message": "grok provider failed: Grok session-turn budget exceeded: 20",
       "telemetry": null
+    },
+    {
+      "id": "91eec444-39e6-4860-968b-321d6c713628",
+      "at": "2026-08-25T09:30:23.737Z",
+      "type": "PROVIDER_RUNTIME_QUALIFIED",
+      "task": "BUILD-002",
+      "provider": "codex",
+      "telemetry": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "id": "70d49a07-9df5-4f78-a712-71755afae603",
+      "at": "2026-08-25T09:30:23.738Z",
+      "type": "TASK_DISPATCHED",
+      "task": "BUILD-002",
+      "provider": "codex",
+      "attempt": 0
+    },
+    {
+      "id": "c9e3257b-0d47-46d0-9170-7d59fbfcdcaa",
+      "at": "2026-08-25T09:33:51.754Z",
+      "type": "TASK_INTEGRATED",
+      "task": "BUILD-002",
+      "provider": "codex",
+      "head_sha": "1786060725555b2d43994b3d1dca70332dcf8f1b"
     }
   ],
   "merge": null,
