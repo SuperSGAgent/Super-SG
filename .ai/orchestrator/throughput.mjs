@@ -49,7 +49,7 @@ export function candidateCheckPlan({ candidateSha, risk = "R2", checks = ["ruff"
   return {
     candidate_sha: candidateSha,
     deterministic_checks: [...checks],
-    review_provider: risk === "R3" ? "grok" : "qwen",
+    review_provider: risk === "R3" ? "qwen" : "codex",
     parallel_groups: ["deterministic_checks", "ci_and_independent_review"],
   };
 }

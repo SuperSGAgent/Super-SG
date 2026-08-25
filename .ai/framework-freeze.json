@@ -1,11 +1,11 @@
 {
-  "version": "0.3.12",
-  "semantic_digest": "18eeed32ce8ca7ab737ddd2c4ed0d20f72c2fe358ddfdc87dca5ea6a7592e411",
+  "version": "0.3.13",
+  "semantic_digest": "6b5af794412f53cff3455e443b9463941b92959639cf074209ae87a7bce68f62",
   "routing": {
-    "primary_coding": "qwen",
+    "primary_coding": "grok",
     "fallback_coding": "codex",
     "normal_reviewer": "codex",
-    "escalation_reviewer": "grok"
+    "escalation_reviewer": "qwen"
   },
   "frozen_files": [".ai/config.yaml", ".ai/models.yaml", ".ai/providers.yaml", ".ai/constitution.md"]
 }

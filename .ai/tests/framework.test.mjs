@@ -54,7 +54,7 @@ test("Qwen BUILD default is 70 with bounded explicit overrides", () => {
   assert.equal(resolveQwenMaxToolCalls({ execution: { max_tool_calls: 55 } }, providers.qwen), 55);
   assert.throws(() => resolveQwenMaxToolCalls({ execution: { max_tool_calls: 101 } }, providers.qwen), /Invalid Qwen/);
   assert.equal(providers.codex.max_tool_calls, undefined);
-  assert.equal(providers.grok.max_tool_calls, undefined);
+  assert.equal(providers.grok.max_tool_calls, 60);
 });
 
 test("Qwen BUILD fails closed on the 71st tool call without consuming semantic repair", () => {
@@ -72,7 +72,7 @@ test("Qwen BUILD default is 30 session turns with bounded explicit overrides", (
   assert.equal(resolveQwenMaxSessionTurns({ execution: { max_session_turns: 25 } }, providers.qwen), 25);
   assert.throws(() => resolveQwenMaxSessionTurns({ execution: { max_session_turns: 61 } }, providers.qwen), /Invalid Qwen/);
   assert.equal(providers.codex.max_session_turns, undefined);
-  assert.equal(providers.grok.max_session_turns, undefined);
+  assert.equal(providers.grok.max_session_turns, 20);
   assert.doesNotThrow(() => assertSessionTurnBudget(30, 30));
   assert.throws(() => assertSessionTurnBudget(31, 30), /QWEN_SESSION_TURN_BUDGET_EXCEEDED/);
 });
@@ -118,8 +118,8 @@ test("tool-call amplification guard fails closed after bounded no-progress repea
   assert.doesNotThrow(() => guard.observe("git diff", { stateChanged: true }));
 });
 
-test("successful runtime qualification is required before a real adapter dispatch", () => {
-  const telemetry = qualifyBuildProvider({
+test("successful runtime qualification is required before a real adapter dispatch", async () => {
+  const telemetry = await qualifyBuildProvider({
     provider: "qwen",
     task: { execution: {} },
     adapter: { qualifyRuntime: () => ({ runtime_qualification_result: "PASS", approval_mode: "yolo" }) },
@@ -208,16 +208,30 @@ test("architect review API schema is strict and pins the only writable artifact"
   assert.equal(architectReviewSchema.properties.artifact_operations.items.properties.path.const, ".ai/artifacts/architecture/ARCH-001-review.json");
 });
 
-test("V0.3 model roles route coding to Qwen, independent review to Codex, and escalation to Grok", () => {
+test("V0.3.13 model roles route BUILD to Grok, independent review to Codex, and escalation to Qwen", () => {
   const models = YAML.parse(readFileSync(`${repoRoot}/.ai/models.yaml`, "utf8"));
   assert.deepEqual(models.role_router.qa, { primary: "qwen", fallback: null });
-  assert.deepEqual(models.role_router.backend, { primary: "qwen", fallback: "codex" });
+  assert.deepEqual(models.role_router.backend, { primary: "grok", fallback: "codex" });
   assert.deepEqual(models.role_router.architect, { primary: "codex", fallback: null });
   assert.deepEqual(models.role_router.orchestrator, { primary: "codex", fallback: null });
   assert.deepEqual(models.role_router.final_verifier, { primary: "codex", fallback: null });
   assert.deepEqual(models.role_router.reviewer, { primary: "codex", fallback: null });
-  assert.deepEqual(models.role_router.escalation_reviewer, { primary: "grok", fallback: null });
+  assert.deepEqual(models.role_router.escalation_reviewer, { primary: "qwen", fallback: null });
   assert.notEqual(models.role_router.backend.primary, models.role_router.reviewer.primary);
+});
+
+test("Grok BUILD remains fail-closed until an implementation runtime is qualified", async () => {
+  const grok = createAdapters({ grok: {}, qwen: {}, codex: {} }).grok;
+  const key = process.env.XAI_API_KEY;
+  const model = process.env.XAI_MODEL;
+  delete process.env.XAI_API_KEY;
+  delete process.env.XAI_MODEL;
+  try {
+    await assert.rejects(() => grok.qualifyRuntime({ role: { primary: "frontend" } }), (error) => error.classification === "PROVIDER_RUNTIME_INCOMPATIBLE");
+  } finally {
+    if (key) process.env.XAI_API_KEY = key;
+    if (model) process.env.XAI_MODEL = model;
+  }
 });
 
 test("Qwen emits only its final QA response for strict report parsing", () => {
