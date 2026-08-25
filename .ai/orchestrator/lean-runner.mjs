@@ -38,8 +38,8 @@ export function assertIndependentReviewer(state, reviewerProvider) {
 }
 
 export function reviewerProviderForTask(task, models, config) {
-  const normal = config.default_independent_reviewer ?? models.role_router.reviewer?.primary;
-  const escalation = config.escalation_reviewer ?? models.role_router.escalation_reviewer?.primary ?? normal;
+  const normal = config.default_independent_reviewer ?? models.role_router.reviewer?.primary ?? "grok";
+  const escalation = config.escalation_reviewer ?? models.role_router.escalation_reviewer?.primary ?? "qwen";
   return routeReviewerForRisk(task.risk, { normal, escalation });
 }
 
