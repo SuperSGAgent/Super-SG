@@ -3,7 +3,12 @@
   "spec_id": "SPEC-011",
   "lifecycle": "BUILDING",
   "gate": null,
-  "current_blocker": null,
+  "current_blocker": {
+    "code": "PROVIDER_RUNTIME_INCOMPATIBLE",
+    "message": "BUILD-002 scope validation failed: apps/web/src/components/saved/saved-listings.tsx",
+    "detected_at": "2026-08-25T09:49:42.888Z",
+    "telemetry": null
+  },
   "head_sha": "094a3606f1171ec2322c7c89db7d8d15c7bda071",
   "semantic_input_digest": "a5b59f7f7c1e2854e2c32b37ae6b820856d270ed0d7fb6fc213a8029e1beb91c",
   "contract_freeze": {
@@ -53,8 +58,7 @@
   "evidence": {
     "integrated_tasks": [
       "BUILD-001A",
-      "BUILD-001B",
-      "BUILD-002"
+      "BUILD-001B"
     ],
     "task_commits": {
       "BUILD-001A": "4201800d9eb2fd54bf98ef091a6a8f8976517f19",
@@ -1085,6 +1089,25 @@
       "transport": "PASS",
       "parse": "NOT_APPLICABLE",
       "accepted_result": "INTEGRATED"
+    },
+    {
+      "call_id": "788b2175-0819-488d-8d04-0816fa6e4bbf",
+      "timestamp": "2026-08-25T09:49:00.632Z",
+      "spec_id": "SPEC-011",
+      "task": "BUILD-002",
+      "role": "frontend",
+      "provider": "codex",
+      "purpose": "implementation",
+      "attempt": 2,
+      "semantic_input_hash": "a5b59f7f7c1e2854e2c32b37ae6b820856d270ed0d7fb6fc213a8029e1beb91c",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING",
+      "runtime_qualification": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
     }
   ],
   "events": [
@@ -2132,6 +2155,33 @@
       "task": "BUILD-002",
       "provider": "qwen",
       "head_sha": "094a3606f1171ec2322c7c89db7d8d15c7bda071"
+    },
+    {
+      "id": "718f1b5a-dc65-46ac-9a26-ae7b6f1b876e",
+      "at": "2026-08-25T09:49:00.631Z",
+      "type": "PROVIDER_RUNTIME_QUALIFIED",
+      "task": "BUILD-002",
+      "provider": "codex",
+      "telemetry": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "id": "e9975c1c-25c1-4523-913e-ba681992ca9f",
+      "at": "2026-08-25T09:49:00.632Z",
+      "type": "TASK_DISPATCHED",
+      "task": "BUILD-002",
+      "provider": "codex",
+      "attempt": 2
+    },
+    {
+      "id": "e1019589-b735-41b6-a8b8-fbf2a3ad77b5",
+      "at": "2026-08-25T09:49:42.888Z",
+      "type": "PIPELINE_EXECUTION_BLOCKED",
+      "classification": "PROVIDER_RUNTIME_INCOMPATIBLE",
+      "message": "BUILD-002 scope validation failed: apps/web/src/components/saved/saved-listings.tsx",
+      "telemetry": null
     }
   ],
   "merge": null,
