@@ -1,8 +1,8 @@
-# Lean Framework V0.3.11
+# Lean Framework V0.3.12
 
-Lean Framework V0.3.11 is the active repository-first development baseline. The source of truth is `.ai/config.yaml` with `version: 0.3.11`, together with the merged runtime under `.ai/orchestrator/`. Existing SPEC-001–010 artifacts remain readable as immutable historical evidence.
+Lean Framework V0.3.12 is the active repository-first development baseline. The source of truth is `.ai/config.yaml` with `version: 0.3.12`, together with the merged runtime under `.ai/orchestrator/`. Existing SPEC-001–011 artifacts remain readable as immutable historical evidence.
 
-Qwen implementation BUILD tasks use `max_tool_calls: 70` and `max_session_turns: 30` by default. A frozen task may provide explicit legal overrides from 1 through the hard limits of 100 tool calls and 60 session turns; wall-timeout, fail-closed, and runtime-failure accounting remain unchanged.
+Qwen implementation BUILD tasks use `max_tool_calls: 70`, `max_session_turns: 30`, and verified non-interactive `--approval-mode yolo` by default. A frozen task may provide explicit legal overrides from 1 through the hard limits of 100 tool calls and 60 session turns; wall-timeout, fail-closed, and runtime-failure accounting remain unchanged.
 
 Frozen-candidate reviewer resume is idempotent: an existing reviewer-substitution record is reused only when its task, original reviewer, actual implementer, reason, and resolved reviewer exactly match the executable resolution. Resume never rewrites tracked state after freeze; missing or conflicting substitution evidence fails closed.
 
@@ -15,6 +15,12 @@ Independent review uses an immutable, provider-agnostic Review Evidence Package 
 Before remote reviewer dispatch, the runner re-reads the read-only package, verifies its embedded and recorded digest and canonical candidate SHA, serializes the complete package as inline provider-readable JSON, and enforces the configured byte limit. Reviewers never receive or depend on a local path. A writable, corrupt, mismatched, inaccessible, or oversized package fails closed as `BLOCKED_EVIDENCE_TRANSPORT`; required evidence is never truncated.
 
 Substantive review findings are regression-gated. Before any semantic repair, the exact rejected candidate must produce deterministic `RED` regression evidence for every identified invariant/scenario defect. Provider timeout, approval deadlock, or session-turn exhaustion without a candidate is recorded as runtime recovery and does not consume a semantic repair cycle. The counters `provider_attempts`, `runtime_recoveries`, and `semantic_repair_cycles` remain separate; a RED gate is a prerequisite for bounded repair.
+
+## Provider Runtime Qualification
+
+Before any billable BUILD dispatch, the gate runs a bounded smoke task in a disposable temporary git workspace. It verifies CLI/version, resolved configuration, non-interactive shell/file/git operations, and accepted runtime limits. Failures are classified as PRE_DISPATCH_CONFIG_ERROR, PROVIDER_RUNTIME_INCOMPATIBLE, or PROVIDER_BUDGET_EXHAUSTED and do not consume semantic repair cycles. IMPLEMENTATION_FAILURE requires a valid implementation candidate.
+
+Runtime telemetry records provider/version, configured and measurable session/tool usage, last tool call, termination reason, approval mode, and qualification result. A bounded amplification guard fails closed after three repeated no-progress fingerprints rather than silently raising the tool budget.
 
 ## V0.3 throughput path
 

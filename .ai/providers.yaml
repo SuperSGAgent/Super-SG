@@ -1,4 +1,4 @@
-version: 0.1.1
+version: 0.1.2
 providers:
   codex:
     adapter: codex_cli
@@ -27,7 +27,7 @@ providers:
     # complete tool transcript and can be truncated before the QA report.
     output_format: text
     review_approval_mode: plan
-    implementation_approval_mode: auto-edit
+    implementation_approval_mode: yolo
     default_timeout_minutes: 20
     max_session_turns: 30
     max_tool_calls: 70

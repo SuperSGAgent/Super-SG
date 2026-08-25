@@ -6,6 +6,7 @@ import { appendEvent, providerAttemptCount, recordProviderCall, routeReviewerFor
 import { appendEvidence, candidateEvidence, createReviewEvidencePackage, freezeCandidate, historicalReviewRetryEligibility, persistReviewerRawResponse, prepareReviewEvidenceTransport } from "./lean-evidence.mjs";
 import { validateChangedPaths } from "./policy.mjs";
 import { candidateCheckPlan, protocolRetryAllowed } from "./throughput.mjs";
+import { classifyRuntimeFailure } from "./runtime-qualification.mjs";
 
 function command(name, args, cwd) {
   return execFileSync(name, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 30_000, env: process.env }).trim();
@@ -113,6 +114,18 @@ export function buildRepairContext(state, task, attempt) {
     blocker_summary: blockerSummary,
     repair_objective: request?.objective ?? `Resolve the persisted blocker for ${task.id} and make the required validation pass.`,
     allowed_scope: [...task.scope.allowed, ...(task.scope.generated ?? [])],
+  };
+}
+
+export function qualifyBuildProvider({ adapter, task, provider, hooks = {} }) {
+  if (hooks.qualifyRuntime) return hooks.qualifyRuntime({ adapter, task, provider });
+  if (typeof adapter.qualifyRuntime === "function") return adapter.qualifyRuntime(task);
+  return {
+    provider,
+    runtime_qualification_result: "PASS",
+    qualification_mode: "simulated-test-adapter",
+    session_turns_used: null,
+    tool_calls_used: null,
   };
 }
 
@@ -389,6 +402,26 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
       }
     }
     if (!adapter) throw preflightError ?? new Error(`${task.id} has no healthy routed provider`);
+    let runtimeTelemetry = null;
+    if (task.role.primary !== "reviewer") {
+      try {
+        runtimeTelemetry = qualifyBuildProvider({ adapter, task, provider, hooks });
+        state = appendEvent(state, { type: "PROVIDER_RUNTIME_QUALIFIED", task: task.id, provider, telemetry: runtimeTelemetry });
+        atomicJson(statePath, state);
+      } catch (error) {
+        const classification = error.classification ?? classifyRuntimeFailure(error.message, { preDispatch: true });
+        state = appendEvent(state, {
+          type: "PROVIDER_RUNTIME_QUALIFICATION_FAILED",
+          task: task.id,
+          provider,
+          classification,
+          message: error.message,
+          telemetry: error.telemetry ?? null,
+        });
+        atomicJson(statePath, state);
+        throw Object.assign(error, { classification, runtimeTelemetry: error.telemetry ?? null });
+      }
+    }
     const attempts = task.role.primary === "reviewer"
       ? providerAttemptCount(state, priorEvidence, task.id)
       : state.provider_calls.filter((event) => event.task === task.id && event.provider === provider && event.billable_dispatch).length;
@@ -401,6 +434,7 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
       purpose: task.role.primary === "reviewer" ? "independent review" : "implementation",
       attempt: attempts, semantic_input_hash: state.semantic_input_digest, billable_dispatch: true,
       transport: "DISPATCHED", parse: "PENDING", accepted_result: "PENDING",
+      ...(runtimeTelemetry ? { runtime_qualification: runtimeTelemetry } : {}),
       ...(reviewerResolution?.substitution ? { reviewer_substitution: reviewerResolution.substitution } : {}),
       ...(persistedFallback.eligible ? { fallback_from: persistedFallback.primary, authorization: fallbackAuthorization } : {}),
     };
@@ -477,6 +511,7 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
         result = { ok: false, stderr: error.message };
       }
       if (!result.ok) {
+        const failureClassification = classifyRuntimeFailure(result.stderr || result.stdout || "unknown provider failure", { candidatePresent: false });
         const primaryFailure = `${provider} provider failed: ${result.stderr || result.stdout || "unknown provider failure"}`;
         const fallback = candidates[1];
         const primaryWorktreeDiff = changedPaths(worktree.path).length > 0;
@@ -485,8 +520,12 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
           purpose: "implementation result", attempt: attempts, semantic_input_hash: state.semantic_input_digest,
           billable_dispatch: false, transport: "FAILED", parse: "NOT_APPLICABLE", accepted_result: "BLOCKED",
           failure: primaryFailure,
+          classification: failureClassification,
+          telemetry: result.telemetry ?? runtimeTelemetry,
         });
         state = appendEvent(state, { type: "PRIMARY_PROVIDER_FAILED", task: task.id, provider, attempt: attempts, message: primaryFailure, fallback_eligible: false });
+        state.events[state.events.length - 1].classification = failureClassification;
+        state.events[state.events.length - 1].telemetry = result.telemetry ?? runtimeTelemetry;
         atomicJson(statePath, state);
         const fallbackDecision = postDispatchFallbackEligibility({
           task,
@@ -511,6 +550,7 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
         (hooks.preflight ?? defaultPreflight)(adapters[fallback], task);
         provider = fallback;
         adapter = adapters[fallback];
+        const fallbackRuntimeTelemetry = qualifyBuildProvider({ adapter, task, provider, hooks });
         const fallbackAttempts = state.provider_calls.filter((event) => event.task === task.id && event.provider === fallback && event.billable_dispatch).length;
         if (fallbackAttempts >= config.provider_call_limits[fallback]) throw new Error(`${fallback} fallback call budget exceeded for ${task.id}`);
         const fallbackDispatch = {
@@ -519,6 +559,7 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
           semantic_input_hash: state.semantic_input_digest, billable_dispatch: true,
           transport: "DISPATCHED", parse: "PENDING", accepted_result: "PENDING",
           fallback_from: candidates[0], authorization: fallbackAuthorization,
+          runtime_qualification: fallbackRuntimeTelemetry,
         };
         state = recordProviderCall(state, fallbackDispatch);
         state = appendEvent(state, { type: "FALLBACK_PROVIDER_DISPATCHED", task: task.id, provider, attempt: fallbackAttempts, from: candidates[0] });
@@ -564,7 +605,8 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
       removeTaskWorktree(repoRoot, worktree);
     }
   } catch (error) {
-    state = appendEvent({ ...state, current_blocker: { code: "BLOCKED_PIPELINE_EXECUTION", message: error.message, detected_at: new Date().toISOString() } }, { type: "PIPELINE_EXECUTION_BLOCKED", message: error.message });
+    const classification = error.classification ?? classifyRuntimeFailure(error.message, { candidatePresent: Boolean(candidateEvidence(repoRoot, state.spec_id)) });
+    state = appendEvent({ ...state, current_blocker: { code: classification, message: error.message, detected_at: new Date().toISOString(), telemetry: error.runtimeTelemetry ?? error.telemetry ?? null } }, { type: "PIPELINE_EXECUTION_BLOCKED", classification, message: error.message, telemetry: error.runtimeTelemetry ?? error.telemetry ?? null });
     const frozen = candidateEvidence(repoRoot, state.spec_id);
     if (frozen && command("git", ["rev-parse", "HEAD"], repoRoot) === frozen.candidate_sha) appendEvidence(repoRoot, state.spec_id, frozen.candidate_sha, "PIPELINE_EXECUTION_BLOCKED", { message: error.message });
     else atomicJson(statePath, state);
