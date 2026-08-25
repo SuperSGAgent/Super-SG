@@ -3,13 +3,8 @@
   "spec_id": "SPEC-011",
   "lifecycle": "BUILDING",
   "gate": null,
-  "current_blocker": {
-    "code": "PROVIDER_BUDGET_EXHAUSTED",
-    "message": "qwen provider failed: Warning: running headless with --yolo / approval-mode=yolo and no sandbox. All tool calls (shell, write, edit) auto-execute at this process's privilege level. Enable a sandbox via --sandbox / QWEN_SANDBOX, or set QWEN_CODE_SUPPRESS_YOLO_WARNING=1 to silence this notice.\nReached max session turns for this session. Increase the number of turns by specifying maxSessionTurns in settings.json.",
-    "detected_at": "2026-08-25T04:42:06.078Z",
-    "telemetry": null
-  },
-  "head_sha": "4201800d9eb2fd54bf98ef091a6a8f8976517f19",
+  "current_blocker": null,
+  "head_sha": "73baa9fcfc6e761e4c1d0b5182b0ff20b1ac2447",
   "semantic_input_digest": "a5b59f7f7c1e2854e2c32b37ae6b820856d270ed0d7fb6fc213a8029e1beb91c",
   "contract_freeze": {
     "decision": "APPROVED",
@@ -57,10 +52,12 @@
   },
   "evidence": {
     "integrated_tasks": [
-      "BUILD-001A"
+      "BUILD-001A",
+      "BUILD-001B"
     ],
     "task_commits": {
-      "BUILD-001A": "4201800d9eb2fd54bf98ef091a6a8f8976517f19"
+      "BUILD-001A": "4201800d9eb2fd54bf98ef091a6a8f8976517f19",
+      "BUILD-001B": "73baa9fcfc6e761e4c1d0b5182b0ff20b1ac2447"
     }
   },
   "provider_calls": [
@@ -407,6 +404,57 @@
         "approval_mode": "yolo",
         "runtime_qualification_result": null
       }
+    },
+    {
+      "call_id": "419de87c-9347-4fdc-a406-56577bc3a46a",
+      "timestamp": "2026-08-25T04:45:41.015Z",
+      "spec_id": "SPEC-011",
+      "task": "BUILD-001B",
+      "role": "backend",
+      "provider": "qwen",
+      "purpose": "implementation",
+      "attempt": 1,
+      "semantic_input_hash": "a5b59f7f7c1e2854e2c32b37ae6b820856d270ed0d7fb6fc213a8029e1beb91c",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING",
+      "runtime_qualification": {
+        "provider": "qwen",
+        "provider_cli_version": "0.21.15",
+        "session_turn_limit": 30,
+        "session_turns_used": null,
+        "tool_call_limit": 70,
+        "tool_calls_used": 5,
+        "tool_calls_used_source": "framework_smoke_counter",
+        "last_tool_call": "git diff -- output.txt",
+        "termination_reason": "completed",
+        "approval_mode": "yolo",
+        "runtime_qualification_result": "PASS",
+        "smoke_operations": [
+          "workspace_created",
+          "read_file",
+          "write_file",
+          "shell_command",
+          "git_status",
+          "git_diff"
+        ]
+      }
+    },
+    {
+      "call_id": "6936d847-c65b-402b-af75-0fbb30a6d28e",
+      "timestamp": "2026-08-25T04:52:06.002Z",
+      "spec_id": "SPEC-011",
+      "task": "BUILD-001B",
+      "role": "backend",
+      "provider": "qwen",
+      "purpose": "implementation result",
+      "attempt": 1,
+      "semantic_input_hash": "a5b59f7f7c1e2854e2c32b37ae6b820856d270ed0d7fb6fc213a8029e1beb91c",
+      "billable_dispatch": false,
+      "transport": "PASS",
+      "parse": "NOT_APPLICABLE",
+      "accepted_result": "INTEGRATED"
     }
   ],
   "events": [
@@ -772,6 +820,50 @@
       "classification": "PROVIDER_BUDGET_EXHAUSTED",
       "message": "qwen provider failed: Warning: running headless with --yolo / approval-mode=yolo and no sandbox. All tool calls (shell, write, edit) auto-execute at this process's privilege level. Enable a sandbox via --sandbox / QWEN_SANDBOX, or set QWEN_CODE_SUPPRESS_YOLO_WARNING=1 to silence this notice.\nReached max session turns for this session. Increase the number of turns by specifying maxSessionTurns in settings.json.",
       "telemetry": null
+    },
+    {
+      "id": "9b337a7f-59e3-498f-a5a2-59bec09ae062",
+      "at": "2026-08-25T04:45:41.014Z",
+      "type": "PROVIDER_RUNTIME_QUALIFIED",
+      "task": "BUILD-001B",
+      "provider": "qwen",
+      "telemetry": {
+        "provider": "qwen",
+        "provider_cli_version": "0.21.15",
+        "session_turn_limit": 30,
+        "session_turns_used": null,
+        "tool_call_limit": 70,
+        "tool_calls_used": 5,
+        "tool_calls_used_source": "framework_smoke_counter",
+        "last_tool_call": "git diff -- output.txt",
+        "termination_reason": "completed",
+        "approval_mode": "yolo",
+        "runtime_qualification_result": "PASS",
+        "smoke_operations": [
+          "workspace_created",
+          "read_file",
+          "write_file",
+          "shell_command",
+          "git_status",
+          "git_diff"
+        ]
+      }
+    },
+    {
+      "id": "adeb41f1-b497-4901-9eff-c7f7c7e9cb93",
+      "at": "2026-08-25T04:45:41.015Z",
+      "type": "TASK_DISPATCHED",
+      "task": "BUILD-001B",
+      "provider": "qwen",
+      "attempt": 1
+    },
+    {
+      "id": "7b172f41-edc6-4292-9b78-afdd391935fe",
+      "at": "2026-08-25T04:52:06.002Z",
+      "type": "TASK_INTEGRATED",
+      "task": "BUILD-001B",
+      "provider": "qwen",
+      "head_sha": "73baa9fcfc6e761e4c1d0b5182b0ff20b1ac2447"
     }
   ],
   "merge": null,
