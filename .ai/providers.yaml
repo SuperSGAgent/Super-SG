@@ -14,8 +14,11 @@ providers:
     model_env: XAI_MODEL
     default_base_url: https://api.x.ai/v1
     endpoint: /responses
-    shell_access: false
-    artifact_write_scope: docs_only
+    shell_access: brokered_disposable_worktree_only
+    artifact_write_scope: task_scope_only
+    build_runtime: responses_function_calling
+    max_session_turns: 20
+    max_tool_calls: 60
     billing: payg
     monthly_soft_limit_usd: 20
     monthly_hard_limit_usd: 30
