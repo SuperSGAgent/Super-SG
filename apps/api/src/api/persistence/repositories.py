@@ -1,6 +1,7 @@
 import uuid
 
 from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from api.domain.listings import ListingCreate, ObservationCreate
@@ -9,6 +10,7 @@ from api.persistence.models import (
     ListingObservation,
     ListingSource,
     Property,
+    Shortlist,
     Unit,
 )
 
@@ -147,3 +149,43 @@ class NormalizationRepository:
         self.session.add(entity)
         self.session.flush()
         return entity
+
+
+class ShortlistRepository:
+    def __init__(self, session: Session):
+        self.session = session
+
+    def add(self, *, user_id: uuid.UUID, listing_id: uuid.UUID) -> Shortlist:
+        entry = Shortlist(user_id=user_id, listing_id=listing_id)
+        self.session.add(entry)
+        try:
+            self.session.flush()
+        except IntegrityError:
+            self.session.rollback()
+            existing = self.session.scalar(
+                select(Shortlist).where(
+                    Shortlist.user_id == user_id,
+                    Shortlist.listing_id == listing_id,
+                )
+            )
+            if existing is not None:
+                return existing
+            raise
+        return entry
+
+    def remove(self, *, user_id: uuid.UUID, listing_id: uuid.UUID) -> None:
+        self.session.execute(
+            delete(Shortlist).where(
+                Shortlist.user_id == user_id,
+                Shortlist.listing_id == listing_id,
+            )
+        )
+
+    def list_for_user(self, user_id: uuid.UUID) -> list[Shortlist]:
+        return list(
+            self.session.scalars(
+                select(Shortlist)
+                .where(Shortlist.user_id == user_id)
+                .order_by(Shortlist.created_at.desc(), Shortlist.id.desc())
+            )
+        )

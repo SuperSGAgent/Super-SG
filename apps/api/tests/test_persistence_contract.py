@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from sqlalchemy.dialects import postgresql
 
 from api.persistence.models import (
@@ -9,13 +11,14 @@ from api.persistence.models import (
 )
 
 
-def test_five_distinct_domain_tables_exist() -> None:
+def test_six_distinct_domain_tables_exist() -> None:
     assert set(Base.metadata.tables) == {
         "properties",
         "units",
         "listing_sources",
         "listings",
         "listing_observations",
+        "shortlists",
     }
 
 
@@ -69,3 +72,19 @@ def test_observation_ordering_matches_frozen_contract() -> None:
         for expression in index.expressions
     ]
     assert expressions == ["listing_id", "observed_at DESC", "created_at DESC", "id DESC"]
+
+
+def test_shortlist_revision_chains_from_normalization() -> None:
+    revision_path = (
+        Path(__file__).parents[1]
+        / "alembic"
+        / "versions"
+        / "20260825_0003_shortlist.py"
+    )
+    source = revision_path.read_text()
+    assert 'down_revision: str | None = "20260823_0002"' in source
+    assert 'revision: str = "20260825_0003"' in source
+    assert "shortlists" in source
+    assert "uq_shortlists_user_listing" in source
+    assert "ix_shortlists_user_id" in source
+    assert "ON DELETE CASCADE" not in source
