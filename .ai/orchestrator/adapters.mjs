@@ -366,6 +366,16 @@ export class QwenAdapter extends AgentAdapter {
 }
 
 export class GrokAdapter extends AgentAdapter {
+  qualifyRuntime(task) {
+    if (task.role?.primary !== "reviewer") {
+      throw Object.assign(new Error("Grok REST adapter is restricted to artifact/review output and has no qualified implementation worktree runtime"), {
+        classification: "PROVIDER_RUNTIME_INCOMPATIBLE",
+        telemetry: { provider: "grok", provider_cli_version: "xAI responses API", approval_mode: "api_restricted_artifact_only", runtime_qualification_result: "FAIL", termination_reason: "implementation_runtime_unavailable" },
+      });
+    }
+    return { provider: "grok", runtime_qualification_result: "PASS", approval_mode: "api_restricted_artifact_only" };
+  }
+
   healthcheck() {
     const authenticated = Boolean(process.env.XAI_API_KEY && process.env.XAI_MODEL);
     return { cli: true, authenticated, detail: authenticated ? "xAI API environment configured" : "XAI_API_KEY or XAI_MODEL missing" };
