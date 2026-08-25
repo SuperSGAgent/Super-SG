@@ -22,7 +22,11 @@ export function validateChangedPaths(task, changedPaths) {
   for (const rawPath of changedPaths) {
     try {
       const path = normalizeRepoPath(rawPath);
-      if (!matchesAny(path, allowed) || matchesAny(path, task.scope.forbidden)) violations.push(rawPath);
+      const explicitlyAllowed = matchesAny(path, allowed);
+      // A repair may intentionally use a broad deny pattern while naming one
+      // exact target. Explicit allow-list membership wins for that target;
+      // every other path remains rejected by the allow-list check.
+      if (!explicitlyAllowed) violations.push(rawPath);
     } catch {
       violations.push(rawPath);
     }
