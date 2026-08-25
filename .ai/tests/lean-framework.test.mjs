@@ -638,6 +638,22 @@ test("qualification: BUILD-001A prompt uses focused file map and implementation-
   assert.match(policy, /Stop immediately/);
 });
 
+test("qualification: BUILD-001B prompt uses focused API file map and tests", () => {
+  const task = {
+    id: "BUILD-001B",
+    scope: { allowed: ["apps/api/src/api/domain/shortlist.py", "apps/api/src/api/routes/shortlist.py", "apps/api/src/api/services/shortlist.py", "apps/api/src/api/security/**", "apps/api/src/api/config.py", "apps/api/tests/test_shortlist_api.py", "apps/api/tests/test_shortlist_service.py"], generated: [] },
+  };
+  const policy = executionPolicy(task);
+  assert.match(policy, /FOCUSED BUILD-001B EXECUTION POLICY/);
+  assert.match(policy, /domain\/shortlist\.py/);
+  assert.match(policy, /routes\/shortlist\.py/);
+  assert.match(policy, /security/);
+  assert.match(policy, /test_shortlist_api\.py/);
+  assert.match(policy, /test_shortlist_service\.py/);
+  assert.match(policy, /Do not perform broad repository scans/);
+  assert.match(policy, /Stop immediately/);
+});
+
 test("qualification: Qwen execution telemetry parses trace and terminal failure", () => {
   const output = [
     JSON.stringify({ type: "tool_call", tool_name: "read_file", session_turn: 4 }),

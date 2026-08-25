@@ -204,6 +204,14 @@ export function taskPrompt(task, loaded, state, repoRoot, attempt = 0, reviewPay
 export function executionPolicy(task) {
   const allowed = [...(task.scope?.allowed ?? []), ...(task.scope?.generated ?? [])];
   const testPaths = allowed.filter((path) => /test|spec/i.test(path));
+  if (task.id === "BUILD-001B") return [
+    "FOCUSED BUILD-001B EXECUTION POLICY:",
+    `Precomputed file map (authoritative): ${allowed.join(", ")}.`,
+    "Start implementation immediately from this map. Do not perform broad repository scans, directory-wide discovery, or repeated reads of unchanged files unless a specific implementation error requires it.",
+    "Implement only the authenticated shortlist API foundation: domain/service, routes, auth/config integration, and API/service tests. Do not inspect or modify frontend, migrations, persistence foundation, Framework, or other SPEC paths.",
+    `After implementation, run only the BUILD-001B API/service tests in the map: ${testPaths.join(", ") || "the task-scoped API/service tests"}.`,
+    "Stop immediately after scoped implementation, required validation, and a concise candidate summary. Do not spend turns on todo bookkeeping, speculative refactoring, broad linting, or unrelated test suites.",
+  ].join("\n");
   if (task.id !== "BUILD-001A") return [
     "Execution policy: stay within the precomputed allowed-path map; avoid broad repository scans, repeated reads of unchanged files, and unrelated validation.",
     `Precomputed file map: ${allowed.join(", ")}.`,
