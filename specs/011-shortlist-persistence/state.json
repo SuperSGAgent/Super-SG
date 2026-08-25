@@ -3,7 +3,12 @@
   "spec_id": "SPEC-011",
   "lifecycle": "BUILDING",
   "gate": null,
-  "current_blocker": null,
+  "current_blocker": {
+    "code": "PROVIDER_RUNTIME_INCOMPATIBLE",
+    "message": "BUILD-002 unresolved repair produced no changes; persisted repair context remains required",
+    "detected_at": "2026-08-25T09:40:49.128Z",
+    "telemetry": null
+  },
   "head_sha": "1786060725555b2d43994b3d1dca70332dcf8f1b",
   "semantic_input_digest": "a5b59f7f7c1e2854e2c32b37ae6b820856d270ed0d7fb6fc213a8029e1beb91c",
   "contract_freeze": {
@@ -53,8 +58,7 @@
   "evidence": {
     "integrated_tasks": [
       "BUILD-001A",
-      "BUILD-001B",
-      "BUILD-002"
+      "BUILD-001B"
     ],
     "task_commits": {
       "BUILD-001A": "4201800d9eb2fd54bf98ef091a6a8f8976517f19",
@@ -1015,6 +1019,25 @@
       "transport": "PASS",
       "parse": "NOT_APPLICABLE",
       "accepted_result": "INTEGRATED"
+    },
+    {
+      "call_id": "ef9d643f-b38d-4e27-ae7f-87bd20840a70",
+      "timestamp": "2026-08-25T09:37:55.220Z",
+      "spec_id": "SPEC-011",
+      "task": "BUILD-002",
+      "role": "frontend",
+      "provider": "codex",
+      "purpose": "implementation",
+      "attempt": 1,
+      "semantic_input_hash": "a5b59f7f7c1e2854e2c32b37ae6b820856d270ed0d7fb6fc213a8029e1beb91c",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING",
+      "runtime_qualification": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
     }
   ],
   "events": [
@@ -1991,6 +2014,33 @@
       "task": "BUILD-002",
       "provider": "codex",
       "head_sha": "1786060725555b2d43994b3d1dca70332dcf8f1b"
+    },
+    {
+      "id": "7a976492-3a94-40e8-ab45-348f06f54585",
+      "at": "2026-08-25T09:37:55.219Z",
+      "type": "PROVIDER_RUNTIME_QUALIFIED",
+      "task": "BUILD-002",
+      "provider": "codex",
+      "telemetry": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "id": "c82def64-11dd-41e7-b66c-98983d645277",
+      "at": "2026-08-25T09:37:55.220Z",
+      "type": "TASK_DISPATCHED",
+      "task": "BUILD-002",
+      "provider": "codex",
+      "attempt": 1
+    },
+    {
+      "id": "12715f37-b6b7-4c62-917f-1f27d94b9fd6",
+      "at": "2026-08-25T09:40:49.128Z",
+      "type": "PIPELINE_EXECUTION_BLOCKED",
+      "classification": "PROVIDER_RUNTIME_INCOMPATIBLE",
+      "message": "BUILD-002 unresolved repair produced no changes; persisted repair context remains required",
+      "telemetry": null
     }
   ],
   "merge": null,
