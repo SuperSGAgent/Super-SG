@@ -184,7 +184,7 @@ export function taskPrompt(task, loaded, state, repoRoot, attempt = 0, reviewPay
       ] : []),
     );
   } else {
-    common.splice(1, 0, "Implement only this frozen contract. Do not commit, push, merge, or edit outside task scope. Run relevant deterministic tests.");
+    common.splice(1, 0, "Implement only this frozen contract. Do not commit, push, merge, or edit outside task scope. Run relevant deterministic tests.", executionPolicy(task));
     const repair = buildRepairContext(state, task, attempt);
     if (repair) common.splice(2, 0, [
       "REPAIR CONTEXT (persisted framework evidence):",
@@ -199,6 +199,24 @@ export function taskPrompt(task, loaded, state, repoRoot, attempt = 0, reviewPay
     ].join("\n"));
   }
   return common.join("\n\n");
+}
+
+export function executionPolicy(task) {
+  const allowed = [...(task.scope?.allowed ?? []), ...(task.scope?.generated ?? [])];
+  const testPaths = allowed.filter((path) => /test|spec/i.test(path));
+  if (task.id !== "BUILD-001A") return [
+    "Execution policy: stay within the precomputed allowed-path map; avoid broad repository scans, repeated reads of unchanged files, and unrelated validation.",
+    `Precomputed file map: ${allowed.join(", ")}.`,
+    "Implementation first; validate only the task-scoped behavior, then stop with a concise candidate summary.",
+  ].join("\n");
+  return [
+    "FOCUSED BUILD-001A EXECUTION POLICY:",
+    `Precomputed file map (authoritative): ${allowed.join(", ")}.`,
+    "Start implementation immediately from this map. Do not perform broad repository scans, directory-wide discovery, or repeated reads of unchanged files unless a specific implementation error requires it.",
+    "Implement only the persistence foundation: model, migration, repository, and persistence-contract tests. Do not inspect or modify API routes, services, auth, frontend, Framework, or other SPEC paths.",
+    `After implementation, run only the persistence-contract tests in the map: ${testPaths.join(", ") || "the task-scoped persistence tests"}.`,
+    "Stop immediately after scoped implementation, required validation, and a concise candidate summary. Do not spend turns on todo bookkeeping, speculative refactoring, broad linting, or unrelated test suites.",
+  ].join("\n");
 }
 
 function defaultPreflight(adapter, task) {

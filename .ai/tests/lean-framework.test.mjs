@@ -6,10 +6,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import YAML from "yaml";
 import { loadFeatureDocument, leanResumePlan, validateLeanBuildingDocument } from "../orchestrator/devctl.mjs";
-import { parseIndependentReview } from "../orchestrator/adapters.mjs";
+import { parseIndependentReview, parseQwenExecutionTelemetry } from "../orchestrator/adapters.mjs";
 import { completeFromHumanMerge, contractDelta, contractManifest, createLeanState, evidenceKey, freezeContract, providerAttemptCount, providerPreflight, readyForHumanReview, readyForMergeEvidence, recordCleanup, recordHumanApprovalEvidence, recordProviderCall, reusableEvidence, reviewScope, routeReviewer, transitionLean, verifyExactCandidateMerge, verifyFinalCandidate } from "../orchestrator/lean-framework.mjs";
 import { appendEvidence, candidateEvidence, createReviewEvidencePackage, freezeCandidate, historicalReviewRetryEligibility, persistReviewerRawResponse, prepareReviewEvidenceTransport, recordCandidateCi, recordCandidateDone, recordCandidateHumanApproval, recordCandidateReadyForMerge, verifyCandidateStatus } from "../orchestrator/lean-evidence.mjs";
-import { acquireRunnerLock, assertIndependentReviewer, buildRepairContext, inspectRunnerLock, persistedFailureFallbackEligibility, postDispatchFallbackEligibility, reconcileReviewerSubstitutionEvidence, resolveReviewerForCandidate, reviewerProviderForTask, routedProviderCandidates, runLeanPipeline, taskPrompt } from "../orchestrator/lean-runner.mjs";
+import { acquireRunnerLock, assertIndependentReviewer, buildRepairContext, executionPolicy, inspectRunnerLock, persistedFailureFallbackEligibility, postDispatchFallbackEligibility, reconcileReviewerSubstitutionEvidence, resolveReviewerForCandidate, reviewerProviderForTask, routedProviderCandidates, runLeanPipeline, taskPrompt } from "../orchestrator/lean-runner.mjs";
 import { candidateCheckPlan, qualificationKey, protocolRetryAllowed, readQualificationAttestation, reusableQualification, runParallelChecks, writeQualificationAttestation } from "../orchestrator/throughput.mjs";
 
 const spec = `# Objective\nShip one thing.\n## Scope\nIncluded.\n## Invariants\n### INV-001 Identity\nStable.\n## Scenarios\n### SCN-001 Create\nWorks.\n## Out of Scope\nNo UI.\n`;
@@ -623,6 +623,43 @@ test("qualification: structured persisted repair request remains the prompt auth
     repair_objective: "remove only unused imports",
     allowed_scope: ["allowed.py"],
   });
+});
+
+test("qualification: BUILD-001A prompt uses focused file map and implementation-first policy", () => {
+  const task = {
+    id: "BUILD-001A",
+    scope: { allowed: ["apps/api/alembic/versions/**", "apps/api/src/api/persistence/**", "apps/api/tests/test_persistence_contract.py"], generated: [] },
+  };
+  const policy = executionPolicy(task);
+  assert.match(policy, /Precomputed file map/);
+  assert.match(policy, /Do not perform broad repository scans/);
+  assert.match(policy, /Implement only the persistence foundation/);
+  assert.match(policy, /test_persistence_contract\.py/);
+  assert.match(policy, /Stop immediately/);
+});
+
+test("qualification: Qwen execution telemetry parses trace and terminal failure", () => {
+  const output = [
+    JSON.stringify({ type: "tool_call", tool_name: "read_file", session_turn: 4 }),
+    JSON.stringify({ type: "tool_call", tool_name: "run_shell_command", session_turn: 5 }),
+    "Reached max session turns for this session.",
+  ].join("\n");
+  const telemetry = parseQwenExecutionTelemetry(output);
+  assert.equal(telemetry.session_turns_used, 5);
+  assert.equal(telemetry.tool_calls_used, 2);
+  assert.equal(telemetry.last_tool_call, "run_shell_command");
+  assert.equal(telemetry.termination_reason, "session_turn_limit");
+  assert.equal(telemetry.tool_calls_used_source, "provider_trace");
+  assert.equal(telemetry.per_call_trace.length, 2);
+});
+
+test("qualification: Qwen telemetry preserves unreported usage and terminal reason", () => {
+  const telemetry = parseQwenExecutionTelemetry("Run aborted: tool-call budget of 70 exceeded --max-tool-calls; observed 71.");
+  assert.equal(telemetry.session_turns_used, null);
+  assert.equal(telemetry.tool_calls_used, null);
+  assert.equal(telemetry.last_tool_call, null);
+  assert.equal(telemetry.termination_reason, "tool_call_limit");
+  assert.equal(telemetry.telemetry_source, "terminal_output_only");
 });
 
 test("V0.3 single freeze requires an executable contract package", () => {

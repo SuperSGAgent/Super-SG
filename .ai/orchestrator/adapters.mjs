@@ -49,6 +49,50 @@ export function assertSessionTurnBudget(observed, budget) {
   return true;
 }
 
+export function parseQwenExecutionTelemetry(output = "", { maxTraceEntries = 200 } = {}) {
+  const text = String(output ?? "");
+  const trace = [];
+  let sessionTurnsUsed = null;
+  let toolCallsUsed = null;
+  let lastToolCall = null;
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    let event = null;
+    try { event = JSON.parse(trimmed); } catch {}
+    const type = event?.type ?? event?.event ?? null;
+    const tool = event?.tool_name ?? event?.toolName ?? event?.tool?.name ?? event?.name ?? null;
+    const turn = event?.session_turn ?? event?.sessionTurn ?? event?.turn ?? event?.turn_number ?? null;
+    const count = event?.tool_calls_used ?? event?.toolCallsUsed ?? event?.tool_call_count ?? null;
+    if (Number.isSafeInteger(turn)) sessionTurnsUsed = Math.max(sessionTurnsUsed ?? 0, turn);
+    if (Number.isSafeInteger(count)) toolCallsUsed = count;
+    if (type && /tool[_ .-]?call/i.test(type)) {
+      toolCallsUsed = (toolCallsUsed ?? 0) + 1;
+      lastToolCall = tool ?? lastToolCall;
+    }
+    if (tool && /tool|command|read|write|edit|git/i.test(String(type ?? ""))) lastToolCall = String(tool);
+    if (event && trace.length < maxTraceEntries && (type || tool)) trace.push({ type, tool: tool ? String(tool) : null, turn: Number.isSafeInteger(turn) ? turn : null });
+  }
+  const termination_reason = /max session turns|session.turn/i.test(text)
+    ? "session_turn_limit"
+    : /max-tool-calls|tool-call budget/i.test(text)
+      ? "tool_call_limit"
+      : /timed out|timeout/i.test(text)
+        ? "timeout"
+        : /error|failed|aborted/i.test(text)
+          ? "provider_error"
+          : "completed";
+  return {
+    session_turns_used: sessionTurnsUsed,
+    tool_calls_used: toolCallsUsed,
+    tool_calls_used_source: toolCallsUsed === null ? "provider_unreported" : "provider_trace",
+    last_tool_call: lastToolCall,
+    per_call_trace: trace,
+    termination_reason,
+    telemetry_source: trace.length || sessionTurnsUsed !== null || toolCallsUsed !== null ? "provider_output" : "terminal_output_only",
+  };
+}
+
 export function extractResponsesText(body) {
   const pieces = [];
   for (const item of body.output ?? []) {
@@ -326,16 +370,19 @@ export class QwenAdapter extends AgentAdapter {
       { cwd: worktree, timeoutMs: task.execution.timeout_minutes * 60_000 },
     );
     const result = this.normalizeResult(raw);
+    const parsedTelemetry = parseQwenExecutionTelemetry(`${raw.stdout ?? ""}\n${raw.stderr ?? ""}`);
     result.telemetry = {
       provider: this.name,
       provider_cli_version: this.healthcheck().detail?.split(";")[0] ?? null,
       session_turn_limit: resolveQwenMaxSessionTurns(task, this.config),
-      session_turns_used: null,
+      session_turns_used: parsedTelemetry.session_turns_used,
       tool_call_limit: resolveQwenMaxToolCalls(task, this.config),
-      tool_calls_used: null,
-      tool_calls_used_source: "provider_unreported",
-      last_tool_call: null,
-      termination_reason: result.ok ? "completed" : "provider_exit",
+      tool_calls_used: parsedTelemetry.tool_calls_used,
+      tool_calls_used_source: parsedTelemetry.tool_calls_used_source,
+      last_tool_call: parsedTelemetry.last_tool_call,
+      per_call_trace: parsedTelemetry.per_call_trace,
+      telemetry_source: parsedTelemetry.telemetry_source,
+      termination_reason: parsedTelemetry.termination_reason,
       approval_mode: implementation ? this.config.implementation_approval_mode : this.config.review_approval_mode,
       runtime_qualification_result: null,
     };
