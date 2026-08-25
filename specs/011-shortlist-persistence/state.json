@@ -4,9 +4,10 @@
   "lifecycle": "BUILDING",
   "gate": null,
   "current_blocker": {
-    "code": "BLOCKED_PIPELINE_EXECUTION",
-    "message": "qwen provider failed: Warning: Tool \"run_shell_command\" requires user approval but cannot execute in non-interactive mode.\nTo enable automatic tool execution, use the -y flag (YOLO mode):\nExample: qwen -p 'your prompt' -y\n\nRun aborted: tool-call budget of 70 exceeded (--max-tool-calls); observed 71.",
-    "detected_at": "2026-08-25T01:25:25.791Z"
+    "code": "PROVIDER_BUDGET_EXHAUSTED",
+    "message": "qwen provider failed: Warning: running headless with --yolo / approval-mode=yolo and no sandbox. All tool calls (shell, write, edit) auto-execute at this process's privilege level. Enable a sandbox via --sandbox / QWEN_SANDBOX, or set QWEN_CODE_SUPPRESS_YOLO_WARNING=1 to silence this notice.\nRun aborted: tool-call budget of 70 exceeded (--max-tool-calls); observed 71.",
+    "detected_at": "2026-08-25T03:19:55.034Z",
+    "telemetry": null
   },
   "head_sha": "15f0c57d357ec8ca77ec0ecebe15824adb57dacf",
   "semantic_input_digest": "5f98e6f82f6ab651dcd2cf8a2bb456afd45937a1a0bbef19ee77f77d3f5a28af",
@@ -148,6 +149,72 @@
       "parse": "NOT_APPLICABLE",
       "accepted_result": "BLOCKED",
       "failure": "qwen provider failed: Warning: Tool \"run_shell_command\" requires user approval but cannot execute in non-interactive mode.\nTo enable automatic tool execution, use the -y flag (YOLO mode):\nExample: qwen -p 'your prompt' -y\n\nRun aborted: tool-call budget of 70 exceeded (--max-tool-calls); observed 71."
+    },
+    {
+      "call_id": "df12d3b2-dfe0-4755-a5e2-a150b933e298",
+      "timestamp": "2026-08-25T03:09:31.609Z",
+      "spec_id": "SPEC-011",
+      "task": "BUILD-001",
+      "role": "backend",
+      "provider": "qwen",
+      "purpose": "implementation",
+      "attempt": 3,
+      "semantic_input_hash": "5f98e6f82f6ab651dcd2cf8a2bb456afd45937a1a0bbef19ee77f77d3f5a28af",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING",
+      "runtime_qualification": {
+        "provider": "qwen",
+        "provider_cli_version": "0.21.15",
+        "session_turn_limit": 30,
+        "session_turns_used": null,
+        "tool_call_limit": 70,
+        "tool_calls_used": 5,
+        "tool_calls_used_source": "framework_smoke_counter",
+        "last_tool_call": "git diff -- output.txt",
+        "termination_reason": "completed",
+        "approval_mode": "yolo",
+        "runtime_qualification_result": "PASS",
+        "smoke_operations": [
+          "workspace_created",
+          "read_file",
+          "write_file",
+          "shell_command",
+          "git_status",
+          "git_diff"
+        ]
+      }
+    },
+    {
+      "call_id": "feb5c72b-78b6-44d8-9c5f-de38105bf603",
+      "timestamp": "2026-08-25T03:19:54.822Z",
+      "spec_id": "SPEC-011",
+      "task": "BUILD-001",
+      "role": "backend",
+      "provider": "qwen",
+      "purpose": "implementation result",
+      "attempt": 3,
+      "semantic_input_hash": "5f98e6f82f6ab651dcd2cf8a2bb456afd45937a1a0bbef19ee77f77d3f5a28af",
+      "billable_dispatch": false,
+      "transport": "FAILED",
+      "parse": "NOT_APPLICABLE",
+      "accepted_result": "BLOCKED",
+      "failure": "qwen provider failed: Warning: running headless with --yolo / approval-mode=yolo and no sandbox. All tool calls (shell, write, edit) auto-execute at this process's privilege level. Enable a sandbox via --sandbox / QWEN_SANDBOX, or set QWEN_CODE_SUPPRESS_YOLO_WARNING=1 to silence this notice.\nRun aborted: tool-call budget of 70 exceeded (--max-tool-calls); observed 71.",
+      "classification": "PROVIDER_BUDGET_EXHAUSTED",
+      "telemetry": {
+        "provider": "qwen",
+        "provider_cli_version": "0.21.15",
+        "session_turn_limit": 30,
+        "session_turns_used": null,
+        "tool_call_limit": 70,
+        "tool_calls_used": null,
+        "tool_calls_used_source": "provider_unreported",
+        "last_tool_call": null,
+        "termination_reason": "provider_exit",
+        "approval_mode": "yolo",
+        "runtime_qualification_result": null
+      }
     }
   ],
   "events": [
@@ -243,6 +310,74 @@
       "at": "2026-08-25T01:25:25.791Z",
       "type": "PIPELINE_EXECUTION_BLOCKED",
       "message": "qwen provider failed: Warning: Tool \"run_shell_command\" requires user approval but cannot execute in non-interactive mode.\nTo enable automatic tool execution, use the -y flag (YOLO mode):\nExample: qwen -p 'your prompt' -y\n\nRun aborted: tool-call budget of 70 exceeded (--max-tool-calls); observed 71."
+    },
+    {
+      "id": "de6985cf-045e-431f-a48b-27a1517d4417",
+      "at": "2026-08-25T03:09:31.608Z",
+      "type": "PROVIDER_RUNTIME_QUALIFIED",
+      "task": "BUILD-001",
+      "provider": "qwen",
+      "telemetry": {
+        "provider": "qwen",
+        "provider_cli_version": "0.21.15",
+        "session_turn_limit": 30,
+        "session_turns_used": null,
+        "tool_call_limit": 70,
+        "tool_calls_used": 5,
+        "tool_calls_used_source": "framework_smoke_counter",
+        "last_tool_call": "git diff -- output.txt",
+        "termination_reason": "completed",
+        "approval_mode": "yolo",
+        "runtime_qualification_result": "PASS",
+        "smoke_operations": [
+          "workspace_created",
+          "read_file",
+          "write_file",
+          "shell_command",
+          "git_status",
+          "git_diff"
+        ]
+      }
+    },
+    {
+      "id": "257cc427-0371-4eb4-9e8a-e8cda29a7456",
+      "at": "2026-08-25T03:09:31.609Z",
+      "type": "TASK_DISPATCHED",
+      "task": "BUILD-001",
+      "provider": "qwen",
+      "attempt": 3
+    },
+    {
+      "id": "73ff07e5-16d4-4e52-a2e8-fd16f3775b11",
+      "at": "2026-08-25T03:19:54.822Z",
+      "type": "PRIMARY_PROVIDER_FAILED",
+      "task": "BUILD-001",
+      "provider": "qwen",
+      "attempt": 3,
+      "message": "qwen provider failed: Warning: running headless with --yolo / approval-mode=yolo and no sandbox. All tool calls (shell, write, edit) auto-execute at this process's privilege level. Enable a sandbox via --sandbox / QWEN_SANDBOX, or set QWEN_CODE_SUPPRESS_YOLO_WARNING=1 to silence this notice.\nRun aborted: tool-call budget of 70 exceeded (--max-tool-calls); observed 71.",
+      "fallback_eligible": false,
+      "classification": "PROVIDER_BUDGET_EXHAUSTED",
+      "telemetry": {
+        "provider": "qwen",
+        "provider_cli_version": "0.21.15",
+        "session_turn_limit": 30,
+        "session_turns_used": null,
+        "tool_call_limit": 70,
+        "tool_calls_used": null,
+        "tool_calls_used_source": "provider_unreported",
+        "last_tool_call": null,
+        "termination_reason": "provider_exit",
+        "approval_mode": "yolo",
+        "runtime_qualification_result": null
+      }
+    },
+    {
+      "id": "ea438d1b-0936-4944-8dc8-563aa782a111",
+      "at": "2026-08-25T03:19:55.034Z",
+      "type": "PIPELINE_EXECUTION_BLOCKED",
+      "classification": "PROVIDER_BUDGET_EXHAUSTED",
+      "message": "qwen provider failed: Warning: running headless with --yolo / approval-mode=yolo and no sandbox. All tool calls (shell, write, edit) auto-execute at this process's privilege level. Enable a sandbox via --sandbox / QWEN_SANDBOX, or set QWEN_CODE_SUPPRESS_YOLO_WARNING=1 to silence this notice.\nRun aborted: tool-call budget of 70 exceeded (--max-tool-calls); observed 71.",
+      "telemetry": null
     }
   ],
   "merge": null,
