@@ -3,20 +3,15 @@
   "spec_id": "SPEC-011",
   "lifecycle": "BUILDING",
   "gate": null,
-  "current_blocker": {
-    "code": "PROVIDER_BUDGET_EXHAUSTED",
-    "message": "qwen provider failed: Warning: running headless with --yolo / approval-mode=yolo and no sandbox. All tool calls (shell, write, edit) auto-execute at this process's privilege level. Enable a sandbox via --sandbox / QWEN_SANDBOX, or set QWEN_CODE_SUPPRESS_YOLO_WARNING=1 to silence this notice.\nRun aborted: tool-call budget of 70 exceeded (--max-tool-calls); observed 71.",
-    "detected_at": "2026-08-25T03:19:55.034Z",
-    "telemetry": null
-  },
+  "current_blocker": null,
   "head_sha": "15f0c57d357ec8ca77ec0ecebe15824adb57dacf",
-  "semantic_input_digest": "5f98e6f82f6ab651dcd2cf8a2bb456afd45937a1a0bbef19ee77f77d3f5a28af",
+  "semantic_input_digest": "a5b59f7f7c1e2854e2c32b37ae6b820856d270ed0d7fb6fc213a8029e1beb91c",
   "contract_freeze": {
     "decision": "APPROVED",
     "actor": "Rookie Kuo",
     "authority": "Product Owner",
-    "timestamp": "2026-08-24T23:24:00+08:00",
-    "semantic_input_digest": "5f98e6f82f6ab651dcd2cf8a2bb456afd45937a1a0bbef19ee77f77d3f5a28af",
+    "timestamp": "2026-08-25T11:27:00+08:00",
+    "semantic_input_digest": "a5b59f7f7c1e2854e2c32b37ae6b820856d270ed0d7fb6fc213a8029e1beb91c",
     "manifest": {
       "invariants": [
         "INV-001",
@@ -51,8 +46,8 @@
       "plan_ready": true,
       "executable_dag_present": true,
       "spec_hash": "af0f2d361ad1192e13df4f5cf5e58d22ee4f9d4d8495c7ddd54e9b7873ee6c43",
-      "plan_hash": "1d06a4a1137eaf5664edd2ca7d40136673e08d3f0a4fbdcd2db276192e96ddf6",
-      "tasks_hash": "bd144dd970b80345b4925e9e26894b93ef69db7d723468a7cc982b4093cb0b7d"
+      "plan_hash": "a6c7b1b72b7a43b5091af5d0951b1415210e73c24d950caf61509adb484e150f",
+      "tasks_hash": "07597a8a7560aec2e139c9f18617dd434fd74b881817bbae1dadad349f389d40"
     }
   },
   "evidence": {},
@@ -378,6 +373,18 @@
       "classification": "PROVIDER_BUDGET_EXHAUSTED",
       "message": "qwen provider failed: Warning: running headless with --yolo / approval-mode=yolo and no sandbox. All tool calls (shell, write, edit) auto-execute at this process's privilege level. Enable a sandbox via --sandbox / QWEN_SANDBOX, or set QWEN_CODE_SUPPRESS_YOLO_WARNING=1 to silence this notice.\nRun aborted: tool-call budget of 70 exceeded (--max-tool-calls); observed 71.",
       "telemetry": null
+    },
+    {
+      "id": "4c1d6b3e-2a7f-4a10-9e2b-6e4f8c1d9a73",
+      "at": "2026-08-25T03:27:00.000Z",
+      "type": "HUMAN_CONTRACT_REFREEZE",
+      "actor": "Rookie Kuo",
+      "authority": "Product Owner",
+      "decision": "APPROVED",
+      "reason": "Apply approved minimal DAG correction; split BUILD-001 into BUILD-001A persistence foundation and BUILD-001B authenticated shortlist API without changing product semantics.",
+      "semantic_input_digest": "a5b59f7f7c1e2854e2c32b37ae6b820856d270ed0d7fb6fc213a8029e1beb91c",
+      "preserved_provider_calls": 8,
+      "semantic_repair_cycles": 5
     }
   ],
   "merge": null,

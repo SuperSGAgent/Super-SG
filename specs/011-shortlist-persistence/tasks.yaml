@@ -6,8 +6,8 @@ feature: &feature
   spec: specs/011-shortlist-persistence/spec.md
   plan: specs/011-shortlist-persistence/plan.md
 tasks:
-  - id: BUILD-001
-    title: Implement authenticated shortlist persistence and API
+  - id: BUILD-001A
+    title: Implement shortlist persistence foundation
     type: backend
     feature: *feature
     role:
@@ -22,12 +22,8 @@ tasks:
       allowed:
         - apps/api/alembic/versions/**
         - apps/api/src/api/persistence/**
-        - apps/api/src/api/domain/shortlist.py
-        - apps/api/src/api/routes/shortlist.py
-        - apps/api/src/api/services/shortlist.py
-        - apps/api/src/api/security/**
-        - apps/api/src/api/main.py
-        - apps/api/tests/**
+        - apps/api/tests/test_shortlist_model.py
+        - apps/api/tests/test_persistence_contract.py
       forbidden:
         - .ai/**
         - specs/001-**
@@ -42,7 +38,48 @@ tasks:
         - specs/010-rental-search-functional-integration/**
         - apps/web/**
         - external/**
-      
+
+    budget:
+      repair_attempts: 0
+    gate:
+      human_required_on: [architecture_conflict, provider_budget, integration_conflict]
+  - id: BUILD-001B
+    title: Implement authenticated shortlist API
+    type: backend
+    feature: *feature
+    role:
+      primary: backend
+    risk: R2
+    dependencies: [BUILD-001A]
+    execution:
+      mode: automated
+      timeout_minutes: 90
+      database_mutating: true
+    scope:
+      allowed:
+        - apps/api/src/api/domain/shortlist.py
+        - apps/api/src/api/routes/shortlist.py
+        - apps/api/src/api/services/shortlist.py
+        - apps/api/src/api/security/**
+        - apps/api/src/api/config.py
+        - apps/api/src/api/main.py
+        - apps/api/tests/test_shortlist_api.py
+        - apps/api/tests/test_shortlist_service.py
+      forbidden:
+        - .ai/**
+        - specs/001-**
+        - specs/002-**
+        - specs/003-**
+        - specs/004-**
+        - specs/005-**
+        - specs/006-**
+        - specs/007-**
+        - specs/008-**
+        - specs/009-**
+        - specs/010-rental-search-functional-integration/**
+        - apps/web/**
+        - external/**
+
     budget:
       repair_attempts: 0
     gate:
@@ -54,7 +91,7 @@ tasks:
     role:
       primary: frontend
     risk: R2
-    dependencies: []
+    dependencies: [BUILD-001B]
     execution:
       mode: automated
       timeout_minutes: 90
@@ -94,7 +131,7 @@ tasks:
     role:
       primary: qa
     risk: R2
-    dependencies: [BUILD-001, BUILD-002]
+    dependencies: [BUILD-001B, BUILD-002]
     execution:
       mode: automated
       timeout_minutes: 90
