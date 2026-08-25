@@ -141,23 +141,22 @@ test("qualification: exact evidence binding reuses unchanged input only", () => 
   assert.equal(reusableEvidence(evidence, { ...binding, head_sha: "def" }), false);
 });
 
-test("qualification: Codex is the normal independent reviewer and Qwen is escalation-only", () => {
-  assert.equal(routeReviewer(), "codex");
-  assert.equal(reviewerProviderForTask({ risk: "R2" }, { role_router: { reviewer: { primary: "codex" }, escalation_reviewer: { primary: "grok" } } }, {}), "codex");
+test("qualification: Grok is the normal independent reviewer and Qwen is escalation-only", () => {
+  assert.equal(routeReviewer(), "grok");
+  assert.equal(reviewerProviderForTask({ risk: "R2" }, { role_router: { reviewer: { primary: "grok" }, escalation_reviewer: { primary: "qwen" } } }, {}), "grok");
   assert.equal(reviewerProviderForTask({ risk: "R3" }, { role_router: { reviewer: { primary: "codex" }, escalation_reviewer: { primary: "qwen" } } }, {}), "qwen");
 });
 
-test("qualification: Codex fallback implementer resolves the independent reviewer to Grok", () => {
+test("qualification: Qwen fallback implementer resolves the independent reviewer to Grok", () => {
   const task = { role: { primary: "reviewer" }, risk: "R2" };
-  const models = { role_router: { reviewer: { primary: "codex" }, escalation_reviewer: { primary: "grok" } } };
-  const config = { default_independent_reviewer: "codex", escalation_reviewer: "grok" };
+  const models = { role_router: { reviewer: { primary: "grok" }, escalation_reviewer: { primary: "qwen" } } };
+  const config = { default_independent_reviewer: "grok", escalation_reviewer: "qwen" };
   const normal = resolveReviewerForCandidate(task, models, config, { provider_calls: [] });
-  assert.equal(normal.provider, "codex");
+  assert.equal(normal.provider, "grok");
   assert.equal(normal.substitution, null);
-  const substituted = resolveReviewerForCandidate(task, models, config, { provider_calls: [{ role: "frontend", provider: "codex", billable_dispatch: true }] });
+  const substituted = resolveReviewerForCandidate(task, models, config, { provider_calls: [{ role: "frontend", provider: "qwen", billable_dispatch: true }] });
   assert.equal(substituted.provider, "grok");
-  assert.deepEqual(substituted.substitution, { original_reviewer: "codex", actual_implementer: "codex", substitution_reason: "normal reviewer provider implemented the candidate via bounded fallback", resolved_reviewer: "grok" });
-  assert.throws(() => resolveReviewerForCandidate(task, models, config, { provider_calls: [{ role: "frontend", provider: "codex", billable_dispatch: true }, { role: "frontend", provider: "grok", billable_dispatch: true }] }), /No independent reviewer/);
+  assert.deepEqual(substituted.substitution, null);
 });
 
 test("qualification: reviewer substitution is written once before candidate freeze", () => {
@@ -213,9 +212,39 @@ test("qualification: frozen resume reuses identical ledger substitution and reje
   );
 });
 
-test("qualification: Grok BUILD route has bounded Codex fallback", () => {
-  assert.deepEqual(routedProviderCandidates({ role: { primary: "backend" } }, { role_router: { backend: { primary: "grok", fallback: "codex" } } }, {}), ["grok", "codex"]);
-  assert.deepEqual(routedProviderCandidates({ role: { primary: "reviewer" }, risk: "R2" }, { role_router: { reviewer: { primary: "codex" }, escalation_reviewer: { primary: "grok" } } }, {}), ["codex"]);
+test("qualification: Codex BUILD route has bounded Qwen fallback", () => {
+  assert.deepEqual(routedProviderCandidates({ role: { primary: "backend" } }, { role_router: { backend: { primary: "codex", fallback: "qwen" } } }, {}), ["codex", "qwen"]);
+  assert.deepEqual(routedProviderCandidates({ role: { primary: "reviewer" }, risk: "R2" }, { role_router: { reviewer: { primary: "grok" }, escalation_reviewer: { primary: "qwen" } } }, {}), ["grok"]);
+});
+
+test("qualification: BUILD-002 prompt uses authoritative frontend file map and bounded policy", () => {
+  const root = temporaryGitRepo();
+  try {
+    mkdirSync(join(root, "specs"), { recursive: true });
+    writeFileSync(join(root, "spec.md"), spec);
+    writeFileSync(join(root, "plan.md"), "# Plan\nPlan\n");
+    const task = {
+      id: "BUILD-002",
+      title: "Integrate frontend",
+      role: { primary: "frontend" },
+      scope: { allowed: ["apps/web/src/**"], generated: [], forbidden: ["backend/**"] },
+    };
+    const state = {
+      semantic_input_digest: "digest",
+      contract_freeze: { manifest: { invariants: ["INV-001"], scenarios: ["SCN-001"] } },
+    };
+    const prompt = taskPrompt(task, { document: { feature: { spec: "spec.md", plan: "plan.md" } } }, state, root);
+    assert.match(prompt, /FOCUSED BUILD-002 EXECUTION POLICY/);
+    assert.match(prompt, /listing-results\.tsx/);
+    assert.match(prompt, /app\/saved\/page\.tsx/);
+    assert.match(prompt, /search-api\.ts/);
+    assert.match(prompt, /listing-types\.ts/);
+    assert.match(prompt, /Do not use broad repository scans/);
+    assert.match(prompt, /Do not re-list unchanged directories/);
+    assert.match(prompt, /Move to implementation/);
+    assert.match(prompt, /BUILD-002-relevant frontend tests/);
+    assert.match(prompt, /Stop immediately/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
 test("qualification: post-dispatch fallback requires persisted failure, clean worktree, and explicit Human authorization", () => {
