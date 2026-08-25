@@ -1,8 +1,8 @@
-# Lean Framework V0.3.10
+# Lean Framework V0.3.11
 
-Lean Framework V0.3.10 is the active repository-first development baseline. The source of truth is `.ai/config.yaml` with `version: 0.3.10`, together with the merged runtime under `.ai/orchestrator/`. Existing SPEC-001–010 artifacts remain readable as immutable historical evidence.
+Lean Framework V0.3.11 is the active repository-first development baseline. The source of truth is `.ai/config.yaml` with `version: 0.3.11`, together with the merged runtime under `.ai/orchestrator/`. Existing SPEC-001–010 artifacts remain readable as immutable historical evidence.
 
-Qwen implementation BUILD tasks use `max_tool_calls: 70` by default. A frozen task may provide an explicit legal override from 1 through the hard limit of 100; session-turn, wall-timeout, fail-closed, and runtime-failure accounting remain unchanged.
+Qwen implementation BUILD tasks use `max_tool_calls: 70` and `max_session_turns: 30` by default. A frozen task may provide explicit legal overrides from 1 through the hard limits of 100 tool calls and 60 session turns; wall-timeout, fail-closed, and runtime-failure accounting remain unchanged.
 
 Frozen-candidate reviewer resume is idempotent: an existing reviewer-substitution record is reused only when its task, original reviewer, actual implementer, reason, and resolved reviewer exactly match the executable resolution. Resume never rewrites tracked state after freeze; missing or conflicting substitution evidence fails closed.
 
