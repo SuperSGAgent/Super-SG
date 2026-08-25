@@ -229,7 +229,10 @@ test("qualification: BUILD-002 prompt uses authoritative frontend file map and b
       role: { primary: "frontend" },
       scope: { allowed: ["apps/web/src/**"], generated: [], forbidden: ["backend/**"] },
     };
-    const state = { semantic_input_digest: "digest", contract_freeze: { manifest: validation } };
+    const state = {
+      semantic_input_digest: "digest",
+      contract_freeze: { manifest: { invariants: ["INV-001"], scenarios: ["SCN-001"] } },
+    };
     const prompt = taskPrompt(task, { document: { feature: { spec: "spec.md", plan: "plan.md" } } }, state, root);
     assert.match(prompt, /FOCUSED BUILD-002 EXECUTION POLICY/);
     assert.match(prompt, /listing-results\.tsx/);
