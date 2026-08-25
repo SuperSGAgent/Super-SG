@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { qualifyTemporaryWorkspace, validateRuntimeConfig } from "./runtime-qualification.mjs";
+import { GROK_BUILD_DEFAULT_MAX_SESSION_TURNS, GROK_BUILD_DEFAULT_MAX_TOOL_CALLS, qualifyGrokTemporaryWorkspace, runGrokBuildToolLoop } from "./grok-runtime.mjs";
 
 export function parseJsonObject(text, label = "provider output") {
   let value;
@@ -309,6 +310,7 @@ export class AgentAdapter {
       invocation_id: raw.invocation_id ?? null,
       artifact_operations: raw.artifact_operations ?? [],
       structured_output: raw.structured_output ?? null,
+      telemetry: raw.telemetry ?? null,
     };
   }
 }
@@ -413,14 +415,12 @@ export class QwenAdapter extends AgentAdapter {
 }
 
 export class GrokAdapter extends AgentAdapter {
-  qualifyRuntime(task) {
-    if (task.role?.primary !== "reviewer") {
-      throw Object.assign(new Error("Grok REST adapter is restricted to artifact/review output and has no qualified implementation worktree runtime"), {
-        classification: "PROVIDER_RUNTIME_INCOMPATIBLE",
-        telemetry: { provider: "grok", provider_cli_version: "xAI responses API", approval_mode: "api_restricted_artifact_only", runtime_qualification_result: "FAIL", termination_reason: "implementation_runtime_unavailable" },
-      });
-    }
-    return { provider: "grok", runtime_qualification_result: "PASS", approval_mode: "api_restricted_artifact_only" };
+  async qualifyRuntime(task) {
+    if (task.role?.primary === "reviewer") return { provider: "grok", runtime_qualification_result: "PASS", approval_mode: "api_restricted_artifact_only" };
+    if (!process.env.XAI_API_KEY || !process.env.XAI_MODEL) throw Object.assign(new Error("Grok BUILD runtime requires XAI_API_KEY and XAI_MODEL"), { classification: "PROVIDER_RUNTIME_INCOMPATIBLE", telemetry: { provider: "grok", provider_cli_version: "xAI Responses API", approval_mode: "brokered_worktree_tools", runtime_qualification_result: "FAIL", termination_reason: "credentials_unavailable" } });
+    const result = await qualifyGrokTemporaryWorkspace({ config: this.config, maxSessionTurns: this.config.max_session_turns ?? GROK_BUILD_DEFAULT_MAX_SESSION_TURNS, maxToolCalls: this.config.max_tool_calls ?? GROK_BUILD_DEFAULT_MAX_TOOL_CALLS, timeoutMs: (this.config.default_timeout_minutes ?? 20) * 60_000 });
+    if (!result.ok) throw Object.assign(new Error(result.stderr || "Grok BUILD runtime qualification failed"), { classification: "PROVIDER_RUNTIME_INCOMPATIBLE", telemetry: result.telemetry });
+    return result.telemetry;
   }
 
   healthcheck() {
@@ -428,7 +428,10 @@ export class GrokAdapter extends AgentAdapter {
     return { cli: true, authenticated, detail: authenticated ? "xAI API environment configured" : "XAI_API_KEY or XAI_MODEL missing" };
   }
 
-  async run(task, context) {
+  async run(task, context, worktree) {
+    if (task.role?.primary !== "reviewer") {
+      return this.normalizeResult(await runGrokBuildToolLoop({ prompt: context, cwd: worktree, task, config: this.config, maxSessionTurns: task.execution.max_session_turns ?? this.config.max_session_turns ?? GROK_BUILD_DEFAULT_MAX_SESSION_TURNS, maxToolCalls: task.execution.max_tool_calls ?? this.config.max_tool_calls ?? GROK_BUILD_DEFAULT_MAX_TOOL_CALLS, timeoutMs: Math.min(task.execution.timeout_minutes * 60_000, 180_000), allowCommit: false }));
+    }
     const baseUrl = process.env.XAI_BASE_URL || this.config.default_base_url;
     const controller = new AbortController();
     const runId = `${task.id}-${Date.now()}`;

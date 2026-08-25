@@ -117,9 +117,9 @@ export function buildRepairContext(state, task, attempt) {
   };
 }
 
-export function qualifyBuildProvider({ adapter, task, provider, hooks = {} }) {
-  if (hooks.qualifyRuntime) return hooks.qualifyRuntime({ adapter, task, provider });
-  if (typeof adapter.qualifyRuntime === "function") return adapter.qualifyRuntime(task);
+export async function qualifyBuildProvider({ adapter, task, provider, hooks = {} }) {
+  if (hooks.qualifyRuntime) return await hooks.qualifyRuntime({ adapter, task, provider });
+  if (typeof adapter.qualifyRuntime === "function") return await adapter.qualifyRuntime(task);
   return {
     provider,
     runtime_qualification_result: "PASS",
@@ -431,7 +431,7 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
     let runtimeTelemetry = null;
     if (task.role.primary !== "reviewer") {
       try {
-        runtimeTelemetry = qualifyBuildProvider({ adapter, task, provider, hooks });
+        runtimeTelemetry = await qualifyBuildProvider({ adapter, task, provider, hooks });
         state = appendEvent(state, { type: "PROVIDER_RUNTIME_QUALIFIED", task: task.id, provider, telemetry: runtimeTelemetry });
         atomicJson(statePath, state);
       } catch (error) {
@@ -576,7 +576,7 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
         (hooks.preflight ?? defaultPreflight)(adapters[fallback], task);
         provider = fallback;
         adapter = adapters[fallback];
-        const fallbackRuntimeTelemetry = qualifyBuildProvider({ adapter, task, provider, hooks });
+        const fallbackRuntimeTelemetry = await qualifyBuildProvider({ adapter, task, provider, hooks });
         const fallbackAttempts = state.provider_calls.filter((event) => event.task === task.id && event.provider === fallback && event.billable_dispatch).length;
         if (fallbackAttempts >= config.provider_call_limits[fallback]) throw new Error(`${fallback} fallback call budget exceeded for ${task.id}`);
         const fallbackDispatch = {
