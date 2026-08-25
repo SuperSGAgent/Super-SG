@@ -217,6 +217,33 @@ test("qualification: Codex BUILD route has bounded Qwen fallback", () => {
   assert.deepEqual(routedProviderCandidates({ role: { primary: "reviewer" }, risk: "R2" }, { role_router: { reviewer: { primary: "grok" }, escalation_reviewer: { primary: "qwen" } } }, {}), ["grok"]);
 });
 
+test("qualification: BUILD-002 prompt uses authoritative frontend file map and bounded policy", () => {
+  const root = temporaryGitRepo();
+  try {
+    mkdirSync(join(root, "specs"), { recursive: true });
+    writeFileSync(join(root, "spec.md"), spec);
+    writeFileSync(join(root, "plan.md"), "# Plan\nPlan\n");
+    const task = {
+      id: "BUILD-002",
+      title: "Integrate frontend",
+      role: { primary: "frontend" },
+      scope: { allowed: ["apps/web/src/**"], generated: [], forbidden: ["backend/**"] },
+    };
+    const state = { semantic_input_digest: "digest", contract_freeze: { manifest: validation } };
+    const prompt = taskPrompt(task, { document: { feature: { spec: "spec.md", plan: "plan.md" } } }, state, root);
+    assert.match(prompt, /FOCUSED BUILD-002 EXECUTION POLICY/);
+    assert.match(prompt, /listing-results\.tsx/);
+    assert.match(prompt, /app\/saved\/page\.tsx/);
+    assert.match(prompt, /search-api\.ts/);
+    assert.match(prompt, /listing-types\.ts/);
+    assert.match(prompt, /Do not use broad repository scans/);
+    assert.match(prompt, /Do not re-list unchanged directories/);
+    assert.match(prompt, /Move to implementation/);
+    assert.match(prompt, /BUILD-002-relevant frontend tests/);
+    assert.match(prompt, /Stop immediately/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
 test("qualification: post-dispatch fallback requires persisted failure, clean worktree, and explicit Human authorization", () => {
   const task = { role: { primary: "frontend" } };
   const eligible = postDispatchFallbackEligibility({ task, primary: "qwen", fallback: "codex", providerSessionTerminated: true, candidatePresent: false, worktreeDiff: false, failureEvidencePersisted: true, humanAuthorization: { approved: true, actor: "rookie", reason: "Qwen runtime failure" } });

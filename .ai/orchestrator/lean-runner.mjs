@@ -185,6 +185,14 @@ export function taskPrompt(task, loaded, state, repoRoot, attempt = 0, reviewPay
     );
   } else {
     common.splice(1, 0, "Implement only this frozen contract. Do not commit, push, merge, or edit outside task scope. Run relevant deterministic tests.");
+    if (task.id === "BUILD-002") common.splice(2, 0, [
+      "FOCUSED BUILD-002 EXECUTION POLICY:",
+      "Authoritative file map (complete; use as primary context): apps/web/src/components/listing-results.tsx; apps/web/src/app/saved/page.tsx; apps/web/src/components/saved/**; apps/web/src/lib/search-api.ts; apps/web/src/lib/listing-types.ts; apps/web/src/lib/listing-results.ts; apps/web/src/**/shortlist*.*; apps/web/src/**/__tests__/**.",
+      "Do not use broad repository scans or directory listing. Do not re-list unchanged directories or reread unchanged files. Inspect only files in the authoritative map and only when required to implement BUILD-002.",
+      "Move to implementation after the minimum dependency reads. Implement only Results shortlist actions, Saved page/components, shortlist API client integration, related frontend types, and BUILD-002 frontend tests. Do not inspect or modify backend, Framework, other SPEC paths, or unrelated frontend features.",
+      "Run only BUILD-002-relevant frontend tests and validation for the changed scope; do not run unrelated suites, broad linting, or build diagnostics.",
+      "Stop immediately after scoped implementation, required validation, and a concise candidate summary. Do not spend turns on bookkeeping or post-summary exploration.",
+    ].join("\n"));
     const repair = buildRepairContext(state, task, attempt);
     if (repair) common.splice(2, 0, [
       "REPAIR CONTEXT (persisted framework evidence):",
