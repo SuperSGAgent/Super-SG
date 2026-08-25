@@ -7,6 +7,7 @@ import { appendEvidence, candidateEvidence, createReviewEvidencePackage, freezeC
 import { validateChangedPaths } from "./policy.mjs";
 import { candidateCheckPlan, protocolRetryAllowed } from "./throughput.mjs";
 import { classifyRuntimeFailure } from "./runtime-qualification.mjs";
+import { collectPreflightBlockers } from "./preflight.mjs";
 
 function command(name, args, cwd) {
   return execFileSync(name, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 30_000, env: process.env }).trim();
@@ -410,6 +411,32 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
       }
     }
     if (!adapter) throw preflightError ?? new Error(`${task.id} has no healthy routed provider`);
+    const attempts = task.role.primary === "reviewer"
+      ? providerAttemptCount(state, priorEvidence, task.id)
+      : state.provider_calls.filter((event) => event.task === task.id && event.provider === provider && event.billable_dispatch).length;
+    const limit = config.provider_call_limits[provider];
+    const preflightInput = {
+      route: provider,
+      authenticated: true,
+      budgetRemaining: limit - attempts,
+      worktreeReady: true,
+      dependenciesReady: (task.dependencies ?? []).every((dependency) => state.evidence.integrated_tasks?.includes(dependency)),
+      servicesReady: true,
+      task,
+      targetPaths: task.preflight?.target_paths ?? [],
+      scopePaths: task.preflight?.scope_paths ?? [],
+      repoRoot,
+      validationCommands: task.preflight?.validation_commands ?? [],
+      availableCommands: task.preflight?.available_commands ?? [],
+      candidateIntegrationReady: task.preflight?.candidate_integration_ready ?? true,
+      requiredFrameworkCommits: config.required_framework_commits ?? [],
+      mergedFrameworkCommits: config.merged_framework_commits ?? [],
+      frameworkBinding: config.framework_binding ?? {},
+      expectedBinding: config.expected_framework_binding ?? {},
+      humanApprovals: task.role.primary === "reviewer" ? { contract_freeze: state.contract_freeze?.decision === "APPROVED" } : {},
+    };
+    const staticPreflight = collectPreflightBlockers({ ...preflightInput, requireRuntimeQualification: false });
+    if (!staticPreflight.ok) throw new Error(`Preflight blockers: ${staticPreflight.blockers.map((blocker) => `${blocker.code}: ${blocker.message}`).join("; ")}`);
     let runtimeTelemetry = null;
     if (task.role.primary !== "reviewer") {
       try {
@@ -430,12 +457,13 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
         throw Object.assign(error, { classification, runtimeTelemetry: error.telemetry ?? null });
       }
     }
-    const attempts = task.role.primary === "reviewer"
-      ? providerAttemptCount(state, priorEvidence, task.id)
-      : state.provider_calls.filter((event) => event.task === task.id && event.provider === provider && event.billable_dispatch).length;
+    const preflight = collectPreflightBlockers({
+      ...preflightInput,
+      runtimeQualification: runtimeTelemetry ?? { runtime_qualification_result: "PASS" },
+    });
+    if (!preflight.ok) throw new Error(`Preflight blockers: ${preflight.blockers.map((blocker) => `${blocker.code}: ${blocker.message}`).join("; ")}`);
     const protocolInvalidAttempts = priorEvidence.filter((record) => record.type === "PROTOCOL_INVALID").length;
     if (task.role.primary === "reviewer" && protocolInvalidAttempts >= 2) throw new Error("Provider protocol validation failed after the single allowed retry");
-    const limit = config.provider_call_limits[provider];
     if (attempts >= limit) throw new Error(`${provider} call budget exceeded for ${task.id}`);
     const dispatchEvent = {
       spec_id: state.spec_id, task: task.id, role: task.role.primary, provider,

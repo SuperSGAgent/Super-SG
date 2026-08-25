@@ -159,6 +159,12 @@ test("recursive scope globs allow normalized nested backend paths", () => {
   assert.equal(validateChangedPaths(backend, ["apps/api/src/api/main.py"]).ok, true);
 });
 
+test("explicit target allow overrides an overlapping broad forbidden pattern", () => {
+  const repair = { scope: { allowed: ["apps/web/src/components/saved/saved-listings.tsx"], forbidden: ["**/*"] } };
+  assert.equal(validateChangedPaths(repair, ["apps/web/src/components/saved/saved-listings.tsx"]).ok, true);
+  assert.equal(validateChangedPaths(repair, ["apps/web/src/components/saved/other.tsx"]).ok, false);
+});
+
 test("scope policy rejects traversal, absolute, backslash, and non-normalized paths", () => {
   for (const path of ["../secret", "/tmp/secret", "apps\\api\\main.py", "apps/api/../web/page.tsx"]) {
     assert.throws(() => normalizeRepoPath(path));
