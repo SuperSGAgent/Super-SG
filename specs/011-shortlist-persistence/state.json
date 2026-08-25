@@ -3,7 +3,12 @@
   "spec_id": "SPEC-011",
   "lifecycle": "BUILDING",
   "gate": null,
-  "current_blocker": null,
+  "current_blocker": {
+    "code": "PROVIDER_BUDGET_EXHAUSTED",
+    "message": "qwen provider failed: Warning: running headless with --yolo / approval-mode=yolo and no sandbox. All tool calls (shell, write, edit) auto-execute at this process's privilege level. Enable a sandbox via --sandbox / QWEN_SANDBOX, or set QWEN_CODE_SUPPRESS_YOLO_WARNING=1 to silence this notice.\nReached max session turns for this session. Increase the number of turns by specifying maxSessionTurns in settings.json.",
+    "detected_at": "2026-08-25T05:31:44.387Z",
+    "telemetry": null
+  },
   "head_sha": "73baa9fcfc6e761e4c1d0b5182b0ff20b1ac2447",
   "semantic_input_digest": "a5b59f7f7c1e2854e2c32b37ae6b820856d270ed0d7fb6fc213a8029e1beb91c",
   "contract_freeze": {
@@ -455,6 +460,74 @@
       "transport": "PASS",
       "parse": "NOT_APPLICABLE",
       "accepted_result": "INTEGRATED"
+    },
+    {
+      "call_id": "7f0a89a1-7b3b-45b1-ba04-975fc3d6fa01",
+      "timestamp": "2026-08-25T05:29:45.820Z",
+      "spec_id": "SPEC-011",
+      "task": "BUILD-002",
+      "role": "frontend",
+      "provider": "qwen",
+      "purpose": "implementation",
+      "attempt": 0,
+      "semantic_input_hash": "a5b59f7f7c1e2854e2c32b37ae6b820856d270ed0d7fb6fc213a8029e1beb91c",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING",
+      "runtime_qualification": {
+        "provider": "qwen",
+        "provider_cli_version": "0.21.15",
+        "session_turn_limit": 30,
+        "session_turns_used": null,
+        "tool_call_limit": 70,
+        "tool_calls_used": 5,
+        "tool_calls_used_source": "framework_smoke_counter",
+        "last_tool_call": "git diff -- output.txt",
+        "termination_reason": "completed",
+        "approval_mode": "yolo",
+        "runtime_qualification_result": "PASS",
+        "smoke_operations": [
+          "workspace_created",
+          "read_file",
+          "write_file",
+          "shell_command",
+          "git_status",
+          "git_diff"
+        ]
+      }
+    },
+    {
+      "call_id": "d4ae991d-68e0-413b-b8c4-66d04274f6e0",
+      "timestamp": "2026-08-25T05:31:44.336Z",
+      "spec_id": "SPEC-011",
+      "task": "BUILD-002",
+      "role": "frontend",
+      "provider": "qwen",
+      "purpose": "implementation result",
+      "attempt": 0,
+      "semantic_input_hash": "a5b59f7f7c1e2854e2c32b37ae6b820856d270ed0d7fb6fc213a8029e1beb91c",
+      "billable_dispatch": false,
+      "transport": "FAILED",
+      "parse": "NOT_APPLICABLE",
+      "accepted_result": "BLOCKED",
+      "failure": "qwen provider failed: Warning: running headless with --yolo / approval-mode=yolo and no sandbox. All tool calls (shell, write, edit) auto-execute at this process's privilege level. Enable a sandbox via --sandbox / QWEN_SANDBOX, or set QWEN_CODE_SUPPRESS_YOLO_WARNING=1 to silence this notice.\nReached max session turns for this session. Increase the number of turns by specifying maxSessionTurns in settings.json.",
+      "classification": "PROVIDER_BUDGET_EXHAUSTED",
+      "telemetry": {
+        "provider": "qwen",
+        "provider_cli_version": "0.21.15",
+        "session_turn_limit": 30,
+        "session_turns_used": null,
+        "tool_call_limit": 70,
+        "tool_calls_used": null,
+        "tool_calls_used_source": "provider_unreported",
+        "last_tool_call": null,
+        "per_call_trace": [],
+        "telemetry_source": "terminal_output_only",
+        "termination_reason": "session_turn_limit",
+        "approval_mode": "yolo",
+        "runtime_qualification_result": null
+      }
     }
   ],
   "events": [
@@ -864,6 +937,76 @@
       "task": "BUILD-001B",
       "provider": "qwen",
       "head_sha": "73baa9fcfc6e761e4c1d0b5182b0ff20b1ac2447"
+    },
+    {
+      "id": "8e071404-9d10-47ec-9ca3-fe5a395f0337",
+      "at": "2026-08-25T05:29:45.819Z",
+      "type": "PROVIDER_RUNTIME_QUALIFIED",
+      "task": "BUILD-002",
+      "provider": "qwen",
+      "telemetry": {
+        "provider": "qwen",
+        "provider_cli_version": "0.21.15",
+        "session_turn_limit": 30,
+        "session_turns_used": null,
+        "tool_call_limit": 70,
+        "tool_calls_used": 5,
+        "tool_calls_used_source": "framework_smoke_counter",
+        "last_tool_call": "git diff -- output.txt",
+        "termination_reason": "completed",
+        "approval_mode": "yolo",
+        "runtime_qualification_result": "PASS",
+        "smoke_operations": [
+          "workspace_created",
+          "read_file",
+          "write_file",
+          "shell_command",
+          "git_status",
+          "git_diff"
+        ]
+      }
+    },
+    {
+      "id": "6b39e834-86d7-4e25-bb5c-a4c32ce5c625",
+      "at": "2026-08-25T05:29:45.820Z",
+      "type": "TASK_DISPATCHED",
+      "task": "BUILD-002",
+      "provider": "qwen",
+      "attempt": 0
+    },
+    {
+      "id": "42e1c7c1-7681-4cb9-a5f5-6e06356791eb",
+      "at": "2026-08-25T05:31:44.336Z",
+      "type": "PRIMARY_PROVIDER_FAILED",
+      "task": "BUILD-002",
+      "provider": "qwen",
+      "attempt": 0,
+      "message": "qwen provider failed: Warning: running headless with --yolo / approval-mode=yolo and no sandbox. All tool calls (shell, write, edit) auto-execute at this process's privilege level. Enable a sandbox via --sandbox / QWEN_SANDBOX, or set QWEN_CODE_SUPPRESS_YOLO_WARNING=1 to silence this notice.\nReached max session turns for this session. Increase the number of turns by specifying maxSessionTurns in settings.json.",
+      "fallback_eligible": false,
+      "classification": "PROVIDER_BUDGET_EXHAUSTED",
+      "telemetry": {
+        "provider": "qwen",
+        "provider_cli_version": "0.21.15",
+        "session_turn_limit": 30,
+        "session_turns_used": null,
+        "tool_call_limit": 70,
+        "tool_calls_used": null,
+        "tool_calls_used_source": "provider_unreported",
+        "last_tool_call": null,
+        "per_call_trace": [],
+        "telemetry_source": "terminal_output_only",
+        "termination_reason": "session_turn_limit",
+        "approval_mode": "yolo",
+        "runtime_qualification_result": null
+      }
+    },
+    {
+      "id": "c6fe8979-cffb-4867-90f7-4a36d2232b62",
+      "at": "2026-08-25T05:31:44.387Z",
+      "type": "PIPELINE_EXECUTION_BLOCKED",
+      "classification": "PROVIDER_BUDGET_EXHAUSTED",
+      "message": "qwen provider failed: Warning: running headless with --yolo / approval-mode=yolo and no sandbox. All tool calls (shell, write, edit) auto-execute at this process's privilege level. Enable a sandbox via --sandbox / QWEN_SANDBOX, or set QWEN_CODE_SUPPRESS_YOLO_WARNING=1 to silence this notice.\nReached max session turns for this session. Increase the number of turns by specifying maxSessionTurns in settings.json.",
+      "telemetry": null
     }
   ],
   "merge": null,
