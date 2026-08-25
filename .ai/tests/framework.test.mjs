@@ -54,7 +54,7 @@ test("Qwen BUILD default is 70 with bounded explicit overrides", () => {
   assert.equal(resolveQwenMaxToolCalls({ execution: { max_tool_calls: 55 } }, providers.qwen), 55);
   assert.throws(() => resolveQwenMaxToolCalls({ execution: { max_tool_calls: 101 } }, providers.qwen), /Invalid Qwen/);
   assert.equal(providers.codex.max_tool_calls, undefined);
-  assert.equal(providers.grok.max_tool_calls, undefined);
+  assert.equal(providers.grok.max_tool_calls, 60);
 });
 
 test("Qwen BUILD fails closed on the 71st tool call without consuming semantic repair", () => {
@@ -72,7 +72,7 @@ test("Qwen BUILD default is 30 session turns with bounded explicit overrides", (
   assert.equal(resolveQwenMaxSessionTurns({ execution: { max_session_turns: 25 } }, providers.qwen), 25);
   assert.throws(() => resolveQwenMaxSessionTurns({ execution: { max_session_turns: 61 } }, providers.qwen), /Invalid Qwen/);
   assert.equal(providers.codex.max_session_turns, undefined);
-  assert.equal(providers.grok.max_session_turns, undefined);
+  assert.equal(providers.grok.max_session_turns, 20);
   assert.doesNotThrow(() => assertSessionTurnBudget(30, 30));
   assert.throws(() => assertSessionTurnBudget(31, 30), /QWEN_SESSION_TURN_BUDGET_EXCEEDED/);
 });
@@ -118,8 +118,8 @@ test("tool-call amplification guard fails closed after bounded no-progress repea
   assert.doesNotThrow(() => guard.observe("git diff", { stateChanged: true }));
 });
 
-test("successful runtime qualification is required before a real adapter dispatch", () => {
-  const telemetry = qualifyBuildProvider({
+test("successful runtime qualification is required before a real adapter dispatch", async () => {
+  const telemetry = await qualifyBuildProvider({
     provider: "qwen",
     task: { execution: {} },
     adapter: { qualifyRuntime: () => ({ runtime_qualification_result: "PASS", approval_mode: "yolo" }) },
@@ -220,9 +220,18 @@ test("V0.3.13 model roles route BUILD to Grok, independent review to Codex, and 
   assert.notEqual(models.role_router.backend.primary, models.role_router.reviewer.primary);
 });
 
-test("Grok BUILD remains fail-closed until an implementation runtime is qualified", () => {
+test("Grok BUILD remains fail-closed until an implementation runtime is qualified", async () => {
   const grok = createAdapters({ grok: {}, qwen: {}, codex: {} }).grok;
-  assert.throws(() => grok.qualifyRuntime({ role: { primary: "frontend" } }), (error) => error.classification === "PROVIDER_RUNTIME_INCOMPATIBLE");
+  const key = process.env.XAI_API_KEY;
+  const model = process.env.XAI_MODEL;
+  delete process.env.XAI_API_KEY;
+  delete process.env.XAI_MODEL;
+  try {
+    await assert.rejects(() => grok.qualifyRuntime({ role: { primary: "frontend" } }), (error) => error.classification === "PROVIDER_RUNTIME_INCOMPATIBLE");
+  } finally {
+    if (key) process.env.XAI_API_KEY = key;
+    if (model) process.env.XAI_MODEL = model;
+  }
 });
 
 test("Qwen emits only its final QA response for strict report parsing", () => {
