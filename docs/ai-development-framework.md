@@ -1,6 +1,6 @@
-# Lean Framework V0.3.12
+# Lean Framework V0.3.13
 
-Lean Framework V0.3.12 is the active repository-first development baseline. The source of truth is `.ai/config.yaml` with `version: 0.3.12`, together with the merged runtime under `.ai/orchestrator/`. Existing SPEC-001–011 artifacts remain readable as immutable historical evidence.
+Lean Framework V0.3.13 is the active repository-first development baseline. The source of truth is `.ai/config.yaml` with `version: 0.3.13`, together with the merged runtime under `.ai/orchestrator/`. Existing SPEC-001–011 artifacts remain readable as immutable historical evidence.
 
 Qwen implementation BUILD tasks use `max_tool_calls: 70`, `max_session_turns: 30`, and verified non-interactive `--approval-mode yolo` by default. A frozen task may provide explicit legal overrides from 1 through the hard limits of 100 tool calls and 60 session turns; wall-timeout, fail-closed, and runtime-failure accounting remain unchanged.
 
@@ -8,7 +8,7 @@ Frozen-candidate reviewer resume is idempotent: an existing reviewer-substitutio
 
 After a primary implementation provider has dispatched and failed, the runner may use one bounded fallback only when the primary session is terminated, no candidate remains, the disposable worktree is clean or safely reset, failure evidence is persisted, the fallback is present in frozen routing, and a Human provides explicit authorization with actor and reason. This includes recovery from a persisted prior pipeline failure. The path is fail-closed and cannot be used for reviewer tasks or retried indefinitely.
 
-If a bounded fallback makes the normal reviewer the candidate implementer, the runner automatically resolves the configured escalation reviewer as the independent reviewer and records the original route, actual implementer, substitution reason, and resolved provider. Normal Qwen implementation and Codex review routing is unchanged.
+If a bounded fallback makes the normal reviewer the candidate implementer, the runner automatically resolves the configured escalation reviewer as the independent reviewer and records the original route, actual implementer, substitution reason, and resolved provider. Normal Grok implementation remains subject to the runtime gate and Codex review routing is unchanged.
 
 Independent review uses an immutable, provider-agnostic Review Evidence Package bound to the exact candidate SHA. It contains the base SHA, changed files, exact diff, candidate file contents, frozen invariants and scenarios, validation results, and exact-candidate CI results, plus an independent package digest. Review outcomes are `PASS`, substantive `REJECT`, or `BLOCKED_UNVERIFIABLE` when required evidence cannot be accessed or verified. A historical evidence-only block may receive exactly one Human-authorized re-review by the same resolved independent reviewer if the candidate SHA is unchanged; substantive rejection, a changed candidate, or a second retry remains fail-closed.
 
@@ -26,7 +26,7 @@ Runtime telemetry records provider/version, configured and measurable session/to
 
 V0.3 prepares the complete `spec.md`, `plan.md`, executable `tasks.yaml`, and DAG before the single Human Contract Freeze. A V0.3 freeze rejects an incomplete or still-PLANNING package; adding the executable DAG after approval therefore cannot create a second semantic freeze.
 
-After BUILD, deterministic checks are scheduled as a parallel group. The candidate is then frozen once, and CI plus the independent review are bound to the same exact SHA. Normal SPECs route BUILD to Qwen with Codex as the bounded fallback, and one final review to Codex. R3 or explicitly escalated work routes the review to Grok; reviewer/implementer identity is fail-closed.
+After BUILD, deterministic checks are scheduled as a parallel group. The candidate is then frozen once, and CI plus the independent review are bound to the same exact SHA. Normal SPECs route BUILD to Grok with Codex as the bounded fallback, and one final review to Codex. R3 or explicitly escalated work routes the review to Qwen; reviewer/implementer identity is fail-closed. Grok BUILD is not safe to dispatch until its implementation runtime passes the pre-dispatch qualification gate.
 
 Provider output is persisted before parsing for reviewer tasks. The immutable raw-response evidence records the provider, model, invocation identifier, timestamp, exact candidate SHA, Review Evidence Package digest, raw-response digest, and a credential-free raw response. Empty transport is recorded as `REVIEW_TRANSPORT_FAILURE` and never reaches the parser; malformed output remains retained for deterministic protocol recovery. Invalid review protocol output receives at most one protocol retry; a second invalid response remains blocked and cannot consume an unbounded review budget. Repair prompts retain the failed check, blocker, relevant scope, candidate SHA, and prior attempt.
 
@@ -86,10 +86,10 @@ Model allocation is configuration-driven in `.ai/models.yaml` and `.ai/config.ya
 
 - ChatGPT/Codex: OpenClaw orchestration, frozen-contract interpretation, architecture/planning, task decomposition, risk decisions, and concise final governance verification.
 - Codex: normal SPEC BUILD and high-value orchestration/final verification.
-- Qwen: primary coding/implementation, QA, regression, and bounded repair support.
+- Grok: primary BUILD implementation, subject to runtime qualification and restricted write policy.
+- Qwen: QA, regression, bounded repair support, and escalation review.
 - Codex: orchestration, architecture, independent final review, and final verification.
-- Grok: escalation review only.
-- Grok: escalation reviewer for R3 or explicitly escalated risk.
+- Qwen: escalation reviewer for R3 or explicitly escalated risk.
 
 The BUILD provider implements only the frozen task scope in an isolated worktree. The selected independent reviewer receives the immutable Review Evidence Package and returns `PASS`, substantive `REJECT`, or `BLOCKED_UNVERIFIABLE`, with blocking findings separated from optional suggestions. The runner rejects a reviewer provider that also performed candidate implementation.
 
@@ -194,7 +194,7 @@ npm run framework:qualify
 ./devctl worktree-check
 ```
 
-`framework:qualify` is a deterministic smoke suite. It exercises four-state transitions and repair loops, single-package freeze, parallel-check planning, provider protocol retry bounds, risk-based Qwen/Grok review routing, qualification attestation reuse, Human evidence contracts, immutable candidate freeze, tracked-mutation rejection, exact-candidate CI/review/approval/merge verification, preflight-before-dispatch, dynamic contract scope, semantic-diff rejection, role independence, provider accounting across freeze, and non-blocking cleanup. It uses simulated providers and makes no paid calls.
+`framework:qualify` is a deterministic smoke suite. It exercises four-state transitions and repair loops, single-package freeze, parallel-check planning, provider protocol retry bounds, risk-based Grok/Qwen review routing, qualification attestation reuse, Human evidence contracts, immutable candidate freeze, tracked-mutation rejection, exact-candidate CI/review/approval/merge verification, preflight-before-dispatch, dynamic contract scope, semantic-diff rejection, role independence, provider accounting across freeze, and non-blocking cleanup. It uses simulated providers and makes no paid calls.
 
 ## Provider authentication
 

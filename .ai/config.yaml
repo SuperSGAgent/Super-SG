@@ -1,4 +1,4 @@
-version: 0.3.12
+version: 0.3.13
 repository_first: true
 max_parallel_workers: 6
 repair_attempts: 2
@@ -16,9 +16,9 @@ main_merge: human_only
 states: [PLANNING, BUILDING, REVIEW, DONE]
 human_gates: [CONTRACT_FREEZE_REQUIRED, READY_FOR_HUMAN_REVIEW]
 orchestrator: codex
-default_implementer: qwen
+default_implementer: grok
 default_independent_reviewer: codex
-escalation_reviewer: grok
+escalation_reviewer: qwen
 final_verifier: codex
 contract_freeze:
   mode: single_package

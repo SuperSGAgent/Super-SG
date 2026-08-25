@@ -141,10 +141,10 @@ test("qualification: exact evidence binding reuses unchanged input only", () => 
   assert.equal(reusableEvidence(evidence, { ...binding, head_sha: "def" }), false);
 });
 
-test("qualification: Codex is the normal independent reviewer and Grok is escalation-only", () => {
+test("qualification: Codex is the normal independent reviewer and Qwen is escalation-only", () => {
   assert.equal(routeReviewer(), "codex");
   assert.equal(reviewerProviderForTask({ risk: "R2" }, { role_router: { reviewer: { primary: "codex" }, escalation_reviewer: { primary: "grok" } } }, {}), "codex");
-  assert.equal(reviewerProviderForTask({ risk: "R3" }, { role_router: { reviewer: { primary: "codex" }, escalation_reviewer: { primary: "grok" } } }, {}), "grok");
+  assert.equal(reviewerProviderForTask({ risk: "R3" }, { role_router: { reviewer: { primary: "codex" }, escalation_reviewer: { primary: "qwen" } } }, {}), "qwen");
 });
 
 test("qualification: Codex fallback implementer resolves the independent reviewer to Grok", () => {
@@ -213,8 +213,8 @@ test("qualification: frozen resume reuses identical ledger substitution and reje
   );
 });
 
-test("qualification: Qwen coding route has bounded Codex fallback", () => {
-  assert.deepEqual(routedProviderCandidates({ role: { primary: "backend" } }, { role_router: { backend: { primary: "qwen", fallback: "codex" } } }, {}), ["qwen", "codex"]);
+test("qualification: Grok BUILD route has bounded Codex fallback", () => {
+  assert.deepEqual(routedProviderCandidates({ role: { primary: "backend" } }, { role_router: { backend: { primary: "grok", fallback: "codex" } } }, {}), ["grok", "codex"]);
   assert.deepEqual(routedProviderCandidates({ role: { primary: "reviewer" }, risk: "R2" }, { role_router: { reviewer: { primary: "codex" }, escalation_reviewer: { primary: "grok" } } }, {}), ["codex"]);
 });
 
@@ -692,8 +692,8 @@ test("V0.3 parallel checks preserve order while running concurrently", async () 
   const results = await runParallelChecks(["ruff", "tests", "security"].map((name) => ({ run: async () => { started.push(name); await new Promise((resolve) => setTimeout(resolve, 5)); return `${name}:PASS`; } })), { concurrency: 3 });
   assert.deepEqual(results, ["ruff:PASS", "tests:PASS", "security:PASS"]);
   assert.deepEqual(started.sort(), ["ruff", "security", "tests"]);
-  assert.deepEqual(candidateCheckPlan({ candidateSha: "abc", risk: "R2" }).review_provider, "qwen");
-  assert.deepEqual(candidateCheckPlan({ candidateSha: "abc", risk: "R3" }).review_provider, "grok");
+  assert.deepEqual(candidateCheckPlan({ candidateSha: "abc", risk: "R2" }).review_provider, "codex");
+  assert.deepEqual(candidateCheckPlan({ candidateSha: "abc", risk: "R3" }).review_provider, "qwen");
 });
 
 test("V0.3 provider protocol permits one retry and then fails closed", () => {
