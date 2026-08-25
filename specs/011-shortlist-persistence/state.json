@@ -4,9 +4,9 @@
   "lifecycle": "BUILDING",
   "gate": null,
   "current_blocker": {
-    "code": "PROVIDER_BUDGET_EXHAUSTED",
-    "message": "qwen provider failed: Warning: running headless with --yolo / approval-mode=yolo and no sandbox. All tool calls (shell, write, edit) auto-execute at this process's privilege level. Enable a sandbox via --sandbox / QWEN_SANDBOX, or set QWEN_CODE_SUPPRESS_YOLO_WARNING=1 to silence this notice.\nReached max session turns for this session. Increase the number of turns by specifying maxSessionTurns in settings.json.",
-    "detected_at": "2026-08-25T05:41:56.315Z",
+    "code": "PROVIDER_RUNTIME_INCOMPATIBLE",
+    "message": "Tracked working tree must be clean before Lean execution",
+    "detected_at": "2026-08-25T07:50:22.518Z",
     "telemetry": null
   },
   "head_sha": "73baa9fcfc6e761e4c1d0b5182b0ff20b1ac2447",
@@ -596,6 +596,200 @@
         "approval_mode": "yolo",
         "runtime_qualification_result": null
       }
+    },
+    {
+      "call_id": "137d8ada-d455-4597-8460-778b4a50a251",
+      "timestamp": "2026-08-25T07:43:56.676Z",
+      "spec_id": "SPEC-011",
+      "task": "BUILD-002",
+      "role": "frontend",
+      "provider": "grok",
+      "purpose": "implementation",
+      "attempt": 0,
+      "semantic_input_hash": "a5b59f7f7c1e2854e2c32b37ae6b820856d270ed0d7fb6fc213a8029e1beb91c",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING",
+      "runtime_qualification": {
+        "provider": "grok",
+        "provider_cli_version": "xAI Responses API",
+        "session_turn_limit": 20,
+        "session_turns_used": 12,
+        "tool_call_limit": 60,
+        "tool_calls_used": 11,
+        "last_tool_call": "commit_candidate",
+        "termination_reason": "completed",
+        "approval_mode": "brokered_worktree_tools",
+        "runtime_qualification_result": "PASS",
+        "per_call_trace": [
+          {
+            "turn": 1,
+            "tool": "list_files"
+          },
+          {
+            "turn": 2,
+            "tool": "list_files"
+          },
+          {
+            "turn": 3,
+            "tool": "read_file"
+          },
+          {
+            "turn": 4,
+            "tool": "git_status"
+          },
+          {
+            "turn": 5,
+            "tool": "run_shell_command"
+          },
+          {
+            "turn": 6,
+            "tool": "write_file"
+          },
+          {
+            "turn": 7,
+            "tool": "run_shell_command"
+          },
+          {
+            "turn": 8,
+            "tool": "write_file"
+          },
+          {
+            "turn": 9,
+            "tool": "git_status"
+          },
+          {
+            "turn": 10,
+            "tool": "git_diff"
+          },
+          {
+            "turn": 11,
+            "tool": "commit_candidate"
+          }
+        ],
+        "candidate_commit": "763c69ae0eda4861b02bb416b7f8180294203570",
+        "smoke_operations": [
+          "workspace_created",
+          "read_file",
+          "write_file",
+          "shell_test",
+          "git_status",
+          "git_diff",
+          "candidate_commit"
+        ]
+      }
+    },
+    {
+      "call_id": "2da5321f-ea8a-4239-a633-62dfaf8f48bb",
+      "timestamp": "2026-08-25T07:45:05.846Z",
+      "spec_id": "SPEC-011",
+      "task": "BUILD-002",
+      "role": "frontend",
+      "provider": "grok",
+      "purpose": "implementation result",
+      "attempt": 0,
+      "semantic_input_hash": "a5b59f7f7c1e2854e2c32b37ae6b820856d270ed0d7fb6fc213a8029e1beb91c",
+      "billable_dispatch": false,
+      "transport": "FAILED",
+      "parse": "NOT_APPLICABLE",
+      "accepted_result": "BLOCKED",
+      "failure": "grok provider failed: Grok session-turn budget exceeded: 20",
+      "classification": "PROVIDER_BUDGET_EXHAUSTED",
+      "telemetry": {
+        "provider": "grok",
+        "provider_cli_version": "xAI Responses API",
+        "session_turn_limit": 20,
+        "session_turns_used": 20,
+        "tool_call_limit": 60,
+        "tool_calls_used": 20,
+        "last_tool_call": "list_files",
+        "termination_reason": "budget_exhausted",
+        "approval_mode": "brokered_worktree_tools",
+        "runtime_qualification_result": null,
+        "per_call_trace": [
+          {
+            "turn": 1,
+            "tool": "list_files"
+          },
+          {
+            "turn": 2,
+            "tool": "list_files"
+          },
+          {
+            "turn": 3,
+            "tool": "list_files"
+          },
+          {
+            "turn": 4,
+            "tool": "list_files"
+          },
+          {
+            "turn": 5,
+            "tool": "list_files"
+          },
+          {
+            "turn": 6,
+            "tool": "list_files"
+          },
+          {
+            "turn": 7,
+            "tool": "read_file"
+          },
+          {
+            "turn": 8,
+            "tool": "read_file"
+          },
+          {
+            "turn": 9,
+            "tool": "read_file"
+          },
+          {
+            "turn": 10,
+            "tool": "read_file"
+          },
+          {
+            "turn": 11,
+            "tool": "list_files"
+          },
+          {
+            "turn": 12,
+            "tool": "read_file"
+          },
+          {
+            "turn": 13,
+            "tool": "read_file"
+          },
+          {
+            "turn": 14,
+            "tool": "list_files"
+          },
+          {
+            "turn": 15,
+            "tool": "read_file"
+          },
+          {
+            "turn": 16,
+            "tool": "read_file"
+          },
+          {
+            "turn": 17,
+            "tool": "list_files"
+          },
+          {
+            "turn": 18,
+            "tool": "list_files"
+          },
+          {
+            "turn": 19,
+            "tool": "list_files"
+          },
+          {
+            "turn": 20,
+            "tool": "list_files"
+          }
+        ]
+      }
     }
   ],
   "events": [
@@ -1144,6 +1338,210 @@
       "type": "PIPELINE_EXECUTION_BLOCKED",
       "classification": "PROVIDER_BUDGET_EXHAUSTED",
       "message": "qwen provider failed: Warning: running headless with --yolo / approval-mode=yolo and no sandbox. All tool calls (shell, write, edit) auto-execute at this process's privilege level. Enable a sandbox via --sandbox / QWEN_SANDBOX, or set QWEN_CODE_SUPPRESS_YOLO_WARNING=1 to silence this notice.\nReached max session turns for this session. Increase the number of turns by specifying maxSessionTurns in settings.json.",
+      "telemetry": null
+    },
+    {
+      "id": "4661704c-61de-4403-8ef5-3fe3022ab7af",
+      "at": "2026-08-25T07:43:56.674Z",
+      "type": "PROVIDER_RUNTIME_QUALIFIED",
+      "task": "BUILD-002",
+      "provider": "grok",
+      "telemetry": {
+        "provider": "grok",
+        "provider_cli_version": "xAI Responses API",
+        "session_turn_limit": 20,
+        "session_turns_used": 12,
+        "tool_call_limit": 60,
+        "tool_calls_used": 11,
+        "last_tool_call": "commit_candidate",
+        "termination_reason": "completed",
+        "approval_mode": "brokered_worktree_tools",
+        "runtime_qualification_result": "PASS",
+        "per_call_trace": [
+          {
+            "turn": 1,
+            "tool": "list_files"
+          },
+          {
+            "turn": 2,
+            "tool": "list_files"
+          },
+          {
+            "turn": 3,
+            "tool": "read_file"
+          },
+          {
+            "turn": 4,
+            "tool": "git_status"
+          },
+          {
+            "turn": 5,
+            "tool": "run_shell_command"
+          },
+          {
+            "turn": 6,
+            "tool": "write_file"
+          },
+          {
+            "turn": 7,
+            "tool": "run_shell_command"
+          },
+          {
+            "turn": 8,
+            "tool": "write_file"
+          },
+          {
+            "turn": 9,
+            "tool": "git_status"
+          },
+          {
+            "turn": 10,
+            "tool": "git_diff"
+          },
+          {
+            "turn": 11,
+            "tool": "commit_candidate"
+          }
+        ],
+        "candidate_commit": "763c69ae0eda4861b02bb416b7f8180294203570",
+        "smoke_operations": [
+          "workspace_created",
+          "read_file",
+          "write_file",
+          "shell_test",
+          "git_status",
+          "git_diff",
+          "candidate_commit"
+        ]
+      }
+    },
+    {
+      "id": "ff54c3bf-a94c-4147-a9f9-191dfbbb609f",
+      "at": "2026-08-25T07:43:56.676Z",
+      "type": "TASK_DISPATCHED",
+      "task": "BUILD-002",
+      "provider": "grok",
+      "attempt": 0
+    },
+    {
+      "id": "5a8e7fdf-770c-4e3f-9428-0c1c922500d8",
+      "at": "2026-08-25T07:45:05.846Z",
+      "type": "PRIMARY_PROVIDER_FAILED",
+      "task": "BUILD-002",
+      "provider": "grok",
+      "attempt": 0,
+      "message": "grok provider failed: Grok session-turn budget exceeded: 20",
+      "fallback_eligible": false,
+      "classification": "PROVIDER_BUDGET_EXHAUSTED",
+      "telemetry": {
+        "provider": "grok",
+        "provider_cli_version": "xAI Responses API",
+        "session_turn_limit": 20,
+        "session_turns_used": 20,
+        "tool_call_limit": 60,
+        "tool_calls_used": 20,
+        "last_tool_call": "list_files",
+        "termination_reason": "budget_exhausted",
+        "approval_mode": "brokered_worktree_tools",
+        "runtime_qualification_result": null,
+        "per_call_trace": [
+          {
+            "turn": 1,
+            "tool": "list_files"
+          },
+          {
+            "turn": 2,
+            "tool": "list_files"
+          },
+          {
+            "turn": 3,
+            "tool": "list_files"
+          },
+          {
+            "turn": 4,
+            "tool": "list_files"
+          },
+          {
+            "turn": 5,
+            "tool": "list_files"
+          },
+          {
+            "turn": 6,
+            "tool": "list_files"
+          },
+          {
+            "turn": 7,
+            "tool": "read_file"
+          },
+          {
+            "turn": 8,
+            "tool": "read_file"
+          },
+          {
+            "turn": 9,
+            "tool": "read_file"
+          },
+          {
+            "turn": 10,
+            "tool": "read_file"
+          },
+          {
+            "turn": 11,
+            "tool": "list_files"
+          },
+          {
+            "turn": 12,
+            "tool": "read_file"
+          },
+          {
+            "turn": 13,
+            "tool": "read_file"
+          },
+          {
+            "turn": 14,
+            "tool": "list_files"
+          },
+          {
+            "turn": 15,
+            "tool": "read_file"
+          },
+          {
+            "turn": 16,
+            "tool": "read_file"
+          },
+          {
+            "turn": 17,
+            "tool": "list_files"
+          },
+          {
+            "turn": 18,
+            "tool": "list_files"
+          },
+          {
+            "turn": 19,
+            "tool": "list_files"
+          },
+          {
+            "turn": 20,
+            "tool": "list_files"
+          }
+        ]
+      }
+    },
+    {
+      "id": "a79eba31-0c87-49dc-85ca-4e362418c56b",
+      "at": "2026-08-25T07:45:05.908Z",
+      "type": "PIPELINE_EXECUTION_BLOCKED",
+      "classification": "PROVIDER_BUDGET_EXHAUSTED",
+      "message": "grok provider failed: Grok session-turn budget exceeded: 20",
+      "telemetry": null
+    },
+    {
+      "id": "445873ad-aa8d-45cd-bc8d-7ea39cc634fb",
+      "at": "2026-08-25T07:50:22.518Z",
+      "type": "PIPELINE_EXECUTION_BLOCKED",
+      "classification": "PROVIDER_RUNTIME_INCOMPATIBLE",
+      "message": "Tracked working tree must be clean before Lean execution",
       "telemetry": null
     }
   ],
