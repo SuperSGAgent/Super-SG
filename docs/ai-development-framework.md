@@ -26,7 +26,7 @@ Runtime telemetry records provider/version, configured and measurable session/to
 
 V0.3 prepares the complete `spec.md`, `plan.md`, executable `tasks.yaml`, and DAG before the single Human Contract Freeze. A V0.3 freeze rejects an incomplete or still-PLANNING package; adding the executable DAG after approval therefore cannot create a second semantic freeze.
 
-After BUILD, deterministic checks are scheduled as a parallel group. The candidate is then frozen once, and CI plus the independent review are bound to the same exact SHA. Normal SPECs route BUILD to Grok with Codex as the bounded fallback, and one final review to Codex. R3 or explicitly escalated work routes the review to Qwen; reviewer/implementer identity is fail-closed. Grok BUILD is not safe to dispatch until its implementation runtime passes the pre-dispatch qualification gate.
+After BUILD, deterministic checks are scheduled as a parallel group. The candidate is then frozen once, and CI plus the independent review are bound to the same exact SHA. Normal SPECs route BUILD to Grok with Codex as the bounded fallback, and one final review to Codex. R3 or explicitly escalated work routes the review to Qwen; reviewer/implementer identity is fail-closed. Grok BUILD is safe to dispatch only after the pre-dispatch qualification gate passes for the current Framework/config binding.
 
 Provider output is persisted before parsing for reviewer tasks. The immutable raw-response evidence records the provider, model, invocation identifier, timestamp, exact candidate SHA, Review Evidence Package digest, raw-response digest, and a credential-free raw response. Empty transport is recorded as `REVIEW_TRANSPORT_FAILURE` and never reaches the parser; malformed output remains retained for deterministic protocol recovery. Invalid review protocol output receives at most one protocol retry; a second invalid response remains blocked and cannot consume an unbounded review budget. Repair prompts retain the failed check, blocker, relevant scope, candidate SHA, and prior attempt.
 
@@ -86,7 +86,7 @@ Model allocation is configuration-driven in `.ai/models.yaml` and `.ai/config.ya
 
 - ChatGPT/Codex: OpenClaw orchestration, frozen-contract interpretation, architecture/planning, task decomposition, risk decisions, and concise final governance verification.
 - Codex: normal SPEC BUILD and high-value orchestration/final verification.
-- Grok: primary BUILD implementation, subject to runtime qualification and restricted write policy.
+- Grok: primary BUILD implementation through brokered function calls restricted to the disposable worktree and frozen task scope.
 - Qwen: QA, regression, bounded repair support, and escalation review.
 - Codex: orchestration, architecture, independent final review, and final verification.
 - Qwen: escalation reviewer for R3 or explicitly escalated risk.
