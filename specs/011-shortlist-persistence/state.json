@@ -3,13 +3,8 @@
   "spec_id": "SPEC-011",
   "lifecycle": "BUILDING",
   "gate": null,
-  "current_blocker": {
-    "code": "PROVIDER_RUNTIME_INCOMPATIBLE",
-    "message": "Tracked working tree must be clean before Lean execution",
-    "detected_at": "2026-08-25T04:29:05.406Z",
-    "telemetry": null
-  },
-  "head_sha": "15f0c57d357ec8ca77ec0ecebe15824adb57dacf",
+  "current_blocker": null,
+  "head_sha": "4201800d9eb2fd54bf98ef091a6a8f8976517f19",
   "semantic_input_digest": "a5b59f7f7c1e2854e2c32b37ae6b820856d270ed0d7fb6fc213a8029e1beb91c",
   "contract_freeze": {
     "decision": "APPROVED",
@@ -55,7 +50,14 @@
       "tasks_hash": "07597a8a7560aec2e139c9f18617dd434fd74b881817bbae1dadad349f389d40"
     }
   },
-  "evidence": {},
+  "evidence": {
+    "integrated_tasks": [
+      "BUILD-001A"
+    ],
+    "task_commits": {
+      "BUILD-001A": "4201800d9eb2fd54bf98ef091a6a8f8976517f19"
+    }
+  },
   "provider_calls": [
     {
       "call_id": "ed1d812c-5934-4504-9123-cd30a3f8c24f",
@@ -281,6 +283,57 @@
         "approval_mode": "yolo",
         "runtime_qualification_result": null
       }
+    },
+    {
+      "call_id": "66385f12-8cf8-4962-b507-0b14a715b4c8",
+      "timestamp": "2026-08-25T04:29:39.537Z",
+      "spec_id": "SPEC-011",
+      "task": "BUILD-001A",
+      "role": "backend",
+      "provider": "qwen",
+      "purpose": "implementation",
+      "attempt": 1,
+      "semantic_input_hash": "a5b59f7f7c1e2854e2c32b37ae6b820856d270ed0d7fb6fc213a8029e1beb91c",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING",
+      "runtime_qualification": {
+        "provider": "qwen",
+        "provider_cli_version": "0.21.15",
+        "session_turn_limit": 30,
+        "session_turns_used": null,
+        "tool_call_limit": 70,
+        "tool_calls_used": 5,
+        "tool_calls_used_source": "framework_smoke_counter",
+        "last_tool_call": "git diff -- output.txt",
+        "termination_reason": "completed",
+        "approval_mode": "yolo",
+        "runtime_qualification_result": "PASS",
+        "smoke_operations": [
+          "workspace_created",
+          "read_file",
+          "write_file",
+          "shell_command",
+          "git_status",
+          "git_diff"
+        ]
+      }
+    },
+    {
+      "call_id": "a9629fdd-58de-4540-abf7-fee596edc8ec",
+      "timestamp": "2026-08-25T04:32:49.959Z",
+      "spec_id": "SPEC-011",
+      "task": "BUILD-001A",
+      "role": "backend",
+      "provider": "qwen",
+      "purpose": "implementation result",
+      "attempt": 1,
+      "semantic_input_hash": "a5b59f7f7c1e2854e2c32b37ae6b820856d270ed0d7fb6fc213a8029e1beb91c",
+      "billable_dispatch": false,
+      "transport": "PASS",
+      "parse": "NOT_APPLICABLE",
+      "accepted_result": "INTEGRATED"
     }
   ],
   "events": [
@@ -532,6 +585,50 @@
       "classification": "PROVIDER_RUNTIME_INCOMPATIBLE",
       "message": "Tracked working tree must be clean before Lean execution",
       "telemetry": null
+    },
+    {
+      "id": "0f849466-d568-4db4-830f-3b5823ace5bc",
+      "at": "2026-08-25T04:29:39.536Z",
+      "type": "PROVIDER_RUNTIME_QUALIFIED",
+      "task": "BUILD-001A",
+      "provider": "qwen",
+      "telemetry": {
+        "provider": "qwen",
+        "provider_cli_version": "0.21.15",
+        "session_turn_limit": 30,
+        "session_turns_used": null,
+        "tool_call_limit": 70,
+        "tool_calls_used": 5,
+        "tool_calls_used_source": "framework_smoke_counter",
+        "last_tool_call": "git diff -- output.txt",
+        "termination_reason": "completed",
+        "approval_mode": "yolo",
+        "runtime_qualification_result": "PASS",
+        "smoke_operations": [
+          "workspace_created",
+          "read_file",
+          "write_file",
+          "shell_command",
+          "git_status",
+          "git_diff"
+        ]
+      }
+    },
+    {
+      "id": "2e44bcb8-5e13-475d-9258-46f8e833043f",
+      "at": "2026-08-25T04:29:39.537Z",
+      "type": "TASK_DISPATCHED",
+      "task": "BUILD-001A",
+      "provider": "qwen",
+      "attempt": 1
+    },
+    {
+      "id": "fac01557-abdb-4ff7-94b0-11d6457c3fdd",
+      "at": "2026-08-25T04:32:49.959Z",
+      "type": "TASK_INTEGRATED",
+      "task": "BUILD-001A",
+      "provider": "qwen",
+      "head_sha": "4201800d9eb2fd54bf98ef091a6a8f8976517f19"
     }
   ],
   "merge": null,
