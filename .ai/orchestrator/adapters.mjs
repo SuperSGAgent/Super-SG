@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { qualifyTemporaryWorkspace, validateRuntimeConfig } from "./runtime-qualification.mjs";
 
 export function parseJsonObject(text, label = "provider output") {
   let value;
@@ -241,6 +242,10 @@ export class AgentAdapter {
     throw new Error("run() must be implemented");
   }
 
+  qualifyRuntime() {
+    return { runtime_qualification_result: "PASS", approval_mode: "default" };
+  }
+
   cancel(runId) {
     const process = this.runs.get(runId);
     if (!process) return false;
@@ -321,8 +326,42 @@ export class QwenAdapter extends AgentAdapter {
       { cwd: worktree, timeoutMs: task.execution.timeout_minutes * 60_000 },
     );
     const result = this.normalizeResult(raw);
+    result.telemetry = {
+      provider: this.name,
+      provider_cli_version: this.healthcheck().detail?.split(";")[0] ?? null,
+      session_turn_limit: resolveQwenMaxSessionTurns(task, this.config),
+      session_turns_used: null,
+      tool_call_limit: resolveQwenMaxToolCalls(task, this.config),
+      tool_calls_used: null,
+      tool_calls_used_source: "provider_unreported",
+      last_tool_call: null,
+      termination_reason: result.ok ? "completed" : "provider_exit",
+      approval_mode: implementation ? this.config.implementation_approval_mode : this.config.review_approval_mode,
+      runtime_qualification_result: null,
+    };
     if (result.stdout.includes("[API Error:")) result.ok = false;
     return result;
+  }
+
+  qualifyRuntime(task) {
+    const limits = {
+      ...validateRuntimeConfig("qwen", this.config),
+      max_session_turns: resolveQwenMaxSessionTurns(task, this.config),
+      max_tool_calls: resolveQwenMaxToolCalls(task, this.config),
+    };
+    return qualifyTemporaryWorkspace({
+      provider: "qwen",
+      executable: this.config.executable,
+      approvalMode: this.config.implementation_approval_mode,
+      maxSessionTurns: limits.max_session_turns,
+      maxToolCalls: limits.max_tool_calls,
+      timeoutMs: Math.min(task.execution.timeout_minutes * 60_000, 180_000),
+      runProvider: ({ cwd, prompt, approvalMode, maxSessionTurns, maxToolCalls, timeoutMs }) => commandResult(
+        this.config.executable,
+        ["-p", prompt, "--output-format", this.config.output_format, "--approval-mode", approvalMode, "--max-wall-time", Math.ceil(timeoutMs / 1000) + "s", "--max-session-turns", String(maxSessionTurns), "--max-tool-calls", String(maxToolCalls)],
+        { cwd, timeoutMs },
+      ),
+    });
   }
 }
 

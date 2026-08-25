@@ -8,6 +8,24 @@ export const leanTransitions = Object.freeze({
   DONE: [],
 });
 
+export const runtimeFailureClassifications = Object.freeze([
+  "PRE_DISPATCH_CONFIG_ERROR",
+  "PROVIDER_RUNTIME_INCOMPATIBLE",
+  "PROVIDER_BUDGET_EXHAUSTED",
+  "IMPLEMENTATION_FAILURE",
+]);
+
+export function assertRuntimeFailureClassification(classification, { candidatePresent = false } = {}) {
+  if (!runtimeFailureClassifications.includes(classification)) throw new Error(`Unknown runtime failure classification: ${classification}`);
+  if (classification === "IMPLEMENTATION_FAILURE" && !candidatePresent) throw new Error("IMPLEMENTATION_FAILURE requires a valid implementation candidate");
+  return true;
+}
+
+export function consumesSemanticRepairCycle(classification) {
+  assertRuntimeFailureClassification(classification, { candidatePresent: classification === "IMPLEMENTATION_FAILURE" });
+  return classification === "IMPLEMENTATION_FAILURE";
+}
+
 export function digest(value) {
   return createHash("sha256").update(typeof value === "string" ? value : JSON.stringify(value)).digest("hex");
 }

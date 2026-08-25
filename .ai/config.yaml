@@ -1,4 +1,4 @@
-version: 0.3.11
+version: 0.3.12
 repository_first: true
 max_parallel_workers: 6
 repair_attempts: 2
@@ -44,6 +44,13 @@ risk_review:
   normal_max_risk: R2
   escalation_risks: [R3]
 qualification:
-  attestation_version: 1
+  attestation_version: 2
+  provider_runtime_gate: required_before_billable_build
+  amplification_threshold: 3
+  failure_classifications:
+    - PRE_DISPATCH_CONFIG_ERROR
+    - PROVIDER_RUNTIME_INCOMPATIBLE
+    - PROVIDER_BUDGET_EXHAUSTED
+    - IMPLEMENTATION_FAILURE
 environment_contract: .ai/environment.test.yaml
 future_spec_artifacts: [spec.md, plan.md, tasks.yaml, state.json, review.md]
