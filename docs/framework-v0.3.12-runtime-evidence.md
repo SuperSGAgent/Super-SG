@@ -5,6 +5,8 @@ Status: Framework remediation complete; SPEC-011 was not retried.
 ## Result
 
 - Framework implementation commit: `0cdd887c0fd142fea78891388136abbbd9f8321d`
+- Framework PR: #52 (`framework/provider-runtime-qualification-v0.3.12`)
+- PR implementation commit: `20859da` (evidence commit: `d42d6b7`)
 - Framework version: `0.3.12`
 - Framework semantic digest: `18eeed32ce8ca7ab737ddd2c4ed0d20f72c2fe358ddfdc87dca5ea6a7592e411`
 - SPEC-011 semantic digest: unchanged at `732fbe12c73c45170a8d4cf143d669dec4cad5f0f90bb8482be37b0099c56175`
