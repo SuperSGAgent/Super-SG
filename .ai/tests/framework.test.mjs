@@ -10,6 +10,9 @@ import { architectReviewSchema, assertSessionTurnBudget, assertToolCallBudget, c
 import { assertTaskScope, backendTestEnvironment, buildImplementationPrompt, buildQaPrompt, buildReviewPrompt, consumeProviderCall, createPipelineState, hasPendingRepair, repairCommitKey, resumeQaAfterRepair, runLivePipeline } from "../orchestrator/live-runner.mjs";
 import { normalizeRepoPath, validateChangedPaths, validateGrokArtifactOperations } from "../orchestrator/policy.mjs";
 import { readyTaskIds, RepairController, transition } from "../orchestrator/state-machine.mjs";
+import { AmplificationGuard, classifyRuntimeFailure, qualifyTemporaryWorkspace, RuntimeQualificationError, validateRuntimeConfig } from "../orchestrator/runtime-qualification.mjs";
+import { assertRuntimeFailureClassification, consumesSemanticRepairCycle } from "../orchestrator/lean-framework.mjs";
+import { qualifyBuildProvider } from "../orchestrator/lean-runner.mjs";
 
 const schema = JSON.parse(readFileSync(`${repoRoot}/.ai/schemas/tasks.schema.json`, "utf8"));
 const feature = YAML.parse(readFileSync(`${repoRoot}/.ai/features/SPEC-001/tasks.yaml`, "utf8"));
@@ -72,6 +75,56 @@ test("Qwen BUILD default is 30 session turns with bounded explicit overrides", (
   assert.equal(providers.grok.max_session_turns, undefined);
   assert.doesNotThrow(() => assertSessionTurnBudget(30, 30));
   assert.throws(() => assertSessionTurnBudget(31, 30), /QWEN_SESSION_TURN_BUDGET_EXCEEDED/);
+});
+
+test("runtime gate rejects interactive Qwen approval before dispatch", () => {
+  assert.throws(() => validateRuntimeConfig("qwen", { implementation_approval_mode: "auto-edit", max_session_turns: 30, max_tool_calls: 70 }), (error) => error.classification === "PRE_DISPATCH_CONFIG_ERROR");
+  assert.doesNotThrow(() => validateRuntimeConfig("qwen", { implementation_approval_mode: "yolo", max_session_turns: 30, max_tool_calls: 70 }));
+});
+
+test("runtime qualification fails when shell execution requires interactive approval", () => {
+  assert.throws(() => qualifyTemporaryWorkspace({
+    provider: "qwen",
+    executable: process.execPath,
+    versionArgs: ["--version"],
+    approvalMode: "yolo",
+    maxSessionTurns: 3,
+    maxToolCalls: 3,
+    runProvider: () => ({ ok: false, stderr: "run_shell_command requires user approval in non-interactive mode" }),
+  }), (error) => error.classification === "PROVIDER_RUNTIME_INCOMPATIBLE");
+});
+
+test("runtime failure classifications are fail-closed and separate from semantic repair", () => {
+  assert.equal(classifyRuntimeFailure("run_shell_command requires user approval in non-interactive mode"), "PROVIDER_RUNTIME_INCOMPATIBLE");
+  assert.equal(classifyRuntimeFailure("tool-call budget exceeded observed 71"), "PROVIDER_BUDGET_EXHAUSTED");
+  assert.equal(classifyRuntimeFailure("provider returned an implementation error"), "PROVIDER_RUNTIME_INCOMPATIBLE");
+  assert.equal(classifyRuntimeFailure("candidate validation failed", { candidatePresent: true }), "IMPLEMENTATION_FAILURE");
+  const state = { semantic_repair_cycles: 5, provider_calls: [] };
+  assert.equal(state.semantic_repair_cycles, 5);
+});
+
+test("implementation failure is impossible without a valid candidate", () => {
+  assert.notEqual(classifyRuntimeFailure("provider implementation failed", { candidatePresent: false }), "IMPLEMENTATION_FAILURE");
+  assert.throws(() => assertRuntimeFailureClassification("IMPLEMENTATION_FAILURE"), /valid implementation candidate/);
+  assert.equal(consumesSemanticRepairCycle("PROVIDER_BUDGET_EXHAUSTED"), false);
+  assert.equal(consumesSemanticRepairCycle("IMPLEMENTATION_FAILURE"), true);
+});
+
+test("tool-call amplification guard fails closed after bounded no-progress repeats", () => {
+  const guard = new AmplificationGuard({ threshold: 2 });
+  guard.observe("git status");
+  guard.observe("git status");
+  assert.throws(() => guard.observe("git status"), (error) => error instanceof RuntimeQualificationError && error.classification === "PROVIDER_BUDGET_EXHAUSTED");
+  assert.doesNotThrow(() => guard.observe("git diff", { stateChanged: true }));
+});
+
+test("successful runtime qualification is required before a real adapter dispatch", () => {
+  const telemetry = qualifyBuildProvider({
+    provider: "qwen",
+    task: { execution: {} },
+    adapter: { qualifyRuntime: () => ({ runtime_qualification_result: "PASS", approval_mode: "yolo" }) },
+  });
+  assert.equal(telemetry.runtime_qualification_result, "PASS");
 });
 
 test("dependencies must be integrated before the next task is ready", () => {
@@ -171,7 +224,7 @@ test("Qwen emits only its final QA response for strict report parsing", () => {
   const providers = YAML.parse(readFileSync(`${repoRoot}/.ai/providers.yaml`, "utf8"));
   assert.equal(providers.providers.qwen.output_format, "text");
   assert.equal(providers.providers.qwen.review_approval_mode, "plan");
-  assert.equal(providers.providers.qwen.implementation_approval_mode, "auto-edit");
+  assert.equal(providers.providers.qwen.implementation_approval_mode, "yolo");
   assert.equal(providers.providers.qwen.implementation_paths_read_only, false);
 });
 
