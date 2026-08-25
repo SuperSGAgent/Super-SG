@@ -11,6 +11,7 @@ import { completeFromHumanMerge, contractDelta, contractManifest, createLeanStat
 import { appendEvidence, candidateEvidence, createReviewEvidencePackage, freezeCandidate, historicalReviewRetryEligibility, persistReviewerRawResponse, prepareReviewEvidenceTransport, recordCandidateCi, recordCandidateDone, recordCandidateHumanApproval, recordCandidateReadyForMerge, verifyCandidateStatus } from "../orchestrator/lean-evidence.mjs";
 import { acquireRunnerLock, assertIndependentReviewer, buildRepairContext, inspectRunnerLock, persistedFailureFallbackEligibility, postDispatchFallbackEligibility, reconcileReviewerSubstitutionEvidence, resolveReviewerForCandidate, reviewerProviderForTask, routedProviderCandidates, runLeanPipeline, taskPrompt } from "../orchestrator/lean-runner.mjs";
 import { candidateCheckPlan, qualificationKey, protocolRetryAllowed, readQualificationAttestation, reusableQualification, runParallelChecks, writeQualificationAttestation } from "../orchestrator/throughput.mjs";
+import { collectPreflightBlockers } from "../orchestrator/preflight.mjs";
 
 const spec = `# Objective\nShip one thing.\n## Scope\nIncluded.\n## Invariants\n### INV-001 Identity\nStable.\n## Scenarios\n### SCN-001 Create\nWorks.\n## Out of Scope\nNo UI.\n`;
 const validation = contractManifest(spec, "# Plan\nPlan", "version: 0.2.0");
@@ -101,6 +102,69 @@ test("qualification: preflight blocks before billable dispatch", () => {
   const reused = providerPreflight({ reusable: true });
   assert.equal(reused.ok, true);
   assert.equal(reused.dispatch, false);
+});
+
+test("qualification: unified preflight aggregates all known blockers", () => {
+  const result = collectPreflightBlockers({
+    requiredFrameworkCommits: ["framework-sha"],
+    mergedFrameworkCommits: [],
+    frameworkBinding: { version: "0.3.13" },
+    expectedBinding: { version: "0.3.14", digest: "expected" },
+    runtimeQualification: { runtime_qualification_result: "FAIL" },
+    route: null,
+    authenticated: false,
+    budgetRemaining: 0,
+    worktreeReady: false,
+    dependenciesReady: false,
+    servicesReady: false,
+    task: { id: "BUILD-002", scope: { allowed: [], forbidden: [] } },
+    targetPaths: ["/missing/target.tsx"],
+    validationCommands: ["eslint"],
+    availableCommands: [],
+    candidateIntegrationReady: false,
+    humanApprovals: { contract_freeze: false },
+  });
+  assert.equal(result.ok, false);
+  assert.ok(result.blockers.length >= 12);
+  for (const code of ["FRAMEWORK_NOT_MERGED", "FRAMEWORK_BINDING_MISMATCH", "RUNTIME_NOT_QUALIFIED", "ROUTE_MISSING", "PROVIDER_AUTH_UNAVAILABLE", "PROVIDER_BUDGET_EXHAUSTED", "WORKTREE_UNAVAILABLE", "DEPENDENCIES_UNAVAILABLE", "SERVICES_UNAVAILABLE", "SCOPE_EMPTY", "TARGET_MISSING", "VALIDATION_COMMAND_UNAVAILABLE", "CANDIDATE_INTEGRATION_UNAVAILABLE", "HUMAN_APPROVAL_MISSING"]) {
+    assert.ok(result.blockers.some((blocker) => blocker.code === code), `missing blocker ${code}`);
+  }
+});
+
+test("qualification: preflight allows an explicit target despite a broad forbidden pattern", () => {
+  const task = { id: "BUILD-002-REPAIR", scope: { allowed: ["apps/web/src/components/saved/saved-listings.tsx"], forbidden: ["**/*"] } };
+  const result = collectPreflightBlockers({
+    runtimeQualification: { runtime_qualification_result: "PASS" },
+    route: "codex",
+    authenticated: true,
+    budgetRemaining: 1,
+    worktreeReady: true,
+    dependenciesReady: true,
+    servicesReady: true,
+    task,
+    targetPaths: ["apps/web/src/components/saved/saved-listings.tsx"],
+    scopePaths: ["apps/web/src/components/saved/saved-listings.tsx"],
+    repoRoot: process.cwd(),
+    candidateIntegrationReady: true,
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.blockers.length, 0);
+
+  const rejected = collectPreflightBlockers({
+    runtimeQualification: { runtime_qualification_result: "PASS" },
+    route: "codex",
+    authenticated: true,
+    budgetRemaining: 1,
+    worktreeReady: true,
+    dependenciesReady: true,
+    servicesReady: true,
+    task,
+    targetPaths: ["apps/web/src/components/saved/other.tsx"],
+    scopePaths: ["apps/web/src/components/saved/other.tsx"],
+    repoRoot: process.cwd(),
+    candidateIntegrationReady: true,
+  });
+  assert.ok(rejected.blockers.some((blocker) => blocker.code === "SCOPE_CONFLICT"));
 });
 
 test("qualification: runner lock distinguishes live and stale owners", () => {

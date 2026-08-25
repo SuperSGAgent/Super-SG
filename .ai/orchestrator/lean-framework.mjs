@@ -101,6 +101,8 @@ export function reusableEvidence(evidence, binding) {
   return Boolean(evidence?.result && evidence.key === evidenceKey(binding));
 }
 
+import { collectPreflightBlockers } from "./preflight.mjs";
+
 export function routeReviewer() {
   return "grok";
 }
@@ -110,14 +112,9 @@ export function routeReviewerForRisk(taskRisk = "R2", { normal = "grok", escalat
 }
 
 export function providerPreflight({ route, authenticated, budgetRemaining, worktreeReady, dependenciesReady, servicesReady, reusable = false }) {
-  const failures = [];
-  if (!route) failures.push("provider route missing");
-  if (!authenticated) failures.push("provider authentication unavailable");
-  if (!(budgetRemaining > 0)) failures.push("provider budget exhausted");
-  if (!worktreeReady) failures.push("isolated worktree unavailable");
-  if (!dependenciesReady) failures.push("dependencies unavailable");
-  if (!servicesReady) failures.push("required services unavailable");
-  return { ok: reusable || failures.length === 0, dispatch: !reusable && failures.length === 0, reusable, failures };
+  const result = collectPreflightBlockers({ route, authenticated, budgetRemaining, worktreeReady, dependenciesReady, servicesReady, runtimeQualification: { runtime_qualification_result: "PASS" } });
+  const failures = result.blockers.map((blocker) => blocker.message);
+  return { ok: reusable || result.ok, dispatch: !reusable && result.ok, reusable, failures, blockers: result.blockers };
 }
 
 export function recordProviderCall(state, event) {
