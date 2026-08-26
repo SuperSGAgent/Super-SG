@@ -8,7 +8,7 @@ import YAML from "yaml";
 import { loadFeatureDocument, leanResumePlan, validateLeanBuildingDocument } from "../orchestrator/devctl.mjs";
 import { parseIndependentReview } from "../orchestrator/adapters.mjs";
 import { completeFromHumanMerge, contractDelta, contractManifest, createLeanState, evidenceKey, freezeContract, providerAttemptCount, providerPreflight, readyForHumanReview, readyForMergeEvidence, recordCleanup, recordHumanApprovalEvidence, recordProviderCall, reusableEvidence, reviewScope, routeReviewer, transitionLean, verifyExactCandidateMerge, verifyFinalCandidate } from "../orchestrator/lean-framework.mjs";
-import { appendEvidence, candidateEvidence, createReviewEvidencePackage, freezeCandidate, historicalReviewRetryEligibility, persistReviewerRawResponse, prepareReviewEvidenceTransport, recordCandidateCi, recordCandidateDone, recordCandidateHumanApproval, recordCandidateReadyForMerge, verifyCandidateStatus } from "../orchestrator/lean-evidence.mjs";
+import { appendEvidence, bindCandidateBase, candidateEvidence, createReviewEvidencePackage, freezeCandidate, historicalReviewRetryEligibility, persistReviewerRawResponse, prepareReviewEvidenceTransport, recordCandidateCi, recordCandidateDone, recordCandidateHumanApproval, recordCandidateReadyForMerge, verifyCandidateStatus } from "../orchestrator/lean-evidence.mjs";
 import { acquireRunnerLock, assertIndependentReviewer, buildRepairContext, inspectRunnerLock, persistedFailureFallbackEligibility, postDispatchFallbackEligibility, reconcileReviewerSubstitutionEvidence, resolveReviewerForCandidate, reviewerProviderForTask, routedProviderCandidates, runLeanPipeline, taskPrompt } from "../orchestrator/lean-runner.mjs";
 import { candidateCheckPlan, qualificationKey, protocolRetryAllowed, readQualificationAttestation, reusableQualification, runParallelChecks, writeQualificationAttestation } from "../orchestrator/throughput.mjs";
 
@@ -331,6 +331,30 @@ test("qualification: review evidence package is exact, hashed, immutable, and pr
     assert.equal(packaged.package_digest, packageInfo.digest);
     assert.equal(statSync(packageInfo.path).mode & 0o222, 0);
     assert.equal(createReviewEvidencePackage(root, state, { candidateSha: frozen.candidate_sha }).digest, packageInfo.digest);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("qualification: review scope uses the bound candidate base, not inherited main changes", () => {
+  const root = mkdtempSync(join(tmpdir(), "lean-review-candidate-base-"));
+  const git = (args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+  try {
+    git(["init", "-b", "main"]);
+    git(["config", "user.name", "Framework Smoke"]); git(["config", "user.email", "framework@example.invalid"]);
+    mkdirSync(join(root, ".ai"), { recursive: true });
+    writeFileSync(join(root, ".ai", "framework.txt"), "inherited framework\n");
+    writeFileSync(join(root, "base.txt"), "base\n"); git(["add", "."]); git(["commit", "-m", "base"]);
+    writeFileSync(join(root, "product.txt"), "product\n"); git(["add", "."]); git(["commit", "-m", "product"]);
+    const candidate = git(["rev-parse", "HEAD"]);
+    const base = git(["rev-parse", "HEAD^"]);
+    const state = { ...createLeanState("SPEC-999"), lifecycle: "REVIEW", semantic_input_digest: "digest", contract_freeze: { manifest: { invariants: ["INV-012"], scenarios: ["SCN-001"] } } };
+    freezeCandidate(root, state, "REVIEW-001", "2026-08-23T00:00:00Z");
+    bindCandidateBase(root, "SPEC-999", candidate, base);
+    const packageInfo = createReviewEvidencePackage(root, state, { candidateSha: candidate });
+    const packaged = JSON.parse(readFileSync(packageInfo.path, "utf8"));
+    assert.equal(packaged.base_sha, base);
+    assert.deepEqual(packaged.changed_files, ["product.txt"]);
+    assert.equal(packaged.candidate_files[".ai/framework.txt"], undefined);
+    assert.equal(packaged.provenance.current_main_sha, candidate);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 

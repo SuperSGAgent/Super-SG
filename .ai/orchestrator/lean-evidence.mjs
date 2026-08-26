@@ -12,6 +12,14 @@ function gitRaw(repoRoot, args) {
   return execFileSync("git", args, { cwd: repoRoot, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 }
 
+function tryGit(repoRoot, args, fallback = null) {
+  try { return git(repoRoot, args); } catch { return fallback; }
+}
+
+function isAncestor(repoRoot, baseSha, candidateSha) {
+  try { execFileSync("git", ["merge-base", "--is-ancestor", baseSha, candidateSha], { cwd: repoRoot, stdio: "ignore" }); return true; } catch { return false; }
+}
+
 function digest(value) {
   return createHash("sha256").update(value).digest("hex");
 }
@@ -64,10 +72,14 @@ export function createReviewEvidencePackage(repoRoot, state, { candidateSha, val
   if (head !== candidateSha) throw new Error(`Review evidence package candidate mismatch: HEAD ${head} != ${candidateSha}`);
   const parentLine = git(repoRoot, ["rev-list", "--parents", "-n", "1", candidateSha]);
   const parent = parentLine.split(/\s+/)[1] ?? null;
-  const baseSha = (() => {
-    try { return git(repoRoot, ["merge-base", candidateSha, "origin/main"]); } catch { return parent; }
-  })();
-  const effectiveBaseSha = baseSha ?? candidateSha;
+  const records = readEvidenceLedger(repoRoot, state.spec_id);
+  const boundBase = [...records].reverse().find((record) => record.candidate_sha === candidateSha && ["CANDIDATE_BASE_BOUND", "FINAL_CANDIDATE_FROZEN"].includes(record.type))?.payload?.base_sha;
+  const effectiveBaseSha = boundBase ?? parent ?? candidateSha;
+  if (!isAncestor(repoRoot, effectiveBaseSha, candidateSha)) {
+    throw new Error(`Candidate base ${effectiveBaseSha} is not an ancestor of candidate ${candidateSha}`);
+  }
+  const currentMainSha = tryGit(repoRoot, ["rev-parse", "main"]);
+  const originMainSha = tryGit(repoRoot, ["rev-parse", "origin/main"]);
   const changedFiles = git(repoRoot, ["diff", "--name-only", effectiveBaseSha, candidateSha]).split("\n").filter(Boolean).sort();
   const exactDiff = gitRaw(repoRoot, ["diff", "--binary", effectiveBaseSha, candidateSha]);
   const candidateFiles = Object.fromEntries(changedFiles.map((path) => [path, gitRaw(repoRoot, ["show", `${candidateSha}:${path}`])]));
@@ -78,6 +90,11 @@ export function createReviewEvidencePackage(repoRoot, state, { candidateSha, val
     spec_id: state.spec_id,
     exact_candidate_sha: candidateSha,
     base_sha: effectiveBaseSha,
+    provenance: {
+      current_main_sha: currentMainSha,
+      origin_main_sha: originMainSha,
+      framework_binding_sha: currentMainSha,
+    },
     changed_files: changedFiles,
     exact_diff: exactDiff,
     candidate_files: candidateFiles,
@@ -89,7 +106,7 @@ export function createReviewEvidencePackage(repoRoot, state, { candidateSha, val
   const packageValue = { ...packageData, package_digest: packageDigest };
   const common = git(repoRoot, ["rev-parse", "--git-common-dir"]);
   const gitDirectory = isAbsolute(common) ? common : resolve(repoRoot, common);
-  const packagePath = join(gitDirectory, "ai-framework-evidence", "review-packages", state.spec_id, `${candidateSha}.json`);
+  const packagePath = join(gitDirectory, "ai-framework-evidence", "review-packages", state.spec_id, `${candidateSha}-${effectiveBaseSha}.json`);
   mkdirSync(dirname(packagePath), { recursive: true });
   if (existsSync(packagePath)) {
     const existing = JSON.parse(readFileSync(packagePath, "utf8"));
@@ -207,9 +224,21 @@ export function freezeCandidate(repoRoot, state, reviewTaskId, now) {
     lifecycle: state.lifecycle,
     semantic_input_digest: state.semantic_input_digest,
     review_task: reviewTaskId,
+    base_sha: tryGit(repoRoot, ["rev-parse", "HEAD^"], candidateSha),
     provider_calls_before_freeze: state.provider_calls,
   }, now);
   return { candidate_sha: candidateSha, ledger: readEvidenceLedger(repoRoot, state.spec_id) };
+}
+
+export function bindCandidateBase(repoRoot, specId, candidateSha, baseSha) {
+  if (!candidateSha || !baseSha) throw new Error("Candidate base binding requires candidate and base SHAs");
+  if (git(repoRoot, ["rev-parse", "HEAD"]) !== candidateSha) throw new Error("Candidate base binding requires HEAD to equal candidate");
+  if (!isAncestor(repoRoot, baseSha, candidateSha)) throw new Error(`Candidate base ${baseSha} is not an ancestor of candidate ${candidateSha}`);
+  const records = readEvidenceLedger(repoRoot, specId);
+  const existing = [...records].reverse().find((record) => record.candidate_sha === candidateSha && record.type === "CANDIDATE_BASE_BOUND");
+  if (existing && existing.payload?.base_sha !== baseSha) throw new Error(`Candidate ${candidateSha} is already bound to base ${existing.payload?.base_sha}`);
+  if (existing) return existing;
+  return appendEvidence(repoRoot, specId, candidateSha, "CANDIDATE_BASE_BOUND", { candidate_sha: candidateSha, base_sha: baseSha });
 }
 
 export function candidateEvidence(repoRoot, specId) {
