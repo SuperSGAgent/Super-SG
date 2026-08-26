@@ -22,11 +22,12 @@ tasks:
         - apps/api/tests/test_matching.py
       forbidden: [apps/web/**, supabase/**, .ai/**]
     budget: {repair_attempts: 2}
+    gate: {human_required_on: [product_decision, architecture_conflict, provider_budget, integration_conflict, feature_merge]}
   - id: BUILD-002
     title: Add authenticated matching conversation API and existing UI integration
-    type: fullstack
+    type: frontend
     feature: *feature
-    role: {primary: fullstack}
+    role: {primary: frontend}
     risk: R3
     dependencies: [BUILD-001]
     execution: {mode: automated, timeout_minutes: 90, database_mutating: false}
@@ -40,6 +41,7 @@ tasks:
         - apps/api/tests/test_matching_conversation_api.py
       forbidden: [supabase/**, .ai/**]
     budget: {repair_attempts: 2}
+    gate: {human_required_on: [product_decision, architecture_conflict, provider_budget, integration_conflict, feature_merge]}
   - id: QA-001
     title: Validate real provider, database search, ranking, and UI path
     type: qa
@@ -50,6 +52,7 @@ tasks:
     execution: {mode: automated, timeout_minutes: 60, database_mutating: false}
     scope: {allowed: [apps/api/tests/**, apps/web/src/lib/spec013-matching.test.mjs], forbidden: [supabase/**, .ai/**]}
     budget: {repair_attempts: 1}
+    gate: {human_required_on: [product_decision, architecture_conflict, provider_budget, integration_conflict, feature_merge]}
   - id: REVIEW-001
     title: Independently review conversational rental matching
     type: review
@@ -60,3 +63,4 @@ tasks:
     execution: {mode: human_gated, timeout_minutes: 45, database_mutating: false}
     scope: {allowed: [specs/013-conversational-rental-matching/review.md], forbidden: [apps/**, supabase/**, .ai/**]}
     budget: {repair_attempts: 0}
+    gate: {human_required_on: [product_decision, architecture_conflict, provider_budget, integration_conflict, feature_merge]}
