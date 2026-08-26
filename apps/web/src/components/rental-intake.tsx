@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { ListingConversation } from "@/components/listing-conversation";
 import { runSearch, saveSearchSession } from "@/lib/search-api";
 
 type Kind = "budget" | "bedrooms" | "area" | "commute" | "moveIn" | "lease" | "property" | "pets";
@@ -128,7 +129,9 @@ export function RentalIntake() {
     setResult("editing");
   }
 
-  return <>
+  return <div className="space-y-5">
+    <ListingConversation />
+    <>
     <PageHeader eyebrow="Rental workspace" title="Tell us what home you need" description="Describe your rental in your own words or build the requirements yourself. Everything on this page stays in this browser session." />
     <form onSubmit={submit} noValidate className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(20rem,.85fr)]">
       <div className="min-w-0 space-y-5">
@@ -185,5 +188,6 @@ export function RentalIntake() {
         </Card>
       </aside>
     </form>
-  </>;
+    </>
+  </div>;
 }
