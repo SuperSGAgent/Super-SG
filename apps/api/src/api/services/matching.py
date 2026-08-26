@@ -60,7 +60,5 @@ def process_matching_turn(session: Session, request: MatchingTurnRequest, provid
         return MatchingTurnResponse(action="FOLLOW_UP", state=state, question=transition.next_question)
     intent = transition.search_intent
     result = search_listings(session, ListingSearchRequest(criteria=_criteria(intent), limit=50))
-    hard_location = next((item.value for item in intent.hard_constraints if item.criterion == CriterionType.TARGET_LOCATION), None)
-    listings = tuple(item for item in result.listings if not hard_location or (item.property_address and str(hard_location).casefold() in item.property_address.casefold()) or (item.title and str(hard_location).casefold() in item.title.casefold()))
-    matches = deterministic_rank(listings, intent)
+    matches = deterministic_rank(result.listings, intent)
     return MatchingTurnResponse(action="MATCHES" if matches else "NO_MATCHES", state=state, intent=intent, matches=matches)
