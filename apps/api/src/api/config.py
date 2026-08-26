@@ -14,6 +14,14 @@ class Settings(BaseSettings):
     LISTING_SCREENING_PERMISSION: str = "listing:screening"
     LISTING_SEARCH_PERMISSION: str = "listing:search"
     SHORTLIST_PERMISSION: str = "shortlist:write"
+    CONVERSATIONAL_INTAKE_SOURCE_ID: str = ""
+    LLM_PROVIDER: str = "openai_compatible"
+    LLM_MODEL: str = ""
+    LLM_API_BASE_URL: str = ""
+    LLM_API_KEY_ENV: str = "OPENAI_API_KEY"
+    LLM_TIMEOUT_SECONDS: float = 20.0
+    LLM_MAX_OUTPUT_TOKENS: int = 800
+    CONVERSATION_DRAFT_SIGNING_KEY: str = ""
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

@@ -4,6 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from api.config import settings
+from api.routes.listing_conversation import router as listing_conversation_router
 from api.routes.listing_intake import router as listing_intake_router
 from api.routes.listing_screening import router as listing_screening_router
 from api.routes.listing_search import router as listing_search_router
@@ -23,6 +24,7 @@ app.include_router(listing_intake_router)
 app.include_router(listing_screening_router)
 app.include_router(listing_search_router)
 app.include_router(shortlist_router)
+app.include_router(listing_conversation_router)
 
 
 @app.exception_handler(RequestValidationError)
