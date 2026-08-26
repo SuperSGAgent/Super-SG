@@ -1,10 +1,10 @@
 {
   "version": "0.3.0",
   "spec_id": "SPEC-013",
-  "lifecycle": "BUILDING",
+  "lifecycle": "REVIEW",
   "gate": null,
   "current_blocker": null,
-  "head_sha": "d31acde5901bb077868be27e6c833c20af40494a",
+  "head_sha": "0888ae425485b2aa1e55579b2e881f52ddc3947c",
   "semantic_input_digest": "608bcef5258a914126896213b63257992375b871add3536b684e9fa3a8d929f5",
   "contract_freeze": {
     "decision": "APPROVED",
@@ -22,5 +22,23 @@
       "tasks_hash": "a7c63ab8ed51cf8920b479057f822ab138f643d35e644c688edfc8835e7ffc09"
     }
   },
-  "evidence": {"integrated_tasks": [], "provider_calls": [], "provider_counters": {"Codex": 0, "Qwen": 0, "Grok": 0}}
+  "evidence": {
+    "integrated_tasks": ["BUILD-001", "BUILD-002", "QA-001"],
+    "task_commits": {"BUILD-001": "0888ae4", "BUILD-002": "0888ae4", "QA-001": "0888ae4"},
+    "validation": {
+      "backend_pytest": "139 passed",
+      "backend_ruff": "PASS",
+      "frontend_lint": "PASS",
+      "frontend_typescript": "PASS",
+      "frontend_build": "PASS",
+      "framework_validation": "PASS v0.3.14",
+      "framework_tests": "93 passed",
+      "framework_qualification": "45 passed",
+      "git_diff_check": "PASS",
+      "real_authenticated_smoke": "Qwen structured requirements -> deterministic DB search -> NO_MATCHES",
+      "persistent_test_listing_created": false
+    },
+    "provider_calls": [],
+    "provider_counters": {"Codex": 0, "Qwen": 1, "Grok": 0}
+  }
 }
