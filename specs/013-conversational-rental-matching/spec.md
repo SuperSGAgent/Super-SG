@@ -7,7 +7,7 @@ Connect the existing conversational requirement state machine to deterministic d
 ## Scope
 
 - Accept natural-language rental turns through an authenticated API using only the existing canonical requirement surface.
-- Use the existing structured LLM/provider boundary to propose requirement criteria.
+- Use the existing structured LLM/provider boundary to propose requirement criteria, including the approved canonical furnishing criterion.
 - Preserve multi-turn state, provenance, hard/soft distinction, contradictions, and bounded clarification.
 - Convert only validated supported requirements into existing screening criteria.
 - Search active database listings, apply deterministic screening, and rank hard-passing candidates by deterministic soft-match, soft-location, and target-rent proximity scores.
@@ -18,7 +18,7 @@ Connect the existing conversational requirement state machine to deterministic d
 ### INV-001 — LLM boundary
 
 - INV-001 LLM output is advisory, schema validated, and fail-closed.
-- INV-002 Existing canonical requirement and screening schemas remain unchanged.
+- INV-002 The canonical requirement surface is exactly the approved existing surface plus furnishing for this SPEC; no unrelated fields are added.
 - INV-003 Hard constraints are never weakened or replaced by soft preferences.
 - INV-004 Unknown, ambiguous, contradictory, unsupported, and missing evidence remain explicit.
 - INV-005 Search uses existing database records and deterministic screening; LLM never queries or writes the database.
@@ -32,7 +32,7 @@ Connect the existing conversational requirement state machine to deterministic d
 
 ### SCN-001 — Structured and ranked rental conversation
 
-- SCN-001 Two-bedroom, maximum-rent, and furnishing request yields structured hard/soft requirements.
+- SCN-001 Two-bedroom, maximum-rent, and furnishing request yields structured hard/soft requirements; furnishing may be hard or soft, and soft furnishing ranks only.
 - SCN-002 A second turn completes a missing location and searches the real database.
 - SCN-003 A contradictory or stale turn is rejected without mutating prior state.
 - SCN-004 Hard-failing listings are excluded from top matches; soft preferences affect deterministic order.

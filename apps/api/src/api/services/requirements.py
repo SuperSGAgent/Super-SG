@@ -30,6 +30,7 @@ QUESTION_PRIORITY = (
     CriterionType.BATHROOMS,
     CriterionType.FLOOR_AREA_SQFT,
     CriterionType.TRANSIT_PREFERENCE,
+    CriterionType.FURNISHING_STATUS,
 )
 QUESTIONS = {
     CriterionType.MONTHLY_RENT_SGD: "What is your maximum monthly rent in SGD, and is that a firm limit?",
@@ -40,6 +41,7 @@ QUESTIONS = {
     CriterionType.BATHROOMS: "How many bathrooms do you need?",
     CriterionType.FLOOR_AREA_SQFT: "Do you have a minimum floor area in square feet?",
     CriterionType.TRANSIT_PREFERENCE: "What MRT or transit access do you prefer?",
+    CriterionType.FURNISHING_STATUS: "Do you require a furnished, partially furnished, or unfurnished home?",
 }
 
 

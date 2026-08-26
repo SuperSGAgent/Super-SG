@@ -37,6 +37,7 @@ tasks:
         - apps/api/src/api/main.py
         - apps/web/src/components/listing-conversation.tsx
         - apps/web/src/lib/listing-conversation-api.ts
+        - apps/web/src/lib/matching-conversation-api.ts
         - apps/web/src/lib/spec013-matching.test.mjs
         - apps/api/tests/test_matching_conversation_api.py
       forbidden: [supabase/**, .ai/**]

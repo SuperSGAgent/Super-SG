@@ -31,7 +31,7 @@ def _state_for(request: MatchingTurnRequest) -> RequirementState:
 
 
 def _criteria(intent: SearchIntent) -> tuple[ScreeningCriterion, ...]:
-    mapped = {CriterionType.MONTHLY_RENT_SGD: ScreeningType.MAX_MONTHLY_RENT_SGD, CriterionType.BEDROOMS: ScreeningType.MIN_BEDROOMS, CriterionType.BATHROOMS: ScreeningType.MIN_BATHROOMS, CriterionType.FLOOR_AREA_SQFT: ScreeningType.MIN_FLOOR_AREA_SQFT, CriterionType.MOVE_IN_TIMING: ScreeningType.LATEST_AVAILABILITY_DATE}
+    mapped = {CriterionType.MONTHLY_RENT_SGD: ScreeningType.MAX_MONTHLY_RENT_SGD, CriterionType.BEDROOMS: ScreeningType.MIN_BEDROOMS, CriterionType.BATHROOMS: ScreeningType.MIN_BATHROOMS, CriterionType.FLOOR_AREA_SQFT: ScreeningType.MIN_FLOOR_AREA_SQFT, CriterionType.MOVE_IN_TIMING: ScreeningType.LATEST_AVAILABILITY_DATE, CriterionType.FURNISHING_STATUS: ScreeningType.ACCEPTED_FURNISHED_STATUSES}
     result: list[ScreeningCriterion] = []
     for index, item in enumerate(intent.hard_constraints):
         kind = mapped.get(item.criterion)
@@ -40,6 +40,8 @@ def _criteria(intent: SearchIntent) -> tuple[ScreeningCriterion, ...]:
         value = item.value
         if isinstance(value, NumericRange):
             value = value.maximum if kind == ScreeningType.MAX_MONTHLY_RENT_SGD else value.minimum
+        elif item.criterion == CriterionType.FURNISHING_STATUS:
+            value = [value]
         elif hasattr(value, "latest"):
             value = value.latest
         if value is not None:

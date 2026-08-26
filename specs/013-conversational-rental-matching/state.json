@@ -5,21 +5,21 @@
   "gate": null,
   "current_blocker": null,
   "head_sha": "0888ae425485b2aa1e55579b2e881f52ddc3947c",
-  "semantic_input_digest": "ab72db53da40a9b2eb8240cc9130411f19afb1dd3a6c39fb3f1cf764b8a231d3",
+  "semantic_input_digest": "722c1ab22989f5541c0cafd652d0e01acb9826b80874dd182652fef4c1260638",
   "contract_freeze": {
     "decision": "APPROVED",
     "actor": "Rookie Kuo",
     "authority": "Product Owner",
-    "semantic_input_digest": "ab72db53da40a9b2eb8240cc9130411f19afb1dd3a6c39fb3f1cf764b8a231d3",
+    "semantic_input_digest": "722c1ab22989f5541c0cafd652d0e01acb9826b80874dd182652fef4c1260638",
     "manifest": {
       "invariants": ["INV-001"],
       "scenarios": ["SCN-001"],
       "non_goals_present": true,
       "plan_ready": true,
       "executable_dag_present": true,
-      "spec_hash": "d103fc4809c31c2756ad79580ed6e188831ba6a68f3193a9586abe6114e96689",
-      "plan_hash": "c17fd9ae04e5701af715aadec0b385366e722b53c3366198c3923a693cd2ccb6",
-      "tasks_hash": "92e5c57f091a92ce246d9ec6c18b5726ec34254a0c27714bb616c7c5a8cb21a8"
+      "spec_hash": "6940a661e93079c2ce421cbed85f48d3fc7e2b0750402d4cf8a39af7c631a130",
+      "plan_hash": "fea875fee18213b1bc4afa36143016b4faf7de9dc7275b4ec67df8d86553d405",
+      "tasks_hash": "980536fabe309e0004add092a1a46927deb7799cfcc89c1bb7a24107fa969bc0"
     }
   },
   "provider_calls": [],
