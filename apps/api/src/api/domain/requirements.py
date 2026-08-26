@@ -30,6 +30,7 @@ class CriterionType(StrEnum):
     TARGET_LOCATION = "target_location"
     COMMUTE_ANCHOR = "commute_anchor"
     TRANSIT_PREFERENCE = "transit_preference"
+    FURNISHING_STATUS = "furnished_status"
 
 
 SUPPORTED_CRITERIA = tuple(CriterionType)
@@ -144,6 +145,10 @@ def validate_criterion_value(criterion: CriterionType, value: Any) -> Any:
         if not isinstance(value, str):
             raise ValueError("transit_preference must be text")
         return _clean_bounded(value, criterion.value, 240)
+    if criterion == CriterionType.FURNISHING_STATUS:
+        if value not in {"furnished", "partially_furnished", "unfurnished"}:
+            raise ValueError("furnished_status must be a canonical furnishing value")
+        return value
     raise ValueError("unsupported criterion")
 
 

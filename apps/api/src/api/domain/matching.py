@@ -1,11 +1,11 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from api.domain.requirements import RequirementState, SearchIntent
 from api.domain.search import SearchListing
 
 
@@ -13,23 +13,11 @@ class MatchingModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class RentalRequirement(MatchingModel):
-    name: str
-    value: Any
-    kind: str = Field(pattern="^(HARD|SOFT)$")
-
-
-class MatchingDraft(MatchingModel):
-    conversation_id: str
-    revision: int = Field(default=0, ge=0)
-    requirements: tuple[RentalRequirement, ...] = ()
-
-
 class MatchingTurnRequest(MatchingModel):
-    conversation_id: str
+    conversation_id: str = Field(min_length=1, max_length=128)
     turn_revision: int = Field(ge=1)
     message: str = Field(min_length=1, max_length=4000)
-    draft: MatchingDraft | None = None
+    state: RequirementState | None = None
 
 
 class MatchItem(MatchingModel):
@@ -46,27 +34,31 @@ class MatchItem(MatchingModel):
 
 class MatchingTurnResponse(MatchingModel):
     action: str = Field(pattern="^(FOLLOW_UP|MATCHES|NO_MATCHES|ERROR)$")
-    draft: MatchingDraft
+    state: RequirementState
+    intent: SearchIntent | None = None
     question: str | None = None
     matches: tuple[MatchItem, ...] = ()
     error_code: str | None = None
 
 
-def deterministic_rank(listings: tuple[SearchListing, ...], requirements: tuple[RentalRequirement, ...]) -> tuple[MatchItem, ...]:
-    hard = {item.name: item for item in requirements if item.kind == "HARD"}
-    soft = {item.name: item for item in requirements if item.kind == "SOFT"}
+def deterministic_rank(listings: tuple[SearchListing, ...], intent: SearchIntent) -> tuple[MatchItem, ...]:
+    soft = {item.criterion.value: item for item in intent.soft_preferences}
     ranked: list[tuple[int, SearchListing, tuple[str, ...]]] = []
     for listing in listings:
         if listing.screening.overall_hard_outcome not in {"HARD_PASS", "NO_HARD_CRITERIA"}:
             continue
-        reasons: list[str] = ["satisfies all hard constraints"] if hard else []
-        score = 70 if hard else 50
-        if "furnished_status" in soft and listing.furnished_status == soft["furnished_status"].value:
-            score += 20; reasons.append("furnishing preference satisfied")
-        if "target_rent_sgd" in soft and listing.monthly_rent_sgd is not None:
-            target = Decimal(str(soft["target_rent_sgd"].value))
-            score += max(0, 10 - min(10, int(abs(listing.monthly_rent_sgd - target) / Decimal(100))))
-            reasons.append("close to target budget")
+        reasons = ["satisfies all hard constraints"] if intent.hard_constraints else []
+        score = 70 if intent.hard_constraints else 50
+        furnished = soft.get("furnished_status")
+        if furnished and listing.furnished_status == furnished.value:
+            score += 20
+            reasons.append("furnishing preference satisfied")
+        target = soft.get("monthly_rent_sgd")
+        if target and listing.monthly_rent_sgd is not None:
+            desired = getattr(target.value, "minimum", None) or getattr(target.value, "maximum", None)
+            if desired is not None:
+                score += max(0, 10 - min(10, int(abs(listing.monthly_rent_sgd - desired) / Decimal(100))))
+                reasons.append("close to target budget")
         if listing.monthly_rent_sgd is not None:
             reasons.append(f"S${listing.monthly_rent_sgd}/month")
         ranked.append((score, listing, tuple(reasons)))
