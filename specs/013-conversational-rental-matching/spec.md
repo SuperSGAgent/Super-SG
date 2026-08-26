@@ -6,11 +6,11 @@ Connect the existing conversational requirement state machine to deterministic d
 
 ## Scope
 
-- Accept natural-language rental turns through an authenticated API.
+- Accept natural-language rental turns through an authenticated API using only the existing canonical requirement surface.
 - Use the existing structured LLM/provider boundary to propose requirement criteria.
 - Preserve multi-turn state, provenance, hard/soft distinction, contradictions, and bounded clarification.
 - Convert only validated supported requirements into existing screening criteria.
-- Search active database listings, apply deterministic screening, and rank hard-passing candidates by deterministic soft-match and target-rent proximity scores.
+- Search active database listings, apply deterministic screening, and rank hard-passing candidates by deterministic soft-match, soft-location, and target-rent proximity scores.
 - Return only stored/derived listing facts and bounded explanations; render results, clarification, loading, empty, provider, backend, and unauthorized states in the existing UI.
 
 ## Invariants
@@ -26,6 +26,7 @@ Connect the existing conversational requirement state machine to deterministic d
 - INV-007 State revisions and turn provenance are monotonic and replay-safe.
 - INV-008 Unknown or ambiguous aliases are rejected; provider normalization is explicit allowlist only.
 - INV-009 Unauthorized requests remain denied and secrets/tokens never enter responses or logs.
+- INV-010 The canonical requirement surface is not expanded; soft location is ranking-only, while only explicit hard location may exclude candidates.
 
 ## Scenarios
 

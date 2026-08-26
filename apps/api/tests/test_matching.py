@@ -73,7 +73,7 @@ def test_matching_reuses_state_machine_and_preserves_hard_soft_across_turns():
         first.state,
         2,
         (CriterionType.COMMUTE_ANCHOR, "Marina Bay", RequirementKind.HARD),
-        (CriterionType.FURNISHING_STATUS, "furnished", RequirementKind.SOFT),
+        (CriterionType.TRANSIT_PREFERENCE, "near MRT", RequirementKind.SOFT),
     )
     assert second.search_intent is not None
     assert {item.criterion for item in second.search_intent.hard_constraints} == {
@@ -83,7 +83,7 @@ def test_matching_reuses_state_machine_and_preserves_hard_soft_across_turns():
     }
     assert {item.criterion for item in second.search_intent.soft_preferences} == {
         CriterionType.TARGET_LOCATION,
-        CriterionType.FURNISHING_STATUS,
+        CriterionType.TRANSIT_PREFERENCE,
     }
     assert second.state.accepted_turn_ids == ("turn-1", "turn-2")
 

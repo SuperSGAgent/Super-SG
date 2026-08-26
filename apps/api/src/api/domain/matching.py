@@ -49,10 +49,10 @@ def deterministic_rank(listings: tuple[SearchListing, ...], intent: SearchIntent
             continue
         reasons = ["satisfies all hard constraints"] if intent.hard_constraints else []
         score = 70 if intent.hard_constraints else 50
-        furnished = soft.get("furnished_status")
-        if furnished and listing.furnished_status == furnished.value:
+        location = soft.get("target_location")
+        if location and listing.property_address and str(location.value).casefold() in listing.property_address.casefold():
             score += 20
-            reasons.append("furnishing preference satisfied")
+            reasons.append("location preference satisfied")
         target = soft.get("monthly_rent_sgd")
         if target and listing.monthly_rent_sgd is not None:
             desired = getattr(target.value, "minimum", None) or getattr(target.value, "maximum", None)

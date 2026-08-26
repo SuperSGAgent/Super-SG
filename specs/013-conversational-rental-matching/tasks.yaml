@@ -7,7 +7,7 @@ feature: &feature
   plan: specs/013-conversational-rental-matching/plan.md
 tasks:
   - id: BUILD-001
-    title: Implement validated matching service over existing requirement and screening domains
+    title: Implement validated matching service over the existing RequirementState and screening domains
     type: backend
     feature: *feature
     role: {primary: backend}
@@ -24,7 +24,7 @@ tasks:
     budget: {repair_attempts: 2}
     gate: {human_required_on: [product_decision, architecture_conflict, provider_budget, integration_conflict, feature_merge]}
   - id: BUILD-002
-    title: Add authenticated matching conversation API and existing UI integration
+    title: Add authenticated matching conversation API carrying RequirementState and existing UI integration
     type: frontend
     feature: *feature
     role: {primary: frontend}

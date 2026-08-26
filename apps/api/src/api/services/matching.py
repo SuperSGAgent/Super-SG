@@ -31,7 +31,7 @@ def _state_for(request: MatchingTurnRequest) -> RequirementState:
 
 
 def _criteria(intent: SearchIntent) -> tuple[ScreeningCriterion, ...]:
-    mapped = {CriterionType.MONTHLY_RENT_SGD: ScreeningType.MAX_MONTHLY_RENT_SGD, CriterionType.BEDROOMS: ScreeningType.MIN_BEDROOMS, CriterionType.BATHROOMS: ScreeningType.MIN_BATHROOMS, CriterionType.FLOOR_AREA_SQFT: ScreeningType.MIN_FLOOR_AREA_SQFT, CriterionType.MOVE_IN_TIMING: ScreeningType.LATEST_AVAILABILITY_DATE, CriterionType.FURNISHING_STATUS: ScreeningType.ACCEPTED_FURNISHED_STATUSES}
+    mapped = {CriterionType.MONTHLY_RENT_SGD: ScreeningType.MAX_MONTHLY_RENT_SGD, CriterionType.BEDROOMS: ScreeningType.MIN_BEDROOMS, CriterionType.BATHROOMS: ScreeningType.MIN_BATHROOMS, CriterionType.FLOOR_AREA_SQFT: ScreeningType.MIN_FLOOR_AREA_SQFT, CriterionType.MOVE_IN_TIMING: ScreeningType.LATEST_AVAILABILITY_DATE}
     result: list[ScreeningCriterion] = []
     for index, item in enumerate(intent.hard_constraints):
         kind = mapped.get(item.criterion)
@@ -40,8 +40,6 @@ def _criteria(intent: SearchIntent) -> tuple[ScreeningCriterion, ...]:
         value = item.value
         if isinstance(value, NumericRange):
             value = value.maximum if kind == ScreeningType.MAX_MONTHLY_RENT_SGD else value.minimum
-        elif item.criterion == CriterionType.FURNISHING_STATUS:
-            value = [value]
         elif hasattr(value, "latest"):
             value = value.latest
         if value is not None:
@@ -60,7 +58,7 @@ def process_matching_turn(session: Session, request: MatchingTurnRequest, provid
         return MatchingTurnResponse(action="FOLLOW_UP", state=state, question=transition.next_question)
     intent = transition.search_intent
     result = search_listings(session, ListingSearchRequest(criteria=_criteria(intent), limit=50))
-    location = next((item.value for item in intent.hard_constraints + intent.soft_preferences if item.criterion == CriterionType.TARGET_LOCATION), None)
-    listings = tuple(item for item in result.listings if not location or (item.property_address and str(location).casefold() in item.property_address.casefold()) or (item.title and str(location).casefold() in item.title.casefold()))
+    hard_location = next((item.value for item in intent.hard_constraints if item.criterion == CriterionType.TARGET_LOCATION), None)
+    listings = tuple(item for item in result.listings if not hard_location or (item.property_address and str(hard_location).casefold() in item.property_address.casefold()) or (item.title and str(hard_location).casefold() in item.title.casefold()))
     matches = deterministic_rank(listings, intent)
     return MatchingTurnResponse(action="MATCHES" if matches else "NO_MATCHES", state=state, intent=intent, matches=matches)
