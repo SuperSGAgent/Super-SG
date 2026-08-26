@@ -17,7 +17,10 @@ from api.domain.normalization import (
     normalize_fields,
 )
 from api.main import app
-from api.providers.extraction import ProviderRequestError
+from api.providers.extraction import (
+    ProviderRequestError,
+    _canonicalize_extraction_payload,
+)
 from api.routes import listing_conversation
 from api.services import conversation
 
@@ -133,3 +136,23 @@ def test_provider_failure_is_bounded_before_persistence(monkeypatch: pytest.Monk
         assert response.json() == {"detail": {"code": "CONVERSATION.PROVIDER_UNAVAILABLE"}}
     finally:
         app.dependency_overrides.clear()
+
+
+def test_provider_aliases_are_canonicalized_at_boundary() -> None:
+    payload = _canonicalize_extraction_payload({
+        "updates": {"location": "Tampines", "bedroom_count": 2, "furnished": True},
+        "ambiguous_fields": {"location": "confirm the full address"},
+        "invalid_fields": {},
+    })
+    assert payload == {
+        "updates": {"property_address": "Tampines", "bedrooms": 2, "furnished_status": True},
+        "ambiguous_fields": {"property_address": "confirm the full address"},
+        "invalid_fields": {},
+    }
+
+
+def test_provider_alias_collision_is_rejected() -> None:
+    with pytest.raises(ValueError, match="conflicting provider fields"):
+        _canonicalize_extraction_payload({
+            "updates": {"location": "Tampines", "property_address": "Singapore"},
+        })
