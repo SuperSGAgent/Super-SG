@@ -8,7 +8,7 @@ import YAML from "yaml";
 import { loadFeatureDocument, leanResumePlan, validateLeanBuildingDocument } from "../orchestrator/devctl.mjs";
 import { parseIndependentReview } from "../orchestrator/adapters.mjs";
 import { completeFromHumanMerge, contractDelta, contractManifest, createLeanState, evidenceKey, freezeContract, providerAttemptCount, providerPreflight, readyForHumanReview, readyForMergeEvidence, recordCleanup, recordHumanApprovalEvidence, recordProviderCall, reusableEvidence, reviewScope, routeReviewer, transitionLean, verifyExactCandidateMerge, verifyFinalCandidate } from "../orchestrator/lean-framework.mjs";
-import { appendEvidence, candidateEvidence, createReviewEvidencePackage, freezeCandidate, historicalReviewRetryEligibility, persistReviewerRawResponse, prepareReviewEvidenceTransport, recordCandidateCi, recordCandidateDone, recordCandidateHumanApproval, recordCandidateReadyForMerge, verifyCandidateStatus } from "../orchestrator/lean-evidence.mjs";
+import { appendEvidence, candidateEvidence, createReviewEvidencePackage, freezeCandidate, historicalReviewRetryEligibility, persistReviewerRawResponse, prepareReviewEvidenceTransport, recordCandidateCi, recordCandidateDone, recordCandidateHumanApproval, recordCandidateReadyForMerge, recordCandidateSuccessor, verifyCandidateStatus } from "../orchestrator/lean-evidence.mjs";
 import { acquireRunnerLock, assertIndependentReviewer, buildRepairContext, inspectRunnerLock, persistedFailureFallbackEligibility, postDispatchFallbackEligibility, reconcileReviewerSubstitutionEvidence, resolveReviewerForCandidate, reviewerProviderForTask, routedProviderCandidates, runLeanPipeline, taskPrompt } from "../orchestrator/lean-runner.mjs";
 import { candidateCheckPlan, qualificationKey, protocolRetryAllowed, readQualificationAttestation, reusableQualification, runParallelChecks, writeQualificationAttestation } from "../orchestrator/throughput.mjs";
 import { collectPreflightBlockers } from "../orchestrator/preflight.mjs";
@@ -401,6 +401,28 @@ test("qualification: post-freeze evidence is append-only and rejects tracked mut
     assert.equal(git(["status", "--porcelain"]), "");
     writeFileSync(join(root, "tracked.txt"), "mutated\n");
     assert.throws(() => appendEvidence(root, "SPEC-999", frozen.candidate_sha, "HUMAN_APPROVAL", {}), /Tracked mutation/);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("qualification: repaired candidate successor rebinds active evidence without rewriting history", () => {
+  const root = mkdtempSync(join(tmpdir(), "lean-candidate-successor-"));
+  const git = (args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+  try {
+    git(["init", "-b", "feature/SPEC-999-successor"]);
+    git(["config", "user.name", "Framework Smoke"]); git(["config", "user.email", "framework@example.invalid"]);
+    writeFileSync(join(root, "product.txt"), "original\n"); git(["add", "."]); git(["commit", "-qm", "candidate"]);
+    const state = { ...createLeanState("SPEC-999"), lifecycle: "REVIEW", semantic_input_digest: "digest" };
+    const frozen = freezeCandidate(root, state, "REVIEW-001");
+    writeFileSync(join(root, "product.txt"), "repaired\n"); git(["add", "."]); git(["commit", "-qm", "repair"]);
+    const successor = git(["rev-parse", "HEAD"]);
+    const base = git(["rev-parse", "HEAD~1"]);
+    recordCandidateSuccessor(root, "SPEC-999", { predecessor_sha: frozen.candidate_sha, successor_sha: successor, base_sha: base, reason: "bounded provider compatibility repair" });
+    appendEvidence(root, "SPEC-999", successor, "CI", { result: "PASS", head_sha: successor });
+    const evidence = candidateEvidence(root, "SPEC-999");
+    assert.equal(evidence.candidate_sha, successor);
+    assert.deepEqual(evidence.records.map((record) => record.type), ["FINAL_CANDIDATE_FROZEN", "CANDIDATE_SUCCESSOR", "CI"]);
+    assert.equal(evidence.records.filter((record) => record.type === "FINAL_CANDIDATE_FROZEN").length, 1);
+    assert.equal(createReviewEvidencePackage(root, state, { candidateSha: successor }).package.base_sha, base);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 

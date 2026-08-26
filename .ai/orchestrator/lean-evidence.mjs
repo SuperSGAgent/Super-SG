@@ -64,7 +64,8 @@ export function createReviewEvidencePackage(repoRoot, state, { candidateSha, val
   if (head !== candidateSha) throw new Error(`Review evidence package candidate mismatch: HEAD ${head} != ${candidateSha}`);
   const parentLine = git(repoRoot, ["rev-list", "--parents", "-n", "1", candidateSha]);
   const parent = parentLine.split(/\s+/)[1] ?? null;
-  const baseSha = (() => {
+  const boundBase = candidateEvidence(repoRoot, state.spec_id)?.records.findLast((record) => ["FINAL_CANDIDATE_FROZEN", "CANDIDATE_SUCCESSOR"].includes(record.type) && record.candidate_sha === candidateSha)?.payload?.base_sha;
+  const baseSha = boundBase ?? (() => {
     try { return git(repoRoot, ["merge-base", candidateSha, "origin/main"]); } catch { return parent; }
   })();
   const effectiveBaseSha = baseSha ?? candidateSha;
@@ -177,7 +178,7 @@ export function appendEvidence(repoRoot, specId, candidateSha, type, payload = {
   if (currentHead !== candidateSha) throw new Error(`Frozen candidate mismatch: current PR HEAD ${currentHead} != candidate ${candidateSha}`);
   if (git(repoRoot, ["status", "--porcelain", "--untracked-files=no"])) throw new Error("Tracked mutation is forbidden after candidate freeze");
   const records = readEvidenceLedger(repoRoot, specId);
-  const existingCandidate = records[0]?.candidate_sha;
+  const existingCandidate = candidateEvidence(repoRoot, specId)?.candidate_sha;
   if (existingCandidate && existingCandidate !== candidateSha) throw new Error(`Evidence ledger is already bound to candidate ${existingCandidate}`);
   const unsigned = {
     id: randomUUID(),
@@ -215,7 +216,31 @@ export function freezeCandidate(repoRoot, state, reviewTaskId, now) {
 export function candidateEvidence(repoRoot, specId) {
   const records = readEvidenceLedger(repoRoot, specId);
   if (!records.length) return null;
-  return { candidate_sha: records[0].candidate_sha, records };
+  const active = [...records].reverse().find((record) => ["FINAL_CANDIDATE_FROZEN", "CANDIDATE_SUCCESSOR"].includes(record.type));
+  return { candidate_sha: active?.candidate_sha ?? records[0].candidate_sha, base_sha: active?.payload?.base_sha ?? null, records };
+}
+
+export function recordCandidateSuccessor(repoRoot, specId, { predecessor_sha, successor_sha, base_sha, reason }) {
+  const currentHead = git(repoRoot, ["rev-parse", "HEAD"]);
+  if (!predecessor_sha || !successor_sha || !reason) throw new Error("Candidate successor requires predecessor, successor, and reason");
+  if (currentHead !== successor_sha) throw new Error(`Candidate successor HEAD mismatch: ${currentHead} != ${successor_sha}`);
+  if (base_sha && git(repoRoot, ["merge-base", "--is-ancestor", base_sha, successor_sha]) !== "") throw new Error("Candidate successor base is not an ancestor");
+  if (git(repoRoot, ["status", "--porcelain", "--untracked-files=no"])) throw new Error("Tracked mutation is forbidden while recording candidate successor");
+  const records = readEvidenceLedger(repoRoot, specId);
+  const active = candidateEvidence(repoRoot, specId);
+  if (!active || active.candidate_sha !== predecessor_sha) throw new Error(`Candidate successor predecessor mismatch: active ${active?.candidate_sha ?? "none"} != ${predecessor_sha}`);
+  const unsigned = {
+    id: randomUUID(),
+    timestamp: new Date().toISOString(),
+    type: "CANDIDATE_SUCCESSOR",
+    spec_id: specId,
+    candidate_sha: successor_sha,
+    previous_hash: records.at(-1)?.record_hash ?? null,
+    payload: { predecessor_sha, successor_sha, ...(base_sha ? { base_sha } : {}), reason },
+  };
+  const record = { ...unsigned, record_hash: digest(JSON.stringify(unsigned)) };
+  appendFileSync(evidenceLedgerPath(repoRoot, specId), `${JSON.stringify(record)}\n`, { mode: 0o600 });
+  return record;
 }
 
 function latest(records, type) {
