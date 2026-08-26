@@ -7,6 +7,7 @@ from api.config import settings
 from api.routes.listing_intake import router as listing_intake_router
 from api.routes.listing_screening import router as listing_screening_router
 from api.routes.listing_search import router as listing_search_router
+from api.routes.shortlist import router as shortlist_router
 
 app = FastAPI(title="Super SG Agent API", version="0.1.0")
 
@@ -21,6 +22,7 @@ app.add_middleware(
 app.include_router(listing_intake_router)
 app.include_router(listing_screening_router)
 app.include_router(listing_search_router)
+app.include_router(shortlist_router)
 
 
 @app.exception_handler(RequestValidationError)
