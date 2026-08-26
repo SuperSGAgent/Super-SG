@@ -1,10 +1,10 @@
 {
   "version": "0.3.0",
   "spec_id": "SPEC-012",
-  "lifecycle": "BUILDING",
+  "lifecycle": "REVIEW",
   "gate": null,
   "current_blocker": null,
-  "head_sha": "037765a6515cfbc2002fbd694af340d5dff1e97e",
+  "head_sha": "653952b84931b2bc7e8f723cd55bf414e0ef923a",
   "semantic_input_digest": "6ed22b57875aa865138c12e1e34ac0471f04c88de9a568f949ef8a84fc2ca00e",
   "contract_freeze": {
     "decision": "APPROVED",
@@ -22,10 +22,14 @@
       "tasks_hash": "252fb4c8447abeac00a36b433ee55e5744ae8bda283c74da35da54a0dec1fceb"
     }
   },
-  "evidence": {"integrated_tasks": [], "task_commits": {}, "validation": {}},
+  "evidence": {"integrated_tasks": ["BUILD-001", "BUILD-002", "QA-001"], "task_commits": {"BUILD-001": "44f88f6", "BUILD-002": "44f88f6", "QA-001": "326f1ae"}, "validation": {"backend_pytest": "134 passed", "backend_ruff": "PASS", "postgresql_integration": "PASS", "frontend_lint": "PASS", "frontend_typescript": "PASS", "frontend_build": "PASS", "frontend_contract_tests": "16 passed", "framework_validation": "PASS v0.3.14", "framework_tests": "92 passed", "framework_qualification": "44 passed", "git_diff_check": "PASS", "security_scan": "PASS", "provider_dispatches": "0"}},
   "provider_calls": {"Codex": 0, "Qwen": 0, "Grok": 0},
   "events": [
     {"type": "SPEC_INITIALIZED", "at": "2026-08-26T18:00:00+08:00"},
-    {"type": "HUMAN_CONTRACT_FREEZE", "actor": "Rookie Kuo", "authority": "Product Owner"}
+    {"type": "HUMAN_CONTRACT_FREEZE", "actor": "Rookie Kuo", "authority": "Product Owner"},
+    {"type": "TASK_INTEGRATED", "task": "BUILD-001", "provider": "codex", "head_sha": "44f88f6"},
+    {"type": "TASK_INTEGRATED", "task": "BUILD-002", "provider": "codex", "head_sha": "44f88f6"},
+    {"type": "TASK_INTEGRATED", "task": "QA-001", "provider": "local-verification", "head_sha": "326f1ae"},
+    {"type": "FINAL_CANDIDATE_PREPARED", "candidate_base_sha": "037765a6515cfbc2002fbd694af340d5dff1e97e", "preparation_head_sha": "326f1ae"}
   ]
 }
