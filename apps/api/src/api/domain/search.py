@@ -37,6 +37,7 @@ class SearchListing(SearchModel):
     is_active: bool
     is_latest_observation: bool
     title: str | None = None
+    property_address: str | None = None
     source_name: str
     source_url: str | None = None
     monthly_rent_sgd: Decimal | None = None

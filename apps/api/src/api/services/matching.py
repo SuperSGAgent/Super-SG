@@ -34,7 +34,11 @@ def process_matching_turn(session: Session, request: MatchingTurnRequest, provid
         raise ValueError("stale matching draft revision")
     extracted = provider.extract(request.message)
     by_name = {item.name: item for item in prior.requirements}
-    by_name.update({item.name: item for item in extracted})
+    for item in extracted:
+        previous = by_name.get(item.name)
+        if previous is not None and previous.value != item.value and previous.kind == "HARD" and item.kind == "HARD":
+            return MatchingTurnResponse(action="FOLLOW_UP", draft=prior, question=f"You gave two different hard values for {item.name}. Which one should I use?")
+        by_name[item.name] = item
     draft = MatchingDraft(conversation_id=request.conversation_id, revision=prior.revision + 1, requirements=tuple(by_name.values()))
     required = {item.name for item in draft.requirements}
     if "max_rent_sgd" not in required and "target_rent_sgd" not in required:
@@ -42,5 +46,7 @@ def process_matching_turn(session: Session, request: MatchingTurnRequest, provid
     if "target_location" not in required:
         return MatchingTurnResponse(action="FOLLOW_UP", draft=draft, question="Which Singapore area or neighbourhood should I search?")
     result = search_listings(session, ListingSearchRequest(criteria=_criteria(draft.requirements), limit=50))
-    matches = deterministic_rank(result.listings, draft.requirements)
+    location = next((item.value for item in draft.requirements if item.name == "target_location"), None)
+    listings = tuple(item for item in result.listings if not location or (item.property_address and str(location).casefold() in item.property_address.casefold()) or (item.title and str(location).casefold() in item.title.casefold()))
+    matches = deterministic_rank(listings, draft.requirements)
     return MatchingTurnResponse(action="MATCHES" if matches else "NO_MATCHES", draft=draft, matches=matches)

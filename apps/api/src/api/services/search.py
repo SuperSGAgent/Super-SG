@@ -45,6 +45,7 @@ def search_listings(session: Session, request: ListingSearchRequest) -> ListingS
                 is_active=listing.status in (None, "active"),
                 is_latest_observation=True,
                 title=observation.title,
+                property_address=listing.unit.property.address,
                 source_name=listing.source.name,
                 source_url=observation.listing_url or listing.source_url,
                 monthly_rent_sgd=observation.asking_rent,
