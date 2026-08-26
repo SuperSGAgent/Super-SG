@@ -199,10 +199,10 @@ export function appendEvidence(repoRoot, specId, candidateSha, type, payload = {
 export function freezeCandidate(repoRoot, state, reviewTaskId, now) {
   if (state.lifecycle !== "REVIEW") throw new Error("Final candidate can only freeze in REVIEW");
   const candidateSha = git(repoRoot, ["rev-parse", "HEAD"]);
-  const existing = readEvidenceLedger(repoRoot, state.spec_id);
-  if (existing.length) {
-    if (existing[0].candidate_sha !== candidateSha) throw new Error(`Existing candidate ${existing[0].candidate_sha} differs from HEAD ${candidateSha}`);
-    return { candidate_sha: candidateSha, ledger: existing };
+  const evidence = candidateEvidence(repoRoot, state.spec_id);
+  if (evidence) {
+    if (evidence.candidate_sha !== candidateSha) throw new Error(`Existing candidate ${evidence.candidate_sha} differs from HEAD ${candidateSha}`);
+    return { candidate_sha: candidateSha, ledger: evidence.records };
   }
   appendEvidence(repoRoot, state.spec_id, candidateSha, "FINAL_CANDIDATE_FROZEN", {
     lifecycle: state.lifecycle,
