@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -35,6 +35,7 @@ import type {
   StatusFilter,
 } from "@/lib/listing-types";
 import { loadSearchSession, type SearchSession } from "@/lib/search-api";
+import { addToShortlist, listShortlist, removeFromShortlist } from "@/lib/shortlist-api";
 
 const SORT_LABELS: Record<SortMode, string> = {
   recommended: "Recommended",
@@ -77,12 +78,14 @@ function ListingCard({
   evaluation,
   duplicateGroup,
   isShortlisted,
+  isShortlistPending,
   onToggleShortlist,
 }: {
   listing: MockListing;
   evaluation: ListingEvaluation;
   duplicateGroup?: DuplicateGroup;
   isShortlisted: boolean;
+  isShortlistPending: boolean;
   onToggleShortlist: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -126,6 +129,7 @@ function ListingCard({
             variant={isShortlisted ? "destructive" : "outline"}
             size="icon-sm"
             onClick={onToggleShortlist}
+            disabled={isShortlistPending}
             aria-label={isShortlisted ? `Remove ${listing.title} from shortlist` : `Shortlist ${listing.title}`}
             aria-pressed={isShortlisted}
           >
@@ -200,10 +204,21 @@ export function ListingResults() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [sortMode, setSortMode] = useState<SortMode>("recommended");
   const [shortlist, setShortlist] = useState<Set<string>>(new Set());
+  const [shortlistPending, setShortlistPending] = useState<Set<string>>(new Set());
+  const [shortlistError, setShortlistError] = useState<string | null>(null);
   const [searchSession] = useState<SearchSession | null>(() => (
     typeof window === "undefined" ? null : loadSearchSession()
   ));
   const isApiBacked = searchSession !== null;
+
+  useEffect(() => {
+    if (!isApiBacked) return;
+    let active = true;
+    listShortlist()
+      .then((items) => { if (active) setShortlist(new Set(items.map((item) => item.listingId))); })
+      .catch((cause: unknown) => { if (active) setShortlistError(cause instanceof Error ? cause.message : "Saved state could not be loaded."); });
+    return () => { active = false; };
+  }, [isApiBacked]);
 
   const sourceListings = searchSession?.listings ?? MOCK_LISTINGS;
   const sourceConstraints = searchSession?.constraints ?? MOCK_CONSTRAINTS;
@@ -264,13 +279,24 @@ export function ListingResults() {
     return sortListings(listings, allEvaluations, sortMode);
   }, [stateListings, allEvaluations, statusFilter, sortMode]);
 
-  function toggleShortlist(id: string) {
-    setShortlist((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  async function toggleShortlist(id: string) {
+    if (shortlistPending.has(id)) return;
+    const wasSaved = shortlist.has(id);
+    setShortlistError(null);
+    setShortlistPending((current) => new Set(current).add(id));
+    try {
+      if (wasSaved) await removeFromShortlist(id);
+      else await addToShortlist(id);
+      setShortlist((current) => {
+        const next = new Set(current);
+        if (wasSaved) next.delete(id); else next.add(id);
+        return next;
+      });
+    } catch (cause) {
+      setShortlistError(cause instanceof Error ? cause.message : "Saved state could not be updated.");
+    } finally {
+      setShortlistPending((current) => { const next = new Set(current); next.delete(id); return next; });
+    }
   }
 
   if (!isApiBacked && demoState === "loading") {
@@ -313,6 +339,8 @@ export function ListingResults() {
         title={isApiBacked ? "Search results" : "Mock search results"}
         description={isApiBacked ? "Results returned by the authenticated listing search and evaluated from normalized observations." : "Deterministic evaluation of mock rental listings against your requirements. Direct access is a development fallback."}
       />
+
+      {shortlistError && <div role="alert" className="mb-4 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{shortlistError}</div>}
 
       {!isApiBacked && <div className="mb-6 flex flex-wrap items-center gap-3">
         <label htmlFor="demo-state-select" className="text-sm font-medium">Demo state</label>
@@ -439,7 +467,8 @@ export function ListingResults() {
                     evaluation={evaluation}
                     duplicateGroup={group && group.listingIds.length > 1 ? group : undefined}
                     isShortlisted={shortlist.has(listing.id)}
-                    onToggleShortlist={() => toggleShortlist(listing.id)}
+                    isShortlistPending={shortlistPending.has(listing.id)}
+                    onToggleShortlist={() => void toggleShortlist(listing.id)}
                   />
                 );
               })}
