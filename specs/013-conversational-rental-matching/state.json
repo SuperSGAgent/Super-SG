@@ -1,0 +1,26 @@
+{
+  "version": "0.3.0",
+  "spec_id": "SPEC-013",
+  "lifecycle": "BUILDING",
+  "gate": null,
+  "current_blocker": null,
+  "head_sha": "d31acde5901bb077868be27e6c833c20af40494a",
+  "semantic_input_digest": "608bcef5258a914126896213b63257992375b871add3536b684e9fa3a8d929f5",
+  "contract_freeze": {
+    "decision": "APPROVED",
+    "actor": "Rookie Kuo",
+    "authority": "Product Owner",
+    "semantic_input_digest": "608bcef5258a914126896213b63257992375b871add3536b684e9fa3a8d929f5",
+    "manifest": {
+      "invariants": ["INV-001"],
+      "scenarios": ["SCN-001"],
+      "non_goals_present": true,
+      "plan_ready": true,
+      "executable_dag_present": true,
+      "spec_hash": "503f2e27300c3277f7d99304602bd1678dfb578db5c1508a7f5b28a5aa11937c",
+      "plan_hash": "0a574e922861a6785d53c7510f882b81e565be3758cc9afda73811a12322d831",
+      "tasks_hash": "a7c63ab8ed51cf8920b479057f822ab138f643d35e644c688edfc8835e7ffc09"
+    }
+  },
+  "evidence": {"integrated_tasks": [], "provider_calls": [], "provider_counters": {"Codex": 0, "Qwen": 0, "Grok": 0}}
+}

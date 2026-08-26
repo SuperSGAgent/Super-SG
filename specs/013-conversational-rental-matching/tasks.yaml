@@ -1,0 +1,62 @@
+version: 0.3.0
+readiness: BUILDING_READY
+feature: &feature
+  id: SPEC-013
+  branch: feature/SPEC-013-conversational-rental-matching
+  spec: specs/013-conversational-rental-matching/spec.md
+  plan: specs/013-conversational-rental-matching/plan.md
+tasks:
+  - id: BUILD-001
+    title: Implement validated matching service over existing requirement and screening domains
+    type: backend
+    feature: *feature
+    role: {primary: backend}
+    risk: R3
+    dependencies: []
+    execution: {mode: automated, timeout_minutes: 90, database_mutating: false}
+    scope:
+      allowed:
+        - apps/api/src/api/domain/matching.py
+        - apps/api/src/api/services/matching.py
+        - apps/api/src/api/providers/requirements.py
+        - apps/api/tests/test_matching.py
+      forbidden: [apps/web/**, supabase/**, .ai/**]
+    budget: {repair_attempts: 2}
+  - id: BUILD-002
+    title: Add authenticated matching conversation API and existing UI integration
+    type: fullstack
+    feature: *feature
+    role: {primary: fullstack}
+    risk: R3
+    dependencies: [BUILD-001]
+    execution: {mode: automated, timeout_minutes: 90, database_mutating: false}
+    scope:
+      allowed:
+        - apps/api/src/api/routes/matching_conversation.py
+        - apps/api/src/api/main.py
+        - apps/web/src/components/listing-conversation.tsx
+        - apps/web/src/lib/listing-conversation-api.ts
+        - apps/web/src/lib/spec013-matching.test.mjs
+        - apps/api/tests/test_matching_conversation_api.py
+      forbidden: [supabase/**, .ai/**]
+    budget: {repair_attempts: 2}
+  - id: QA-001
+    title: Validate real provider, database search, ranking, and UI path
+    type: qa
+    feature: *feature
+    role: {primary: qa}
+    risk: R2
+    dependencies: [BUILD-002]
+    execution: {mode: automated, timeout_minutes: 60, database_mutating: false}
+    scope: {allowed: [apps/api/tests/**, apps/web/src/lib/spec013-matching.test.mjs], forbidden: [supabase/**, .ai/**]}
+    budget: {repair_attempts: 1}
+  - id: REVIEW-001
+    title: Independently review conversational rental matching
+    type: review
+    feature: *feature
+    role: {primary: reviewer}
+    risk: R2
+    dependencies: [QA-001]
+    execution: {mode: human_gated, timeout_minutes: 45, database_mutating: false}
+    scope: {allowed: [specs/013-conversational-rental-matching/review.md], forbidden: [apps/**, supabase/**, .ai/**]}
+    budget: {repair_attempts: 0}
