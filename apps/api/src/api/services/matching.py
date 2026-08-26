@@ -16,7 +16,7 @@ from api.services.search import search_listings
 
 
 def _criteria(requirements: tuple[RentalRequirement, ...]) -> tuple[ScreeningCriterion, ...]:
-    mapped = {"max_rent_sgd": CriterionType.MAX_MONTHLY_RENT_SGD, "bedrooms": CriterionType.MIN_BEDROOMS, "bathrooms": CriterionType.MIN_BATHROOMS, "min_floor_area_sqft": CriterionType.MIN_FLOOR_AREA_SQFT}
+    mapped = {"max_rent_sgd": CriterionType.MAX_MONTHLY_RENT_SGD, "bedrooms": CriterionType.MIN_BEDROOMS, "bathrooms": CriterionType.MIN_BATHROOMS, "min_floor_area_sqft": CriterionType.MIN_FLOOR_AREA_SQFT, "furnished_status": CriterionType.ACCEPTED_FURNISHED_STATUSES}
     result = []
     for index, item in enumerate(requirements):
         criterion_type = mapped.get(item.name)
@@ -24,6 +24,7 @@ def _criteria(requirements: tuple[RentalRequirement, ...]) -> tuple[ScreeningCri
             continue
         target = item.value
         if item.name == "max_rent_sgd": target = target.get("maximum", target) if isinstance(target, dict) else target
+        if item.name == "furnished_status": target = [target]
         result.append(ScreeningCriterion(criterion_id=f"matching-{index}", kind=CriterionKind.HARD, type=criterion_type, target=target))
     return tuple(result)
 
@@ -36,7 +37,7 @@ def process_matching_turn(session: Session, request: MatchingTurnRequest, provid
     by_name = {item.name: item for item in prior.requirements}
     for item in extracted:
         previous = by_name.get(item.name)
-        if previous is not None and previous.value != item.value and previous.kind == "HARD" and item.kind == "HARD":
+        if previous is not None and previous.value != item.value and previous.kind == "HARD":
             return MatchingTurnResponse(action="FOLLOW_UP", draft=prior, question=f"You gave two different hard values for {item.name}. Which one should I use?")
         by_name[item.name] = item
     draft = MatchingDraft(conversation_id=request.conversation_id, revision=prior.revision + 1, requirements=tuple(by_name.values()))

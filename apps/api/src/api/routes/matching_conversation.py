@@ -25,6 +25,11 @@ def matching_conversation(request: MatchingTurnRequest, _principal: Annotated[Au
         return response
     except HTTPException:
         raise
+    except ValueError as exc:
+        if "stale matching draft revision" in str(exc):
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail={"code": "MATCHING.STALE_TURN"}) from exc
+        session.rollback()
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail={"code": "MATCHING.PROVIDER_OR_SEARCH_FAILED"}) from exc
     except Exception as exc:
         session.rollback()
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail={"code": "MATCHING.PROVIDER_OR_SEARCH_FAILED"}) from exc
