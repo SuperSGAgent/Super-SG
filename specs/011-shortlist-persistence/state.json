@@ -1,10 +1,10 @@
 {
   "version": "0.3.0",
   "spec_id": "SPEC-011",
-  "lifecycle": "REVIEW",
+  "lifecycle": "DONE",
   "gate": null,
   "current_blocker": null,
-  "head_sha": "1d1adf4338a9193e350b3aa79e16c2e0696d1195",
+  "head_sha": "c31234a6e467d5ed7ec83d444067382cd56845d3",
   "semantic_input_digest": "a5b59f7f7c1e2854e2c32b37ae6b820856d270ed0d7fb6fc213a8029e1beb91c",
   "contract_freeze": {
     "decision": "APPROVED",
@@ -55,7 +55,8 @@
       "BUILD-001A",
       "BUILD-001B",
       "BUILD-002",
-      "QA-001"
+      "QA-001",
+      "REVIEW-001"
     ],
     "task_commits": {
       "BUILD-001A": "4201800d9eb2fd54bf98ef091a6a8f8976517f19",
@@ -63,14 +64,22 @@
       "BUILD-002": "37d5115cd652724010e983023fa9e00bf1298e4e",
       "QA-001": "b7a9279132e7d6606ade382580ad11c45e1101df"
     },
-    "repair_commits": ["de70e7c", "f236c80", "5ab91c2", "1d1adf4"],
+    "repair_commits": [
+      "de70e7c",
+      "f236c80",
+      "5ab91c2",
+      "1d1adf4"
+    ],
     "qa_repair_report": "specs/011-shortlist-persistence/qa-repair-report.md",
-    "ci": {"head_sha": "1d1adf4338a9193e350b3aa79e16c2e0696d1195", "result": "PASS"},
+    "ci": {
+      "head_sha": "c31234a6e467d5ed7ec83d444067382cd56845d3",
+      "result": "PASS"
+    },
     "independent_review": {
       "task": "REVIEW-001",
       "provider": "grok",
       "result": "PASS",
-      "head_sha": "1d1adf4338a9193e350b3aa79e16c2e0696d1195",
+      "head_sha": "c31234a6e467d5ed7ec83d444067382cd56845d3",
       "reviewer_independence": "HISTORICAL_IMPLEMENTATION_EXCEPTION"
     }
   },
@@ -2601,7 +2610,9 @@
       "task": "REVIEW-001",
       "provider": "codex",
       "provider_dispatch": false,
-      "repair_commits": ["de70e7c"],
+      "repair_commits": [
+        "de70e7c"
+      ],
       "framework_separation_commit": "5ab91c2",
       "qa": "specs/011-shortlist-persistence/qa-repair-report.md",
       "results": {
@@ -2610,8 +2621,23 @@
         "frontend_build": "PASS",
         "framework_validate": "PASS"
       }
+    },
+    {
+      "id": "6a433876-6cf4-4629-a3c1-051aa51309fa",
+      "at": "2026-08-26T04:28:29.272Z",
+      "type": "HUMAN_GITHUB_MERGE_VERIFIED",
+      "from": "REVIEW",
+      "to": "DONE",
+      "merge_sha": "e67c67d22bcfb65f38433483d49a63a5a0482e21",
+      "actor": "GitHub merge actor"
     }
   ],
-  "merge": null,
+  "merge": {
+    "pr": 58,
+    "merge_sha": "e67c67d22bcfb65f38433483d49a63a5a0482e21",
+    "approved_head_sha": "c31234a6e467d5ed7ec83d444067382cd56845d3",
+    "actor": "GitHub merge actor",
+    "merged_at": "2026-08-26T04:24:07Z"
+  },
   "cleanup": []
 }
