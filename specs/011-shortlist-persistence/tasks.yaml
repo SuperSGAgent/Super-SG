@@ -119,7 +119,7 @@ tasks:
         - specs/010-rental-search-functional-integration/**
         - apps/api/**
         - external/**
-
+      
     budget:
       repair_attempts: 0
     gate:
@@ -154,7 +154,7 @@ tasks:
         - specs/009-**
         - specs/010-rental-search-functional-integration/**
         - external/**
-
+      
     budget:
       repair_attempts: 0
     gate:
@@ -180,7 +180,7 @@ tasks:
         - specs/011-shortlist-persistence/spec.md
         - specs/011-shortlist-persistence/plan.md
         - specs/011-shortlist-persistence/tasks.yaml
-
+      
     budget:
       repair_attempts: 0
     gate:
