@@ -22,6 +22,7 @@
       "tasks_hash": "5697a38badabd20fde7f3f65c9c5669abb916db076f42a5c875812188b6b863c"
     }
   },
+  "provider_calls": [],
   "evidence": {
     "integrated_tasks": ["BUILD-001", "BUILD-002", "QA-001"],
     "task_commits": {"BUILD-001": "0888ae4", "BUILD-002": "0888ae4", "QA-001": "0888ae4"},
