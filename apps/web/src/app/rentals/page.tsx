@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { RentalIntake } from "@/components/rental-intake";
+import { SuperConcierge } from "@/components/super-concierge";
 
 export const metadata: Metadata = { title: "Rentals" };
 
 export default function RentalsPage() {
-  return <RentalIntake />;
+  return <SuperConcierge />;
 }

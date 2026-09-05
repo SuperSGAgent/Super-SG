@@ -72,8 +72,8 @@ function evalCommute(
   listing: MockListing,
   constraint: RentalConstraint,
 ): ConstraintEval {
-  if (constraint.numericValue == null) {
-    return { kind: "commute", label: constraint.label, strength: constraint.strength, status: "missing", detail: "No commute constraint specified." };
+  if (constraint.numericValue == null || listing.commuteMinutes == null) {
+    return { kind: "commute", label: constraint.label, strength: constraint.strength, status: "missing", detail: "Verified commute time is not available for this listing." };
   }
   const pass = listing.commuteMinutes <= constraint.numericValue;
   return {
@@ -167,7 +167,7 @@ function evalMoveIn(
   };
 }
 
-const evaluators: Record<ConstraintKind, (listing: MockListing, constraint: RentalConstraint) => ConstraintEval> = {
+const evaluators: Partial<Record<ConstraintKind, (listing: MockListing, constraint: RentalConstraint) => ConstraintEval>> = {
   budget: evalBudget,
   bedrooms: evalBedrooms,
   area: evalArea,

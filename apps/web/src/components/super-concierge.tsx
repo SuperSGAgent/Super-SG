@@ -1,0 +1,56 @@
+"use client";
+
+import { useState } from "react";
+import { Bot, Home, LoaderCircle, Send, Upload } from "lucide-react";
+import { OwnerListingIntake } from "@/components/owner-listing-intake";
+import { PageHeader } from "@/components/page-header";
+import { RentalIntake } from "@/components/rental-intake";
+import { VoiceInputButton } from "@/components/voice-input-button";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { routeSuperIntent } from "@/lib/owner-api";
+
+type Mode = "find_home" | "list_property";
+
+export function SuperConcierge() {
+  const [mode, setMode] = useState<Mode | null>(null);
+  const [openingMessage, setOpeningMessage] = useState<string>();
+  const [input, setInput] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [reply, setReply] = useState("你好，我是 Super。你想找房，还是发布自己的房源？");
+  const [error, setError] = useState<string | null>(null);
+
+  function choose(nextMode: Mode, message?: string) {
+    setOpeningMessage(message);
+    setMode(nextMode);
+  }
+
+  async function routeMessage(rawMessage: string) {
+    const message = rawMessage.trim();
+    if (!message || busy) return;
+    setBusy(true); setError(null);
+    try {
+      const result = await routeSuperIntent(message);
+      if (result.intent === "unclear") setReply(`${result.reply}\n\n请明确告诉我：你是要找房，还是要发布房源？`);
+      else choose(result.intent, message);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Super 暂时无法响应。"); }
+    finally { setBusy(false); }
+  }
+
+  async function route() { await routeMessage(input); }
+
+  if (mode) return <>
+    <div className="mb-4 flex items-center justify-between gap-3"><p className="text-sm text-muted-foreground">当前任务：{mode === "find_home" ? "寻找房源" : "发布房源"}</p><Button variant="outline" size="sm" onClick={() => { setMode(null); setOpeningMessage(undefined); }}>切换任务</Button></div>
+    {mode === "find_home" ? <RentalIntake embedded initialUserMessage={openingMessage} /> : <OwnerListingIntake initialUserMessage={openingMessage} />}
+  </>;
+
+  return <>
+    <PageHeader eyebrow="Super concierge" title="一个入口，处理所有租房需求" description="直接告诉 Super 你要找房还是发布房源，它会自动进入对应流程。" />
+    <Card className="mx-auto max-w-3xl"><CardHeader><CardTitle className="flex items-center gap-2"><Bot className="size-5 text-primary" />Super</CardTitle><CardDescription>你的完整描述会原样带入后续对话，不需要重复输入。</CardDescription></CardHeader><CardContent className="space-y-5">
+      <div className="min-h-40 rounded-2xl bg-muted p-4 text-sm leading-6 whitespace-pre-wrap">{reply}</div>
+      <div className="grid gap-3 sm:grid-cols-2"><Button variant="outline" className="h-auto justify-start gap-3 p-4" onClick={() => choose("find_home")}><Home className="size-5" /><span className="text-left"><span className="block font-medium">我要找房</span><span className="text-xs text-muted-foreground">按预算、通勤和生活偏好匹配</span></span></Button><Button variant="outline" className="h-auto justify-start gap-3 p-4" onClick={() => choose("list_property")}><Upload className="size-5" /><span className="text-left"><span className="block font-medium">我要发布房源</span><span className="text-xs text-muted-foreground">通过聊天录入资料和媒体</span></span></Button></div>
+      {error && <p className="text-sm text-destructive">{error}</p>}
+      <div className="flex gap-2"><input value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void route(); }} placeholder="例如：我在 NUS 找合租 / 我有一间房要出租…" className="min-w-0 flex-1 rounded-xl border px-4 py-3 text-sm" /><VoiceInputButton disabled={busy} onError={setError} onTranscript={async (text) => { setInput(text); await routeMessage(text); }} /><Button onClick={() => void route()} disabled={busy || !input.trim()}>{busy ? <LoaderCircle className="animate-spin" /> : <Send />}</Button></div>
+    </CardContent></Card>
+  </>;
+}

@@ -105,7 +105,10 @@ class ListingSource(TimestampMixin, Base):
 class Listing(TimestampMixin, Base):
     __tablename__ = "listings"
     __table_args__ = (
-        CheckConstraint("listing_type = 'whole_unit'", name="ck_listings_listing_type"),
+        CheckConstraint(
+            "listing_type IN ('whole_unit','room')",
+            name="ck_listings_listing_type",
+        ),
         CheckConstraint(
             "status IS NULL OR status IN ('active','unavailable')",
             name="ck_listings_status",
@@ -251,6 +254,46 @@ class ListingObservation(Base):
     listing: Mapped[Listing] = relationship(back_populates="observations")
 
 
+class ListingMedia(Base):
+    __tablename__ = "listing_media"
+    __table_args__ = (
+        CheckConstraint(
+            "media_type IN ('image','video')", name="ck_listing_media_type"
+        ),
+        CheckConstraint("byte_size > 0", name="ck_listing_media_size"),
+        CheckConstraint(
+            "media_scope IN ('unit','development')", name="ck_listing_media_scope"
+        ),
+        Index("ix_listing_media_listing_id", "listing_id"),
+        Index("ix_listing_media_upload_session", "upload_session_id"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    listing_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("listings.id", ondelete="RESTRICT", onupdate="RESTRICT")
+    )
+    upload_session_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), nullable=False
+    )
+    uploader_user_id: Mapped[str] = mapped_column(Text, nullable=False)
+    media_type: Mapped[str] = mapped_column(Text, nullable=False)
+    content_type: Mapped[str] = mapped_column(Text, nullable=False)
+    original_filename: Mapped[str] = mapped_column(Text, nullable=False)
+    storage_backend: Mapped[str] = mapped_column(Text, nullable=False)
+    storage_bucket: Mapped[str] = mapped_column(Text, nullable=False)
+    storage_path: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    sha256: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    byte_size: Mapped[int] = mapped_column(Integer, nullable=False)
+    position: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    analysis: Mapped[str | None] = mapped_column(Text)
+    media_scope: Mapped[str] = mapped_column(Text, nullable=False, default="unit")
+    source_url: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
 class Shortlist(TimestampMixin, Base):
     __tablename__ = "shortlists"
     __table_args__ = (
@@ -260,9 +303,7 @@ class Shortlist(TimestampMixin, Base):
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
     )
-    user_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), nullable=False
-    )
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
     listing_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         nullable=False,

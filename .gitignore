@@ -5,9 +5,13 @@
 !.env.example
 node_modules/
 apps/web/.next/
+.next/
 apps/api/.venv/
 apps/api/.pytest_cache/
 apps/api/.ruff_cache/
+apps/api/.media/
+apps/api/reports/*.json
+!apps/api/reports/.gitkeep
 __pycache__/
 *.py[cod]
 supabase/.branches/
@@ -28,3 +32,6 @@ supabase/.temp/
 # Local Qwen authentication
 .qwen/.env
 .qwen/settings.json
+
+# Local review scratch artifacts
+SPEC-001-human-review.diff

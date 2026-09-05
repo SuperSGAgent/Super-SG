@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Building2, Heart, Home, Menu, Settings } from "lucide-react";
+import { Building2, Heart, Home, Menu, Search, Settings } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const navigation = [
   { label: "Home", href: "/", icon: Home },
   { label: "Rentals", href: "/rentals", icon: Building2 },
+  { label: "Browse listings", href: "/rentals/browse", icon: Search },
   { label: "Saved", href: "/saved", icon: Heart },
   { label: "Settings", href: "/settings", icon: Settings },
 ] as const;
@@ -31,7 +32,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <span className="sm:hidden" aria-label="Navigation below"><Menu className="size-5" aria-hidden="true" /></span>
     </header>
     <div className="mx-auto flex max-w-[1600px]">
-      <aside className="sticky top-16 hidden h-[calc(100dvh-4rem)] w-60 shrink-0 border-r bg-sidebar p-4 md:block"><NavLinks /><p className="absolute bottom-5 left-5 right-5 text-xs leading-5 text-muted-foreground">Demo surface only<br />No live rental data</p></aside>
+      <aside className="sticky top-16 hidden h-[calc(100dvh-4rem)] w-60 shrink-0 border-r bg-sidebar p-4 md:block"><NavLinks /><p className="absolute bottom-5 left-5 right-5 text-xs leading-5 text-muted-foreground">Local development environment<br />Verify listing details at source</p></aside>
       <main id="main-content" className="min-w-0 flex-1 px-4 py-6 sm:px-6 md:px-8 md:py-8"><div className="mx-auto max-w-6xl">{children}</div></main>
     </div>
     <div className="sticky bottom-0 z-20 border-t bg-card/95 pt-3 backdrop-blur md:hidden"><NavLinks mobile /></div>
