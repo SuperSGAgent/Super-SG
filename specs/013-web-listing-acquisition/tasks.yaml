@@ -49,7 +49,7 @@ tasks:
     gate: {human_required_on: [product_decision, architecture_conflict, provider_budget, integration_conflict]}
   - id: BUILD-003
     title: Integrate reviewed promotion with existing listing and media services
-    type: integration
+    type: backend
     feature: *feature
     role: {primary: backend}
     risk: R3
@@ -88,7 +88,7 @@ tasks:
     type: review
     feature: *feature
     role: {primary: reviewer}
-    risk: R3
+    risk: R2
     dependencies: [QA-001]
     execution: {mode: automated, timeout_minutes: 60, database_mutating: false}
     scope:

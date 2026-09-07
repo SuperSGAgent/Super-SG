@@ -5,13 +5,13 @@
   "gate": null,
   "current_blocker": null,
   "head_sha": "d31acde5901bb077868be27e6c833c20af40494a",
-  "semantic_input_digest": "b3b27238624f34d56df6ebec9b02a3d3b38c3b663abda7168497dc8ed198d6e9",
+  "semantic_input_digest": "9138f41799e464f22a5ecc97b0286b69034a98328d2085ee2a8a9c943c2d390f",
   "contract_freeze": {
     "decision": "APPROVED",
     "actor": "Rookie Kuo",
-    "authority": "Telegram direct approval message 3391",
-    "timestamp": "2026-09-07T13:31:15.860Z",
-    "semantic_input_digest": "b3b27238624f34d56df6ebec9b02a3d3b38c3b663abda7168497dc8ed198d6e9",
+    "authority": "Telegram direct approval and start-build message 3394",
+    "timestamp": "2026-09-07T13:37:22.630Z",
+    "semantic_input_digest": "9138f41799e464f22a5ecc97b0286b69034a98328d2085ee2a8a9c943c2d390f",
     "manifest": {
       "invariants": [
         "INV-001",
@@ -47,8 +47,8 @@
       "plan_ready": true,
       "executable_dag_present": true,
       "spec_hash": "084a711ecba58f6c95fa24b5b90dbf4e956d59c88d8ddfd0930b29dc8ac53519",
-      "plan_hash": "3a372f9e0ccba2b03d23e9097a4ebf4b571a9c49c27ca5a34f80b6d7d07b75ef",
-      "tasks_hash": "9779b4a87dc5b5420a84f1c7085a048b080c8441d644e8361b57efdbfefc5439"
+      "plan_hash": "2dc149cfe9858c477f89b2aebc0d8e201e6700a3732d5a757f83b68baa701ebf",
+      "tasks_hash": "111fe9a896df8217407e21812d2793a359d989f29e0e0d14513262496ea3a7d8"
     }
   },
   "evidence": {},
@@ -68,6 +68,38 @@
       "actor": "Rookie Kuo",
       "authority": "Telegram direct approval message 3391",
       "semantic_input_digest": "b3b27238624f34d56df6ebec9b02a3d3b38c3b663abda7168497dc8ed198d6e9"
+    },
+    {
+      "id": "4f16318a-3bb3-46c6-a7bd-aaa164db491a",
+      "at": "2026-09-07T13:36:06.286Z",
+      "type": "CONTRACT_REFREEZE_REQUIRED",
+      "reason": "Correct BUILD-003 task type enum from integration to backend; no semantic task change"
+    },
+    {
+      "id": "d2bade76-63d3-4631-8606-f511e7a665f3",
+      "at": "2026-09-07T13:36:06.289Z",
+      "type": "HUMAN_CONTRACT_FREEZE",
+      "from": "PLANNING",
+      "to": "BUILDING",
+      "actor": "Rookie Kuo",
+      "authority": "Telegram direct approval message 3394",
+      "semantic_input_digest": "6cf82da42fd3bf5078e50c35fbd0726971c44b6745415df4b81d46f24410fa12"
+    },
+    {
+      "id": "30c4ba40-8646-4ee9-add9-7363918d7a1d",
+      "at": "2026-09-07T13:37:22.627Z",
+      "type": "CONTRACT_REFREEZE_REQUIRED",
+      "reason": "Align REVIEW-001 per-task risk with the repository normal reviewer route; BUILD and QA remain R3"
+    },
+    {
+      "id": "bef7d0bc-5037-45b8-8bd1-ec549638dd95",
+      "at": "2026-09-07T13:37:22.630Z",
+      "type": "HUMAN_CONTRACT_FREEZE",
+      "from": "PLANNING",
+      "to": "BUILDING",
+      "actor": "Rookie Kuo",
+      "authority": "Telegram direct approval and start-build message 3394",
+      "semantic_input_digest": "9138f41799e464f22a5ecc97b0286b69034a98328d2085ee2a8a9c943c2d390f"
     }
   ],
   "merge": null,
