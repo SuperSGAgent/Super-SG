@@ -1,7 +1,7 @@
 {
   "version": "0.3.0",
   "spec_id": "SPEC-013",
-  "lifecycle": "BUILDING",
+  "lifecycle": "REVIEW",
   "gate": null,
   "current_blocker": null,
   "head_sha": "b600cf0c9e85e48cd491331ef444a48c15ba9556",
@@ -654,6 +654,14 @@
       "task": "QA-001",
       "provider": "codex",
       "head_sha": "b600cf0c9e85e48cd491331ef444a48c15ba9556"
+    },
+    {
+      "id": "bcaf2505-c4cf-4d33-8202-a98ba7c5a59c",
+      "at": "2026-09-07T15:26:32.762Z",
+      "type": "LIFECYCLE_TRANSITION",
+      "from": "BUILDING",
+      "to": "REVIEW",
+      "reason": "FINAL_CANDIDATE_PREPARED"
     }
   ],
   "merge": null,
