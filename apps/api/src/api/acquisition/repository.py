@@ -7,6 +7,10 @@ from sqlalchemy.orm import Session
 from api.acquisition.domain import ClaimedJob, JobParameters, SourceSnapshot
 
 
+class ReviewConflictError(RuntimeError):
+    pass
+
+
 class AcquisitionRepository:
     def __init__(self, session: Session) -> None:
         self.session = session
@@ -160,14 +164,98 @@ class AcquisitionRepository:
         """), {"revision": revision, "item": item_id, "material": bool(diff)})
         return item_id, True
 
-    def reject_item(self, item_id: str, revision_id: str, reviewer: str, reason: str) -> bool:
+    def reject_item(self, item_id: str, revision_id: str | None, reviewer: str, reason: str) -> bool:
         result = self.session.execute(text("""
             WITH changed AS (
               UPDATE acquisition_items SET review_status='rejected', updated_at=now()
+              WHERE id=CAST(:item AS uuid)
+                AND (:revision IS NULL OR latest_revision_id=CAST(:revision AS uuid))
+                AND review_status='pending_review' RETURNING id,latest_revision_id
+            )
+            INSERT INTO acquisition_review_decisions(item_id,revision_id,decision,reviewer_subject,reason)
+            SELECT id,latest_revision_id,'rejected',:reviewer,:reason FROM changed RETURNING id
+        """), {"item": item_id, "revision": revision_id, "reviewer": reviewer, "reason": reason}).scalar_one_or_none()
+        return result is not None
+
+    def review_candidate(self, item_id: str, revision_id: str | None = None) -> dict[str, Any]:
+        """Lock and return exactly the latest pending revision without contact data."""
+        row = self.session.execute(text("""
+            SELECT i.id::text AS item_id, i.external_id, i.latest_revision_id::text AS revision_id,
+                   i.source_url, s.allowed_domain, r.observed_at, r.parsed_payload,
+                   ls.id::text AS listing_source_id
+            FROM acquisition_items i
+            JOIN acquisition_sources s ON s.id=i.source_id
+            JOIN acquisition_revisions r ON r.id=i.latest_revision_id
+            LEFT JOIN listing_sources ls
+              ON ls.source_type='property_portal'
+             AND lower(ls.platform)=lower(s.allowed_domain)
+            WHERE i.id=CAST(:item AS uuid) AND i.review_status='pending_review'
+              AND (:revision IS NULL OR i.latest_revision_id=CAST(:revision AS uuid))
+            FOR UPDATE OF i
+        """), {"item": item_id, "revision": revision_id}).mappings().one_or_none()
+        if row is None:
+            raise ReviewConflictError("item is not pending at the requested revision")
+        result = dict(row)
+        if result["listing_source_id"] is None:
+            raise LookupError("approved core listing source is not configured")
+        result["media"] = [dict(media) for media in self.session.execute(text("""
+            SELECT id::text, source_url, position, bucket, object_path, sha256,
+                   byte_size, mime_type, status
+            FROM acquisition_media WHERE revision_id=CAST(:revision AS uuid)
+            ORDER BY position, id
+        """), {"revision": result["revision_id"]}).mappings()]
+        return result
+
+    def record_promotion(
+        self,
+        *,
+        candidate: dict[str, Any],
+        reviewer: str,
+        decision: str,
+        promotion_result: dict[str, Any],
+        reason: str | None = None,
+    ) -> None:
+        import json
+        result = self.session.execute(text("""
+            WITH changed AS (
+              UPDATE acquisition_items SET review_status=:decision, updated_at=now()
               WHERE id=CAST(:item AS uuid) AND latest_revision_id=CAST(:revision AS uuid)
                 AND review_status='pending_review' RETURNING id
             )
-            INSERT INTO acquisition_review_decisions(item_id,revision_id,decision,reviewer_subject,reason)
-            SELECT id,CAST(:revision AS uuid),'rejected',:reviewer,:reason FROM changed RETURNING id
-        """), {"item": item_id, "revision": revision_id, "reviewer": reviewer, "reason": reason}).scalar_one_or_none()
+            INSERT INTO acquisition_review_decisions
+              (item_id,revision_id,decision,reviewer_subject,reason,promotion_result)
+            SELECT id,CAST(:revision AS uuid),:decision,:reviewer,:reason,CAST(:result AS jsonb)
+            FROM changed RETURNING id
+        """), {
+            "item": candidate["item_id"], "revision": candidate["revision_id"],
+            "decision": decision, "reviewer": reviewer, "reason": reason,
+            "result": json.dumps(promotion_result, default=str),
+        }).scalar_one_or_none()
+        if result is None:
+            raise ReviewConflictError("review state changed during promotion")
+
+    def mark_media_promoted(self, revision_id: str) -> None:
+        self.session.execute(text("""
+            UPDATE acquisition_media SET status='promoted'
+            WHERE revision_id=CAST(:revision AS uuid) AND status='staged'
+        """), {"revision": revision_id})
+
+    def record_import_failure(self, item_id: str, reviewer: str, detail: str) -> bool:
+        import json
+        result = self.session.execute(text("""
+            WITH changed AS (
+              UPDATE acquisition_items SET review_status='import_failed', updated_at=now()
+              WHERE id=CAST(:item AS uuid) AND review_status='pending_review'
+              RETURNING id,latest_revision_id
+            )
+            INSERT INTO acquisition_review_decisions
+              (item_id,revision_id,decision,reviewer_subject,reason,promotion_result)
+            SELECT id,latest_revision_id,'import_failed',:reviewer,:reason,CAST(:result AS jsonb)
+            FROM changed RETURNING id
+        """), {
+            "item": item_id,
+            "reviewer": reviewer,
+            "reason": detail[:1000],
+            "result": json.dumps({"error": detail[:1000]}),
+        }).scalar_one_or_none()
         return result is not None

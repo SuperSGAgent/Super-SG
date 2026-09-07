@@ -3,12 +3,21 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from api.acquisition.adapters.shichengzufang import ShichengzufangAdapter
-from api.acquisition.repository import AcquisitionRepository
-from api.acquisition.schemas import BulkRejectCommand, JobControl, JobCreate, RejectCommand, SourceCreate
+from api.acquisition.repository import AcquisitionRepository, ReviewConflictError
+from api.acquisition.schemas import (
+    ApproveCommand,
+    BulkApproveCommand,
+    BulkRejectCommand,
+    JobControl,
+    JobCreate,
+    RejectCommand,
+    SourceCreate,
+)
+from api.acquisition.service import PromotionService
 from api.persistence.session import SessionFactory
 from api.security.auth import AuthenticatedPrincipal, authorize_listing_acquisition, authorize_listing_review
 
-router = APIRouter(prefix="/admin/acquisition", tags=["admin-acquisition"])
+router = APIRouter(prefix="/api/v1/acquisition", tags=["admin-acquisition"])
 
 
 def _repository():
@@ -65,6 +74,34 @@ def reject_item(item_id: str, command: RejectCommand, principal: Reviewer, repos
     if not repository.reject_item(item_id, command.revision_id, principal.subject, command.reason):
         raise HTTPException(status_code=409, detail={"code": "ACQUISITION.REVIEW_CONFLICT"})
     return {"status": "rejected"}
+
+
+@router.post("/items/{item_id}/approve")
+def approve_item(item_id: str, command: ApproveCommand, principal: Reviewer, repository: Repo) -> dict[str, object]:
+    try:
+        with repository.session.begin_nested():
+            return PromotionService(repository).approve(item_id, principal.subject, command.revision_id)
+    except ReviewConflictError as exc:
+        raise HTTPException(status_code=409, detail={"code": "ACQUISITION.REVIEW_CONFLICT"}) from exc
+    except Exception as exc:
+        repository.record_import_failure(item_id, principal.subject, str(exc))
+        return {"item_id": item_id, "status": "import_failed", "error": str(exc)}
+
+
+@router.post("/items/bulk-approve")
+def bulk_approve(command: BulkApproveCommand, principal: Reviewer, repository: Repo) -> list[dict[str, object]]:
+    results = []
+    for item_id in command.item_ids:
+        try:
+            with repository.session.begin_nested():
+                result = PromotionService(repository).approve(item_id, principal.subject)
+            results.append(result)
+        except ReviewConflictError:
+            results.append({"item_id": item_id, "status": "conflict"})
+        except Exception as exc:
+            repository.record_import_failure(item_id, principal.subject, str(exc))
+            results.append({"item_id": item_id, "status": "import_failed", "error": str(exc)})
+    return results
 
 
 @router.post("/items/bulk-reject")

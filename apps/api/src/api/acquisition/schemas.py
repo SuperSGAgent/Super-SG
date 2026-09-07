@@ -25,8 +25,16 @@ class JobControl(BaseModel):
 
 
 class RejectCommand(BaseModel):
-    revision_id: str
+    revision_id: str | None = None
     reason: str = Field(min_length=1, max_length=1000)
+
+
+class ApproveCommand(BaseModel):
+    revision_id: str | None = None
+
+
+class BulkApproveCommand(BaseModel):
+    item_ids: list[str] = Field(min_length=1, max_length=100)
 
 
 class BulkRejectCommand(BaseModel):
@@ -34,6 +42,6 @@ class BulkRejectCommand(BaseModel):
     item_ids: list[str]
 
     def pairs(self) -> list[tuple[str, RejectCommand]]:
-        if len(self.item_ids) != len(self.items) or len(self.items) > 100:
+        if not self.items or len(self.item_ids) != len(self.items) or len(self.items) > 100:
             raise ValueError("bulk review must contain 1-100 aligned items")
         return list(zip(self.item_ids, self.items, strict=True))

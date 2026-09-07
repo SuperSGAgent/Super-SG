@@ -127,10 +127,15 @@ export async function controlAcquisitionJob(jobId: string, action: "pause" | "re
   return request(`/jobs/${encodeURIComponent(jobId)}/${action}`, { method: "POST" });
 }
 export async function listJobEvents(jobId: string): Promise<JobEvent[]> { return items(await request<ListResponse<JobEvent>>(`/jobs/${encodeURIComponent(jobId)}/events`)); }
-export async function listReviewItems(status: ReviewStatus = "pending_review"): Promise<ReviewItem[]> { return items(await request<ListResponse<ReviewItem>>(`/review-items?status=${encodeURIComponent(status)}`)); }
-export async function getReviewItem(itemId: string): Promise<ReviewItem> { return request(`/review-items/${encodeURIComponent(itemId)}`); }
+export async function listReviewItems(status: ReviewStatus = "pending_review"): Promise<ReviewItem[]> { return items(await request<ListResponse<ReviewItem>>(`/items?review_status=${encodeURIComponent(status)}`)); }
+export async function getReviewItem(itemId: string): Promise<ReviewItem> {
+  const matches = await listReviewItems();
+  const item = matches.find((candidate) => candidate.id === itemId);
+  if (!item) throw new Error("Review item is no longer pending.");
+  return item;
+}
 export async function decideReviewItem(itemId: string, decision: "approve" | "reject", reason?: string): Promise<ReviewDecisionResult> {
-  return request(`/review-items/${encodeURIComponent(itemId)}/${decision}`, { method: "POST", body: JSON.stringify({ reason: reason || null }) });
+  return request(`/items/${encodeURIComponent(itemId)}/${decision}`, { method: "POST", body: JSON.stringify(decision === "reject" ? { reason: reason || "" } : {}) });
 }
 export async function decideReviewItems(itemIds: string[], decision: "approve" | "reject", reason?: string): Promise<ReviewDecisionResult[]> {
   if (itemIds.length === 0) return [];

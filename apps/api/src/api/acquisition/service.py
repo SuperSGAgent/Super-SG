@@ -8,6 +8,15 @@ from api.acquisition.domain import AcquisitionError, ClaimedJob, material_diff
 from api.acquisition.executors import Executor
 from api.acquisition.repository import AcquisitionRepository
 from api.acquisition.storage import ObjectStorage
+from api.domain.normalization import (
+    NormalizeListingRequest,
+    OverallOutcome,
+    RawArea,
+    RawListingFields,
+    RawRent,
+)
+from api.services.listings import promote_listing_media
+from api.services.normalization import normalize_single_listing
 
 
 class AcquisitionRunner:
@@ -69,3 +78,78 @@ def failure_status(error: AcquisitionError) -> str:
     if error.code in {"TRANSPORT.AUTH_OR_VERIFICATION", "ADAPTER.REQUIRED_FIELD_MISSING", "WORKER.LEASE_EXPIRED"}:
         return "paused"
     return "retryable" if error.retryable else "failed"
+
+
+class PromotionService:
+    """The sole reviewed boundary from isolated acquisition data to core listings."""
+
+    def __init__(self, repository: AcquisitionRepository) -> None:
+        self.repository = repository
+
+    def approve(
+        self, item_id: str, reviewer: str, revision_id: str | None = None
+    ) -> dict[str, object]:
+        candidate = self.repository.review_candidate(item_id, revision_id)
+        payload = candidate["parsed_payload"]
+        request = NormalizeListingRequest(
+            source_id=candidate["listing_source_id"],
+            source_provenance="approved",
+            external_listing_id=candidate["external_id"],
+            observed_at=candidate["observed_at"],
+            fields=RawListingFields(
+                property_address=payload.get("address"),
+                monthly_rent_sgd=(
+                    RawRent(
+                        amount=payload.get("asking_rent"),
+                        currency=payload.get("currency"),
+                        period="monthly",
+                    )
+                    if payload.get("asking_rent") is not None
+                    else None
+                ),
+                bedrooms=payload.get("bedrooms"),
+                bathrooms=payload.get("bathrooms"),
+                floor_area_sqft=(
+                    RawArea(value=payload.get("area_sqft"), unit="sq ft")
+                    if payload.get("area_sqft") is not None
+                    else None
+                ),
+                availability_date=payload.get("available_from"),
+                listing_url=candidate["source_url"],
+                title=payload.get("title"),
+                description=payload.get("description"),
+            ),
+        )
+        normalized = normalize_single_listing(self.repository.session, request)
+        if (
+            normalized.outcome != OverallOutcome.RECORDED
+            or normalized.identity.listing_id is None
+        ):
+            codes = [issue.code for issue in normalized.request_issues] + [
+                issue.code for issue in normalized.normalization.issues
+            ]
+            raise ValueError(
+                "normalization rejected acquisition revision: " + ", ".join(codes)
+            )
+        media = promote_listing_media(
+            self.repository.session,
+            normalized.identity.listing_id,
+            candidate["media"],
+        )
+        result = {
+            "listing_id": str(normalized.identity.listing_id),
+            "observation_id": str(normalized.observation_id),
+            "media": media,
+        }
+        self.repository.mark_media_promoted(candidate["revision_id"])
+        self.repository.record_promotion(
+            candidate=candidate,
+            reviewer=reviewer,
+            decision="approved",
+            promotion_result=result,
+        )
+        return {
+            "item_id": item_id,
+            "status": "approved",
+            "promotion_listing_id": result["listing_id"],
+        }
