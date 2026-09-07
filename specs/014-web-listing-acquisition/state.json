@@ -4,7 +4,7 @@
   "lifecycle": "BUILDING",
   "gate": null,
   "current_blocker": null,
-  "head_sha": "ae935709e77b2f5fa494414e637edc446b907ad8",
+  "head_sha": "bcd435e2a532c83ff4fdbe048b07ced144f4933c",
   "semantic_input_digest": "6228f42bd69673b67818fc14af8780ff6969fbe767ca04dd90dcd98052afc15c",
   "contract_freeze": {
     "decision": "APPROVED",
@@ -57,14 +57,16 @@
       "BUILD-002",
       "BUILD-003",
       "QA-001",
-      "REPAIR-001"
+      "REPAIR-001",
+      "REPAIR-002"
     ],
     "task_commits": {
       "BUILD-001": "c1d130d2bfb94764b3ac6d32285519093cc8a34b",
       "BUILD-002": "62c2882d495cfe73640c36639e91088ba720a3c8",
       "BUILD-003": "ee1f67124c1ce0284dcf6399a0ada9a01bd815e8",
       "QA-001": "b600cf0c9e85e48cd491331ef444a48c15ba9556",
-      "REPAIR-001": "ae935709e77b2f5fa494414e637edc446b907ad8"
+      "REPAIR-001": "ae935709e77b2f5fa494414e637edc446b907ad8",
+      "REPAIR-002": "bcd435e2a532c83ff4fdbe048b07ced144f4933c"
     }
   },
   "provider_calls": [
@@ -337,6 +339,40 @@
       "spec_id": "SPEC-014",
       "task": "REPAIR-001",
       "role": "backend",
+      "provider": "codex",
+      "purpose": "implementation result",
+      "attempt": 0,
+      "semantic_input_hash": "6228f42bd69673b67818fc14af8780ff6969fbe767ca04dd90dcd98052afc15c",
+      "billable_dispatch": false,
+      "transport": "PASS",
+      "parse": "NOT_APPLICABLE",
+      "accepted_result": "INTEGRATED"
+    },
+    {
+      "call_id": "b3e13099-2ed2-4cd3-aad2-1a1ead898266",
+      "timestamp": "2026-09-07T15:52:19.986Z",
+      "spec_id": "SPEC-014",
+      "task": "REPAIR-002",
+      "role": "frontend",
+      "provider": "codex",
+      "purpose": "implementation",
+      "attempt": 0,
+      "semantic_input_hash": "6228f42bd69673b67818fc14af8780ff6969fbe767ca04dd90dcd98052afc15c",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING",
+      "runtime_qualification": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "call_id": "af4a7887-aaa3-483e-8755-f864a66190b1",
+      "timestamp": "2026-09-07T16:04:37.316Z",
+      "spec_id": "SPEC-014",
+      "task": "REPAIR-002",
+      "role": "frontend",
       "provider": "codex",
       "purpose": "implementation result",
       "attempt": 0,
@@ -778,6 +814,33 @@
       "task": "REPAIR-001",
       "provider": "codex",
       "head_sha": "ae935709e77b2f5fa494414e637edc446b907ad8"
+    },
+    {
+      "id": "e90db470-f046-46bc-a5aa-a7d4dffc74df",
+      "at": "2026-09-07T15:52:19.986Z",
+      "type": "PROVIDER_RUNTIME_QUALIFIED",
+      "task": "REPAIR-002",
+      "provider": "codex",
+      "telemetry": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "id": "8b12b434-73ce-4f4f-8584-08c28e72f566",
+      "at": "2026-09-07T15:52:19.986Z",
+      "type": "TASK_DISPATCHED",
+      "task": "REPAIR-002",
+      "provider": "codex",
+      "attempt": 0
+    },
+    {
+      "id": "a6b6f29c-5ff5-4b13-a591-17f620ef22e0",
+      "at": "2026-09-07T16:04:37.316Z",
+      "type": "TASK_INTEGRATED",
+      "task": "REPAIR-002",
+      "provider": "codex",
+      "head_sha": "bcd435e2a532c83ff4fdbe048b07ced144f4933c"
     }
   ],
   "merge": null,
