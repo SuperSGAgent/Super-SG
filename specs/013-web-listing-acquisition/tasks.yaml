@@ -71,7 +71,7 @@ tasks:
     budget: {repair_attempts: 1}
     gate: {human_required_on: [product_decision, architecture_conflict, provider_budget, integration_conflict]}
   - id: QA-001
-    title: Complete and validate acquisition acceptance coverage and regressions
+    title: Add the frozen acquisition acceptance matrix and validate regressions
     type: qa
     feature: *feature
     role: {primary: qa}
@@ -80,6 +80,7 @@ tasks:
     execution: {mode: automated, timeout_minutes: 120, database_mutating: true}
     scope:
       allowed: [apps/api/tests/**, apps/web/src/**, specs/013-web-listing-acquisition/**]
+      generated: [apps/api/tests/test_acquisition_acceptance.py]
       forbidden: [.ai/**, specs/001-012/**, apps/web/.env.local]
     budget: {repair_attempts: 1}
     gate: {human_required_on: [integration_conflict, provider_budget]}
