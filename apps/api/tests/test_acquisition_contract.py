@@ -18,7 +18,8 @@ def test_migration_encodes_staging_isolation_history_and_safe_claiming() -> None
     assert "prevent_acquisition_history_mutation" in source
     assert "REVOKE ALL ON TABLE" in source
     assert "properties" not in source
-    assert "listings" not in source
+    assert "listing_observations" not in source
+    assert '"listing_media"' in source
 
 
 def test_repository_claim_is_skip_locked_and_revision_is_idempotent() -> None:

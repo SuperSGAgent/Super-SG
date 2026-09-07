@@ -14,8 +14,15 @@ from api.acquisition.schemas import (
     SourceCreate,
 )
 from api.acquisition.service import PromotionService
+from api.config import settings
 from api.persistence.session import SessionFactory
-from api.security.auth import AuthenticatedPrincipal, authorize_listing_acquisition, authorize_listing_review
+from api.security.auth import (
+    AuthenticatedPrincipal,
+    _permissions,
+    authorize_listing_acquisition,
+    authorize_listing_review,
+    verify_access_token,
+)
 
 router = APIRouter(prefix="/api/v1/acquisition", tags=["admin-acquisition"])
 
@@ -28,6 +35,23 @@ def _repository():
 Repo = Annotated[AcquisitionRepository, Depends(_repository)]
 Acquirer = Annotated[AuthenticatedPrincipal, Depends(authorize_listing_acquisition)]
 Reviewer = Annotated[AuthenticatedPrincipal, Depends(authorize_listing_review)]
+
+
+def authorize_acquisition_read(
+    principal: Annotated[AuthenticatedPrincipal, Depends(verify_access_token)],
+) -> AuthenticatedPrincipal:
+    allowed = {
+        settings.LISTING_ACQUIRE_PERMISSION.strip(),
+        settings.LISTING_REVIEW_PERMISSION.strip(),
+    }
+    if not (_permissions(principal.claims) & (allowed - {""})):
+        raise HTTPException(
+            status_code=403, detail={"code": "AUTH.ACQUISITION_READ_FORBIDDEN"}
+        )
+    return principal
+
+
+Reader = Annotated[AuthenticatedPrincipal, Depends(authorize_acquisition_read)]
 
 
 @router.get("/sources")
@@ -65,7 +89,7 @@ def control_job(job_id: str, command: JobControl, _principal: Acquirer, reposito
 
 
 @router.get("/items")
-def list_items(_principal: Acquirer, repository: Repo, review_status: str | None = None, limit: int = Query(100, ge=1, le=200)) -> list[dict[str, Any]]:
+def list_items(_principal: Reader, repository: Repo, review_status: str | None = None, limit: int = Query(100, ge=1, le=200)) -> list[dict[str, Any]]:
     return repository.list_items(status=review_status, limit=limit)
 
 

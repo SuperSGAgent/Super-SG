@@ -41,7 +41,10 @@ def _rejected(
 
 
 def normalize_single_listing(
-    session: Session, request: NormalizeListingRequest
+    session: Session,
+    request: NormalizeListingRequest,
+    *,
+    evidence: dict[str, Any] | None = None,
 ) -> NormalizeListingResult:
     """Normalize and atomically stage exactly one canonical listing observation.
 
@@ -175,6 +178,7 @@ def normalize_single_listing(
             normalization_rule_set_version=normalization.rule_set_version,
             source_provenance=request.source_provenance,
             normalization_metadata=metadata,
+            **(evidence or {}),
         ),
     )
     return NormalizeListingResult(

@@ -46,10 +46,25 @@ class AcquisitionRepository:
     def list_items(self, *, status: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
         rows = self.session.execute(text("""
             SELECT i.id::text, i.source_id::text, i.external_id, i.source_url, i.latest_revision_id::text,
-                   i.review_status, i.consecutive_missing_runs, i.created_at, i.updated_at,
-                   r.parsed_payload, r.material_diff, r.observed_at,
-                   (SELECT count(*) FROM acquisition_media m WHERE m.revision_id = r.id) AS media_count
-            FROM acquisition_items i LEFT JOIN acquisition_revisions r ON r.id = i.latest_revision_id
+                   i.review_status, i.review_reason, i.consecutive_missing_runs,
+                   i.created_at, i.updated_at, r.parsed_payload, r.material_diff, r.observed_at,
+                   r.raw_bucket, r.raw_path, r.raw_sha256, r.raw_byte_size,
+                   r.raw_content_type, r.parser_version, r.ai_payload,
+                   COALESCE((SELECT jsonb_agg(jsonb_build_object(
+                     'id',m.id::text,'source_url',m.source_url,'position',m.position,
+                     'bucket',m.bucket,'object_path',m.object_path,'sha256',m.sha256,
+                     'byte_size',m.byte_size,'mime_type',m.mime_type,'status',m.status)
+                     ORDER BY m.position,m.id) FROM acquisition_media m
+                     WHERE m.revision_id=r.id), '[]'::jsonb) AS media,
+                   COALESCE((SELECT jsonb_agg(jsonb_build_object(
+                     'listing_id',l.id::text,'kind','source_external_id'))
+                     FROM listing_sources ls JOIN listings l ON l.source_id=ls.id
+                     WHERE ls.source_type='property_portal'
+                       AND lower(ls.platform)=lower(s.allowed_domain)
+                       AND l.external_listing_id=i.external_id), '[]'::jsonb) AS duplicate_hints
+            FROM acquisition_items i
+            JOIN acquisition_sources s ON s.id=i.source_id
+            LEFT JOIN acquisition_revisions r ON r.id = i.latest_revision_id
             WHERE (:status IS NULL OR i.review_status = :status)
             ORDER BY i.updated_at DESC, i.id LIMIT :limit
         """), {"status": status, "limit": limit}).mappings()
@@ -87,6 +102,8 @@ class AcquisitionRepository:
         return result.rowcount == 1
 
     def transition(self, job_id: str, worker_id: str, status: str, *, code: str | None = None, detail: str | None = None) -> None:
+        if status == "completed":
+            self._record_comparable_run_omissions(job_id)
         completed = datetime.now(UTC) if status == "completed" else None
         result = self.session.execute(text("""
             UPDATE acquisition_jobs SET status=:status, last_error_code=:code, last_error_detail=:detail,
@@ -96,6 +113,45 @@ class AcquisitionRepository:
         if result.rowcount != 1:
             raise RuntimeError("job lease was lost")
         self.add_event(job_id, f"job.{status}", {"code": code, "detail": detail})
+
+    def _record_comparable_run_omissions(self, job_id: str) -> None:
+        """Create review work only after two comparable completed-run omissions."""
+        result = self.session.execute(text("""
+            WITH current_job AS (
+              SELECT id,source_id,source_snapshot,parameters,created_at
+              FROM acquisition_jobs WHERE id=CAST(:job AS uuid)
+            ), comparable AS (
+              SELECT prior.id FROM acquisition_jobs prior,current_job current
+              WHERE prior.source_id=current.source_id AND prior.status='completed'
+                AND prior.source_snapshot=current.source_snapshot
+                AND prior.parameters=current.parameters
+                AND prior.created_at < current.created_at
+              ORDER BY prior.created_at DESC,prior.id DESC LIMIT 1
+            )
+            UPDATE acquisition_items item SET
+              consecutive_missing_runs=item.consecutive_missing_runs+1,
+              review_status=CASE
+                WHEN item.consecutive_missing_runs+1 >= 2
+                  AND item.review_status='approved' THEN 'pending_review'
+                ELSE item.review_status END,
+              review_reason=CASE
+                WHEN item.consecutive_missing_runs+1 >= 2
+                  AND item.review_status='approved' THEN 'suspected_unavailable'
+                ELSE item.review_reason END,
+              updated_at=now()
+            FROM current_job
+            WHERE EXISTS (SELECT 1 FROM comparable)
+              AND item.source_id=current_job.source_id
+              AND item.last_seen_job_id<>current_job.id
+        """), {"job": job_id})
+        if result.rowcount:
+            self.add_event(job_id, "items.omitted", {"count": result.rowcount})
+
+    def commit(self) -> None:
+        self.session.commit()
+
+    def rollback(self) -> None:
+        self.session.rollback()
 
     def control_job(self, job_id: str, action: str) -> bool:
         mapping = {"pause": ("paused", ("queued", "running", "retryable")), "resume": ("queued", ("paused",)), "cancel": ("cancelled", ("queued", "running", "paused", "retryable"))}
@@ -137,7 +193,12 @@ class AcquisitionRepository:
             INSERT INTO acquisition_items(source_id,external_id,source_url,last_seen_job_id)
             VALUES (CAST(:source AS uuid),:external,:url,CAST(:job AS uuid))
             ON CONFLICT (source_id,external_id) DO UPDATE SET source_url=EXCLUDED.source_url,
-              last_seen_job_id=EXCLUDED.last_seen_job_id, consecutive_missing_runs=0, updated_at=now()
+              last_seen_job_id=EXCLUDED.last_seen_job_id, consecutive_missing_runs=0,
+              review_status=CASE WHEN acquisition_items.review_reason='suspected_unavailable'
+                THEN 'approved' ELSE acquisition_items.review_status END,
+              review_reason=CASE WHEN acquisition_items.review_reason='suspected_unavailable'
+                THEN NULL ELSE acquisition_items.review_reason END,
+              updated_at=now()
             RETURNING id::text
         """), {"source": source_id, "external": external_id, "url": source_url, "job": job_id}).scalar_one()
         revision = self.session.execute(text("""
@@ -160,6 +221,7 @@ class AcquisitionRepository:
         self.session.execute(text("""
             UPDATE acquisition_items SET latest_revision_id=CAST(:revision AS uuid),
               review_status=CASE WHEN CAST(:material AS boolean) THEN 'pending_review' ELSE review_status END,
+              review_reason=CASE WHEN CAST(:material AS boolean) THEN 'material_change' ELSE NULL END,
               updated_at=now() WHERE id=CAST(:item AS uuid)
         """), {"revision": revision, "item": item_id, "material": bool(diff)})
         return item_id, True
@@ -181,14 +243,17 @@ class AcquisitionRepository:
         """Lock and return exactly the latest pending revision without contact data."""
         row = self.session.execute(text("""
             SELECT i.id::text AS item_id, i.external_id, i.latest_revision_id::text AS revision_id,
-                   i.source_url, s.allowed_domain, r.observed_at, r.parsed_payload,
-                   ls.id::text AS listing_source_id
+                   i.source_url, i.review_reason, s.allowed_domain, r.observed_at, r.parsed_payload,
+                   r.raw_bucket,r.raw_path,r.raw_sha256,r.raw_byte_size,r.raw_content_type,
+                   ls.id::text AS listing_source_id,l.id::text AS core_listing_id
             FROM acquisition_items i
             JOIN acquisition_sources s ON s.id=i.source_id
             JOIN acquisition_revisions r ON r.id=i.latest_revision_id
             LEFT JOIN listing_sources ls
               ON ls.source_type='property_portal'
              AND lower(ls.platform)=lower(s.allowed_domain)
+            LEFT JOIN listings l
+              ON l.source_id=ls.id AND l.external_listing_id=i.external_id
             WHERE i.id=CAST(:item AS uuid) AND i.review_status='pending_review'
               AND (:revision IS NULL OR i.latest_revision_id=CAST(:revision AS uuid))
             FOR UPDATE OF i

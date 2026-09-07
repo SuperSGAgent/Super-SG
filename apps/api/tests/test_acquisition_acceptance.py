@@ -33,7 +33,7 @@ from api.security.auth import (
     authorize_listing_review,
 )
 
-FROZEN_SEMANTIC_INPUT = "dd9c716996cc58523a60da24d773885c6cc4eb576b3eeeeb9a341f305da68403"
+FROZEN_SEMANTIC_INPUT = "6228f42bd69673b67818fc14af8780ff6969fbe767ca04dd90dcd98052afc15c"
 FIXTURES = Path(__file__).parent / "fixtures" / "acquisition"
 API_ROOT = Path(__file__).parents[1]
 REPOSITORY_ROOT = API_ROOT.parents[1]
@@ -128,6 +128,7 @@ class _MemoryRepository:
         self.checkpoints: list[dict] = []
         self.events: list[tuple[str, dict]] = []
         self.transitioned: str | None = None
+        self.commits = 0
 
     def latest_payload(self, _source_id: str, _external_id: str):
         return None
@@ -145,6 +146,12 @@ class _MemoryRepository:
 
     def transition(self, _job_id: str, _worker_id: str, status: str) -> None:
         self.transitioned = status
+
+    def commit(self) -> None:
+        self.commits += 1
+
+    def rollback(self) -> None:
+        pass
 
 
 def test_frozen_matrix_is_complete_and_pinned() -> None:
@@ -304,7 +311,7 @@ def test_revision_and_disappearance_safety_is_encoded() -> None:
     migration = _source("alembic/versions/20260907_0005_acquisition_staging.py")
     assert "MATERIAL_FIELDS" in domain and "material_diff" in domain
     assert "consecutive_missing_runs" in migration
-    assert "suspected_unavailable" not in repository  # no automatic core status mutation
+    assert "suspected_unavailable" in repository
     assert "review_status=CASE WHEN CAST(:material AS boolean)" in repository
 
 

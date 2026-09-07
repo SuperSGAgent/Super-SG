@@ -82,6 +82,7 @@ def upgrade() -> None:
         sa.Column("source_url", sa.Text(), nullable=False),
         sa.Column("latest_revision_id", UUID),
         sa.Column("review_status", sa.Text(), nullable=False, server_default="pending_review"),
+        sa.Column("review_reason", sa.Text()),
         sa.Column("consecutive_missing_runs", sa.Integer(), nullable=False, server_default="0"),
         sa.Column("last_seen_job_id", UUID),
         *_timestamps(),
@@ -131,7 +132,6 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
         sa.ForeignKeyConstraint(["revision_id"], ["acquisition_revisions.id"], ondelete="RESTRICT"),
         sa.UniqueConstraint("revision_id", "position", name="uq_acquisition_media_position"),
-        sa.UniqueConstraint("bucket", "object_path", name="uq_acquisition_media_object"),
         sa.CheckConstraint("status IN ('staged','promoted','failed')", name="ck_acquisition_media_status"),
         sa.CheckConstraint("retention_state IN ('retain','orphaned','eligible_for_cleanup')", name="ck_acquisition_media_retention"),
         sa.CheckConstraint("sha256 ~ '^[0-9a-f]{64}$' AND byte_size >= 0", name="ck_acquisition_media_integrity"),
@@ -156,9 +156,24 @@ def upgrade() -> None:
         sa.Column("decided_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
         sa.ForeignKeyConstraint(["item_id"], ["acquisition_items.id"], ondelete="RESTRICT"),
         sa.ForeignKeyConstraint(["revision_id"], ["acquisition_revisions.id"], ondelete="RESTRICT"),
-        sa.UniqueConstraint("item_id", "revision_id", name="uq_acquisition_review_revision"),
         sa.CheckConstraint("decision IN ('approved','rejected','import_failed')", name="ck_acquisition_review_decision"),
         sa.CheckConstraint("decision <> 'rejected' OR length(trim(reason)) > 0", name="ck_acquisition_review_rejection_reason"),
+    )
+    op.create_table(
+        "listing_media",
+        sa.Column("id", UUID, primary_key=True, server_default=sa.text("gen_random_uuid()")),
+        sa.Column("listing_id", UUID, nullable=False),
+        sa.Column("source_url", sa.Text(), nullable=False),
+        sa.Column("bucket", sa.Text(), nullable=False),
+        sa.Column("object_path", sa.Text(), nullable=False),
+        sa.Column("sha256", sa.CHAR(64), nullable=False),
+        sa.Column("byte_size", sa.Integer(), nullable=False),
+        sa.Column("mime_type", sa.Text(), nullable=False),
+        sa.Column("position", sa.Integer(), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.ForeignKeyConstraint(["listing_id"], ["listings.id"], ondelete="RESTRICT"),
+        sa.UniqueConstraint("listing_id", "position", name="uq_listing_media_listing_position"),
+        sa.CheckConstraint("mime_type LIKE 'image/%' AND byte_size >= 0", name="ck_listing_media_valid"),
     )
     op.execute("""
         CREATE FUNCTION prevent_acquisition_history_mutation() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -166,7 +181,7 @@ def upgrade() -> None:
     """)
     for table in ("acquisition_job_events", "acquisition_revisions", "acquisition_contacts", "acquisition_review_decisions"):
         op.execute(f"CREATE TRIGGER {table}_immutable BEFORE UPDATE OR DELETE ON {table} FOR EACH ROW EXECUTE FUNCTION prevent_acquisition_history_mutation()")
-    for table in ("acquisition_sources", "acquisition_jobs", "acquisition_job_events", "acquisition_items", "acquisition_revisions", "acquisition_media", "acquisition_contacts", "acquisition_review_decisions"):
+    for table in ("acquisition_sources", "acquisition_jobs", "acquisition_job_events", "acquisition_items", "acquisition_revisions", "acquisition_media", "acquisition_contacts", "acquisition_review_decisions", "listing_media"):
         op.execute(f"REVOKE ALL ON TABLE {table} FROM anon, authenticated")
 
 
@@ -175,6 +190,7 @@ def downgrade() -> None:
     count = connection.scalar(sa.text("SELECT count(*) FROM acquisition_revisions"))
     if count:
         raise RuntimeError("refusing to discard acquisition evidence history")
+    op.drop_table("listing_media")
     for table in ("acquisition_review_decisions", "acquisition_contacts", "acquisition_media"):
         op.drop_table(table)
     op.drop_constraint("fk_acquisition_items_latest_revision", "acquisition_items", type_="foreignkey")

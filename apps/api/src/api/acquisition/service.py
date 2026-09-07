@@ -65,13 +65,16 @@ class AcquisitionRunner:
                 item_count += 1
                 checkpoint = {"processed_urls": sorted(processed), "page_count": page_count, "item_count": item_count, "next_page_url": page_url}
                 if not self.repository.heartbeat(job.id, job.lease_owner, self.lease_seconds, checkpoint):
+                    self.repository.rollback()
                     raise AcquisitionError("WORKER.LEASE_EXPIRED", "job lease expired")
                 self.repository.add_event(job.id, "item.accepted" if created else "item.unchanged", {"external_id": detail.external_id, "source_url": detail_url})
+                self.repository.commit()
             page_url = discovery.next_page_url
             checkpoint["next_page_url"] = page_url
             if page_url:
                 self.sleep(job.parameters.request_interval_ms / 1000)
         self.repository.transition(job.id, job.lease_owner, "completed")
+        self.repository.commit()
 
 
 def failure_status(error: AcquisitionError) -> str:
@@ -90,6 +93,23 @@ class PromotionService:
         self, item_id: str, reviewer: str, revision_id: str | None = None
     ) -> dict[str, object]:
         candidate = self.repository.review_candidate(item_id, revision_id)
+        if candidate["review_reason"] == "suspected_unavailable":
+            result = {
+                "listing_id": candidate["core_listing_id"],
+                "suspected_unavailable": True,
+                "core_status_changed": False,
+            }
+            self.repository.record_promotion(
+                candidate=candidate,
+                reviewer=reviewer,
+                decision="approved",
+                promotion_result=result,
+            )
+            return {
+                "item_id": item_id,
+                "status": "approved",
+                "promotion_listing_id": candidate["core_listing_id"],
+            }
         payload = candidate["parsed_payload"]
         request = NormalizeListingRequest(
             source_id=candidate["listing_source_id"],
@@ -120,7 +140,17 @@ class PromotionService:
                 description=payload.get("description"),
             ),
         )
-        normalized = normalize_single_listing(self.repository.session, request)
+        normalized = normalize_single_listing(
+            self.repository.session,
+            request,
+            evidence={
+                "raw_storage_bucket": candidate["raw_bucket"],
+                "raw_storage_path": candidate["raw_path"],
+                "raw_content_sha256": candidate["raw_sha256"],
+                "raw_content_type": candidate["raw_content_type"],
+                "raw_byte_size": candidate["raw_byte_size"],
+            },
+        )
         if (
             normalized.outcome != OverallOutcome.RECORDED
             or normalized.identity.listing_id is None
