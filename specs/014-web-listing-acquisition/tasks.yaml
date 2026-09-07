@@ -1,10 +1,10 @@
 version: 0.3.0
 readiness: BUILDING_READY
 feature: &feature
-  id: SPEC-013
-  branch: feature/SPEC-013-web-listing-acquisition
-  spec: specs/013-web-listing-acquisition/spec.md
-  plan: specs/013-web-listing-acquisition/plan.md
+  id: SPEC-014
+  branch: feature/SPEC-014-web-listing-acquisition
+  spec: specs/014-web-listing-acquisition/spec.md
+  plan: specs/014-web-listing-acquisition/plan.md
 tasks:
   - id: BUILD-001
     title: Implement acquisition staging, worker, and Shichengzufang adapter
@@ -79,13 +79,13 @@ tasks:
     dependencies: [BUILD-003]
     execution: {mode: automated, timeout_minutes: 120, database_mutating: true}
     scope:
-      allowed: [apps/api/tests/**, apps/web/src/**, specs/013-web-listing-acquisition/**]
+      allowed: [apps/api/tests/**, apps/web/src/**, specs/014-web-listing-acquisition/**]
       generated: [apps/api/tests/test_acquisition_acceptance.py]
       forbidden: [.ai/**, specs/001-012/**, apps/web/.env.local]
     budget: {repair_attempts: 1}
     gate: {human_required_on: [integration_conflict, provider_budget]}
   - id: REVIEW-001
-    title: Independently review exact SPEC-013 candidate
+    title: Independently review exact SPEC-014 candidate
     type: review
     feature: *feature
     role: {primary: reviewer}
@@ -93,7 +93,7 @@ tasks:
     dependencies: [QA-001]
     execution: {mode: automated, timeout_minutes: 60, database_mutating: false}
     scope:
-      allowed: [specs/013-web-listing-acquisition/review.md]
-      forbidden: [apps/**, .ai/**, supabase/**, specs/013-web-listing-acquisition/spec.md, specs/013-web-listing-acquisition/plan.md, specs/013-web-listing-acquisition/tasks.yaml]
+      allowed: [specs/014-web-listing-acquisition/review.md]
+      forbidden: [apps/**, .ai/**, supabase/**, specs/014-web-listing-acquisition/spec.md, specs/014-web-listing-acquisition/plan.md, specs/014-web-listing-acquisition/tasks.yaml]
     budget: {repair_attempts: 0}
     gate: {human_required_on: [product_decision, architecture_conflict, provider_budget, feature_merge]}

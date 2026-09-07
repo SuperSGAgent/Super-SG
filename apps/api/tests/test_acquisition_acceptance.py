@@ -1,4 +1,4 @@
-"""Frozen, offline acceptance matrix for SPEC-013 acquisition.
+"""Frozen, offline acceptance matrix for SPEC-014 acquisition.
 
 The matrix deliberately uses saved portal fixtures and in-memory boundaries.  Live
 portal availability, Supabase, and an AI provider are not acceptance dependencies.

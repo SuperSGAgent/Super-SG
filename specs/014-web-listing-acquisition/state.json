@@ -1,17 +1,17 @@
 {
   "version": "0.3.0",
-  "spec_id": "SPEC-013",
-  "lifecycle": "REVIEW",
+  "spec_id": "SPEC-014",
+  "lifecycle": "BUILDING",
   "gate": null,
   "current_blocker": null,
-  "head_sha": "b600cf0c9e85e48cd491331ef444a48c15ba9556",
-  "semantic_input_digest": "dd9c716996cc58523a60da24d773885c6cc4eb576b3eeeeb9a341f305da68403",
+  "head_sha": "68e956724a06dcb6ea233b0c10ea98f83018497e",
+  "semantic_input_digest": "ae1e6efd98debab9eb83deeec7b0be0e1c680d9fc8bf3bd10e38b9ed65763b25",
   "contract_freeze": {
     "decision": "APPROVED",
     "actor": "Rookie Kuo",
-    "authority": "Telegram QA provider-route approval message 3403",
-    "timestamp": "2026-09-07T15:17:40.572Z",
-    "semantic_input_digest": "dd9c716996cc58523a60da24d773885c6cc4eb576b3eeeeb9a341f305da68403",
+    "authority": "Telegram Contract identity migration approval message 3409",
+    "timestamp": "2026-09-07T15:35:08.795Z",
+    "semantic_input_digest": "ae1e6efd98debab9eb83deeec7b0be0e1c680d9fc8bf3bd10e38b9ed65763b25",
     "manifest": {
       "invariants": [
         "INV-001",
@@ -46,9 +46,9 @@
       "non_goals_present": true,
       "plan_ready": true,
       "executable_dag_present": true,
-      "spec_hash": "084a711ecba58f6c95fa24b5b90dbf4e956d59c88d8ddfd0930b29dc8ac53519",
-      "plan_hash": "d462ccd6575f8c70d80ca96a4e42746594d81b95482e3ad25b9ba61a5bd0d066",
-      "tasks_hash": "1dbf5251703b46ea67f7e8f81e1c3de8eee33462c39099e57fcfb4edcc4a8a45"
+      "spec_hash": "0556d894881d9ef934dc95870016a7eb561b4a160141d8768848cedc67059263",
+      "plan_hash": "b866f0a6a49ec2170bd1958c0ef213eb7dd1bce41f4c0840ac04bb2c1b5816ca",
+      "tasks_hash": "55247e6a3bef294055fd06a46acd903f8c73ff5f1bb9c27c64c789470d63c005"
     }
   },
   "evidence": {
@@ -662,6 +662,33 @@
       "from": "BUILDING",
       "to": "REVIEW",
       "reason": "FINAL_CANDIDATE_PREPARED"
+    },
+    {
+      "id": "14609130-e438-454c-8754-47d4647210d0",
+      "at": "2026-09-07T15:26:32.824Z",
+      "type": "PIPELINE_EXECUTION_BLOCKED",
+      "classification": "IMPLEMENTATION_FAILURE",
+      "message": "Existing candidate 63bff43d69232d98958e562bd0ac09014e2e5d83 differs from HEAD 68e956724a06dcb6ea233b0c10ea98f83018497e",
+      "telemetry": null
+    },
+    {
+      "id": "92e2b3d7-468e-4225-a515-783a7bff1047",
+      "at": "2026-09-07T15:35:08.795Z",
+      "type": "CONTRACT_ID_MIGRATED",
+      "from_spec_id": "SPEC-013",
+      "to_spec_id": "SPEC-014",
+      "reason": "Resolve collision with the pre-existing conversational rental matching candidate ledger",
+      "authority": "Telegram message 3409"
+    },
+    {
+      "id": "e7d369e3-5f12-477a-b486-0a49710a6317",
+      "at": "2026-09-07T15:35:08.795Z",
+      "type": "HUMAN_CONTRACT_FREEZE",
+      "from": "PLANNING",
+      "to": "BUILDING",
+      "actor": "Rookie Kuo",
+      "authority": "Telegram Contract identity migration approval message 3409",
+      "semantic_input_digest": "ae1e6efd98debab9eb83deeec7b0be0e1c680d9fc8bf3bd10e38b9ed65763b25"
     }
   ],
   "merge": null,

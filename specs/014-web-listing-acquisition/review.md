@@ -1,4 +1,4 @@
-# SPEC-013 Final Candidate Review
+# SPEC-014 Final Candidate Review
 
 The tracked review package is complete at candidate freeze.
 Deterministic checks run in parallel; CI and independent review bind to the same immutable candidate SHA.

@@ -10,7 +10,7 @@ class Executor(Protocol):
 
 
 class BrowserExecutor(Protocol):
-    """Extension seam; no production browser implementation is enabled in SPEC-013."""
+    """Extension seam; no production browser implementation is enabled in SPEC-014."""
 
     def fetch_rendered(self, url: str) -> FetchResponse: ...
 

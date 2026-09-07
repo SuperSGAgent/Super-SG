@@ -1,4 +1,4 @@
-# SPEC-013 Plan
+# SPEC-014 Plan
 
 Status: BUILDING_READY — Human Contract Freeze required before execution.
 
