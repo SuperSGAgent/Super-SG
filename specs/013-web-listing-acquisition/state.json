@@ -4,7 +4,7 @@
   "lifecycle": "BUILDING",
   "gate": null,
   "current_blocker": null,
-  "head_sha": "62c2882d495cfe73640c36639e91088ba720a3c8",
+  "head_sha": "ee1f67124c1ce0284dcf6399a0ada9a01bd815e8",
   "semantic_input_digest": "9138f41799e464f22a5ecc97b0286b69034a98328d2085ee2a8a9c943c2d390f",
   "contract_freeze": {
     "decision": "APPROVED",
@@ -54,11 +54,13 @@
   "evidence": {
     "integrated_tasks": [
       "BUILD-001",
-      "BUILD-002"
+      "BUILD-002",
+      "BUILD-003"
     ],
     "task_commits": {
       "BUILD-001": "c1d130d2bfb94764b3ac6d32285519093cc8a34b",
-      "BUILD-002": "62c2882d495cfe73640c36639e91088ba720a3c8"
+      "BUILD-002": "62c2882d495cfe73640c36639e91088ba720a3c8",
+      "BUILD-003": "ee1f67124c1ce0284dcf6399a0ada9a01bd815e8"
     }
   },
   "provider_calls": [
@@ -121,6 +123,40 @@
       "spec_id": "SPEC-013",
       "task": "BUILD-002",
       "role": "frontend",
+      "provider": "codex",
+      "purpose": "implementation result",
+      "attempt": 0,
+      "semantic_input_hash": "9138f41799e464f22a5ecc97b0286b69034a98328d2085ee2a8a9c943c2d390f",
+      "billable_dispatch": false,
+      "transport": "PASS",
+      "parse": "NOT_APPLICABLE",
+      "accepted_result": "INTEGRATED"
+    },
+    {
+      "call_id": "675e978d-d991-4063-96f6-4fe9711ea733",
+      "timestamp": "2026-09-07T13:57:51.832Z",
+      "spec_id": "SPEC-013",
+      "task": "BUILD-003",
+      "role": "backend",
+      "provider": "codex",
+      "purpose": "implementation",
+      "attempt": 0,
+      "semantic_input_hash": "9138f41799e464f22a5ecc97b0286b69034a98328d2085ee2a8a9c943c2d390f",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING",
+      "runtime_qualification": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "call_id": "46799545-af85-48d3-9158-9ed77095d151",
+      "timestamp": "2026-09-07T14:06:57.182Z",
+      "spec_id": "SPEC-013",
+      "task": "BUILD-003",
+      "role": "backend",
       "provider": "codex",
       "purpose": "implementation result",
       "attempt": 0,
@@ -232,6 +268,33 @@
       "task": "BUILD-002",
       "provider": "codex",
       "head_sha": "62c2882d495cfe73640c36639e91088ba720a3c8"
+    },
+    {
+      "id": "7414333b-bee7-45fa-9b72-d44d0617c1ff",
+      "at": "2026-09-07T13:57:51.832Z",
+      "type": "PROVIDER_RUNTIME_QUALIFIED",
+      "task": "BUILD-003",
+      "provider": "codex",
+      "telemetry": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "id": "b856c9e5-7b3f-4481-87b4-4f8626441ba6",
+      "at": "2026-09-07T13:57:51.832Z",
+      "type": "TASK_DISPATCHED",
+      "task": "BUILD-003",
+      "provider": "codex",
+      "attempt": 0
+    },
+    {
+      "id": "af3c439c-062b-4eff-8c44-8a996d57cb4b",
+      "at": "2026-09-07T14:06:57.182Z",
+      "type": "TASK_INTEGRATED",
+      "task": "BUILD-003",
+      "provider": "codex",
+      "head_sha": "ee1f67124c1ce0284dcf6399a0ada9a01bd815e8"
     }
   ],
   "merge": null,
