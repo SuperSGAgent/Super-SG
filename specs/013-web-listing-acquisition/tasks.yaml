@@ -74,7 +74,7 @@ tasks:
     title: Add the frozen acquisition acceptance matrix and validate regressions
     type: qa
     feature: *feature
-    role: {primary: qa}
+    role: {primary: backend}
     risk: R3
     dependencies: [BUILD-003]
     execution: {mode: automated, timeout_minutes: 120, database_mutating: true}
