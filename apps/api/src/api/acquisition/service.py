@@ -1,0 +1,71 @@
+import hashlib
+import time
+from datetime import UTC, datetime
+from typing import Callable
+
+from api.acquisition.adapters.base import SiteAdapter
+from api.acquisition.domain import AcquisitionError, ClaimedJob, material_diff
+from api.acquisition.executors import Executor
+from api.acquisition.repository import AcquisitionRepository
+from api.acquisition.storage import ObjectStorage
+
+
+class AcquisitionRunner:
+    def __init__(self, repository: AcquisitionRepository, adapter: SiteAdapter, executor: Executor, storage: ObjectStorage, *, bucket: str, lease_seconds: int, sleep: Callable[[float], None] = time.sleep) -> None:
+        self.repository = repository
+        self.adapter = adapter
+        self.executor = executor
+        self.storage = storage
+        self.bucket = bucket
+        self.lease_seconds = lease_seconds
+        self.sleep = sleep
+
+    def execute(self, job: ClaimedJob) -> None:
+        self.adapter.validate_snapshot(job.snapshot)
+        checkpoint = dict(job.checkpoint)
+        processed = set(checkpoint.get("processed_urls", []))
+        page_url = checkpoint.get("next_page_url") or job.snapshot.start_url
+        page_count = int(checkpoint.get("page_count", 0))
+        item_count = int(checkpoint.get("item_count", 0))
+        while page_url and page_count < job.parameters.page_limit and item_count < job.parameters.item_limit:
+            page = self.executor.fetch(self.adapter.validate_url(page_url))
+            discovery = self.adapter.discover(page.text, page_url)
+            page_count += 1
+            for detail_url in discovery.listing_urls:
+                if detail_url in processed or item_count >= job.parameters.item_limit:
+                    continue
+                self.sleep(job.parameters.request_interval_ms / 1000)
+                response = self.executor.fetch(self.adapter.validate_url(detail_url))
+                raw_hash = hashlib.sha256(response.content).hexdigest()
+                raw = self.storage.put(bucket=self.bucket, path=f"raw/{raw_hash}.html", content=response.content, content_type="text/html")
+                detail = self.adapter.extract(response.text, detail_url)
+                payload = detail.model_dump(mode="json", exclude={"contact", "images"})
+                diff = material_diff(self.repository.latest_payload(job.source_id, detail.external_id), payload)
+                stored_media = []
+                for image in detail.images:
+                    self.sleep(job.parameters.request_interval_ms / 1000)
+                    fetched = self.executor.fetch(self.adapter.validate_url(image.url))
+                    if not fetched.content_type.startswith("image/"):
+                        raise AcquisitionError("MEDIA.INVALID_TYPE", f"non-image response for {image.url}")
+                    digest = hashlib.sha256(fetched.content).hexdigest()
+                    extension = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}.get(fetched.content_type, "bin")
+                    stored = self.storage.put(bucket=self.bucket, path=f"media/{digest}.{extension}", content=fetched.content, content_type=fetched.content_type)
+                    stored_media.append((image.url, image.position, stored))
+                _, created = self.repository.accept_revision(job_id=job.id, source_id=job.source_id, external_id=detail.external_id, source_url=detail_url, observed_at=datetime.now(UTC), raw=raw, parser_version=self.adapter.parser_version, parsed_payload=payload, diff=diff, media=stored_media, contact_payload=detail.contact.model_dump(mode="json"))
+                processed.add(detail_url)
+                item_count += 1
+                checkpoint = {"processed_urls": sorted(processed), "page_count": page_count, "item_count": item_count, "next_page_url": page_url}
+                if not self.repository.heartbeat(job.id, job.lease_owner, self.lease_seconds, checkpoint):
+                    raise AcquisitionError("WORKER.LEASE_EXPIRED", "job lease expired")
+                self.repository.add_event(job.id, "item.accepted" if created else "item.unchanged", {"external_id": detail.external_id, "source_url": detail_url})
+            page_url = discovery.next_page_url
+            checkpoint["next_page_url"] = page_url
+            if page_url:
+                self.sleep(job.parameters.request_interval_ms / 1000)
+        self.repository.transition(job.id, job.lease_owner, "completed")
+
+
+def failure_status(error: AcquisitionError) -> str:
+    if error.code in {"TRANSPORT.AUTH_OR_VERIFICATION", "ADAPTER.REQUIRED_FIELD_MISSING", "WORKER.LEASE_EXPIRED"}:
+        return "paused"
+    return "retryable" if error.retryable else "failed"

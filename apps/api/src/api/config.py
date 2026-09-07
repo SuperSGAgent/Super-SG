@@ -14,6 +14,13 @@ class Settings(BaseSettings):
     LISTING_SCREENING_PERMISSION: str = "listing:screening"
     LISTING_SEARCH_PERMISSION: str = "listing:search"
     SHORTLIST_PERMISSION: str = "shortlist:write"
+    LISTING_ACQUIRE_PERMISSION: str = "listing:acquire"
+    LISTING_REVIEW_PERMISSION: str = "listing:review"
+    ACQUISITION_STORAGE_URL: str = ""
+    ACQUISITION_STORAGE_SERVICE_KEY: str = ""
+    ACQUISITION_STAGING_BUCKET: str = "acquisition-staging"
+    ACQUISITION_WORKER_ID: str = "local-acquisition-worker"
+    ACQUISITION_LEASE_SECONDS: int = 60
     CONVERSATIONAL_INTAKE_SOURCE_ID: str = ""
     LLM_PROVIDER: str = "openai_compatible"
     LLM_MODEL: str = ""

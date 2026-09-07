@@ -1,0 +1,188 @@
+import json
+import re
+from html.parser import HTMLParser
+from urllib.parse import parse_qs, urljoin, urlparse
+
+from api.acquisition.domain import (
+    AcquisitionError,
+    ContactData,
+    DiscoveryPage,
+    ImageReference,
+    ListingDetail,
+    SourceSnapshot,
+)
+
+
+class _Document(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.links: list[tuple[dict[str, str], str]] = []
+        self.images: list[dict[str, str]] = []
+        self.meta: list[dict[str, str]] = []
+        self.scripts: list[tuple[dict[str, str], str]] = []
+        self._stack: list[tuple[str, dict[str, str], list[str]]] = []
+        self.text_by_attr: list[tuple[dict[str, str], str]] = []
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        values = {key: value or "" for key, value in attrs}
+        if tag == "img":
+            self.images.append(values)
+        elif tag == "meta":
+            self.meta.append(values)
+        self._stack.append((tag, values, []))
+
+    def handle_data(self, data: str) -> None:
+        for _, _, chunks in self._stack:
+            chunks.append(data)
+
+    def handle_endtag(self, tag: str) -> None:
+        index = next((i for i in range(len(self._stack) - 1, -1, -1) if self._stack[i][0] == tag), None)
+        if index is None:
+            return
+        opened, attrs, chunks = self._stack.pop(index)
+        value = " ".join("".join(chunks).split())
+        if attrs:
+            self.text_by_attr.append((attrs, value))
+        if opened == "a" and attrs.get("href"):
+            self.links.append((attrs, value))
+        elif opened == "script":
+            self.scripts.append((attrs, "".join(chunks)))
+
+    def texts(self, *markers: str) -> list[str]:
+        wanted = set(markers)
+        return [
+            value
+            for attrs, value in self.text_by_attr
+            if value and any(marker in set(attrs.get("class", "").split()) or attrs.get("id") == marker or attrs.get("data-field") == marker for marker in wanted)
+        ]
+
+
+class ShichengzufangAdapter:
+    key = "shichengzufang"
+    adapter_version = "1.0.0"
+    parser_version = "shichengzufang-html-v1"
+    allowed_domain = "www.shichengzufang.com"
+    _listing_path = re.compile(r"/(?:house|room|listing|zufang)/(?:detail/)?([A-Za-z0-9_-]+)(?:\.html)?/?$")
+
+    def validate_snapshot(self, snapshot: SourceSnapshot) -> None:
+        if snapshot.adapter_key != self.key or snapshot.allowed_domain != self.allowed_domain:
+            raise AcquisitionError("ADAPTER.CONFIG_INVALID", "adapter key or domain is not allowlisted")
+        if snapshot.adapter_version != self.adapter_version or snapshot.parser_version != self.parser_version:
+            raise AcquisitionError("ADAPTER.VERSION_MISMATCH", "job version does not match installed adapter")
+        if snapshot.executor_mode != "http":
+            raise AcquisitionError("ADAPTER.EXECUTOR_UNSUPPORTED", "this adapter requires HTTP mode")
+        self.validate_url(snapshot.start_url)
+
+    def validate_url(self, url: str) -> str:
+        parsed = urlparse(url)
+        if parsed.scheme != "https" or parsed.hostname != self.allowed_domain or parsed.username or parsed.password or parsed.port:
+            raise AcquisitionError("ADAPTER.URL_NOT_ALLOWED", "URL is outside the approved origin")
+        return url
+
+    def discover(self, html: str, page_url: str) -> DiscoveryPage:
+        self.validate_url(page_url)
+        document = _Document()
+        document.feed(html)
+        found: list[str] = []
+        next_page: str | None = None
+        for attrs, _ in document.links:
+            candidate = self.validate_url(urljoin(page_url, attrs["href"]))
+            rel = attrs.get("rel", "").lower()
+            label = attrs.get("class", "").lower()
+            if "next" in rel.split() or "next" in label.split() or attrs.get("aria-label", "").lower() == "next":
+                next_page = candidate
+            if self._listing_path.search(urlparse(candidate).path) and candidate not in found:
+                found.append(candidate)
+        return DiscoveryPage(listing_urls=tuple(found), next_page_url=next_page)
+
+    def extract(self, html: str, detail_url: str) -> ListingDetail:
+        self.validate_url(detail_url)
+        document = _Document()
+        document.feed(html)
+        structured = self._json_ld(document)
+        external_id = self._external_id(detail_url, document, structured)
+        title = self._first(document, structured, ("listing-title", "title", "house-title"), ("name", "headline"))
+        address = self._first(document, structured, ("listing-address", "address", "house-address"), ("address",))
+        if not external_id or not title or not address:
+            raise AcquisitionError("ADAPTER.REQUIRED_FIELD_MISSING", "required identity selector missing")
+        description = self._first(document, structured, ("listing-description", "description", "house-description"), ("description",), required=False)
+        price_text = self._first(document, structured, ("listing-price", "price", "rent"), ("price",), required=False)
+        bedrooms_text = self._first(document, structured, ("bedrooms", "bedroom"), ("numberOfRooms",), required=False)
+        images = self._images(document, structured, detail_url)
+        phone = self._first(document, {}, ("contact-phone", "phone", "mobile"), (), required=False)
+        name = self._first(document, {}, ("contact-name", "agent-name", "landlord-name"), (), required=False)
+        return ListingDetail(
+            external_id=external_id,
+            source_url=detail_url,
+            title=title,
+            address=address,
+            asking_rent=self._number(price_text),
+            bedrooms=int(self._number(bedrooms_text)) if self._number(bedrooms_text) is not None else None,
+            description=description,
+            images=images,
+            contact=ContactData(name=name, phone=phone),
+            evidence={"title": title, "address": address, **({"asking_rent": price_text} if price_text else {})},
+        )
+
+    @staticmethod
+    def _json_ld(document: _Document) -> dict[str, object]:
+        for attrs, body in document.scripts:
+            if attrs.get("type", "").lower() == "application/ld+json":
+                try:
+                    value = json.loads(body)
+                    if isinstance(value, list):
+                        value = next((item for item in value if isinstance(item, dict)), {})
+                    if isinstance(value, dict):
+                        return value
+                except json.JSONDecodeError:
+                    continue
+        return {}
+
+    def _external_id(self, url: str, document: _Document, structured: dict[str, object]) -> str | None:
+        value = structured.get("sku") or structured.get("productID")
+        if value:
+            return str(value).strip()
+        for meta in document.meta:
+            if meta.get("name") in {"listing-id", "external-id"} and meta.get("content"):
+                return meta["content"].strip()
+        match = self._listing_path.search(urlparse(url).path)
+        if match:
+            return match.group(1)
+        query = parse_qs(urlparse(url).query)
+        return (query.get("id") or [None])[0]
+
+    @staticmethod
+    def _first(document: _Document, structured: dict[str, object], markers: tuple[str, ...], keys: tuple[str, ...], *, required: bool = True) -> str | None:
+        texts = document.texts(*markers)
+        if texts:
+            return texts[0]
+        for key in keys:
+            value = structured.get(key)
+            if isinstance(value, dict):
+                value = value.get("streetAddress")
+            if value is not None and str(value).strip():
+                return str(value).strip()
+        return None
+
+    def _images(self, document: _Document, structured: dict[str, object], page_url: str) -> tuple[ImageReference, ...]:
+        candidates: list[str] = []
+        value = structured.get("image")
+        if isinstance(value, str):
+            candidates.append(value)
+        elif isinstance(value, list):
+            candidates.extend(str(item) for item in value)
+        candidates.extend(image.get("data-src") or image.get("src", "") for image in document.images if image.get("data-src") or image.get("src"))
+        result: list[ImageReference] = []
+        for candidate in candidates:
+            url = urljoin(page_url, candidate)
+            self.validate_url(url)
+            if url not in {item.url for item in result}:
+                result.append(ImageReference(url=url, position=len(result)))
+        return tuple(result)
+
+    @staticmethod
+    def _number(value: str | None):
+        if value is None:
+            return None
+        match = re.search(r"\d[\d,]*(?:\.\d+)?", value)
+        return None if match is None else match.group(0).replace(",", "")

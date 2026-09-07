@@ -1,0 +1,53 @@
+from pathlib import Path
+
+import pytest
+
+from api.acquisition.adapters.shichengzufang import ShichengzufangAdapter
+from api.acquisition.domain import AcquisitionError, ExecutorMode, JobParameters, SourceSnapshot, material_diff
+
+FIXTURES = Path(__file__).parent / "fixtures" / "acquisition"
+
+
+def snapshot(**changes):
+    values = {"adapter_version": "1.0.0", "parser_version": "shichengzufang-html-v1", "start_url": "https://www.shichengzufang.com/rentals", "executor_mode": ExecutorMode.HTTP}
+    values.update(changes)
+    return SourceSnapshot(**values)
+
+
+def test_job_bounds_and_origin_are_frozen() -> None:
+    ShichengzufangAdapter().validate_snapshot(snapshot())
+    with pytest.raises(ValueError):
+        JobParameters(item_limit=0, page_limit=1, request_interval_ms=250)
+    with pytest.raises(ValueError):
+        snapshot(start_url="https://evil.example/rentals")
+    with pytest.raises(AcquisitionError, match="approved origin"):
+        ShichengzufangAdapter().validate_url("https://www.shichengzufang.com.evil.example/house/1")
+
+
+def test_discovery_is_stable_deduplicated_and_bounded_to_origin() -> None:
+    page = ShichengzufangAdapter().discover((FIXTURES / "shichengzufang_discovery.html").read_text(), "https://www.shichengzufang.com/rentals")
+    assert page.listing_urls == ("https://www.shichengzufang.com/house/SG-1001.html",)
+    assert page.next_page_url == "https://www.shichengzufang.com/rentals?page=2"
+
+
+def test_detail_separates_contacts_and_preserves_evidence() -> None:
+    detail = ShichengzufangAdapter().extract((FIXTURES / "shichengzufang_detail.html").read_text(), "https://www.shichengzufang.com/house/SG-1001.html")
+    assert detail.external_id == "SG-1001"
+    assert detail.asking_rent == 4200
+    assert detail.bedrooms == 2
+    assert detail.contact.phone == "+65 8123 4567"
+    public = detail.model_dump(exclude={"contact", "images"})
+    assert "+65 8123 4567" not in str(public)
+    assert [image.position for image in detail.images] == [0, 1]
+
+
+def test_required_selector_failure_is_honest() -> None:
+    with pytest.raises(AcquisitionError) as error:
+        ShichengzufangAdapter().extract("<html><body>changed</body></html>", "https://www.shichengzufang.com/house/SG-1001.html")
+    assert error.value.code == "ADAPTER.REQUIRED_FIELD_MISSING"
+
+
+def test_material_diff_ignores_technical_metadata() -> None:
+    before = {"title": "Home", "asking_rent": "4000", "parser_trace": "a"}
+    after = {"title": "Home", "asking_rent": "4200", "parser_trace": "b"}
+    assert material_diff(before, after) == {"asking_rent": {"before": "4000", "after": "4200"}}

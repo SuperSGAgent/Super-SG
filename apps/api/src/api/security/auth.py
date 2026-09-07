@@ -118,3 +118,29 @@ def authorize_shortlist(
             detail={"code": "AUTH.SHORTLIST_FORBIDDEN"},
         )
     return principal
+
+
+def _authorize_permission(
+    principal: AuthenticatedPrincipal, required: str, code: str
+) -> AuthenticatedPrincipal:
+    if not required.strip() or required.strip() not in _permissions(principal.claims):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail={"code": code}
+        )
+    return principal
+
+
+def authorize_listing_acquisition(
+    principal: Annotated[AuthenticatedPrincipal, Depends(verify_access_token)],
+) -> AuthenticatedPrincipal:
+    return _authorize_permission(
+        principal, settings.LISTING_ACQUIRE_PERMISSION, "AUTH.ACQUISITION_FORBIDDEN"
+    )
+
+
+def authorize_listing_review(
+    principal: Annotated[AuthenticatedPrincipal, Depends(verify_access_token)],
+) -> AuthenticatedPrincipal:
+    return _authorize_permission(
+        principal, settings.LISTING_REVIEW_PERMISSION, "AUTH.REVIEW_FORBIDDEN"
+    )

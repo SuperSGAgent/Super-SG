@@ -1,0 +1,30 @@
+from api.acquisition.adapters.shichengzufang import ShichengzufangAdapter
+from api.acquisition.domain import AcquisitionError
+from api.acquisition.executors import HttpExecutor
+from api.acquisition.repository import AcquisitionRepository
+from api.acquisition.service import AcquisitionRunner, failure_status
+from api.acquisition.storage import SupabaseObjectStorage
+from api.config import settings
+from api.persistence.session import SessionFactory
+
+
+def run_once() -> bool:
+    with SessionFactory.begin() as session:
+        repository = AcquisitionRepository(session)
+        job = repository.claim_job(worker_id=settings.ACQUISITION_WORKER_ID, lease_seconds=settings.ACQUISITION_LEASE_SECONDS)
+        if job is None:
+            return False
+        runner = AcquisitionRunner(repository, ShichengzufangAdapter(), HttpExecutor(), SupabaseObjectStorage(settings.ACQUISITION_STORAGE_URL, settings.ACQUISITION_STORAGE_SERVICE_KEY), bucket=settings.ACQUISITION_STAGING_BUCKET, lease_seconds=settings.ACQUISITION_LEASE_SECONDS)
+        try:
+            runner.execute(job)
+        except AcquisitionError as exc:
+            repository.transition(job.id, job.lease_owner, failure_status(exc), code=exc.code, detail=str(exc))
+        except Exception as exc:
+            repository.transition(job.id, job.lease_owner, "failed", code="WORKER.UNEXPECTED", detail=str(exc))
+        return True
+
+
+def run() -> None:
+    """Drain currently available one-shot jobs, then exit for local supervision."""
+    while run_once():
+        pass
