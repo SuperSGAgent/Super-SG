@@ -5,13 +5,13 @@
   "gate": null,
   "current_blocker": null,
   "head_sha": "ee1f67124c1ce0284dcf6399a0ada9a01bd815e8",
-  "semantic_input_digest": "9138f41799e464f22a5ecc97b0286b69034a98328d2085ee2a8a9c943c2d390f",
+  "semantic_input_digest": "7cd03b1fca1f119da315b8a677c1c5cb66356bbf28cf00e1b0b4ccc44c2352e2",
   "contract_freeze": {
     "decision": "APPROVED",
     "actor": "Rookie Kuo",
-    "authority": "Telegram direct approval and start-build message 3394",
-    "timestamp": "2026-09-07T13:37:22.630Z",
-    "semantic_input_digest": "9138f41799e464f22a5ecc97b0286b69034a98328d2085ee2a8a9c943c2d390f",
+    "authority": "Telegram QA correction approval message 3397",
+    "timestamp": "2026-09-07T14:20:54.660Z",
+    "semantic_input_digest": "7cd03b1fca1f119da315b8a677c1c5cb66356bbf28cf00e1b0b4ccc44c2352e2",
     "manifest": {
       "invariants": [
         "INV-001",
@@ -47,8 +47,8 @@
       "plan_ready": true,
       "executable_dag_present": true,
       "spec_hash": "084a711ecba58f6c95fa24b5b90dbf4e956d59c88d8ddfd0930b29dc8ac53519",
-      "plan_hash": "2dc149cfe9858c477f89b2aebc0d8e201e6700a3732d5a757f83b68baa701ebf",
-      "tasks_hash": "111fe9a896df8217407e21812d2793a359d989f29e0e0d14513262496ea3a7d8"
+      "plan_hash": "4a368c78d1db57c4dfe33e2c33a39872f89edf5e858dd6e534b8b1256a799517",
+      "tasks_hash": "5e71edf463d603f51d3fbde161ce122510cca474e75dd59d6e8862d49f8d6ece"
     }
   },
   "evidence": {
@@ -165,6 +165,42 @@
       "transport": "PASS",
       "parse": "NOT_APPLICABLE",
       "accepted_result": "INTEGRATED"
+    },
+    {
+      "call_id": "fec44792-a04d-41f5-898b-b087d987a327",
+      "timestamp": "2026-09-07T14:07:30.201Z",
+      "spec_id": "SPEC-013",
+      "task": "QA-001",
+      "role": "qa",
+      "provider": "qwen",
+      "purpose": "implementation",
+      "attempt": 0,
+      "semantic_input_hash": "9138f41799e464f22a5ecc97b0286b69034a98328d2085ee2a8a9c943c2d390f",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING",
+      "runtime_qualification": {
+        "provider": "qwen",
+        "provider_cli_version": "0.21.15",
+        "session_turn_limit": 30,
+        "session_turns_used": null,
+        "tool_call_limit": 70,
+        "tool_calls_used": 5,
+        "tool_calls_used_source": "framework_smoke_counter",
+        "last_tool_call": "git diff -- output.txt",
+        "termination_reason": "completed",
+        "approval_mode": "yolo",
+        "runtime_qualification_result": "PASS",
+        "smoke_operations": [
+          "workspace_created",
+          "read_file",
+          "write_file",
+          "shell_command",
+          "git_status",
+          "git_diff"
+        ]
+      }
     }
   ],
   "events": [
@@ -295,6 +331,74 @@
       "task": "BUILD-003",
       "provider": "codex",
       "head_sha": "ee1f67124c1ce0284dcf6399a0ada9a01bd815e8"
+    },
+    {
+      "id": "7b7015f4-38c5-4a3b-ab37-9281c4c7f64d",
+      "at": "2026-09-07T14:07:30.200Z",
+      "type": "PROVIDER_RUNTIME_QUALIFIED",
+      "task": "QA-001",
+      "provider": "qwen",
+      "telemetry": {
+        "provider": "qwen",
+        "provider_cli_version": "0.21.15",
+        "session_turn_limit": 30,
+        "session_turns_used": null,
+        "tool_call_limit": 70,
+        "tool_calls_used": 5,
+        "tool_calls_used_source": "framework_smoke_counter",
+        "last_tool_call": "git diff -- output.txt",
+        "termination_reason": "completed",
+        "approval_mode": "yolo",
+        "runtime_qualification_result": "PASS",
+        "smoke_operations": [
+          "workspace_created",
+          "read_file",
+          "write_file",
+          "shell_command",
+          "git_status",
+          "git_diff"
+        ]
+      }
+    },
+    {
+      "id": "a45944c3-3705-4f74-adfa-0426b482f55a",
+      "at": "2026-09-07T14:07:30.201Z",
+      "type": "TASK_DISPATCHED",
+      "task": "QA-001",
+      "provider": "qwen",
+      "attempt": 0
+    },
+    {
+      "id": "54f54f61-1d8d-4cd4-b2dd-35ebd540713c",
+      "at": "2026-09-07T14:12:27.983Z",
+      "type": "PIPELINE_EXECUTION_BLOCKED",
+      "classification": "IMPLEMENTATION_FAILURE",
+      "message": "QA-001 scope validation failed: no changes",
+      "telemetry": null
+    },
+    {
+      "id": "2a2dd7a5-d8cb-4e9c-a43d-d72e127e1478",
+      "at": "2026-09-07T14:13:01.297Z",
+      "type": "PIPELINE_EXECUTION_BLOCKED",
+      "classification": "IMPLEMENTATION_FAILURE",
+      "message": "Tracked working tree must be clean before Lean execution",
+      "telemetry": null
+    },
+    {
+      "id": "51495c52-b44c-41d3-b9e4-044c60e37b16",
+      "at": "2026-09-07T14:20:54.656Z",
+      "type": "CONTRACT_REFREEZE_REQUIRED",
+      "reason": "Define QA-001 as executable acceptance-test completion and permit one bounded repair after no-change validation mismatch"
+    },
+    {
+      "id": "30f37ff8-adb4-4826-97a6-c49bb737004a",
+      "at": "2026-09-07T14:20:54.660Z",
+      "type": "HUMAN_CONTRACT_FREEZE",
+      "from": "PLANNING",
+      "to": "BUILDING",
+      "actor": "Rookie Kuo",
+      "authority": "Telegram QA correction approval message 3397",
+      "semantic_input_digest": "7cd03b1fca1f119da315b8a677c1c5cb66356bbf28cf00e1b0b4ccc44c2352e2"
     }
   ],
   "merge": null,

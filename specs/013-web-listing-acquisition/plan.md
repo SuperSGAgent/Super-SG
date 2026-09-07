@@ -19,7 +19,7 @@ The administrator UI is a protected Next.js area with Sources, Jobs, and Review 
 - `BUILD-001` adds migrations, typed domain/persistence contracts, authorization, acquisition services, worker/executor/adapter implementation, and backend tests.
 - `BUILD-002` adds the protected administrator acquisition UI and typed API client with focused frontend tests.
 - `BUILD-003` integrates the approval boundary with existing normalization/intake/media services, completes end-to-end test fixtures, and repairs only integration defects within frozen scope.
-- `QA-001` runs deterministic backend PostgreSQL tests, frontend lint/type/build/tests, migration checks, Framework checks, security/scope checks, and an offline fixture-driven Shichengzufang workflow. Live portal availability is not an acceptance dependency.
+- `QA-001` adds or strengthens missing executable acceptance coverage for the frozen invariants and scenarios, then runs deterministic backend PostgreSQL tests, frontend lint/type/build/tests, migration checks, Framework checks, security/scope checks, and an offline fixture-driven Shichengzufang workflow. Live portal availability is not an acceptance dependency.
 - `REVIEW-001` independently reviews the exact immutable candidate through the repository's normal reviewer route. The implementation and QA tasks remain elevated-risk (`R3`) because they add external acquisition, sensitive contact storage, administrator authorization, media persistence, and background job concurrency.
 
 ## Material decisions

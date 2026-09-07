@@ -71,7 +71,7 @@ tasks:
     budget: {repair_attempts: 1}
     gate: {human_required_on: [product_decision, architecture_conflict, provider_budget, integration_conflict]}
   - id: QA-001
-    title: Validate acquisition isolation, review promotion, and regressions
+    title: Complete and validate acquisition acceptance coverage and regressions
     type: qa
     feature: *feature
     role: {primary: qa}
@@ -81,7 +81,7 @@ tasks:
     scope:
       allowed: [apps/api/tests/**, apps/web/src/**, specs/013-web-listing-acquisition/**]
       forbidden: [.ai/**, specs/001-012/**, apps/web/.env.local]
-    budget: {repair_attempts: 0}
+    budget: {repair_attempts: 1}
     gate: {human_required_on: [integration_conflict, provider_budget]}
   - id: REVIEW-001
     title: Independently review exact SPEC-013 candidate
