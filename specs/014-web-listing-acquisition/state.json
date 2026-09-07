@@ -4,7 +4,7 @@
   "lifecycle": "BUILDING",
   "gate": null,
   "current_blocker": null,
-  "head_sha": "68e956724a06dcb6ea233b0c10ea98f83018497e",
+  "head_sha": "ae935709e77b2f5fa494414e637edc446b907ad8",
   "semantic_input_digest": "6228f42bd69673b67818fc14af8780ff6969fbe767ca04dd90dcd98052afc15c",
   "contract_freeze": {
     "decision": "APPROVED",
@@ -56,13 +56,15 @@
       "BUILD-001",
       "BUILD-002",
       "BUILD-003",
-      "QA-001"
+      "QA-001",
+      "REPAIR-001"
     ],
     "task_commits": {
       "BUILD-001": "c1d130d2bfb94764b3ac6d32285519093cc8a34b",
       "BUILD-002": "62c2882d495cfe73640c36639e91088ba720a3c8",
       "BUILD-003": "ee1f67124c1ce0284dcf6399a0ada9a01bd815e8",
-      "QA-001": "b600cf0c9e85e48cd491331ef444a48c15ba9556"
+      "QA-001": "b600cf0c9e85e48cd491331ef444a48c15ba9556",
+      "REPAIR-001": "ae935709e77b2f5fa494414e637edc446b907ad8"
     }
   },
   "provider_calls": [
@@ -305,6 +307,40 @@
       "purpose": "implementation result",
       "attempt": 0,
       "semantic_input_hash": "dd9c716996cc58523a60da24d773885c6cc4eb576b3eeeeb9a341f305da68403",
+      "billable_dispatch": false,
+      "transport": "PASS",
+      "parse": "NOT_APPLICABLE",
+      "accepted_result": "INTEGRATED"
+    },
+    {
+      "call_id": "b9891a19-3f21-421b-8b2e-be0d429eb084",
+      "timestamp": "2026-09-07T15:41:14.169Z",
+      "spec_id": "SPEC-014",
+      "task": "REPAIR-001",
+      "role": "backend",
+      "provider": "codex",
+      "purpose": "implementation",
+      "attempt": 0,
+      "semantic_input_hash": "6228f42bd69673b67818fc14af8780ff6969fbe767ca04dd90dcd98052afc15c",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING",
+      "runtime_qualification": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "call_id": "128cc95a-5197-4426-ae4e-00310b33d837",
+      "timestamp": "2026-09-07T15:52:09.443Z",
+      "spec_id": "SPEC-014",
+      "task": "REPAIR-001",
+      "role": "backend",
+      "provider": "codex",
+      "purpose": "implementation result",
+      "attempt": 0,
+      "semantic_input_hash": "6228f42bd69673b67818fc14af8780ff6969fbe767ca04dd90dcd98052afc15c",
       "billable_dispatch": false,
       "transport": "PASS",
       "parse": "NOT_APPLICABLE",
@@ -715,6 +751,33 @@
       "actor": "Rookie Kuo",
       "authority": "Telegram SPEC-014 review repair pipeline approval message 3412",
       "semantic_input_digest": "2212d98e7e960245e9c5ea1aed3bf17e56e012f16175368a336581aed8051fad"
+    },
+    {
+      "id": "b9c7fe52-abe9-45fa-9556-def8962b30ea",
+      "at": "2026-09-07T15:41:14.168Z",
+      "type": "PROVIDER_RUNTIME_QUALIFIED",
+      "task": "REPAIR-001",
+      "provider": "codex",
+      "telemetry": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "id": "a1c71fb6-1fb6-4231-ba8f-38f0bf303c6d",
+      "at": "2026-09-07T15:41:14.169Z",
+      "type": "TASK_DISPATCHED",
+      "task": "REPAIR-001",
+      "provider": "codex",
+      "attempt": 0
+    },
+    {
+      "id": "dbbdd4de-2d37-4a9a-aa0f-5a2c9b4bf7cf",
+      "at": "2026-09-07T15:52:09.443Z",
+      "type": "TASK_INTEGRATED",
+      "task": "REPAIR-001",
+      "provider": "codex",
+      "head_sha": "ae935709e77b2f5fa494414e637edc446b907ad8"
     }
   ],
   "merge": null,
