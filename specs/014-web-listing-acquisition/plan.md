@@ -2,7 +2,7 @@
 
 Status: BUILDING_READY — Human Contract Freeze required before execution.
 
-Execution DAG: `BUILD-001 -> BUILD-002 -> BUILD-003 -> QA-001 -> REVIEW-001`.
+Execution DAG: `BUILD-001 -> BUILD-002 -> BUILD-003 -> QA-001 -> REPAIR-001 -> REPAIR-002 -> QA-002 -> REVIEW-001`.
 
 ## Architecture
 
@@ -20,6 +20,9 @@ The administrator UI is a protected Next.js area with Sources, Jobs, and Review 
 - `BUILD-002` adds the protected administrator acquisition UI and typed API client with focused frontend tests.
 - `BUILD-003` integrates the approval boundary with existing normalization/intake/media services, completes end-to-end test fixtures, and repairs only integration defects within frozen scope.
 - `QA-001` is executed through the Codex backend route and must add `apps/api/tests/test_acquisition_acceptance.py` as an executable acceptance matrix for the frozen invariants and scenarios, then run deterministic backend PostgreSQL tests, frontend lint/type/build/tests, migration checks, Framework checks, security/scope checks, and an offline fixture-driven Shichengzufang workflow. The matrix must cover staging/core isolation, split permissions, immutable bounded job configuration, idempotent revision behavior, media/contact isolation, item-level review outcomes, and fail-closed transport/adapter behavior. Live portal availability is not an acceptance dependency.
+- `REPAIR-001` is the separately authorized response to the first substantive independent-review rejection. It must add failing regression coverage before repairing durable transaction boundaries/checkpoints, two-run disappearance review, evidence and duplicate projections, split read permissions, idempotent staged media identity, and atomic promotion into the existing core media model.
+- `REPAIR-002` aligns the administrator client and Sources, Jobs, and Review views with the implemented protected API: immutable job snapshot/parameters, bounded job controls, job/event reads, and evidence-bearing review DTOs.
+- `QA-002` must materialize and execute a candidate-bound regression matrix covering every blocking finding from the rejected `51dffb3` candidate, plus the original frozen acceptance matrix and deterministic backend/frontend/Framework/security checks.
 - `REVIEW-001` independently reviews the exact immutable candidate through the repository's normal reviewer route. The implementation and QA tasks remain elevated-risk (`R3`) because they add external acquisition, sensitive contact storage, administrator authorization, media persistence, and background job concurrency.
 
 ## Material decisions

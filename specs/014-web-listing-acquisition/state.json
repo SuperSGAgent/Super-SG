@@ -1,17 +1,17 @@
 {
   "version": "0.3.0",
   "spec_id": "SPEC-014",
-  "lifecycle": "REVIEW",
+  "lifecycle": "BUILDING",
   "gate": null,
   "current_blocker": null,
   "head_sha": "68e956724a06dcb6ea233b0c10ea98f83018497e",
-  "semantic_input_digest": "ae1e6efd98debab9eb83deeec7b0be0e1c680d9fc8bf3bd10e38b9ed65763b25",
+  "semantic_input_digest": "2212d98e7e960245e9c5ea1aed3bf17e56e012f16175368a336581aed8051fad",
   "contract_freeze": {
     "decision": "APPROVED",
     "actor": "Rookie Kuo",
-    "authority": "Telegram Contract identity migration approval message 3409",
-    "timestamp": "2026-09-07T15:35:08.795Z",
-    "semantic_input_digest": "ae1e6efd98debab9eb83deeec7b0be0e1c680d9fc8bf3bd10e38b9ed65763b25",
+    "authority": "Telegram SPEC-014 review repair pipeline approval message 3412",
+    "timestamp": "2026-09-07T15:40:40.827Z",
+    "semantic_input_digest": "2212d98e7e960245e9c5ea1aed3bf17e56e012f16175368a336581aed8051fad",
     "manifest": {
       "invariants": [
         "INV-001",
@@ -47,8 +47,8 @@
       "plan_ready": true,
       "executable_dag_present": true,
       "spec_hash": "0556d894881d9ef934dc95870016a7eb561b4a160141d8768848cedc67059263",
-      "plan_hash": "b866f0a6a49ec2170bd1958c0ef213eb7dd1bce41f4c0840ac04bb2c1b5816ca",
-      "tasks_hash": "55247e6a3bef294055fd06a46acd903f8c73ff5f1bb9c27c64c789470d63c005"
+      "plan_hash": "ff34e0b76fbba46e70f504d15347378d46623e9fae4823d4aca899b4aa30a420",
+      "tasks_hash": "1f8fead824d4bc601601887a15bf7f806498adbf22062a8ea71a8496c54ac4ea"
     }
   },
   "evidence": {
@@ -697,6 +697,24 @@
       "from": "BUILDING",
       "to": "REVIEW",
       "reason": "FINAL_CANDIDATE_PREPARED"
+    },
+    {
+      "id": "59f93b65-5195-48b4-8e8b-e73b0d1ed83b",
+      "at": "2026-09-07T15:40:40.827Z",
+      "type": "SUBSTANTIVE_REVIEW_REPAIR_AUTHORIZED",
+      "candidate_sha": "51dffb3f",
+      "authority": "Telegram message 3412",
+      "findings": 6
+    },
+    {
+      "id": "600cdfbe-66a8-4f4a-ba6f-d86990c6c306",
+      "at": "2026-09-07T15:40:40.827Z",
+      "type": "HUMAN_CONTRACT_FREEZE",
+      "from": "PLANNING",
+      "to": "BUILDING",
+      "actor": "Rookie Kuo",
+      "authority": "Telegram SPEC-014 review repair pipeline approval message 3412",
+      "semantic_input_digest": "2212d98e7e960245e9c5ea1aed3bf17e56e012f16175368a336581aed8051fad"
     }
   ],
   "merge": null,

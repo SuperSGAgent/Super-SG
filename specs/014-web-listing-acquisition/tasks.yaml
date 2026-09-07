@@ -90,10 +90,63 @@ tasks:
     feature: *feature
     role: {primary: reviewer}
     risk: R2
-    dependencies: [QA-001]
+    dependencies: [QA-002]
     execution: {mode: automated, timeout_minutes: 60, database_mutating: false}
     scope:
       allowed: [specs/014-web-listing-acquisition/review.md]
       forbidden: [apps/**, .ai/**, supabase/**, specs/014-web-listing-acquisition/spec.md, specs/014-web-listing-acquisition/plan.md, specs/014-web-listing-acquisition/tasks.yaml]
     budget: {repair_attempts: 0}
     gate: {human_required_on: [product_decision, architecture_conflict, provider_budget, feature_merge]}
+  - id: REPAIR-001
+    title: Repair durable acquisition, review evidence, disappearance, deduplication, and promotion semantics
+    type: backend
+    feature: *feature
+    role: {primary: backend}
+    risk: R3
+    dependencies: [QA-001]
+    execution: {mode: automated, timeout_minutes: 150, database_mutating: true}
+    scope:
+      allowed:
+        - apps/api/src/api/acquisition/**
+        - apps/api/src/api/services/normalization.py
+        - apps/api/src/api/services/listings.py
+        - apps/api/src/api/persistence/repositories.py
+        - apps/api/alembic/versions/*acquisition*.py
+        - apps/api/tests/test_acquisition_*.py
+        - apps/api/tests/test_listing_*.py
+      generated: [apps/api/tests/test_acquisition_review_repair.py]
+      forbidden: [.ai/**, apps/web/**, specs/001-013/**]
+    budget: {repair_attempts: 1}
+    gate: {human_required_on: [product_decision, architecture_conflict, provider_budget, integration_conflict]}
+  - id: REPAIR-002
+    title: Align the administrator acquisition client and views with the protected API contract
+    type: frontend
+    feature: *feature
+    role: {primary: frontend}
+    risk: R2
+    dependencies: [REPAIR-001]
+    execution: {mode: automated, timeout_minutes: 90, database_mutating: false}
+    scope:
+      allowed:
+        - apps/web/src/app/admin/acquisition/**
+        - apps/web/src/components/admin/acquisition/**
+        - apps/web/src/lib/acquisition-api.ts
+        - apps/web/src/**/__tests__/**acquisition**
+        - apps/web/src/lib/*acquisition*.test.mjs
+      forbidden: [.ai/**, apps/api/**, supabase/**, specs/001-013/**]
+    budget: {repair_attempts: 1}
+    gate: {human_required_on: [product_decision, architecture_conflict, provider_budget, integration_conflict]}
+  - id: QA-002
+    title: Execute candidate-bound regression coverage for every substantive review finding
+    type: qa
+    feature: *feature
+    role: {primary: backend}
+    risk: R3
+    dependencies: [REPAIR-002]
+    execution: {mode: automated, timeout_minutes: 120, database_mutating: true}
+    scope:
+      allowed: [apps/api/tests/**, apps/web/src/**, specs/014-web-listing-acquisition/**]
+      generated: [apps/api/tests/test_acquisition_review_regressions.py]
+      forbidden: [.ai/**, specs/001-013/**, apps/web/.env.local]
+    budget: {repair_attempts: 1}
+    gate: {human_required_on: [integration_conflict, provider_budget]}
