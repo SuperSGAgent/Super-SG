@@ -4,7 +4,7 @@
   "lifecycle": "BUILDING",
   "gate": null,
   "current_blocker": null,
-  "head_sha": "d31acde5901bb077868be27e6c833c20af40494a",
+  "head_sha": "c1d130d2bfb94764b3ac6d32285519093cc8a34b",
   "semantic_input_digest": "9138f41799e464f22a5ecc97b0286b69034a98328d2085ee2a8a9c943c2d390f",
   "contract_freeze": {
     "decision": "APPROVED",
@@ -51,8 +51,50 @@
       "tasks_hash": "111fe9a896df8217407e21812d2793a359d989f29e0e0d14513262496ea3a7d8"
     }
   },
-  "evidence": {},
-  "provider_calls": [],
+  "evidence": {
+    "integrated_tasks": [
+      "BUILD-001"
+    ],
+    "task_commits": {
+      "BUILD-001": "c1d130d2bfb94764b3ac6d32285519093cc8a34b"
+    }
+  },
+  "provider_calls": [
+    {
+      "call_id": "ec39c3f1-979b-4733-9b5e-f4fa67de4142",
+      "timestamp": "2026-09-07T13:38:03.934Z",
+      "spec_id": "SPEC-013",
+      "task": "BUILD-001",
+      "role": "backend",
+      "provider": "codex",
+      "purpose": "implementation",
+      "attempt": 0,
+      "semantic_input_hash": "9138f41799e464f22a5ecc97b0286b69034a98328d2085ee2a8a9c943c2d390f",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING",
+      "runtime_qualification": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "call_id": "712122ae-5e1b-4dac-ba45-0b813c795a26",
+      "timestamp": "2026-09-07T13:50:44.987Z",
+      "spec_id": "SPEC-013",
+      "task": "BUILD-001",
+      "role": "backend",
+      "provider": "codex",
+      "purpose": "implementation result",
+      "attempt": 0,
+      "semantic_input_hash": "9138f41799e464f22a5ecc97b0286b69034a98328d2085ee2a8a9c943c2d390f",
+      "billable_dispatch": false,
+      "transport": "PASS",
+      "parse": "NOT_APPLICABLE",
+      "accepted_result": "INTEGRATED"
+    }
+  ],
   "events": [
     {
       "id": "31bcc5d6-449d-48a9-aebf-62edd915d2c1",
@@ -100,6 +142,33 @@
       "actor": "Rookie Kuo",
       "authority": "Telegram direct approval and start-build message 3394",
       "semantic_input_digest": "9138f41799e464f22a5ecc97b0286b69034a98328d2085ee2a8a9c943c2d390f"
+    },
+    {
+      "id": "13cd9ded-ff4e-4bbc-adbf-4b7406b54d32",
+      "at": "2026-09-07T13:38:03.934Z",
+      "type": "PROVIDER_RUNTIME_QUALIFIED",
+      "task": "BUILD-001",
+      "provider": "codex",
+      "telemetry": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "id": "2aa49736-1f47-43bb-88fd-64d68c2e69ae",
+      "at": "2026-09-07T13:38:03.934Z",
+      "type": "TASK_DISPATCHED",
+      "task": "BUILD-001",
+      "provider": "codex",
+      "attempt": 0
+    },
+    {
+      "id": "9647af0a-68f6-4ae6-b280-173a26cf6603",
+      "at": "2026-09-07T13:50:44.987Z",
+      "type": "TASK_INTEGRATED",
+      "task": "BUILD-001",
+      "provider": "codex",
+      "head_sha": "c1d130d2bfb94764b3ac6d32285519093cc8a34b"
     }
   ],
   "merge": null,
