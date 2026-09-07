@@ -104,7 +104,7 @@ tasks:
     role: {primary: backend}
     risk: R3
     dependencies: [QA-001]
-    execution: {mode: automated, timeout_minutes: 150, database_mutating: true}
+    execution: {mode: automated, timeout_minutes: 120, database_mutating: true}
     scope:
       allowed:
         - apps/api/src/api/acquisition/**

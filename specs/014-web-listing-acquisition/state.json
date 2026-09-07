@@ -5,13 +5,13 @@
   "gate": null,
   "current_blocker": null,
   "head_sha": "68e956724a06dcb6ea233b0c10ea98f83018497e",
-  "semantic_input_digest": "2212d98e7e960245e9c5ea1aed3bf17e56e012f16175368a336581aed8051fad",
+  "semantic_input_digest": "6228f42bd69673b67818fc14af8780ff6969fbe767ca04dd90dcd98052afc15c",
   "contract_freeze": {
     "decision": "APPROVED",
     "actor": "Rookie Kuo",
-    "authority": "Telegram SPEC-014 review repair pipeline approval message 3412",
-    "timestamp": "2026-09-07T15:40:40.827Z",
-    "semantic_input_digest": "2212d98e7e960245e9c5ea1aed3bf17e56e012f16175368a336581aed8051fad",
+    "authority": "Telegram SPEC-014 review repair pipeline approval message 3412 (schema-valid timeout correction)",
+    "timestamp": "2026-09-07T15:41:13.846Z",
+    "semantic_input_digest": "6228f42bd69673b67818fc14af8780ff6969fbe767ca04dd90dcd98052afc15c",
     "manifest": {
       "invariants": [
         "INV-001",
@@ -48,7 +48,7 @@
       "executable_dag_present": true,
       "spec_hash": "0556d894881d9ef934dc95870016a7eb561b4a160141d8768848cedc67059263",
       "plan_hash": "ff34e0b76fbba46e70f504d15347378d46623e9fae4823d4aca899b4aa30a420",
-      "tasks_hash": "1f8fead824d4bc601601887a15bf7f806498adbf22062a8ea71a8496c54ac4ea"
+      "tasks_hash": "78717acfa84926cc6de423b2b740e5d7d2db1fbff1418a3e2b0efa7b764eb48c"
     }
   },
   "evidence": {
