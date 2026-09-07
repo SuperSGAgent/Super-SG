@@ -1,0 +1,75 @@
+{
+  "version": "0.3.0",
+  "spec_id": "SPEC-013",
+  "lifecycle": "BUILDING",
+  "gate": null,
+  "current_blocker": null,
+  "head_sha": "d31acde5901bb077868be27e6c833c20af40494a",
+  "semantic_input_digest": "b3b27238624f34d56df6ebec9b02a3d3b38c3b663abda7168497dc8ed198d6e9",
+  "contract_freeze": {
+    "decision": "APPROVED",
+    "actor": "Rookie Kuo",
+    "authority": "Telegram direct approval message 3391",
+    "timestamp": "2026-09-07T13:31:15.860Z",
+    "semantic_input_digest": "b3b27238624f34d56df6ebec9b02a3d3b38c3b663abda7168497dc8ed198d6e9",
+    "manifest": {
+      "invariants": [
+        "INV-001",
+        "INV-002",
+        "INV-003",
+        "INV-004",
+        "INV-005",
+        "INV-006",
+        "INV-007",
+        "INV-008",
+        "INV-009",
+        "INV-010",
+        "INV-011",
+        "INV-012",
+        "INV-013",
+        "INV-014"
+      ],
+      "scenarios": [
+        "SCN-001",
+        "SCN-002",
+        "SCN-003",
+        "SCN-004",
+        "SCN-005",
+        "SCN-006",
+        "SCN-007",
+        "SCN-008",
+        "SCN-009",
+        "SCN-010",
+        "SCN-011",
+        "SCN-012"
+      ],
+      "non_goals_present": true,
+      "plan_ready": true,
+      "executable_dag_present": true,
+      "spec_hash": "084a711ecba58f6c95fa24b5b90dbf4e956d59c88d8ddfd0930b29dc8ac53519",
+      "plan_hash": "3a372f9e0ccba2b03d23e9097a4ebf4b571a9c49c27ca5a34f80b6d7d07b75ef",
+      "tasks_hash": "9779b4a87dc5b5420a84f1c7085a048b080c8441d644e8361b57efdbfefc5439"
+    }
+  },
+  "evidence": {},
+  "provider_calls": [],
+  "events": [
+    {
+      "id": "31bcc5d6-449d-48a9-aebf-62edd915d2c1",
+      "at": "2026-09-07T13:25:35.547Z",
+      "type": "SPEC_INITIALIZED"
+    },
+    {
+      "id": "dfd23b7a-5e0a-46f9-b241-bcca470098e2",
+      "at": "2026-09-07T13:31:15.864Z",
+      "type": "HUMAN_CONTRACT_FREEZE",
+      "from": "PLANNING",
+      "to": "BUILDING",
+      "actor": "Rookie Kuo",
+      "authority": "Telegram direct approval message 3391",
+      "semantic_input_digest": "b3b27238624f34d56df6ebec9b02a3d3b38c3b663abda7168497dc8ed198d6e9"
+    }
+  ],
+  "merge": null,
+  "cleanup": []
+}
