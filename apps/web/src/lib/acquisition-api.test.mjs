@@ -11,13 +11,27 @@ test("acquisition requests are authenticated and isolated under the admin API", 
 });
 
 test("job creation serializes a bounded immutable run request", () => {
-  for (const field of ["source_id", "start_url", "max_items", "max_pages", "request_interval_ms", "executor_mode"]) {
+  for (const field of ["source_id", "snapshot", "parameters", "adapter_key", "adapter_version", "parser_version", "allowed_domain", "start_url", "item_limit", "page_limit", "request_interval_ms", "executor_mode"]) {
     assert.match(source, new RegExp(`${field}:`));
   }
 });
 
-test("bulk review preserves an independent result for every selected item", () => {
-  assert.match(source, /Promise\.all\(itemIds\.map/);
-  assert.match(source, /status: "import_failed"/);
-  assert.match(source, /await decideReviewItem\(itemId, decision, reason\)/);
+test("job reads and controls use the implemented protected routes", () => {
+  assert.match(source, /request\(`\/jobs\/\$\{encodeURIComponent\(jobId\)\}`\)/);
+  assert.match(source, /`\/jobs\/\$\{encodeURIComponent\(jobId\)\}\/control`/);
+  assert.match(source, /JSON\.stringify\(\{ action \}\)/);
+  assert.doesNotMatch(source, /\/events/);
+});
+
+test("bulk review uses bounded backend commands and revision identities", () => {
+  assert.match(source, /request\("\/items\/bulk-approve"/);
+  assert.match(source, /request\("\/items\/bulk-reject"/);
+  assert.match(source, /revision_id: item\.latestRevisionId/);
+  assert.match(source, /item_ids: items\.map/);
+});
+
+test("review DTOs retain evidence, media, duplicate, and material-diff fields", () => {
+  for (const field of ["rawBucket", "rawPath", "rawSha256", "rawByteSize", "rawContentType", "parsedPayload", "materialDiff", "duplicateHints", "byteSize", "kind"]) {
+    assert.match(source, new RegExp(field));
+  }
 });

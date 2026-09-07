@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { decideReviewItems, getReviewItem, listReviewItems, type ReviewDecisionResult, type ReviewItem } from "@/lib/acquisition-api";
+import { decideReviewItems, listReviewItems, type ReviewDecisionResult, type ReviewItem } from "@/lib/acquisition-api";
 
 function value(value: unknown) { return value === null || value === undefined ? "—" : typeof value === "object" ? JSON.stringify(value) : String(value); }
 
@@ -19,15 +19,16 @@ export function AcquisitionReview({ onError }: { onError: (message: string | nul
     try { setItems(await listReviewItems()); setError(null); }
     catch (cause) { const message = cause instanceof Error ? cause.message : "Review queue could not be loaded."; setError(message); onError(message); }
   }, [onError]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { const timer = window.setTimeout(() => void load(), 0); return () => window.clearTimeout(timer); }, [load]);
 
-  function toggle(id: string) { setSelected((current) => { const next = new Set(current); next.has(id) ? next.delete(id) : next.add(id); return next; }); }
-  async function inspect(id: string) { try { setDetail(await getReviewItem(id)); } catch (cause) { setError(cause instanceof Error ? cause.message : "Review detail could not be loaded."); } }
+  function toggle(id: string) { setSelected((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; }); }
+  function inspect(id: string) { setDetail(items.find((item) => item.id === id) ?? null); }
   async function decide(decision: "approve" | "reject") {
-    const ids = [...selected]; if (!ids.length || (decision === "reject" && !reason.trim())) return;
+    const selectedItems = items.filter((item) => selected.has(item.id)); if (!selectedItems.length || (decision === "reject" && !reason.trim())) return;
     setPending(true); setResults([]);
-    const next = await decideReviewItems(ids, decision, reason.trim() || undefined);
-    setResults(next); setSelected(new Set()); setDetail(null); await load(); setPending(false);
+    try { const next = await decideReviewItems(selectedItems, decision, reason.trim() || undefined); setResults(next); setSelected(new Set()); setDetail(null); await load(); }
+    catch (cause) { const message = cause instanceof Error ? cause.message : "Review command failed."; setError(message); onError(message); }
+    finally { setPending(false); }
   }
 
   return <section aria-labelledby="review-heading" className="space-y-4">
@@ -40,7 +41,7 @@ export function AcquisitionReview({ onError }: { onError: (message: string | nul
     </div>
     {results.length > 0 && <div role="status" className="rounded-lg border p-3 text-sm"><p className="font-medium">Review results</p><ul>{results.map((result) => <li key={result.itemId}>{result.itemId}: {result.error ?? result.status}{result.promotionListingId ? ` → listing ${result.promotionListingId}` : ""}</li>)}</ul></div>}
     {!error && items.length === 0 && <p>No records are awaiting review.</p>}
-    <div className="grid gap-4 lg:grid-cols-2"><div className="space-y-3">{items.map((item) => <Card key={item.id}><CardHeader><CardTitle className="text-base"><label className="flex items-start gap-3"><input type="checkbox" checked={selected.has(item.id)} onChange={() => toggle(item.id)} aria-label={`Select ${item.title ?? item.externalId}`} /><span>{item.title ?? `Source item ${item.externalId}`}</span></label></CardTitle></CardHeader><CardContent className="space-y-2 text-sm"><p>{item.sourceName} · observed {new Date(item.observedAt).toLocaleString()}</p><p>{item.fieldDiff.length} material changes · {item.media.length} staged images · {item.duplicateHints.length} duplicate hints</p><Button variant="outline" onClick={() => inspect(item.id)}>Review evidence</Button></CardContent></Card>)}</div>
+    <div className="grid gap-4 lg:grid-cols-2"><div className="space-y-3">{items.map((item) => <Card key={item.id}><CardHeader><CardTitle className="text-base"><label className="flex items-start gap-3"><input type="checkbox" checked={selected.has(item.id)} onChange={() => toggle(item.id)} aria-label={`Select ${String(item.parsedPayload.title ?? item.externalId)}`} /><span>{String(item.parsedPayload.title ?? `Source item ${item.externalId}`)}</span></label></CardTitle></CardHeader><CardContent className="space-y-2 text-sm"><p>Source {item.sourceId} · observed {new Date(item.observedAt).toLocaleString()}</p><p>{item.materialDiff.length} material changes · {item.media.length} staged images · {item.duplicateHints.length} duplicate hints</p>{item.reviewReason && <p>Review reason: {item.reviewReason}</p>}<Button variant="outline" onClick={() => inspect(item.id)}>Review evidence</Button></CardContent></Card>)}</div>
       {detail && <ReviewDetail item={detail} onClose={() => setDetail(null)} />}
     </div>
   </section>;
@@ -49,10 +50,11 @@ export function AcquisitionReview({ onError }: { onError: (message: string | nul
 function ReviewDetail({ item, onClose }: { item: ReviewItem; onClose: () => void }) {
   return <aside aria-label="Review evidence" className="space-y-4 rounded-lg border p-4 lg:sticky lg:top-4 lg:self-start">
     <div className="flex justify-between gap-2"><h3 className="text-lg font-semibold">Evidence</h3><Button variant="ghost" onClick={onClose}>Close</Button></div>
-    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm"><dt>Source</dt><dd><a className="underline" href={item.sourceUrl} target="_blank" rel="noreferrer">Open original</a></dd><dt>External ID</dt><dd>{item.externalId}</dd><dt>Parser</dt><dd>{item.parserVersion}</dd><dt>Evidence SHA-256</dt><dd className="break-all font-mono text-xs">{item.rawEvidenceSha256}</dd></dl>
-    <div><h4 className="font-medium">Extracted fields</h4><dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">{Object.entries(item.parsedFields).map(([field, fieldValue]) => <div className="contents" key={field}><dt>{field}</dt><dd className="break-words">{value(fieldValue)}</dd></div>)}</dl></div>
-    <div><h4 className="font-medium">Material changes</h4>{item.fieldDiff.length === 0 ? <p className="text-sm text-muted-foreground">New record; no earlier revision.</p> : <table className="mt-2 w-full text-left text-sm"><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>{item.fieldDiff.map((diff) => <tr key={diff.field}><td>{diff.field}</td><td>{value(diff.before)}</td><td>{value(diff.after)}</td></tr>)}</tbody></table>}</div>
-    <div><h4 className="font-medium">Duplicate hints</h4>{item.duplicateHints.length === 0 ? <p className="text-sm text-muted-foreground">None</p> : <ul className="text-sm">{item.duplicateHints.map((hint) => <li key={`${hint.listingId}-${hint.reason}`}>{hint.listingId}: {hint.reason}</li>)}</ul>}</div>
-    <div><h4 className="font-medium">Staged media ({item.media.length})</h4><ol className="text-sm">{[...item.media].sort((a, b) => a.position - b.position).map((media) => <li key={media.id}>{media.position + 1}. {media.mimeType}, {media.sizeBytes.toLocaleString()} bytes — {media.status}</li>)}</ol></div>
+    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm"><dt>Source</dt><dd><a className="underline" href={item.sourceUrl} target="_blank" rel="noreferrer">Open original</a></dd><dt>External ID</dt><dd>{item.externalId}</dd><dt>Revision</dt><dd className="break-all">{item.latestRevisionId}</dd><dt>Parser</dt><dd>{item.parserVersion}</dd><dt>Raw evidence</dt><dd className="break-all">{item.rawBucket}/{item.rawPath}</dd><dt>Evidence type / size</dt><dd>{item.rawContentType} · {item.rawByteSize.toLocaleString()} bytes</dd><dt>Evidence SHA-256</dt><dd className="break-all font-mono text-xs">{item.rawSha256}</dd></dl>
+    <div><h4 className="font-medium">Extracted fields</h4><dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">{Object.entries(item.parsedPayload).map(([field, fieldValue]) => <div className="contents" key={field}><dt>{field}</dt><dd className="break-words">{value(fieldValue)}</dd></div>)}</dl></div>
+    {item.aiPayload && <div><h4 className="font-medium">AI supplement</h4><p className="break-words text-sm">{value(item.aiPayload)}</p></div>}
+    <div><h4 className="font-medium">Material changes</h4>{item.materialDiff.length === 0 ? <p className="text-sm text-muted-foreground">No material change recorded.</p> : <table className="mt-2 w-full text-left text-sm"><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>{item.materialDiff.map((diff) => <tr key={diff.field}><td>{diff.field}</td><td>{value(diff.before)}</td><td>{value(diff.after)}</td></tr>)}</tbody></table>}</div>
+    <div><h4 className="font-medium">Duplicate hints</h4>{item.duplicateHints.length === 0 ? <p className="text-sm text-muted-foreground">None</p> : <ul className="text-sm">{item.duplicateHints.map((hint) => <li key={`${hint.listingId}-${hint.kind}`}>{hint.listingId}: {hint.kind}</li>)}</ul>}</div>
+    <div><h4 className="font-medium">Staged media ({item.media.length})</h4><ol className="text-sm">{[...item.media].sort((a, b) => a.position - b.position).map((media) => <li key={media.id}>{media.position + 1}. {media.mimeType}, {media.byteSize.toLocaleString()} bytes — {media.status}<span className="block break-all text-xs text-muted-foreground">{media.bucket}/{media.objectPath} · {media.sha256}</span></li>)}</ol></div>
   </aside>;
 }

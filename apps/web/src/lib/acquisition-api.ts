@@ -1,146 +1,59 @@
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
 const API_TOKEN = process.env.NEXT_PUBLIC_API_TOKEN;
 
-export type AcquisitionPermission = "listing:acquire" | "listing:review";
 export type ExecutorMode = "http" | "browser";
 export type JobStatus = "queued" | "running" | "paused" | "retryable" | "completed" | "failed" | "cancelled";
 export type ReviewStatus = "pending_review" | "approved" | "rejected" | "import_failed";
+export type ReviewResultStatus = ReviewStatus | "conflict" | "failed";
+export type JobControlAction = "pause" | "resume" | "cancel";
 
-export interface AcquisitionSource {
-  id: string;
-  name: string;
-  adapter: string;
-  enabled: boolean;
-  allowedDomain: string;
-  startUrl: string;
-  maxItems: number;
-  maxPages: number;
-  requestIntervalMs: number;
-  executorMode: ExecutorMode;
-  parserVersion: string;
-}
-
-export interface CreateJobInput {
-  sourceId: string;
-  startUrl: string;
-  maxItems: number;
-  maxPages: number;
-  requestIntervalMs: number;
-  executorMode: ExecutorMode;
-}
-
-export interface AcquisitionJob {
-  id: string;
-  sourceId: string;
-  status: JobStatus;
-  discoveredCount: number;
-  processedCount: number;
-  acceptedCount: number;
-  failedCount: number;
-  createdAt: string;
-  updatedAt: string;
-  lastError?: string | null;
-}
-
-export interface JobEvent {
-  id: string;
-  jobId: string;
-  sequence: number;
-  type: string;
-  message: string;
-  createdAt: string;
-}
-
-export interface AcquisitionMedia {
-  id: string;
-  sourceUrl: string;
-  objectPath: string;
-  mimeType: string;
-  sizeBytes: number;
-  sha256: string;
-  position: number;
-  status: string;
-}
-
+export interface AcquisitionSourceConfiguration { adapterVersion?: string; parserVersion?: string; startUrl?: string; executorMode?: ExecutorMode; itemLimit?: number; pageLimit?: number; requestIntervalMs?: number }
+export interface AcquisitionSource { id: string; name: string; adapterKey: "shichengzufang"; enabled: boolean; allowedDomain: "www.shichengzufang.com"; configuration: AcquisitionSourceConfiguration; createdAt: string }
+export interface SourceSnapshot { adapterKey: "shichengzufang"; adapterVersion: string; parserVersion: string; allowedDomain: "www.shichengzufang.com"; startUrl: string; executorMode: ExecutorMode }
+export interface JobParameters { itemLimit: number; pageLimit: number; requestIntervalMs: number }
+export interface CreateJobInput { sourceId: string; snapshot: SourceSnapshot; parameters: JobParameters }
+export interface AcquisitionJob { id: string; sourceId: string; requestedBy: string; status: JobStatus; sourceSnapshot: SourceSnapshot; parameters: JobParameters; checkpoint: Record<string, unknown>; leaseOwner?: string | null; leaseExpiresAt?: string | null; heartbeatAt?: string | null; attemptCount?: number; lastErrorCode?: string | null; lastErrorDetail?: string | null; createdAt: string; updatedAt?: string }
+export interface AcquisitionMedia { id: string; sourceUrl: string; bucket: string; objectPath: string; mimeType: string; byteSize: number; sha256: string; position: number; status: string }
 export interface FieldDiff { field: string; before: unknown; after: unknown }
-
-export interface ReviewItem {
-  id: string;
-  sourceName: string;
-  externalId: string;
-  sourceUrl: string;
-  status: ReviewStatus;
-  title: string | null;
-  observedAt: string;
-  parserVersion: string;
-  parsedFields: Record<string, unknown>;
-  fieldDiff: FieldDiff[];
-  duplicateHints: Array<{ listingId: string; reason: string }>;
-  media: AcquisitionMedia[];
-  rawEvidenceSha256: string;
-  reason?: string | null;
-  promotionListingId?: string | null;
-}
-
-export interface ReviewDecisionResult {
-  itemId: string;
-  status: ReviewStatus;
-  promotionListingId?: string | null;
-  error?: string | null;
-}
-
-type ListResponse<T> = T[] | { items: T[] };
+export interface DuplicateHint { listingId: string; kind: string }
+export interface ReviewItem { id: string; sourceId: string; externalId: string; sourceUrl: string; latestRevisionId: string; reviewStatus: ReviewStatus; reviewReason?: string | null; consecutiveMissingRuns: number; observedAt: string; parserVersion: string; parsedPayload: Record<string, unknown>; materialDiff: FieldDiff[]; duplicateHints: DuplicateHint[]; media: AcquisitionMedia[]; rawBucket: string; rawPath: string; rawSha256: string; rawByteSize: number; rawContentType: string; aiPayload?: Record<string, unknown> | null; createdAt: string; updatedAt: string }
+export interface ReviewDecisionResult { itemId: string; status: ReviewResultStatus; promotionListingId?: string | null; error?: string | null }
 
 function camelize(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(camelize);
   if (value === null || typeof value !== "object") return value;
-  return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([key, item]) => [
-    key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase()), camelize(item),
-  ]));
+  return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([key, item]) => [key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase()), camelize(item)]));
 }
-
+function apiDetail(value: unknown): string { if (typeof value === "string") return value; if (value && typeof value === "object" && "code" in value) return String((value as { code: unknown }).code); return ""; }
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!API_TOKEN) throw new Error("Administrator API token is not configured.");
-  const response = await fetch(`${API_BASE_URL}/api/v1/acquisition${path}`, {
-    ...init,
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${API_TOKEN}`, ...init?.headers },
-    cache: "no-store",
-  });
+  const response = await fetch(`${API_BASE_URL}/api/v1/acquisition${path}`, { ...init, headers: { "Content-Type": "application/json", Authorization: `Bearer ${API_TOKEN}`, ...init?.headers }, cache: "no-store" });
   if (response.status === 401 || response.status === 403) throw new Error("You are not authorized for this acquisition operation.");
-  if (!response.ok) {
-    let detail = "";
-    try { detail = String((await response.json() as { detail?: unknown }).detail ?? ""); } catch { /* response may not be JSON */ }
-    throw new Error(detail || `Acquisition API failed (${response.status}).`);
-  }
+  if (!response.ok) { let detail = ""; try { detail = apiDetail((await response.json() as { detail?: unknown }).detail); } catch { /* response may not be JSON */ } throw new Error(detail || `Acquisition API failed (${response.status}).`); }
   if (response.status === 204) return undefined as T;
   return camelize(await response.json()) as T;
 }
+function normalizeDiff(diff: unknown): FieldDiff[] {
+  if (Array.isArray(diff)) return diff as FieldDiff[];
+  if (!diff || typeof diff !== "object") return [];
+  return Object.entries(diff as Record<string, { before?: unknown; after?: unknown }>).map(([field, change]) => ({ field, before: change?.before, after: change?.after }));
+}
+function normalizeReviewItem(item: ReviewItem): ReviewItem { return { ...item, materialDiff: normalizeDiff(item.materialDiff) }; }
 
-function items<T>(payload: ListResponse<T>): T[] { return Array.isArray(payload) ? payload : payload.items; }
-
-export async function listAcquisitionSources(): Promise<AcquisitionSource[]> { return items(await request<ListResponse<AcquisitionSource>>("/sources")); }
-export async function listAcquisitionJobs(): Promise<AcquisitionJob[]> { return items(await request<ListResponse<AcquisitionJob>>("/jobs")); }
+export function sourceJobDefaults(source: AcquisitionSource): CreateJobInput {
+  const configuration = source.configuration ?? {};
+  return { sourceId: source.id, snapshot: { adapterKey: source.adapterKey, adapterVersion: configuration.adapterVersion ?? "1.0.0", parserVersion: configuration.parserVersion ?? "shichengzufang-html-v1", allowedDomain: source.allowedDomain, startUrl: configuration.startUrl ?? `https://${source.allowedDomain}/rentals`, executorMode: configuration.executorMode ?? "http" }, parameters: { itemLimit: configuration.itemLimit ?? 100, pageLimit: configuration.pageLimit ?? 10, requestIntervalMs: configuration.requestIntervalMs ?? 1000 } };
+}
+export async function listAcquisitionSources(): Promise<AcquisitionSource[]> { return request("/sources"); }
 export async function createAcquisitionJob(input: CreateJobInput): Promise<AcquisitionJob> {
-  return request("/jobs", { method: "POST", body: JSON.stringify({ source_id: input.sourceId, start_url: input.startUrl, max_items: input.maxItems, max_pages: input.maxPages, request_interval_ms: input.requestIntervalMs, executor_mode: input.executorMode }) });
+  return request("/jobs", { method: "POST", body: JSON.stringify({ source_id: input.sourceId, snapshot: { adapter_key: input.snapshot.adapterKey, adapter_version: input.snapshot.adapterVersion, parser_version: input.snapshot.parserVersion, allowed_domain: input.snapshot.allowedDomain, start_url: input.snapshot.startUrl, executor_mode: input.snapshot.executorMode }, parameters: { item_limit: input.parameters.itemLimit, page_limit: input.parameters.pageLimit, request_interval_ms: input.parameters.requestIntervalMs } }) });
 }
-export async function controlAcquisitionJob(jobId: string, action: "pause" | "resume" | "retry" | "cancel"): Promise<AcquisitionJob> {
-  return request(`/jobs/${encodeURIComponent(jobId)}/${action}`, { method: "POST" });
-}
-export async function listJobEvents(jobId: string): Promise<JobEvent[]> { return items(await request<ListResponse<JobEvent>>(`/jobs/${encodeURIComponent(jobId)}/events`)); }
-export async function listReviewItems(status: ReviewStatus = "pending_review"): Promise<ReviewItem[]> { return items(await request<ListResponse<ReviewItem>>(`/items?review_status=${encodeURIComponent(status)}`)); }
-export async function getReviewItem(itemId: string): Promise<ReviewItem> {
-  const matches = await listReviewItems();
-  const item = matches.find((candidate) => candidate.id === itemId);
-  if (!item) throw new Error("Review item is no longer pending.");
-  return item;
-}
-export async function decideReviewItem(itemId: string, decision: "approve" | "reject", reason?: string): Promise<ReviewDecisionResult> {
-  return request(`/items/${encodeURIComponent(itemId)}/${decision}`, { method: "POST", body: JSON.stringify(decision === "reject" ? { reason: reason || "" } : {}) });
-}
-export async function decideReviewItems(itemIds: string[], decision: "approve" | "reject", reason?: string): Promise<ReviewDecisionResult[]> {
-  if (itemIds.length === 0) return [];
-  return Promise.all(itemIds.map(async (itemId) => {
-    try { return await decideReviewItem(itemId, decision, reason); }
-    catch (error) { return { itemId, status: "import_failed", error: error instanceof Error ? error.message : "Review failed." }; }
-  }));
+export async function getAcquisitionJob(jobId: string): Promise<AcquisitionJob> { return request(`/jobs/${encodeURIComponent(jobId)}`); }
+export async function controlAcquisitionJob(jobId: string, action: JobControlAction): Promise<void> { await request(`/jobs/${encodeURIComponent(jobId)}/control`, { method: "POST", body: JSON.stringify({ action }) }); }
+export async function listReviewItems(status: ReviewStatus = "pending_review"): Promise<ReviewItem[]> { return (await request<ReviewItem[]>(`/items?review_status=${encodeURIComponent(status)}`)).map(normalizeReviewItem); }
+export async function decideReviewItem(item: ReviewItem, decision: "approve" | "reject", reason?: string): Promise<ReviewDecisionResult> { return request(`/items/${encodeURIComponent(item.id)}/${decision}`, { method: "POST", body: JSON.stringify(decision === "reject" ? { revision_id: item.latestRevisionId, reason: reason ?? "" } : { revision_id: item.latestRevisionId }) }); }
+export async function decideReviewItems(items: ReviewItem[], decision: "approve" | "reject", reason?: string): Promise<ReviewDecisionResult[]> {
+  if (items.length === 0) return [];
+  if (decision === "approve") return request("/items/bulk-approve", { method: "POST", body: JSON.stringify({ item_ids: items.map((item) => item.id) }) });
+  return request("/items/bulk-reject", { method: "POST", body: JSON.stringify({ item_ids: items.map((item) => item.id), items: items.map((item) => ({ revision_id: item.latestRevisionId, reason: reason ?? "" })) }) });
 }
