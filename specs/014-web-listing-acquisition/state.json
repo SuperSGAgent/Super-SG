@@ -1,7 +1,7 @@
 {
   "version": "0.3.0",
   "spec_id": "SPEC-014",
-  "lifecycle": "BUILDING",
+  "lifecycle": "REVIEW",
   "gate": null,
   "current_blocker": null,
   "head_sha": "68e956724a06dcb6ea233b0c10ea98f83018497e",
@@ -689,6 +689,14 @@
       "actor": "Rookie Kuo",
       "authority": "Telegram Contract identity migration approval message 3409",
       "semantic_input_digest": "ae1e6efd98debab9eb83deeec7b0be0e1c680d9fc8bf3bd10e38b9ed65763b25"
+    },
+    {
+      "id": "b662b07c-a9b9-4aa9-add3-380876a8cc7d",
+      "at": "2026-09-07T15:35:27.028Z",
+      "type": "LIFECYCLE_TRANSITION",
+      "from": "BUILDING",
+      "to": "REVIEW",
+      "reason": "FINAL_CANDIDATE_PREPARED"
     }
   ],
   "merge": null,
