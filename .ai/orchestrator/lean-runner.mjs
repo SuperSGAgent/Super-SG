@@ -30,6 +30,16 @@ function latestMatching(items, predicate) {
   return [...(items ?? [])].reverse().find(predicate) ?? null;
 }
 
+export function acceptedReviewForCandidate(records, taskId, candidateSha) {
+  return [...(records ?? [])].reverse().find((record) =>
+    record.type === "INDEPENDENT_REVIEW"
+      && record.candidate_sha === candidateSha
+      && record.payload?.task === taskId
+      && record.payload?.result === "PASS"
+      && record.payload?.head_sha === candidateSha
+  ) ?? null;
+}
+
 export function assertIndependentReviewer(state, reviewerProvider) {
   const candidateImplementers = new Set((state.provider_calls ?? [])
     .filter((event) => event.billable_dispatch && event.role !== "reviewer")
@@ -379,7 +389,7 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
         appendEvidence(repoRoot, state.spec_id, frozen.candidate_sha, "REVIEW_RETRY_AUTHORIZED", { task: task.id, candidate_sha: frozen.candidate_sha, original_reviewer: retry.prior_review.provider, authorization: reviewAuthorization });
       }
     }
-    const acceptedReview = priorEvidence.findLast((record) => record.type === "INDEPENDENT_REVIEW" && record.payload.task === task.id && record.payload.result === "PASS");
+    const acceptedReview = acceptedReviewForCandidate(priorEvidence, task.id, frozen?.candidate_sha);
     if (acceptedReview) {
       state.evidence = { ...state.evidence, integrated_tasks: [...new Set([...(state.evidence.integrated_tasks ?? []), task.id])], independent_review: acceptedReview.payload };
       return { state, dispatched: false, reused: true, task: task.id, provider: acceptedReview.payload.provider, result: "PASS" };

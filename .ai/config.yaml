@@ -1,11 +1,11 @@
-version: 0.3.14
+version: 0.3.15
 repository_first: true
 max_parallel_workers: 6
 repair_attempts: 2
 provider_call_limits:
   codex: 3
   qwen: 6
-  grok: 3
+  grok: 4
 worktree_root: .ai/worktrees
 state_root: .ai/state
 logs_root: .ai/logs
