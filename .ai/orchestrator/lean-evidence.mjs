@@ -142,11 +142,28 @@ export function prepareReviewEvidenceTransport(reviewPackage, { candidateSha, ma
 }
 
 export function historicalReviewRetryEligibility({ records = [], candidateSha, reviewer, authorization }) {
-  const prior = [...records].reverse().find((record) => record.type === "INDEPENDENT_REVIEW" && record.payload?.result === "BLOCKED_UNVERIFIABLE");
-  const retryAlreadyUsed = records.some((record) => record.type === "REVIEW_RETRY_AUTHORIZED" && record.payload?.candidate_sha === candidateSha);
+  const eligibleCandidates = new Set([candidateSha]);
+  let cursor = candidateSha;
+  while (cursor) {
+    const successor = [...records].reverse().find((record) =>
+      record.type === "CANDIDATE_SUCCESSOR"
+        && record.candidate_sha === cursor
+        && record.payload?.successor_sha === cursor
+    );
+    const predecessor = successor?.payload?.predecessor_sha;
+    if (!predecessor || eligibleCandidates.has(predecessor)) break;
+    eligibleCandidates.add(predecessor);
+    cursor = predecessor;
+  }
+  const prior = [...records].reverse().find((record) =>
+    record.type === "INDEPENDENT_REVIEW"
+      && record.payload?.result === "BLOCKED_UNVERIFIABLE"
+      && eligibleCandidates.has(record.payload?.head_sha)
+  );
+  const retryAlreadyUsed = records.some((record) => record.type === "REVIEW_RETRY_AUTHORIZED");
   const failures = [];
   if (!prior) failures.push("no prior BLOCKED_UNVERIFIABLE review");
-  if (prior && prior.payload.head_sha !== candidateSha) failures.push("prior review is bound to a different candidate");
+  if (prior && !eligibleCandidates.has(prior.payload.head_sha)) failures.push("prior review is outside the recorded candidate successor lineage");
   if (prior && prior.payload.provider !== reviewer) failures.push("resolved reviewer differs from prior reviewer");
   if (retryAlreadyUsed) failures.push("evidence-only re-review already used");
   if (!authorization?.approved || !authorization?.actor || !authorization?.reason) failures.push("explicit Human re-review authorization is required");
