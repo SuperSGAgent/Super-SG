@@ -62,7 +62,7 @@ class AcquisitionRunner:
                     if not fetched.content_type.startswith("image/"):
                         raise AcquisitionError("MEDIA.INVALID_TYPE", f"non-image response for {image.url}")
                     digest = hashlib.sha256(fetched.content).hexdigest()
-                    extension = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}.get(fetched.content_type, "bin")
+                    extension = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif"}.get(fetched.content_type, "bin")
                     stored = self.storage.put(bucket=self.bucket, path=f"media/{digest}.{extension}", content=fetched.content, content_type=fetched.content_type)
                     stored_media.append((image.url, image.position, stored))
                 _, created = self.repository.accept_revision(job_id=job.id, source_id=job.source_id, external_id=detail.external_id, source_url=detail_url, observed_at=datetime.now(UTC), raw=raw, parser_version=self.adapter.parser_version, parsed_payload=payload, diff=diff, media=stored_media, contact_payload=detail.contact.model_dump(mode="json"))

@@ -65,7 +65,7 @@ class AcquisitionRepository:
             FROM acquisition_items i
             JOIN acquisition_sources s ON s.id=i.source_id
             LEFT JOIN acquisition_revisions r ON r.id = i.latest_revision_id
-            WHERE (:status IS NULL OR i.review_status = :status)
+            WHERE (CAST(:status AS text) IS NULL OR i.review_status = :status)
             ORDER BY i.updated_at DESC, i.id LIMIT :limit
         """), {"status": status, "limit": limit}).mappings()
         return [dict(row) for row in rows]
@@ -233,7 +233,7 @@ class AcquisitionRepository:
             WITH changed AS (
               UPDATE acquisition_items SET review_status='rejected', updated_at=now()
               WHERE id=CAST(:item AS uuid)
-                AND (:revision IS NULL OR latest_revision_id=CAST(:revision AS uuid))
+                AND (CAST(:revision AS uuid) IS NULL OR latest_revision_id=CAST(:revision AS uuid))
                 AND review_status='pending_review' RETURNING id,latest_revision_id
             )
             INSERT INTO acquisition_review_decisions(item_id,revision_id,decision,reviewer_subject,reason)
@@ -257,14 +257,16 @@ class AcquisitionRepository:
             LEFT JOIN listings l
               ON l.source_id=ls.id AND l.external_listing_id=i.external_id
             WHERE i.id=CAST(:item AS uuid) AND i.review_status='pending_review'
-              AND (:revision IS NULL OR i.latest_revision_id=CAST(:revision AS uuid))
+              AND (CAST(:revision AS uuid) IS NULL OR i.latest_revision_id=CAST(:revision AS uuid))
             FOR UPDATE OF i
         """), {"item": item_id, "revision": revision_id}).mappings().one_or_none()
         if row is None:
             raise ReviewConflictError("item is not pending at the requested revision")
         result = dict(row)
         if result["listing_source_id"] is None:
-            raise LookupError("approved core listing source is not configured")
+            result["listing_source_id"] = self.ensure_portal_listing_source(
+                result["allowed_domain"]
+            )
         result["media"] = [dict(media) for media in self.session.execute(text("""
             SELECT id::text, source_url, position, bucket, object_path, sha256,
                    byte_size, mime_type, status
@@ -272,6 +274,32 @@ class AcquisitionRepository:
             ORDER BY position, id
         """), {"revision": result["revision_id"]}).mappings()]
         return result
+
+    def ensure_portal_listing_source(self, platform: str) -> str:
+        """Create portal provenance lazily inside the approval transaction."""
+        normalized = platform.lower()
+        self.session.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext(:key))"),
+            {"key": f"listing-source:{normalized}"},
+        )
+        source_id = self.session.execute(
+            text("""
+                SELECT id::text FROM listing_sources
+                WHERE source_type='property_portal' AND lower(platform)=:platform
+                ORDER BY created_at,id LIMIT 1
+            """),
+            {"platform": normalized},
+        ).scalar_one_or_none()
+        if source_id is not None:
+            return source_id
+        return self.session.execute(
+            text("""
+                INSERT INTO listing_sources(id,source_type,platform,name)
+                VALUES (gen_random_uuid(),'property_portal',:platform,:name)
+                RETURNING id::text
+            """),
+            {"platform": normalized, "name": f"Portal: {normalized}"},
+        ).scalar_one()
 
     def record_promotion(
         self,

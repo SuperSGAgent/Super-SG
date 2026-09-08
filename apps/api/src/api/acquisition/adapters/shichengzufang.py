@@ -22,10 +22,14 @@ class _Document(HTMLParser):
         self.scripts: list[tuple[dict[str, str], str]] = []
         self._stack: list[tuple[str, dict[str, str], list[str]]] = []
         self.text_by_attr: list[tuple[dict[str, str], str]] = []
+        self.block_texts: list[str] = []
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = {key: value or "" for key, value in attrs}
         if tag == "img":
+            values["_ancestor_classes"] = " ".join(
+                item.get("class", "") for _, item, _ in self._stack
+            )
             self.images.append(values)
         elif tag == "meta":
             self.meta.append(values)
@@ -43,7 +47,11 @@ class _Document(HTMLParser):
         value = " ".join("".join(chunks).split())
         if attrs:
             self.text_by_attr.append((attrs, value))
+        if opened == "div" and value:
+            self.block_texts.append(value)
         if opened == "a" and attrs.get("href"):
+            if self._stack:
+                attrs["_parent_class"] = self._stack[-1][1].get("class", "")
             self.links.append((attrs, value))
         elif opened == "script":
             self.scripts.append((attrs, "".join(chunks)))
@@ -62,7 +70,7 @@ class ShichengzufangAdapter:
     adapter_version = "1.0.0"
     parser_version = "shichengzufang-html-v1"
     allowed_domain = "www.shichengzufang.com"
-    _listing_path = re.compile(r"/(?:house|room|listing|zufang)/(?:detail/)?([A-Za-z0-9_-]+)(?:\.html)?/?$")
+    _listing_path = re.compile(r"/(?:((?:house|room|listing|zufang)/(?:detail/)?)([A-Za-z0-9_-]+)(?:\.html)?|([0-9]+))/?$")
 
     def validate_snapshot(self, snapshot: SourceSnapshot) -> None:
         if snapshot.adapter_key != self.key or snapshot.allowed_domain != self.allowed_domain:
@@ -86,9 +94,12 @@ class ShichengzufangAdapter:
         found: list[str] = []
         next_page: str | None = None
         for attrs, _ in document.links:
-            candidate = self.validate_url(urljoin(page_url, attrs["href"]))
+            candidate = urljoin(page_url, attrs["href"])
+            if urlparse(candidate).hostname != self.allowed_domain:
+                continue
+            candidate = self.validate_url(candidate)
             rel = attrs.get("rel", "").lower()
-            label = attrs.get("class", "").lower()
+            label = f'{attrs.get("class", "")} {attrs.get("_parent_class", "")}'.lower()
             if "next" in rel.split() or "next" in label.split() or attrs.get("aria-label", "").lower() == "next":
                 next_page = candidate
             if self._listing_path.search(urlparse(candidate).path) and candidate not in found:
@@ -101,16 +112,17 @@ class ShichengzufangAdapter:
         document.feed(html)
         structured = self._json_ld(document)
         external_id = self._external_id(detail_url, document, structured)
-        title = self._first(document, structured, ("listing-title", "title", "house-title"), ("name", "headline"))
-        address = self._first(document, structured, ("listing-address", "address", "house-address"), ("address",))
+        title = self._first(document, structured, ("listing-title", "title", "house-title", "node-view-title"), ("name", "headline"))
+        address = self._first(document, structured, ("listing-address", "address", "house-address"), ("address",), required=False) or self._labeled(document, "地址", "地铁")
         if not external_id or not title or not address:
             raise AcquisitionError("ADAPTER.REQUIRED_FIELD_MISSING", "required identity selector missing")
         description = self._first(document, structured, ("listing-description", "description", "house-description"), ("description",), required=False)
-        price_text = self._first(document, structured, ("listing-price", "price", "rent"), ("price",), required=False)
+        price_text = self._first(document, structured, ("listing-price", "price", "rent", "price-value"), ("price",), required=False)
         bedrooms_text = self._first(document, structured, ("bedrooms", "bedroom"), ("numberOfRooms",), required=False)
         images = self._images(document, structured, detail_url)
-        phone = self._first(document, {}, ("contact-phone", "phone", "mobile"), (), required=False)
+        phone = self._first(document, {}, ("contact-phone", "phone", "mobile"), (), required=False) or self._whatsapp_phone(document)
         name = self._first(document, {}, ("contact-name", "agent-name", "landlord-name"), (), required=False)
+        wechat = self._contact_attribute(document, "wechat")
         return ListingDetail(
             external_id=external_id,
             source_url=detail_url,
@@ -120,7 +132,7 @@ class ShichengzufangAdapter:
             bedrooms=int(self._number(bedrooms_text)) if self._number(bedrooms_text) is not None else None,
             description=description,
             images=images,
-            contact=ContactData(name=name, phone=phone),
+            contact=ContactData(name=name, phone=phone, whatsapp=phone, wechat=wechat),
             evidence={"title": title, "address": address, **({"asking_rent": price_text} if price_text else {})},
         )
 
@@ -147,7 +159,7 @@ class ShichengzufangAdapter:
                 return meta["content"].strip()
         match = self._listing_path.search(urlparse(url).path)
         if match:
-            return match.group(1)
+            return match.group(2) or match.group(3)
         query = parse_qs(urlparse(url).query)
         return (query.get("id") or [None])[0]
 
@@ -171,7 +183,9 @@ class ShichengzufangAdapter:
             candidates.append(value)
         elif isinstance(value, list):
             candidates.extend(str(item) for item in value)
-        candidates.extend(image.get("data-src") or image.get("src", "") for image in document.images if image.get("data-src") or image.get("src"))
+        gallery = [image for image in document.images if "node-lightgallery" in image.get("_ancestor_classes", "")]
+        page_images = gallery or document.images
+        candidates.extend(image.get("data-src") or image.get("src", "") for image in page_images if image.get("data-src") or image.get("src"))
         result: list[ImageReference] = []
         for candidate in candidates:
             url = urljoin(page_url, candidate)
@@ -179,6 +193,31 @@ class ShichengzufangAdapter:
             if url not in {item.url for item in result}:
                 result.append(ImageReference(url=url, position=len(result)))
         return tuple(result)
+
+    @staticmethod
+    def _labeled(document: _Document, *labels: str) -> str | None:
+        for value in document.block_texts:
+            for label in labels:
+                if value.startswith(label):
+                    result = value[len(label):].strip()
+                    if result:
+                        return result
+        return None
+
+    @staticmethod
+    def _whatsapp_phone(document: _Document) -> str | None:
+        for attrs, value in document.links:
+            parsed = urlparse(attrs.get("href", ""))
+            if parsed.hostname == "wa.me":
+                return value.strip() or parsed.path.lstrip("/") or None
+        return None
+
+    @staticmethod
+    def _contact_attribute(document: _Document, marker: str) -> str | None:
+        for attrs, _ in document.text_by_attr:
+            if marker in attrs.get("class", "").lower() and attrs.get("data-clipboard-text"):
+                return attrs["data-clipboard-text"].strip() or None
+        return None
 
     @staticmethod
     def _number(value: str | None):

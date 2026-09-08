@@ -34,6 +34,14 @@ class SupabaseObjectStorage:
         except httpx.TransportError as exc:
             raise AcquisitionError("STORAGE.FAILED", str(exc), retryable=True) from exc
         # Object paths are content-addressed. A conflict is an idempotent resume.
-        if response.status_code not in {200, 201, 409}:
+        # Supabase Storage currently wraps its internal 409 as HTTP 400 while
+        # retaining the stable KeyAlreadyExists error code in the JSON body.
+        duplicate = False
+        if response.status_code == 400:
+            try:
+                duplicate = response.json().get("code") == "KeyAlreadyExists"
+            except ValueError:
+                pass
+        if response.status_code not in {200, 201, 409} and not duplicate:
             raise AcquisitionError("STORAGE.FAILED", f"storage returned {response.status_code}", retryable=response.status_code >= 500)
         return StoredObject(bucket=bucket, path=path, sha256=digest, byte_size=len(content), content_type=content_type)
