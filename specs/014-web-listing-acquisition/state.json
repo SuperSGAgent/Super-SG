@@ -3,13 +3,8 @@
   "spec_id": "SPEC-014",
   "lifecycle": "BUILDING",
   "gate": null,
-  "current_blocker": {
-    "code": "IMPLEMENTATION_FAILURE",
-    "message": "Tracked working tree must be clean before Lean execution",
-    "detected_at": "2026-09-08T13:54:13.786Z",
-    "telemetry": null
-  },
-  "head_sha": "bcd435e2a532c83ff4fdbe048b07ced144f4933c",
+  "current_blocker": null,
+  "head_sha": "3cfadf9fb135a3ea60b29e51a3967575661d8938",
   "semantic_input_digest": "6228f42bd69673b67818fc14af8780ff6969fbe767ca04dd90dcd98052afc15c",
   "contract_freeze": {
     "decision": "APPROVED",
@@ -63,7 +58,8 @@
       "BUILD-003",
       "QA-001",
       "REPAIR-001",
-      "REPAIR-002"
+      "REPAIR-002",
+      "QA-002"
     ],
     "task_commits": {
       "BUILD-001": "c1d130d2bfb94764b3ac6d32285519093cc8a34b",
@@ -71,7 +67,8 @@
       "BUILD-003": "ee1f67124c1ce0284dcf6399a0ada9a01bd815e8",
       "QA-001": "b600cf0c9e85e48cd491331ef444a48c15ba9556",
       "REPAIR-001": "ae935709e77b2f5fa494414e637edc446b907ad8",
-      "REPAIR-002": "bcd435e2a532c83ff4fdbe048b07ced144f4933c"
+      "REPAIR-002": "bcd435e2a532c83ff4fdbe048b07ced144f4933c",
+      "QA-002": "3cfadf9fb135a3ea60b29e51a3967575661d8938"
     }
   },
   "provider_calls": [
@@ -426,6 +423,40 @@
         "runtime_qualification_result": "PASS",
         "approval_mode": "default"
       }
+    },
+    {
+      "call_id": "82b4072d-f30f-4d9b-9254-76bda9471620",
+      "timestamp": "2026-09-08T13:54:50.972Z",
+      "spec_id": "SPEC-014",
+      "task": "QA-002",
+      "role": "backend",
+      "provider": "codex",
+      "purpose": "implementation",
+      "attempt": 1,
+      "semantic_input_hash": "6228f42bd69673b67818fc14af8780ff6969fbe767ca04dd90dcd98052afc15c",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING",
+      "runtime_qualification": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "call_id": "ebef8246-c227-47c5-a98b-4c148ff23cb5",
+      "timestamp": "2026-09-08T13:58:23.674Z",
+      "spec_id": "SPEC-014",
+      "task": "QA-002",
+      "role": "backend",
+      "provider": "codex",
+      "purpose": "implementation result",
+      "attempt": 1,
+      "semantic_input_hash": "6228f42bd69673b67818fc14af8780ff6969fbe767ca04dd90dcd98052afc15c",
+      "billable_dispatch": false,
+      "transport": "PASS",
+      "parse": "NOT_APPLICABLE",
+      "accepted_result": "INTEGRATED"
     }
   ],
   "events": [
@@ -936,6 +967,33 @@
       "classification": "IMPLEMENTATION_FAILURE",
       "message": "Tracked working tree must be clean before Lean execution",
       "telemetry": null
+    },
+    {
+      "id": "363bf72b-5e1c-46ae-9da5-4f3ad545578a",
+      "at": "2026-09-08T13:54:50.969Z",
+      "type": "PROVIDER_RUNTIME_QUALIFIED",
+      "task": "QA-002",
+      "provider": "codex",
+      "telemetry": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "id": "cffd8beb-bfb7-4843-af23-da8b2ffc3c00",
+      "at": "2026-09-08T13:54:50.972Z",
+      "type": "TASK_DISPATCHED",
+      "task": "QA-002",
+      "provider": "codex",
+      "attempt": 1
+    },
+    {
+      "id": "1b5baa10-d0a9-48f2-9f5d-f62de7661b00",
+      "at": "2026-09-08T13:58:23.674Z",
+      "type": "TASK_INTEGRATED",
+      "task": "QA-002",
+      "provider": "codex",
+      "head_sha": "3cfadf9fb135a3ea60b29e51a3967575661d8938"
     }
   ],
   "merge": null,
