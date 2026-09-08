@@ -1,0 +1,150 @@
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+
+from api.acquisition.adapters.shichengzufang import ShichengzufangAdapter
+from api.acquisition.repository import AcquisitionRepository, ReviewConflictError
+from api.acquisition.schemas import (
+    ApproveCommand,
+    BulkApproveCommand,
+    BulkRejectCommand,
+    JobControl,
+    JobCreate,
+    RejectCommand,
+    SourceCreate,
+)
+from api.acquisition.service import PromotionService
+from api.config import settings
+from api.persistence.session import SessionFactory
+from api.security.auth import (
+    AuthenticatedPrincipal,
+    _permissions,
+    authorize_listing_acquisition,
+    authorize_listing_review,
+    verify_access_token,
+)
+
+router = APIRouter(prefix="/api/v1/acquisition", tags=["admin-acquisition"])
+
+
+def _repository():
+    with SessionFactory.begin() as session:
+        yield AcquisitionRepository(session)
+
+
+Repo = Annotated[AcquisitionRepository, Depends(_repository)]
+Acquirer = Annotated[AuthenticatedPrincipal, Depends(authorize_listing_acquisition)]
+Reviewer = Annotated[AuthenticatedPrincipal, Depends(authorize_listing_review)]
+
+
+def authorize_acquisition_read(
+    principal: Annotated[AuthenticatedPrincipal, Depends(verify_access_token)],
+) -> AuthenticatedPrincipal:
+    allowed = {
+        settings.LISTING_ACQUIRE_PERMISSION.strip(),
+        settings.LISTING_REVIEW_PERMISSION.strip(),
+    }
+    if not (_permissions(principal.claims) & (allowed - {""})):
+        raise HTTPException(
+            status_code=403, detail={"code": "AUTH.ACQUISITION_READ_FORBIDDEN"}
+        )
+    return principal
+
+
+Reader = Annotated[AuthenticatedPrincipal, Depends(authorize_acquisition_read)]
+
+
+@router.get("/sources")
+def list_sources(_principal: Acquirer, repository: Repo) -> list[dict[str, Any]]:
+    return repository.list_sources()
+
+
+@router.post("/sources", status_code=status.HTTP_201_CREATED)
+def create_source(command: SourceCreate, _principal: Acquirer, repository: Repo) -> dict[str, Any]:
+    return repository.create_source(**command.model_dump())
+
+
+@router.post("/jobs", status_code=status.HTTP_201_CREATED)
+def create_job(command: JobCreate, principal: Acquirer, repository: Repo) -> dict[str, Any]:
+    ShichengzufangAdapter().validate_snapshot(command.snapshot)
+    try:
+        return repository.create_job(source_id=command.source_id, requested_by=principal.subject, snapshot=command.snapshot, parameters=command.parameters)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail={"code": "ACQUISITION.SOURCE_NOT_FOUND"}) from exc
+
+
+@router.get("/jobs/{job_id}")
+def get_job(job_id: str, _principal: Acquirer, repository: Repo) -> dict[str, Any]:
+    job = repository.get_job(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail={"code": "ACQUISITION.JOB_NOT_FOUND"})
+    return job
+
+
+@router.post("/jobs/{job_id}/control")
+def control_job(job_id: str, command: JobControl, _principal: Acquirer, repository: Repo) -> dict[str, str]:
+    if not repository.control_job(job_id, command.action):
+        raise HTTPException(status_code=409, detail={"code": "ACQUISITION.INVALID_JOB_TRANSITION"})
+    return {"status": "accepted"}
+
+
+@router.get("/items")
+def list_items(_principal: Reader, repository: Repo, review_status: str | None = None, limit: int = Query(100, ge=1, le=200)) -> list[dict[str, Any]]:
+    return repository.list_items(status=review_status, limit=limit)
+
+
+@router.post("/items/{item_id}/reject")
+def reject_item(item_id: str, command: RejectCommand, principal: Reviewer, repository: Repo) -> dict[str, str]:
+    if not repository.reject_item(item_id, command.revision_id, principal.subject, command.reason):
+        raise HTTPException(status_code=409, detail={"code": "ACQUISITION.REVIEW_CONFLICT"})
+    return {"status": "rejected"}
+
+
+@router.post("/items/{item_id}/approve")
+def approve_item(item_id: str, command: ApproveCommand, principal: Reviewer, repository: Repo) -> dict[str, object]:
+    try:
+        with repository.session.begin_nested():
+            return PromotionService(repository).approve(item_id, principal.subject, command.revision_id)
+    except ReviewConflictError as exc:
+        raise HTTPException(status_code=409, detail={"code": "ACQUISITION.REVIEW_CONFLICT"}) from exc
+    # The item command is the transaction boundary: unexpected import failures
+    # become auditable per-item outcomes instead of aborting sibling reviews.
+    except Exception as exc:  # noqa: BLE001
+        repository.record_import_failure(item_id, principal.subject, str(exc))
+        return {"item_id": item_id, "status": "import_failed", "error": str(exc)}
+
+
+@router.post("/items/bulk-approve")
+def bulk_approve(command: BulkApproveCommand, principal: Reviewer, repository: Repo) -> list[dict[str, object]]:
+    results = []
+    for item_id in command.item_ids:
+        try:
+            with repository.session.begin_nested():
+                result = PromotionService(repository).approve(item_id, principal.subject)
+            results.append(result)
+        except ReviewConflictError:
+            results.append({"item_id": item_id, "status": "conflict"})
+        # Bulk review deliberately isolates every item-level import failure.
+        except Exception as exc:  # noqa: BLE001
+            repository.record_import_failure(item_id, principal.subject, str(exc))
+            results.append({"item_id": item_id, "status": "import_failed", "error": str(exc)})
+    return results
+
+
+@router.post("/items/bulk-reject")
+def bulk_reject(command: BulkRejectCommand, principal: Reviewer, repository: Repo) -> list[dict[str, str]]:
+    try:
+        pairs = command.pairs()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail={"code": "ACQUISITION.BULK_BOUNDS"}) from exc
+    # Each decision uses a savepoint, so one conflict cannot reverse siblings.
+    results = []
+    for item_id, item in pairs:
+        try:
+            with repository.session.begin_nested():
+                accepted = repository.reject_item(item_id, item.revision_id, principal.subject, item.reason)
+            results.append({"item_id": item_id, "status": "rejected" if accepted else "conflict"})
+        # Bulk rejection reports one failed item without reversing siblings.
+        except Exception:  # noqa: BLE001
+            results.append({"item_id": item_id, "status": "failed"})
+    return results

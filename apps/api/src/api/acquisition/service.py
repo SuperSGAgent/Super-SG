@@ -1,0 +1,202 @@
+import hashlib
+import time
+from collections.abc import Callable
+from datetime import UTC, datetime
+
+from api.acquisition.adapters.base import SiteAdapter
+from api.acquisition.domain import AcquisitionError, ClaimedJob, material_diff
+from api.acquisition.executors import Executor
+from api.acquisition.repository import AcquisitionRepository
+from api.acquisition.storage import ObjectStorage
+from api.domain.normalization import (
+    NormalizeListingRequest,
+    OverallOutcome,
+    RawArea,
+    RawListingFields,
+    RawRent,
+)
+from api.services.listings import promote_listing_media
+from api.services.normalization import normalize_single_listing
+
+
+class AcquisitionRunner:
+    def __init__(self, repository: AcquisitionRepository, adapter: SiteAdapter, executor: Executor, storage: ObjectStorage, *, bucket: str, lease_seconds: int, sleep: Callable[[float], None] = time.sleep) -> None:
+        self.repository = repository
+        self.adapter = adapter
+        self.executor = executor
+        self.storage = storage
+        self.bucket = bucket
+        self.lease_seconds = lease_seconds
+        self.sleep = sleep
+
+    def execute(self, job: ClaimedJob) -> None:
+        self.adapter.validate_snapshot(job.snapshot)
+        checkpoint = dict(job.checkpoint)
+        processed = set(checkpoint.get("processed_urls", []))
+        page_url = checkpoint.get("next_page_url") or job.snapshot.start_url
+        page_count = int(checkpoint.get("page_count", 0))
+        item_count = int(checkpoint.get("item_count", 0))
+        page_fully_processed = False
+        while page_url and page_count < job.parameters.page_limit and item_count < job.parameters.item_limit:
+            page = self.executor.fetch(self.adapter.validate_url(page_url))
+            discovery = self.adapter.discover(page.text, page_url)
+            page_count += 1
+            page_fully_processed = True
+            for detail_url in discovery.listing_urls:
+                if detail_url in processed:
+                    continue
+                if item_count >= job.parameters.item_limit:
+                    page_fully_processed = False
+                    continue
+                self.sleep(job.parameters.request_interval_ms / 1000)
+                response = self.executor.fetch(self.adapter.validate_url(detail_url))
+                raw_hash = hashlib.sha256(response.content).hexdigest()
+                raw = self.storage.put(bucket=self.bucket, path=f"raw/{raw_hash}.html", content=response.content, content_type="text/html")
+                detail = self.adapter.extract(response.text, detail_url)
+                payload = detail.model_dump(mode="json", exclude={"contact", "images"})
+                diff = material_diff(self.repository.latest_payload(job.source_id, detail.external_id), payload)
+                stored_media = []
+                for image in detail.images:
+                    self.sleep(job.parameters.request_interval_ms / 1000)
+                    fetched = self.executor.fetch(self.adapter.validate_url(image.url))
+                    if not fetched.content_type.startswith("image/"):
+                        raise AcquisitionError("MEDIA.INVALID_TYPE", f"non-image response for {image.url}")
+                    digest = hashlib.sha256(fetched.content).hexdigest()
+                    extension = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}.get(fetched.content_type, "bin")
+                    stored = self.storage.put(bucket=self.bucket, path=f"media/{digest}.{extension}", content=fetched.content, content_type=fetched.content_type)
+                    stored_media.append((image.url, image.position, stored))
+                _, created = self.repository.accept_revision(job_id=job.id, source_id=job.source_id, external_id=detail.external_id, source_url=detail_url, observed_at=datetime.now(UTC), raw=raw, parser_version=self.adapter.parser_version, parsed_payload=payload, diff=diff, media=stored_media, contact_payload=detail.contact.model_dump(mode="json"))
+                processed.add(detail_url)
+                item_count += 1
+                checkpoint = {"processed_urls": sorted(processed), "page_count": page_count, "item_count": item_count, "next_page_url": page_url}
+                if not self.repository.heartbeat(job.id, job.lease_owner, self.lease_seconds, checkpoint):
+                    self.repository.rollback()
+                    raise AcquisitionError("WORKER.LEASE_EXPIRED", "job lease expired")
+                self.repository.add_event(job.id, "item.accepted" if created else "item.unchanged", {"external_id": detail.external_id, "source_url": detail_url})
+                self.repository.commit()
+            page_url = discovery.next_page_url
+            checkpoint["next_page_url"] = page_url
+            if page_url:
+                self.sleep(job.parameters.request_interval_ms / 1000)
+        coverage_complete = page_url is None and page_fully_processed
+        checkpoint.update({
+            "processed_urls": sorted(processed),
+            "page_count": page_count,
+            "item_count": item_count,
+            "next_page_url": page_url,
+            "coverage_complete": coverage_complete,
+            "coverage_termination": "source_exhausted" if coverage_complete else "bounded_or_partial",
+        })
+        if not self.repository.heartbeat(job.id, job.lease_owner, self.lease_seconds, checkpoint):
+            self.repository.rollback()
+            raise AcquisitionError("WORKER.LEASE_EXPIRED", "job lease expired")
+        self.repository.transition(job.id, job.lease_owner, "completed")
+        self.repository.commit()
+
+
+def failure_status(error: AcquisitionError) -> str:
+    if error.code in {"TRANSPORT.AUTH_OR_VERIFICATION", "ADAPTER.REQUIRED_FIELD_MISSING", "WORKER.LEASE_EXPIRED"}:
+        return "paused"
+    return "retryable" if error.retryable else "failed"
+
+
+class PromotionService:
+    """The sole reviewed boundary from isolated acquisition data to core listings."""
+
+    def __init__(self, repository: AcquisitionRepository) -> None:
+        self.repository = repository
+
+    def approve(
+        self, item_id: str, reviewer: str, revision_id: str | None = None
+    ) -> dict[str, object]:
+        candidate = self.repository.review_candidate(item_id, revision_id)
+        if candidate["review_reason"] == "suspected_unavailable":
+            result = {
+                "listing_id": candidate["core_listing_id"],
+                "suspected_unavailable": True,
+                "core_status_changed": False,
+            }
+            self.repository.record_promotion(
+                candidate=candidate,
+                reviewer=reviewer,
+                decision="approved",
+                promotion_result=result,
+            )
+            return {
+                "item_id": item_id,
+                "status": "approved",
+                "promotion_listing_id": candidate["core_listing_id"],
+            }
+        payload = candidate["parsed_payload"]
+        request = NormalizeListingRequest(
+            source_id=candidate["listing_source_id"],
+            source_provenance="approved",
+            external_listing_id=candidate["external_id"],
+            observed_at=candidate["observed_at"],
+            fields=RawListingFields(
+                property_address=payload.get("address"),
+                monthly_rent_sgd=(
+                    RawRent(
+                        amount=payload.get("asking_rent"),
+                        currency=payload.get("currency"),
+                        period="monthly",
+                    )
+                    if payload.get("asking_rent") is not None
+                    else None
+                ),
+                bedrooms=payload.get("bedrooms"),
+                bathrooms=payload.get("bathrooms"),
+                floor_area_sqft=(
+                    RawArea(value=payload.get("area_sqft"), unit="sq ft")
+                    if payload.get("area_sqft") is not None
+                    else None
+                ),
+                availability_date=payload.get("available_from"),
+                listing_url=candidate["source_url"],
+                title=payload.get("title"),
+                description=payload.get("description"),
+            ),
+        )
+        normalized = normalize_single_listing(
+            self.repository.session,
+            request,
+            evidence={
+                "raw_storage_bucket": candidate["raw_bucket"],
+                "raw_storage_path": candidate["raw_path"],
+                "raw_content_sha256": candidate["raw_sha256"],
+                "raw_content_type": candidate["raw_content_type"],
+                "raw_byte_size": candidate["raw_byte_size"],
+            },
+        )
+        if (
+            normalized.outcome != OverallOutcome.RECORDED
+            or normalized.identity.listing_id is None
+        ):
+            codes = [issue.code for issue in normalized.request_issues] + [
+                issue.code for issue in normalized.normalization.issues
+            ]
+            raise ValueError(
+                "normalization rejected acquisition revision: " + ", ".join(codes)
+            )
+        media = promote_listing_media(
+            self.repository.session,
+            normalized.identity.listing_id,
+            candidate["media"],
+        )
+        result = {
+            "listing_id": str(normalized.identity.listing_id),
+            "observation_id": str(normalized.observation_id),
+            "media": media,
+        }
+        self.repository.mark_media_promoted(candidate["revision_id"])
+        self.repository.record_promotion(
+            candidate=candidate,
+            reviewer=reviewer,
+            decision="approved",
+            promotion_result=result,
+        )
+        return {
+            "item_id": item_id,
+            "status": "approved",
+            "promotion_listing_id": result["listing_id"],
+        }

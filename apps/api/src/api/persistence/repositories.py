@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -73,6 +73,41 @@ class ListingRepository:
                 "a listing with observations cannot be deleted"
             )
         self.session.execute(delete(Listing).where(Listing.id == listing_id))
+
+    def add_media(
+        self, listing_id: uuid.UUID, media: list[dict[str, object]]
+    ) -> list[dict[str, object]]:
+        """Persist approved media in the core model, idempotently by content hash."""
+        self.get_for_update(listing_id)
+        promoted: list[dict[str, object]] = []
+        for item in media:
+            if item["status"] != "staged" or not str(item["mime_type"]).startswith("image/"):
+                raise ValueError("only valid staged images can be promoted")
+            row = self.session.execute(
+                text("""
+                    INSERT INTO listing_media
+                      (listing_id,source_url,bucket,object_path,sha256,byte_size,mime_type,position)
+                    VALUES
+                      (:listing,:source_url,:bucket,:path,:sha,:size,:mime,:position)
+                    ON CONFLICT (listing_id,position) DO UPDATE SET
+                      source_url=EXCLUDED.source_url,bucket=EXCLUDED.bucket,
+                      object_path=EXCLUDED.object_path,sha256=EXCLUDED.sha256,
+                      byte_size=EXCLUDED.byte_size,mime_type=EXCLUDED.mime_type
+                    RETURNING id::text,source_url,bucket,object_path,sha256,byte_size,mime_type,position
+                """),
+                {
+                    "listing": listing_id,
+                    "source_url": item["source_url"],
+                    "bucket": item["bucket"],
+                    "path": item["object_path"],
+                    "sha": item["sha256"],
+                    "size": item["byte_size"],
+                    "mime": item["mime_type"],
+                    "position": item["position"],
+                },
+            ).mappings().one()
+            promoted.append(dict(row))
+        return promoted
 
 
 class NormalizationRepository:

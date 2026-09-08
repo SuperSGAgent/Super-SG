@@ -1,0 +1,37 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+const source = readFileSync(new URL("./acquisition-api.ts", import.meta.url), "utf8");
+
+test("acquisition requests are authenticated and isolated under the admin API", () => {
+  assert.match(source, /Authorization: `Bearer \$\{API_TOKEN\}`/);
+  assert.match(source, /\/api\/v1\/acquisition\$\{path\}/);
+  assert.match(source, /response\.status === 401 \|\| response\.status === 403/);
+});
+
+test("job creation serializes a bounded immutable run request", () => {
+  for (const field of ["source_id", "snapshot", "parameters", "adapter_key", "adapter_version", "parser_version", "allowed_domain", "start_url", "item_limit", "page_limit", "request_interval_ms", "executor_mode"]) {
+    assert.match(source, new RegExp(`${field}:`));
+  }
+});
+
+test("job reads and controls use the implemented protected routes", () => {
+  assert.match(source, /request\(`\/jobs\/\$\{encodeURIComponent\(jobId\)\}`\)/);
+  assert.match(source, /`\/jobs\/\$\{encodeURIComponent\(jobId\)\}\/control`/);
+  assert.match(source, /JSON\.stringify\(\{ action \}\)/);
+  assert.doesNotMatch(source, /\/events/);
+});
+
+test("bulk review uses bounded backend commands and revision identities", () => {
+  assert.match(source, /request\("\/items\/bulk-approve"/);
+  assert.match(source, /request\("\/items\/bulk-reject"/);
+  assert.match(source, /revision_id: item\.latestRevisionId/);
+  assert.match(source, /item_ids: items\.map/);
+});
+
+test("review DTOs retain evidence, media, duplicate, and material-diff fields", () => {
+  for (const field of ["rawBucket", "rawPath", "rawSha256", "rawByteSize", "rawContentType", "parsedPayload", "materialDiff", "duplicateHints", "byteSize", "kind"]) {
+    assert.match(source, new RegExp(field));
+  }
+});
