@@ -2,7 +2,7 @@
 
 Status: BUILDING_READY — Human Contract Freeze required before execution.
 
-Execution DAG: `BUILD-001 -> BUILD-002 -> BUILD-003 -> QA-001 -> REPAIR-001 -> REPAIR-002 -> QA-002 -> REVIEW-001`.
+Execution DAG: `BUILD-001 -> BUILD-002 -> BUILD-003 -> QA-001 -> REPAIR-001 -> REPAIR-002 -> QA-002 -> REPAIR-003 -> QA-003 -> REVIEW-001`.
 
 ## Architecture
 
@@ -23,6 +23,8 @@ The administrator UI is a protected Next.js area with Sources, Jobs, and Review 
 - `REPAIR-001` is the separately authorized response to the first substantive independent-review rejection. It must add failing regression coverage before repairing durable transaction boundaries/checkpoints, two-run disappearance review, evidence and duplicate projections, split read permissions, idempotent staged media identity, and atomic promotion into the existing core media model.
 - `REPAIR-002` aligns the administrator client and Sources, Jobs, and Review views with the implemented protected API: immutable job snapshot/parameters, bounded job controls, job/event reads, and evidence-bearing review DTOs.
 - `QA-002` must materialize and execute a candidate-bound regression matrix covering every blocking finding from the rejected `51dffb3` candidate, plus the original frozen acceptance matrix and deterministic backend/frontend/Framework/security checks.
+- `REPAIR-003` is the separately authorized response to the `940649d` independent-review rejection. It must add a red regression proving bounded or partial discovery cannot increment disappearance counters, then require explicit complete-coverage evidence before recording a comparable omission; it must preserve the no-core-status-write guardrail.
+- `QA-003` must execute candidate-bound regression coverage for the `940649d` finding together with the prior acceptance/regression suites and deterministic backend, Framework, and security checks.
 - `REVIEW-001` independently reviews the exact immutable candidate through the repository's normal reviewer route. The implementation and QA tasks remain elevated-risk (`R3`) because they add external acquisition, sensitive contact storage, administrator authorization, media persistence, and background job concurrency.
 
 ## Material decisions

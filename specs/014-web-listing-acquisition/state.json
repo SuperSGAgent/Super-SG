@@ -1,17 +1,17 @@
 {
   "version": "0.3.0",
   "spec_id": "SPEC-014",
-  "lifecycle": "REVIEW",
+  "lifecycle": "BUILDING",
   "gate": null,
   "current_blocker": null,
   "head_sha": "3cfadf9fb135a3ea60b29e51a3967575661d8938",
-  "semantic_input_digest": "6228f42bd69673b67818fc14af8780ff6969fbe767ca04dd90dcd98052afc15c",
+  "semantic_input_digest": "7847c429d16f8b9d33c88d5155024ddb6f5d68dbff7ff9091390b5abde187eb8",
   "contract_freeze": {
     "decision": "APPROVED",
     "actor": "Rookie Kuo",
-    "authority": "Telegram SPEC-014 review repair pipeline approval message 3412 (schema-valid timeout correction)",
-    "timestamp": "2026-09-07T15:41:13.846Z",
-    "semantic_input_digest": "6228f42bd69673b67818fc14af8780ff6969fbe767ca04dd90dcd98052afc15c",
+    "authority": "Telegram SPEC-014 disappearance safety repair pipeline approval message 3450",
+    "timestamp": "2026-09-08T14:59:54.418Z",
+    "semantic_input_digest": "7847c429d16f8b9d33c88d5155024ddb6f5d68dbff7ff9091390b5abde187eb8",
     "manifest": {
       "invariants": [
         "INV-001",
@@ -47,8 +47,8 @@
       "plan_ready": true,
       "executable_dag_present": true,
       "spec_hash": "0556d894881d9ef934dc95870016a7eb561b4a160141d8768848cedc67059263",
-      "plan_hash": "ff34e0b76fbba46e70f504d15347378d46623e9fae4823d4aca899b4aa30a420",
-      "tasks_hash": "78717acfa84926cc6de423b2b740e5d7d2db1fbff1418a3e2b0efa7b764eb48c"
+      "plan_hash": "d77bab0b8714bb30aa0a3d3c01aceec0129f5086e400cec20479cfc5d463ddce",
+      "tasks_hash": "422cfb293f5441ba05acdc1c5ef94836862f567d8160a9f47bab5dec3040ff60"
     }
   },
   "evidence": {
@@ -1002,6 +1002,24 @@
       "from": "BUILDING",
       "to": "REVIEW",
       "reason": "FINAL_CANDIDATE_PREPARED"
+    },
+    {
+      "id": "795a66a2-acab-4352-a356-f4f2f1e72b0a",
+      "at": "2026-09-08T14:59:54.418Z",
+      "type": "SUBSTANTIVE_REVIEW_REPAIR_AUTHORIZED",
+      "candidate_sha": "940649d4f89adf58a2f3e3dc9b47710e14fa61ee",
+      "authority": "Telegram message 3450",
+      "findings": 1
+    },
+    {
+      "id": "82cc21ab-28c9-45b0-ba54-fe6d54ba85b1",
+      "at": "2026-09-08T14:59:54.418Z",
+      "type": "HUMAN_CONTRACT_FREEZE",
+      "from": "REVIEW",
+      "to": "BUILDING",
+      "actor": "Rookie Kuo",
+      "authority": "Telegram SPEC-014 disappearance safety repair pipeline approval message 3450",
+      "semantic_input_digest": "7847c429d16f8b9d33c88d5155024ddb6f5d68dbff7ff9091390b5abde187eb8"
     }
   ],
   "merge": null,

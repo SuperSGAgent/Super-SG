@@ -90,7 +90,7 @@ tasks:
     feature: *feature
     role: {primary: reviewer}
     risk: R2
-    dependencies: [QA-002]
+    dependencies: [QA-003]
     execution: {mode: automated, timeout_minutes: 60, database_mutating: false}
     scope:
       allowed: [specs/014-web-listing-acquisition/review.md]
@@ -148,5 +148,37 @@ tasks:
       allowed: [apps/api/tests/**, apps/web/src/**, specs/014-web-listing-acquisition/**]
       generated: [apps/api/tests/test_acquisition_review_regressions.py]
       forbidden: [.ai/**, specs/001-013/**, apps/web/.env.local]
+    budget: {repair_attempts: 1}
+    gate: {human_required_on: [integration_conflict, provider_budget]}
+  - id: REPAIR-003
+    title: Require complete comparable coverage before disappearance review
+    type: backend
+    feature: *feature
+    role: {primary: backend}
+    risk: R3
+    dependencies: [QA-002]
+    execution: {mode: automated, timeout_minutes: 120, database_mutating: true}
+    scope:
+      allowed:
+        - apps/api/src/api/acquisition/repository.py
+        - apps/api/src/api/acquisition/service.py
+        - apps/api/src/api/acquisition/domain.py
+        - apps/api/tests/test_acquisition_*.py
+      generated: [apps/api/tests/test_acquisition_disappearance_safety.py]
+      forbidden: [.ai/**, apps/web/**, specs/001-013/**]
+    budget: {repair_attempts: 1}
+    gate: {human_required_on: [product_decision, architecture_conflict, provider_budget, integration_conflict]}
+  - id: QA-003
+    title: Validate complete-coverage disappearance safety against candidate 940649d
+    type: qa
+    feature: *feature
+    role: {primary: backend}
+    risk: R3
+    dependencies: [REPAIR-003]
+    execution: {mode: automated, timeout_minutes: 120, database_mutating: true}
+    scope:
+      allowed: [apps/api/tests/**, specs/014-web-listing-acquisition/**]
+      generated: [apps/api/tests/test_acquisition_disappearance_safety.py]
+      forbidden: [.ai/**, apps/web/**, specs/001-013/**, apps/web/.env.local]
     budget: {repair_attempts: 1}
     gate: {human_required_on: [integration_conflict, provider_budget]}
