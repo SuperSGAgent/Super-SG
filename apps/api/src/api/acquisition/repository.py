@@ -118,13 +118,15 @@ class AcquisitionRepository:
         """Create review work only after two comparable completed-run omissions."""
         result = self.session.execute(text("""
             WITH current_job AS (
-              SELECT id,source_id,source_snapshot,parameters,created_at
+              SELECT id,source_id,source_snapshot,parameters,checkpoint,created_at
               FROM acquisition_jobs WHERE id=CAST(:job AS uuid)
+                AND checkpoint->>'coverage_complete'='true'
             ), comparable AS (
               SELECT prior.id FROM acquisition_jobs prior,current_job current
               WHERE prior.source_id=current.source_id AND prior.status='completed'
                 AND prior.source_snapshot=current.source_snapshot
                 AND prior.parameters=current.parameters
+                AND prior.checkpoint->>'coverage_complete'='true'
                 AND prior.created_at < current.created_at
               ORDER BY prior.created_at DESC,prior.id DESC LIMIT 1
             )

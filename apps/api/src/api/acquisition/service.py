@@ -36,12 +36,17 @@ class AcquisitionRunner:
         page_url = checkpoint.get("next_page_url") or job.snapshot.start_url
         page_count = int(checkpoint.get("page_count", 0))
         item_count = int(checkpoint.get("item_count", 0))
+        page_fully_processed = False
         while page_url and page_count < job.parameters.page_limit and item_count < job.parameters.item_limit:
             page = self.executor.fetch(self.adapter.validate_url(page_url))
             discovery = self.adapter.discover(page.text, page_url)
             page_count += 1
+            page_fully_processed = True
             for detail_url in discovery.listing_urls:
-                if detail_url in processed or item_count >= job.parameters.item_limit:
+                if detail_url in processed:
+                    continue
+                if item_count >= job.parameters.item_limit:
+                    page_fully_processed = False
                     continue
                 self.sleep(job.parameters.request_interval_ms / 1000)
                 response = self.executor.fetch(self.adapter.validate_url(detail_url))
@@ -73,6 +78,18 @@ class AcquisitionRunner:
             checkpoint["next_page_url"] = page_url
             if page_url:
                 self.sleep(job.parameters.request_interval_ms / 1000)
+        coverage_complete = page_url is None and page_fully_processed
+        checkpoint.update({
+            "processed_urls": sorted(processed),
+            "page_count": page_count,
+            "item_count": item_count,
+            "next_page_url": page_url,
+            "coverage_complete": coverage_complete,
+            "coverage_termination": "source_exhausted" if coverage_complete else "bounded_or_partial",
+        })
+        if not self.repository.heartbeat(job.id, job.lease_owner, self.lease_seconds, checkpoint):
+            self.repository.rollback()
+            raise AcquisitionError("WORKER.LEASE_EXPIRED", "job lease expired")
         self.repository.transition(job.id, job.lease_owner, "completed")
         self.repository.commit()
 
