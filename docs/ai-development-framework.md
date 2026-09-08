@@ -1,6 +1,6 @@
-# Lean Framework V0.3.16
+# Lean Framework V0.3.17
 
-Lean Framework V0.3.16 is the active repository-first development baseline. The source of truth is `.ai/config.yaml` with `version: 0.3.16`, together with the merged runtime under `.ai/orchestrator/`. Existing SPEC-001–011 artifacts remain readable as immutable historical evidence.
+Lean Framework V0.3.17 is the active repository-first development baseline. The source of truth is `.ai/config.yaml` with `version: 0.3.17`, together with the merged runtime under `.ai/orchestrator/`. Existing SPEC-001–011 artifacts remain readable as immutable historical evidence.
 
 An accepted independent review may be reused only when both its ledger record and payload bind to the current exact candidate SHA. A successor candidate always requires new review evidence. The Grok call limit is four to permit one bounded successor re-review; no unbounded retry is allowed.
 
