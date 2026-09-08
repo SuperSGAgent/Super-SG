@@ -1,6 +1,6 @@
 {
-  "version": "0.3.14",
-  "semantic_digest": "cfbb460dba5e8113e34d49a43dfd7f407ae3e02f3f29a4a0213be79fac639866",
+  "version": "0.3.15",
+  "semantic_digest": "5d69c0a549489ef4558073a7cad19ca6415a477084bbc67ee4f1393774f363fe",
   "routing": {
     "primary_coding": "grok",
     "fallback_coding": "codex",
