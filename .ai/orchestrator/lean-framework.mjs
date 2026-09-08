@@ -30,6 +30,23 @@ export function digest(value) {
   return createHash("sha256").update(typeof value === "string" ? value : JSON.stringify(value)).digest("hex");
 }
 
+export function boundedEvidenceText(value, maxBytes = 4096) {
+  const text = String(value ?? "");
+  const originalBytes = Buffer.byteLength(text, "utf8");
+  if (originalBytes <= maxBytes) return text;
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 256) throw new Error("Evidence text limit must be an integer of at least 256 bytes");
+  const marker = `\n...[bounded state evidence; original_bytes=${originalBytes}; sha256=${digest(text)}]...\n`;
+  const available = maxBytes - Buffer.byteLength(marker, "utf8");
+  if (available <= 0) throw new Error("Evidence text limit is too small for integrity metadata");
+  const source = Buffer.from(text, "utf8");
+  const prefixBytes = Math.ceil(available / 2);
+  const suffixBytes = Math.floor(available / 2);
+  const prefix = source.subarray(0, prefixBytes).toString("utf8").replace(/\uFFFD$/u, "");
+  const suffix = source.subarray(source.length - suffixBytes).toString("utf8").replace(/^\uFFFD/u, "");
+  const bounded = `${prefix}${marker}${suffix}`;
+  return Buffer.byteLength(bounded, "utf8") <= maxBytes ? bounded : Buffer.from(bounded, "utf8").subarray(0, maxBytes).toString("utf8").replace(/\uFFFD$/u, "");
+}
+
 export function transitionLean(state, next, event = {}) {
   if (!leanTransitions[state.lifecycle]?.includes(next)) throw new Error(`Invalid Lean lifecycle transition: ${state.lifecycle} -> ${next}`);
   return appendEvent({ ...state, lifecycle: next, gate: null, current_blocker: null }, { type: "LIFECYCLE_TRANSITION", from: state.lifecycle, to: next, ...event });

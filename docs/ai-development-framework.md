@@ -176,6 +176,8 @@ The GitHub merge actor and timestamp are recorded as final approval evidence. Br
 
 Before candidate freeze, `state.json` contains the minimal append-only provider-call ledger. After freeze, the same event shape and accounting continue in the external hash-chained ledger so recording a billable dispatch or accepted result cannot move HEAD. Each dispatch records a call ID, SPEC/run/task/role/provider/purpose, attempt, timestamps, semantic-input hash, and billable/transport/parse/accepted outcomes. Raw responses and full prompts are not persistent SPEC artifacts.
 
+Provider failure text persisted in tracked state is bounded to 4096 bytes. Oversized text retains its beginning and end plus the original byte count and SHA-256 digest; complete reviewer responses remain in the immutable raw-response evidence store. This keeps review packages complete and auditable without embedding full prompts or raw provider output in `state.json`.
+
 Side effects use stable idempotency keys. Resume proceeds from the next incomplete side effect without repeating accepted provider calls, duplicating commits, incrementing budget before dispatch, or reusing invalid evidence. Successful recovery clears the active blocker while preserving the failure in event history.
 
 ## Shared environment

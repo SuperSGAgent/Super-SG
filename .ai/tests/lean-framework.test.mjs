@@ -7,7 +7,7 @@ import { join } from "node:path";
 import YAML from "yaml";
 import { loadFeatureDocument, leanResumePlan, validateLeanBuildingDocument } from "../orchestrator/devctl.mjs";
 import { parseIndependentReview } from "../orchestrator/adapters.mjs";
-import { completeFromHumanMerge, contractDelta, contractManifest, createLeanState, evidenceKey, freezeContract, providerAttemptCount, providerPreflight, readyForHumanReview, readyForMergeEvidence, recordCleanup, recordHumanApprovalEvidence, recordProviderCall, reusableEvidence, reviewScope, routeReviewer, transitionLean, verifyExactCandidateMerge, verifyFinalCandidate } from "../orchestrator/lean-framework.mjs";
+import { boundedEvidenceText, completeFromHumanMerge, contractDelta, contractManifest, createLeanState, evidenceKey, freezeContract, providerAttemptCount, providerPreflight, readyForHumanReview, readyForMergeEvidence, recordCleanup, recordHumanApprovalEvidence, recordProviderCall, reusableEvidence, reviewScope, routeReviewer, transitionLean, verifyExactCandidateMerge, verifyFinalCandidate } from "../orchestrator/lean-framework.mjs";
 import { appendEvidence, candidateEvidence, createReviewEvidencePackage, freezeCandidate, historicalReviewRetryEligibility, persistReviewerRawResponse, prepareReviewEvidenceTransport, recordCandidateCi, recordCandidateDone, recordCandidateHumanApproval, recordCandidateReadyForMerge, recordCandidateSuccessor, verifyCandidateStatus } from "../orchestrator/lean-evidence.mjs";
 import { acquireRunnerLock, assertIndependentReviewer, buildRepairContext, inspectRunnerLock, persistedFailureFallbackEligibility, postDispatchFallbackEligibility, reconcileReviewerSubstitutionEvidence, resolveReviewerForCandidate, reviewerProviderForTask, routedProviderCandidates, runLeanPipeline, taskPrompt } from "../orchestrator/lean-runner.mjs";
 import { candidateCheckPlan, qualificationKey, protocolRetryAllowed, readQualificationAttestation, reusableQualification, runParallelChecks, writeQualificationAttestation } from "../orchestrator/throughput.mjs";
@@ -51,6 +51,17 @@ test("qualification: empty reviewer response is a transport failure", () => {
   const root = temporaryGitRepo();
   assert.throws(() => persistReviewerRawResponse(root, { specId: "SPEC-999", task: "REVIEW-001", provider: "grok", candidateSha: "candidate", packageDigest: "package", rawResponse: "" }), /REVIEW_TRANSPORT_FAILURE/);
   rmSync(root, { recursive: true, force: true });
+});
+
+test("qualification: provider failures persist as bounded digest-bearing state evidence", () => {
+  const raw = `provider failed\n${"large raw prompt and output\n".repeat(1000)}usage limit`;
+  const bounded = boundedEvidenceText(raw, 1024);
+  assert.ok(Buffer.byteLength(bounded, "utf8") <= 1024);
+  assert.match(bounded, /^provider failed/);
+  assert.match(bounded, /original_bytes=/);
+  assert.match(bounded, /sha256=[a-f0-9]{64}/);
+  assert.match(bounded, /usage limit$/);
+  assert.equal(boundedEvidenceText("small failure", 1024), "small failure");
 });
 
 test("qualification: raw evidence binds candidate, package digest, and invocation metadata", () => {
