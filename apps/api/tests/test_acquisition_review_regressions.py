@@ -18,7 +18,6 @@ from api.domain.normalization import OverallOutcome
 from api.persistence.repositories import ListingRepository
 from api.security.auth import AuthenticatedPrincipal
 
-
 REJECTED_CANDIDATE_SHA = "51dffb3886258805aa2edb4cfa6fb564afdf8887"
 FROZEN_SEMANTIC_INPUT = "6228f42bd69673b67818fc14af8780ff6969fbe767ca04dd90dcd98052afc15c"
 
@@ -155,9 +154,11 @@ class _CapturingSession:
     def __init__(self, results) -> None:
         self.results = iter(results)
         self.statements: list[str] = []
+        self.parameters: list[dict | None] = []
 
     def execute(self, statement, _parameters=None):
         self.statements.append(str(statement))
+        self.parameters.append(_parameters)
         return next(self.results)
 
 
@@ -170,7 +171,7 @@ def test_two_comparable_omissions_are_recorded_without_core_write() -> None:
     assert "item.consecutive_missing_runs+1 >= 2" in omission_sql
     assert "suspected_unavailable" in omission_sql
     assert not any("UPDATE listings" in statement for statement in session.statements)
-    assert "items.omitted" in session.statements[1]
+    assert session.parameters[1]["type"] == "items.omitted"
 
 
 def test_review_projection_returns_evidence_media_and_duplicate_hints() -> None:
