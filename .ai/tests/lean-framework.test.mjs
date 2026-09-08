@@ -9,7 +9,7 @@ import { loadFeatureDocument, leanResumePlan, validateLeanBuildingDocument } fro
 import { parseIndependentReview } from "../orchestrator/adapters.mjs";
 import { boundedEvidenceText, completeFromHumanMerge, contractDelta, contractManifest, createLeanState, evidenceKey, freezeContract, providerAttemptCount, providerPreflight, readyForHumanReview, readyForMergeEvidence, recordCleanup, recordHumanApprovalEvidence, recordProviderCall, reusableEvidence, reviewScope, routeReviewer, transitionLean, verifyExactCandidateMerge, verifyFinalCandidate } from "../orchestrator/lean-framework.mjs";
 import { appendEvidence, candidateEvidence, createReviewEvidencePackage, freezeCandidate, historicalReviewRetryEligibility, persistReviewerRawResponse, prepareReviewEvidenceTransport, recordCandidateCi, recordCandidateDone, recordCandidateHumanApproval, recordCandidateReadyForMerge, recordCandidateSuccessor, verifyCandidateStatus } from "../orchestrator/lean-evidence.mjs";
-import { acceptedReviewForCandidate, acquireRunnerLock, assertIndependentReviewer, buildRepairContext, inspectRunnerLock, persistedFailureFallbackEligibility, postDispatchFallbackEligibility, reconcileReviewerSubstitutionEvidence, resolveReviewerForCandidate, reviewerProviderForTask, routedProviderCandidates, runLeanPipeline, taskPrompt } from "../orchestrator/lean-runner.mjs";
+import { acceptedReviewForCandidate, acquireRunnerLock, assertIndependentReviewer, buildRepairContext, inspectRunnerLock, persistedFailureFallbackEligibility, postDispatchFallbackEligibility, reconcileReviewerSubstitutionEvidence, resolveReviewerForCandidate, reviewAttemptLimit, reviewerProviderForTask, routedProviderCandidates, runLeanPipeline, taskPrompt } from "../orchestrator/lean-runner.mjs";
 import { candidateCheckPlan, qualificationKey, protocolRetryAllowed, readQualificationAttestation, reusableQualification, runParallelChecks, writeQualificationAttestation } from "../orchestrator/throughput.mjs";
 import { collectPreflightBlockers } from "../orchestrator/preflight.mjs";
 
@@ -120,7 +120,7 @@ test("qualification: unified preflight aggregates all known blockers", () => {
     requiredFrameworkCommits: ["framework-sha"],
     mergedFrameworkCommits: [],
     frameworkBinding: { version: "0.3.13" },
-    expectedBinding: { version: "0.3.15", digest: "expected" },
+    expectedBinding: { version: "0.3.16", digest: "expected" },
     runtimeQualification: { runtime_qualification_result: "FAIL" },
     route: null,
     authenticated: false,
@@ -223,6 +223,12 @@ test("qualification: accepted review reuse is bound to the exact candidate SHA",
   assert.equal(acceptedReviewForCandidate(records, "REVIEW-001", "candidate-a"), records[0]);
   assert.equal(acceptedReviewForCandidate(records, "REVIEW-001", "candidate-b"), null);
   assert.equal(acceptedReviewForCandidate(records, "REVIEW-002", "candidate-a"), null);
+});
+
+test("qualification: one authorized evidence-only review retry gets exactly one extra attempt", () => {
+  assert.equal(reviewAttemptLimit(4, false), 4);
+  assert.equal(reviewAttemptLimit(4, true), 5);
+  assert.throws(() => reviewAttemptLimit(0, true), /positive integer/);
 });
 
 test("qualification: Grok is the normal independent reviewer and Qwen is escalation-only", () => {
