@@ -23,7 +23,9 @@ def run_once() -> bool:
             repository.rollback()
             repository.transition(job.id, job.lease_owner, failure_status(exc), code=exc.code, detail=str(exc))
             repository.commit()
-        except Exception as exc:
+        # The worker boundary must persist an honest terminal state for
+        # otherwise-unclassified failures before allowing another job claim.
+        except Exception as exc:  # noqa: BLE001
             repository.rollback()
             repository.transition(job.id, job.lease_owner, "failed", code="WORKER.UNEXPECTED", detail=str(exc))
             repository.commit()

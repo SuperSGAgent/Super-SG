@@ -3,8 +3,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from api.config import settings
 from api.acquisition.routes import router as acquisition_router
+from api.config import settings
 from api.routes.listing_conversation import router as listing_conversation_router
 from api.routes.listing_intake import router as listing_intake_router
 from api.routes.listing_screening import router as listing_screening_router

@@ -3,7 +3,13 @@ from pathlib import Path
 import pytest
 
 from api.acquisition.adapters.shichengzufang import ShichengzufangAdapter
-from api.acquisition.domain import AcquisitionError, ExecutorMode, JobParameters, SourceSnapshot, material_diff
+from api.acquisition.domain import (
+    AcquisitionError,
+    ExecutorMode,
+    JobParameters,
+    SourceSnapshot,
+    material_diff,
+)
 
 FIXTURES = Path(__file__).parent / "fixtures" / "acquisition"
 

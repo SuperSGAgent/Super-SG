@@ -8,7 +8,6 @@ from fastapi import HTTPException
 from api.acquisition.routes import authorize_acquisition_read
 from api.security.auth import AuthenticatedPrincipal
 
-
 API_ROOT = Path(__file__).parents[1]
 
 

@@ -107,7 +107,9 @@ def approve_item(item_id: str, command: ApproveCommand, principal: Reviewer, rep
             return PromotionService(repository).approve(item_id, principal.subject, command.revision_id)
     except ReviewConflictError as exc:
         raise HTTPException(status_code=409, detail={"code": "ACQUISITION.REVIEW_CONFLICT"}) from exc
-    except Exception as exc:
+    # The item command is the transaction boundary: unexpected import failures
+    # become auditable per-item outcomes instead of aborting sibling reviews.
+    except Exception as exc:  # noqa: BLE001
         repository.record_import_failure(item_id, principal.subject, str(exc))
         return {"item_id": item_id, "status": "import_failed", "error": str(exc)}
 
@@ -122,7 +124,8 @@ def bulk_approve(command: BulkApproveCommand, principal: Reviewer, repository: R
             results.append(result)
         except ReviewConflictError:
             results.append({"item_id": item_id, "status": "conflict"})
-        except Exception as exc:
+        # Bulk review deliberately isolates every item-level import failure.
+        except Exception as exc:  # noqa: BLE001
             repository.record_import_failure(item_id, principal.subject, str(exc))
             results.append({"item_id": item_id, "status": "import_failed", "error": str(exc)})
     return results
@@ -141,6 +144,7 @@ def bulk_reject(command: BulkRejectCommand, principal: Reviewer, repository: Rep
             with repository.session.begin_nested():
                 accepted = repository.reject_item(item_id, item.revision_id, principal.subject, item.reason)
             results.append({"item_id": item_id, "status": "rejected" if accepted else "conflict"})
-        except Exception:
+        # Bulk rejection reports one failed item without reversing siblings.
+        except Exception:  # noqa: BLE001
             results.append({"item_id": item_id, "status": "failed"})
     return results

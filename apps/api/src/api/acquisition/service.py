@@ -1,7 +1,7 @@
 import hashlib
 import time
+from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Callable
 
 from api.acquisition.adapters.base import SiteAdapter
 from api.acquisition.domain import AcquisitionError, ClaimedJob, material_diff
