@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+from inspect import getsource
 from types import SimpleNamespace
 from uuid import UUID
 
@@ -66,6 +67,11 @@ def test_regression_matrix_is_complete_and_candidate_bound() -> None:
         "INV-001", "INV-002", "INV-003", "INV-005", "INV-007", "INV-009",
         "INV-010", "INV-011", "INV-014",
     } <= covered
+
+
+def test_optional_revision_parameters_are_explicitly_typed_for_postgres() -> None:
+    repository_source = getsource(AcquisitionRepository)
+    assert repository_source.count("CAST(:revision AS uuid) IS NULL") >= 2
 
 
 def _claimed_job() -> ClaimedJob:

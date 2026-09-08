@@ -42,7 +42,7 @@ function normalizeReviewItem(item: ReviewItem): ReviewItem { return { ...item, m
 
 export function sourceJobDefaults(source: AcquisitionSource): CreateJobInput {
   const configuration = source.configuration ?? {};
-  return { sourceId: source.id, snapshot: { adapterKey: source.adapterKey, adapterVersion: configuration.adapterVersion ?? "1.0.0", parserVersion: configuration.parserVersion ?? "shichengzufang-html-v1", allowedDomain: source.allowedDomain, startUrl: configuration.startUrl ?? `https://${source.allowedDomain}/rentals`, executorMode: configuration.executorMode ?? "http" }, parameters: { itemLimit: configuration.itemLimit ?? 100, pageLimit: configuration.pageLimit ?? 10, requestIntervalMs: configuration.requestIntervalMs ?? 1000 } };
+  return { sourceId: source.id, snapshot: { adapterKey: source.adapterKey, adapterVersion: configuration.adapterVersion ?? "1.0.0", parserVersion: configuration.parserVersion ?? "shichengzufang-html-v1", allowedDomain: source.allowedDomain, startUrl: configuration.startUrl ?? `https://${source.allowedDomain}/`, executorMode: configuration.executorMode ?? "http" }, parameters: { itemLimit: configuration.itemLimit ?? 100, pageLimit: configuration.pageLimit ?? 10, requestIntervalMs: configuration.requestIntervalMs ?? 1000 } };
 }
 export async function listAcquisitionSources(): Promise<AcquisitionSource[]> { return request("/sources"); }
 export async function createAcquisitionJob(input: CreateJobInput): Promise<AcquisitionJob> {

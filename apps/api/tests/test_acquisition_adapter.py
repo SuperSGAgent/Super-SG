@@ -36,6 +36,31 @@ def test_discovery_is_stable_deduplicated_and_bounded_to_origin() -> None:
     assert page.next_page_url == "https://www.shichengzufang.com/rentals?page=2"
 
 
+def test_current_site_shape_skips_external_links_and_supports_numeric_listings() -> None:
+    page = ShichengzufangAdapter().discover(
+        (FIXTURES / "shichengzufang_live_shape.html").read_text(),
+        "https://www.shichengzufang.com/",
+    )
+    assert page.listing_urls == ("https://www.shichengzufang.com/192066",)
+    assert page.next_page_url == "https://www.shichengzufang.com/?page=2"
+
+
+def test_current_detail_shape_extracts_location_contacts_and_gallery() -> None:
+    detail = ShichengzufangAdapter().extract(
+        (FIXTURES / "shichengzufang_live_detail_shape.html").read_text(),
+        "https://www.shichengzufang.com/192066",
+    )
+    assert detail.external_id == "192066"
+    assert detail.title == "Current room listing"
+    assert detail.address == "Kovan, 高文"
+    assert detail.asking_rent == 1600
+    assert detail.contact.phone == "91234567"
+    assert detail.contact.wechat == "room_owner"
+    assert [image.url for image in detail.images] == [
+        "https://www.shichengzufang.com/images/image/1/100.avif"
+    ]
+
+
 def test_detail_separates_contacts_and_preserves_evidence() -> None:
     detail = ShichengzufangAdapter().extract((FIXTURES / "shichengzufang_detail.html").read_text(), "https://www.shichengzufang.com/house/SG-1001.html")
     assert detail.external_id == "SG-1001"
