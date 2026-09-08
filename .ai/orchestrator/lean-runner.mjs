@@ -40,6 +40,11 @@ export function acceptedReviewForCandidate(records, taskId, candidateSha) {
   ) ?? null;
 }
 
+export function reviewAttemptLimit(baseLimit, evidenceRetryAuthorized = false) {
+  if (!Number.isSafeInteger(baseLimit) || baseLimit < 1) throw new Error("Review attempt limit must be a positive integer");
+  return baseLimit + (evidenceRetryAuthorized ? 1 : 0);
+}
+
 export function assertIndependentReviewer(state, reviewerProvider) {
   const candidateImplementers = new Set((state.provider_calls ?? [])
     .filter((event) => event.billable_dispatch && event.role !== "reviewer")
@@ -372,6 +377,7 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
     const priorEvidence = frozen ? candidateEvidence(repoRoot, state.spec_id).records : [];
     let reviewPackage = null;
     let reviewPayload = null;
+    let evidenceRetryAuthorized = false;
     if (frozen) {
       reviewPackage = createReviewEvidencePackage(repoRoot, state, { candidateSha: frozen.candidate_sha });
       reviewPayload = prepareReviewEvidenceTransport(reviewPackage, {
@@ -383,9 +389,16 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
         package_digest: reviewPackage.digest, transport: reviewPayload.transport, payload_bytes: reviewPayload.payload_bytes,
       });
       const retry = historicalReviewRetryEligibility({ records: priorEvidence, candidateSha: frozen.candidate_sha, reviewer: provider, authorization: reviewAuthorization });
+      const blockedUnverifiable = priorEvidence.findLast((record) =>
+        record.type === "INDEPENDENT_REVIEW"
+          && record.candidate_sha === frozen.candidate_sha
+          && record.payload?.task === task.id
+          && record.payload?.result === "BLOCKED_UNVERIFIABLE"
+          && record.payload?.head_sha === frozen.candidate_sha
+      );
+      if (blockedUnverifiable && !retry.eligible) throw new Error(`Evidence-only re-review requires explicit Human authorization: ${retry.failures.join("; ")}`);
       if (retry.eligible) {
-        state = appendEvent(state, { type: "REVIEW_RETRY_AUTHORIZED", task: task.id, candidate_sha: frozen.candidate_sha, original_reviewer: retry.prior_review.provider, actual_reviewer: provider, authorization: reviewAuthorization });
-        atomicJson(statePath, state);
+        evidenceRetryAuthorized = true;
         appendEvidence(repoRoot, state.spec_id, frozen.candidate_sha, "REVIEW_RETRY_AUTHORIZED", { task: task.id, candidate_sha: frozen.candidate_sha, original_reviewer: retry.prior_review.provider, authorization: reviewAuthorization });
       }
     }
@@ -424,7 +437,9 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
     const attempts = task.role.primary === "reviewer"
       ? providerAttemptCount(state, priorEvidence, task.id)
       : state.provider_calls.filter((event) => event.task === task.id && event.provider === provider && event.billable_dispatch).length;
-    const limit = config.provider_call_limits[provider];
+    const limit = task.role.primary === "reviewer"
+      ? reviewAttemptLimit(config.provider_call_limits[provider], evidenceRetryAuthorized)
+      : config.provider_call_limits[provider];
     const preflightInput = {
       route: provider,
       authenticated: true,

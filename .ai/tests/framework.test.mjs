@@ -214,7 +214,7 @@ test("architect review API schema is strict and pins the only writable artifact"
   assert.equal(architectReviewSchema.properties.artifact_operations.items.properties.path.const, ".ai/artifacts/architecture/ARCH-001-review.json");
 });
 
-test("V0.3.15 model roles route BUILD to Codex, independent review to Grok, and escalation to Qwen", () => {
+test("V0.3.16 model roles route BUILD to Codex, independent review to Grok, and escalation to Qwen", () => {
   const models = YAML.parse(readFileSync(`${repoRoot}/.ai/models.yaml`, "utf8"));
   assert.deepEqual(models.role_router.qa, { primary: "qwen", fallback: null });
   assert.deepEqual(models.role_router.backend, { primary: "codex", fallback: "qwen" });

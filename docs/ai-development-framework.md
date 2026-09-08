@@ -1,8 +1,10 @@
-# Lean Framework V0.3.15
+# Lean Framework V0.3.16
 
-Lean Framework V0.3.15 is the active repository-first development baseline. The source of truth is `.ai/config.yaml` with `version: 0.3.15`, together with the merged runtime under `.ai/orchestrator/`. Existing SPEC-001–011 artifacts remain readable as immutable historical evidence.
+Lean Framework V0.3.16 is the active repository-first development baseline. The source of truth is `.ai/config.yaml` with `version: 0.3.16`, together with the merged runtime under `.ai/orchestrator/`. Existing SPEC-001–011 artifacts remain readable as immutable historical evidence.
 
 An accepted independent review may be reused only when both its ledger record and payload bind to the current exact candidate SHA. A successor candidate always requires new review evidence. The Grok call limit is four to permit one bounded successor re-review; no unbounded retry is allowed.
+
+If an exact-candidate review returns `BLOCKED_UNVERIFIABLE`, the same candidate and reviewer may receive exactly one additional evidence-only attempt after explicit Human authorization. The authorization is recorded only in the post-freeze immutable ledger, and the bounded extra attempt does not mutate tracked candidate state.
 
 Qwen implementation BUILD tasks use `max_tool_calls: 70`, `max_session_turns: 30`, and verified non-interactive `--approval-mode yolo` by default. A frozen task may provide explicit legal overrides from 1 through the hard limits of 100 tool calls and 60 session turns; wall-timeout, fail-closed, and runtime-failure accounting remain unchanged.
 

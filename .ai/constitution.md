@@ -1,6 +1,6 @@
 # Super AI Development Framework Constitution
 
-Framework version: 0.3.15 Three-Model Automated Pipeline.
+Framework version: 0.3.16 Three-Model Automated Pipeline.
 
 - The repository is the source of durable development truth.
 - Specs, plans, tasks, ADRs, contracts, commits, QA reports, reviews, and CI results carry state between models.
