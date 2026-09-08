@@ -120,7 +120,7 @@ test("qualification: unified preflight aggregates all known blockers", () => {
     requiredFrameworkCommits: ["framework-sha"],
     mergedFrameworkCommits: [],
     frameworkBinding: { version: "0.3.13" },
-    expectedBinding: { version: "0.3.16", digest: "expected" },
+    expectedBinding: { version: "0.3.17", digest: "expected" },
     runtimeQualification: { runtime_qualification_result: "FAIL" },
     route: null,
     authenticated: false,
@@ -517,13 +517,15 @@ test("qualification: evidence transport fails closed on corruption, candidate dr
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-test("qualification: evidence-only review retry requires unchanged candidate, same reviewer, and one Human authorization", () => {
+test("qualification: evidence-only review retry follows successor lineage but remains single-use and reviewer-bound", () => {
   const records = [{ type: "INDEPENDENT_REVIEW", payload: { result: "BLOCKED_UNVERIFIABLE", head_sha: "candidate", provider: "grok" } }];
   const authorization = { approved: true, actor: "Human", reason: "make immutable evidence available" };
   assert.equal(historicalReviewRetryEligibility({ records, candidateSha: "candidate", reviewer: "grok", authorization }).eligible, true);
   assert.equal(historicalReviewRetryEligibility({ records, candidateSha: "changed", reviewer: "grok", authorization }).eligible, false);
+  const successorRecords = [...records, { type: "CANDIDATE_SUCCESSOR", candidate_sha: "successor", payload: { predecessor_sha: "candidate", successor_sha: "successor" } }];
+  assert.equal(historicalReviewRetryEligibility({ records: successorRecords, candidateSha: "successor", reviewer: "grok", authorization }).eligible, true);
   assert.equal(historicalReviewRetryEligibility({ records, candidateSha: "candidate", reviewer: "codex", authorization }).eligible, false);
-  assert.equal(historicalReviewRetryEligibility({ records: [...records, { type: "REVIEW_RETRY_AUTHORIZED", payload: { candidate_sha: "candidate" } }], candidateSha: "candidate", reviewer: "grok", authorization }).eligible, false);
+  assert.equal(historicalReviewRetryEligibility({ records: [...successorRecords, { type: "REVIEW_RETRY_AUTHORIZED", payload: { candidate_sha: "candidate" } }], candidateSha: "successor", reviewer: "grok", authorization }).eligible, false);
   assert.equal(historicalReviewRetryEligibility({ records, candidateSha: "candidate", reviewer: "grok", authorization: { approved: true } }).eligible, false);
 });
 
