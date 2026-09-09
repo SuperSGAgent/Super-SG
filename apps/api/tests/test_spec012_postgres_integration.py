@@ -49,7 +49,15 @@ def postgres_engine() -> Iterator[Engine]:
     url = os.getenv("TEST_DATABASE_URL", "postgresql+psycopg://postgres:postgres@127.0.0.1:54322/postgres")
     admin = create_engine(url, connect_args={"connect_timeout": 2})
     schema = f"spec_012_test_{uuid.uuid4().hex}"
+    created_roles: list[str] = []
     with admin.begin() as connection:
+        for role in ("anon", "authenticated"):
+            exists = connection.scalar(
+                text("SELECT 1 FROM pg_roles WHERE rolname = :role"), {"role": role}
+            )
+            if not exists:
+                connection.execute(text(f'CREATE ROLE "{role}" NOLOGIN'))
+                created_roles.append(role)
         connection.execute(text(f'CREATE SCHEMA "{schema}"'))
     engine = create_engine(url, connect_args={"options": f"-csearch_path={schema}", "connect_timeout": 2})
     try:
@@ -63,6 +71,8 @@ def postgres_engine() -> Iterator[Engine]:
         engine.dispose()
         with admin.begin() as connection:
             connection.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
+            for role in created_roles:
+                connection.execute(text(f'DROP ROLE IF EXISTS "{role}"'))
         admin.dispose()
 
 
