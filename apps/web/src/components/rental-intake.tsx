@@ -9,7 +9,6 @@ import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { ListingConversation } from "@/components/listing-conversation";
 import { runSearch, saveSearchSession } from "@/lib/search-api";
 
 type Kind = "budget" | "bedrooms" | "area" | "commute" | "moveIn" | "lease" | "property" | "pets";
@@ -124,15 +123,32 @@ export function RentalIntake() {
     });
   }
 
+  function browsePublishedListings() {
+    setErrors({});
+    setResult("loading");
+    setErrorMessage(null);
+    void runSearch([]).then((session) => {
+      saveSearchSession(session);
+      router.push("/rentals/results");
+    }).catch((error: unknown) => {
+      setResult("error");
+      setErrorMessage(error instanceof Error ? error.message : "Published listings could not load.");
+    });
+  }
+
   function resetResult() {
     if (timer.current) clearTimeout(timer.current);
     setResult("editing");
   }
 
   return <div className="space-y-5">
-    <ListingConversation />
-    <>
     <PageHeader eyebrow="Rental workspace" title="Tell us what home you need" description="Describe your rental in your own words or build the requirements yourself. Everything on this page stays in this browser session." />
+    <Card className="border-primary/20 bg-primary/5">
+      <CardContent className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div><p className="font-semibold">Browse all published rentals</p><p className="mt-1 text-sm text-muted-foreground">Open the live inventory first, then filter and compare available listings.</p></div>
+        <Button type="button" variant="outline" size="lg" onClick={browsePublishedListings} disabled={result === "loading"}><Search aria-hidden="true" />Browse listings</Button>
+      </CardContent>
+    </Card>
     <form onSubmit={submit} noValidate className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.15fr)_minmax(20rem,.85fr)]">
       <div className="min-w-0 space-y-5">
         <Card aria-labelledby="describe-title">
@@ -140,7 +156,7 @@ export function RentalIntake() {
           <CardContent className="space-y-3">
             <label htmlFor="rental-description" className="block text-sm font-medium">Rental requirement</label>
             <textarea id="rental-description" value={natural} onChange={(event) => { setNatural(event.target.value); setErrors((current) => ({ ...current, intake: undefined })); }} rows={4} placeholder="预算 3500，新加坡 CBD 30 分钟内，2 bedroom，可以养猫" aria-describedby="description-help intake-error" className="w-full resize-y rounded-lg border border-input bg-background px-3 py-2 text-sm shadow-soft placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/25" />
-            <p id="description-help" className="text-xs text-muted-foreground">This is a bounded demo parser, not AI or a live rental search.</p>
+            <p id="description-help" className="text-xs text-muted-foreground">Quick conversion supports budget, bedrooms, CBD commute, and pet requirements. Search results come from the published backend inventory.</p>
             {errors.intake && <p id="intake-error" role="alert" className="text-sm font-medium text-destructive">{errors.intake}</p>}
             <Button type="button" variant="secondary" size="lg" onClick={convertNatural}><Sparkles aria-hidden="true" />Convert example terms</Button>
           </CardContent>
@@ -179,15 +195,14 @@ export function RentalIntake() {
               {result === "error" && <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm"><p className="flex items-center gap-2 font-medium text-destructive"><AlertCircle aria-hidden="true" />Search could not continue</p><p className="mt-1 text-muted-foreground">{errorMessage}</p><Button type="button" variant="outline" size="sm" className="mt-3" onClick={resetResult}>Return to intake</Button></div>}
             </div>
             <div className="border-t pt-4">
-              <Link href="/rentals/results" className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2">
-                View mock listing results <ArrowRight aria-hidden="true" className="size-3.5" />
+              <Link href="/listings/new" className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline focus-visible:outline-2 focus-visible:outline-offset-2">
+                Need to add a property instead? Use conversational intake <ArrowRight aria-hidden="true" className="size-3.5" />
               </Link>
-              <p className="mt-1 text-xs text-muted-foreground">Direct access still shows the deterministic mock dataset.</p>
+              <p className="mt-1 text-xs text-muted-foreground">The listing is validated and summarized before anything is saved.</p>
             </div>
           </CardContent>
         </Card>
       </aside>
     </form>
-    </>
   </div>;
 }
