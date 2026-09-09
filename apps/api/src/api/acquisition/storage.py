@@ -7,6 +7,16 @@ import httpx
 from api.acquisition.domain import AcquisitionError, StoredObject
 
 
+def _is_duplicate(response: httpx.Response) -> bool:
+    if response.status_code not in {400, 409}:
+        return False
+    try:
+        payload = response.json()
+    except ValueError:
+        return response.status_code == 409
+    return payload.get("error") == "Duplicate" or payload.get("code") == "KeyAlreadyExists"
+
+
 class ObjectStorage(Protocol):
     def put(self, *, bucket: str, path: str, content: bytes, content_type: str) -> StoredObject: ...
 
@@ -37,7 +47,7 @@ class SupabaseObjectStorage:
         except httpx.TransportError as exc:
             raise AcquisitionError("STORAGE.FAILED", str(exc), retryable=True) from exc
         # Object paths are content-addressed. A conflict is an idempotent resume.
-        if response.status_code not in {200, 201, 409}:
+        if response.status_code not in {200, 201} and not _is_duplicate(response):
             raise AcquisitionError("STORAGE.FAILED", f"storage returned {response.status_code}", retryable=response.status_code >= 500)
         return StoredObject(bucket=bucket, path=path, sha256=digest, byte_size=len(content), content_type=content_type)
 
@@ -90,6 +100,6 @@ class SupabaseObjectStorage:
             )
         except httpx.TransportError as exc:
             raise AcquisitionError("STORAGE.FAILED", str(exc), retryable=True) from exc
-        if response.status_code not in {200, 201, 409}:
+        if response.status_code not in {200, 201} and not _is_duplicate(response):
             raise AcquisitionError("STORAGE.FAILED", f"storage returned {response.status_code}", retryable=response.status_code >= 500)
         return StoredObject(bucket=destination_bucket, path=destination_path, sha256=sha256, byte_size=byte_size, content_type=content_type)
