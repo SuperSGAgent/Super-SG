@@ -45,6 +45,21 @@ curl http://localhost:8000/health
 npx supabase status
 ```
 
+## Rental Agent Evaluation Loop
+
+Run the bounded realistic multi-turn suite against the live local API:
+
+```bash
+cd apps/api
+uv run python scripts/evaluate_rental_agent.py
+```
+
+The suite covers student, professional, family, WFH room-rental, corrected-budget,
+and explicit-photo-request journeys. It checks structured understanding, candidate
+fitness, media requirements, and conversational question load. The latest local
+report is written to `apps/api/reports/rental-agent-eval-latest.json` and the
+command exits non-zero below the quality gate (85 average or any failed scenario).
+
 ## AI Development Framework
 
 The repository uses Lean Framework V0.3.14. Its primary lifecycle is `PLANNING → BUILDING → REVIEW → DONE`, with two Human gates: Contract Freeze and GitHub PR Review + Merge. The complete spec/plan/tasks/DAG package is frozen once before implementation. After BUILD, deterministic checks run in parallel; CI and the risk-appropriate independent review bind to one immutable candidate SHA. Human approval, merge readiness, provider accounting, and closure evidence remain non-HEAD-mutating. Normal SPECs route BUILD to Codex with Qwen as the bounded secondary provider, use Grok for normal independent review, and use Qwen for elevated-risk review. OpenClaw never merges `main`.

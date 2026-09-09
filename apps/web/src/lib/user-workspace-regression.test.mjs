@@ -7,16 +7,18 @@ const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 test("home exposes both completed user journeys", () => {
   const home = read("../app/page.tsx");
   assert.match(home, /href: "\/rentals"/);
-  assert.match(home, /href: "\/listings\/new"/);
+  assert.match(home, /href: "\/rentals\/browse"/);
+  assert.match(home, /href: "\/rentals\/list-property"/);
   assert.doesNotMatch(home, /demo-only|Coming later|Foundation preview/);
 });
 
 test("rental browsing and matching remain connected to backend search", () => {
   const intake = read("../components/rental-intake.tsx");
   const search = read("search-api.ts");
-  assert.match(intake, /runSearch\(\[\]\)/);
-  assert.match(intake, /runSearch\(searchConstraints\)/);
+  assert.match(intake, /runSearch\(searchConstraints/);
+  assert.match(intake, /getRentalChatReply/);
   assert.match(search, /\/api\/v1\/listings\/search/);
+  assert.match(search, /\/api\/v1\/rental-chat/);
 });
 
 test("acquisition console is separated from primary user navigation", () => {

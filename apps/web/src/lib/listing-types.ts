@@ -11,9 +11,12 @@ export interface MockListing {
   title: string;
   price: number;
   bedrooms: number;
+  bathrooms?: number | null;
+  floorAreaSqft?: number | null;
+  furnishing?: string | null;
   area: string;
   propertyType: PropertyType;
-  commuteMinutes: number;
+  commuteMinutes: number | null;
   leaseMonths: number;
   petPolicy: PetPolicy | null;
   moveInAvailable: string | null;
@@ -26,6 +29,9 @@ export interface MockListing {
   isActive?: boolean;
   isLatestObservation?: boolean;
   fieldStatuses?: Record<string, "PRESENT" | "MISSING" | "AMBIGUOUS" | "INVALID">;
+  media?: Array<{ type: "image" | "video"; url: string; scope?: "unit" | "development"; sourceUrl?: string | null }>;
+  recommendationScore?: number;
+  recommendationReasons?: string[];
   screening?: {
     overallHardOutcome: string;
     decisions: Array<{ criterionId: string; kind: "HARD" | "SOFT"; type: string; status: string; explanation: string }>;
@@ -48,7 +54,16 @@ export type ConstraintKind =
   | "moveIn"
   | "lease"
   | "property"
-  | "pets";
+  | "pets"
+  | "rentalMode"
+  | "household"
+  | "school"
+  | "workplace"
+  | "mrt"
+  | "amenities"
+  | "furnishing"
+  | "priority"
+  | "media";
 
 export interface ConstraintEval {
   kind: ConstraintKind;

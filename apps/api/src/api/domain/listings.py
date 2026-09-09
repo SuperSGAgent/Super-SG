@@ -62,7 +62,7 @@ class ListingCreate(DomainModel):
     unit_id: UUID | None = None
     external_listing_id: str | None = None
     source_url: str | None = None
-    listing_type: Literal["whole_unit"] = "whole_unit"
+    listing_type: Literal["whole_unit", "room"] = "whole_unit"
     listed_at: datetime | None = None
 
     @model_validator(mode="after")

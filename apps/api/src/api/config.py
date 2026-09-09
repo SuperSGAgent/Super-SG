@@ -24,12 +24,22 @@ class Settings(BaseSettings):
     ACQUISITION_LEASE_SECONDS: int = 60
     CONVERSATIONAL_INTAKE_SOURCE_ID: str = ""
     LLM_PROVIDER: str = "openai_compatible"
-    LLM_MODEL: str = ""
+    LLM_MODEL: str = "qwen-plus"
     LLM_API_BASE_URL: str = ""
     LLM_API_KEY_ENV: str = "OPENAI_API_KEY"
+    DASHSCOPE_API_KEY: str = ""
     LLM_TIMEOUT_SECONDS: float = 20.0
     LLM_MAX_OUTPUT_TOKENS: int = 800
     CONVERSATION_DRAFT_SIGNING_KEY: str = ""
+    MEDIA_ROOT: str = ".media/listing-uploads"
+    MEDIA_MAX_BYTES: int = 50 * 1024 * 1024
+    MEDIA_ANALYSIS_MAX_BYTES: int = 7 * 1024 * 1024
+    LLM_VISION_MODEL: str = "qwen-vl-max"
+    SPEECH_API_BASE_URL: str = ""
+    SPEECH_API_KEY_ENV: str = ""
+    SPEECH_MODEL: str = "qwen3-asr-flash"
+    SPEECH_TIMEOUT_SECONDS: int = 30
+    SPEECH_MAX_BYTES: int = 10 * 1024 * 1024
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
