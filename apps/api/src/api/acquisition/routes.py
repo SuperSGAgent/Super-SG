@@ -14,6 +14,7 @@ from api.acquisition.schemas import (
     SourceCreate,
 )
 from api.acquisition.service import PromotionService
+from api.acquisition.storage import SupabaseObjectStorage
 from api.config import settings
 from api.persistence.session import SessionFactory
 from api.security.auth import (
@@ -90,7 +91,21 @@ def control_job(job_id: str, command: JobControl, _principal: Acquirer, reposito
 
 @router.get("/items")
 def list_items(_principal: Reader, repository: Repo, review_status: str | None = None, limit: int = Query(100, ge=1, le=200)) -> list[dict[str, Any]]:
-    return repository.list_items(status=review_status, limit=limit)
+    items = repository.list_items(status=review_status, limit=limit)
+    storage = SupabaseObjectStorage(
+        settings.ACQUISITION_STORAGE_URL,
+        settings.ACQUISITION_STORAGE_SERVICE_KEY,
+    )
+    for item in items:
+        for media in item.get("media", []):
+            try:
+                media["preview_url"] = storage.create_signed_url(
+                    bucket=media["bucket"], path=media["object_path"]
+                )
+            except (KeyError, ValueError, RuntimeError):
+                # A missing preview must not hide the review evidence or actions.
+                media["preview_url"] = None
+    return items
 
 
 @router.post("/items/{item_id}/reject")

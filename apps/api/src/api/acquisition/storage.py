@@ -1,5 +1,6 @@
 import hashlib
 from typing import Protocol
+from urllib.parse import quote
 
 import httpx
 
@@ -37,3 +38,34 @@ class SupabaseObjectStorage:
         if response.status_code not in {200, 201, 409}:
             raise AcquisitionError("STORAGE.FAILED", f"storage returned {response.status_code}", retryable=response.status_code >= 500)
         return StoredObject(bucket=bucket, path=path, sha256=digest, byte_size=len(content), content_type=content_type)
+
+    def create_signed_url(self, *, bucket: str, path: str, expires_in: int = 300) -> str:
+        """Create a short-lived read URL without exposing the storage service key."""
+        if not self._base_url or not self._service_key:
+            raise AcquisitionError("STORAGE.UNAVAILABLE", "staging storage is not configured")
+        encoded_bucket = quote(bucket, safe="")
+        encoded_path = quote(path, safe="/")
+        try:
+            response = httpx.post(
+                f"{self._base_url}/storage/v1/object/sign/{encoded_bucket}/{encoded_path}",
+                json={"expiresIn": expires_in},
+                headers={
+                    "Authorization": f"Bearer {self._service_key}",
+                    "apikey": self._service_key,
+                },
+                timeout=10,
+            )
+        except httpx.TransportError as exc:
+            raise AcquisitionError("STORAGE.FAILED", str(exc), retryable=True) from exc
+        if response.status_code != 200:
+            raise AcquisitionError(
+                "STORAGE.FAILED",
+                f"storage returned {response.status_code}",
+                retryable=response.status_code >= 500,
+            )
+        signed_url = response.json().get("signedURL") or response.json().get("signedUrl")
+        if not isinstance(signed_url, str) or not signed_url:
+            raise AcquisitionError("STORAGE.FAILED", "storage did not return a signed URL")
+        if signed_url.startswith(("http://", "https://")):
+            return signed_url
+        return f"{self._base_url}/storage/v1{signed_url if signed_url.startswith('/') else f'/{signed_url}'}"

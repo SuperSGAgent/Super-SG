@@ -10,11 +10,12 @@ from uuid import UUID
 import pytest
 from fastapi import HTTPException
 
-from api.acquisition import service, worker
+from api.acquisition import routes, service, worker
 from api.acquisition.domain import ClaimedJob, JobParameters, SourceSnapshot
 from api.acquisition.repository import AcquisitionRepository
 from api.acquisition.routes import authorize_acquisition_read
 from api.acquisition.service import PromotionService
+from api.acquisition.storage import SupabaseObjectStorage
 from api.domain.normalization import OverallOutcome
 from api.persistence.repositories import ListingRepository
 from api.security.auth import AuthenticatedPrincipal
@@ -208,6 +209,62 @@ def test_acquirer_and_reviewer_have_read_access_but_renter_does_not(monkeypatch)
     with pytest.raises(HTTPException) as denied:
         authorize_acquisition_read(AuthenticatedPrincipal("renter", {"permissions": []}))
     assert denied.value.status_code == 403
+
+
+def test_review_items_include_short_lived_media_preview_urls(monkeypatch) -> None:
+    item = {
+        "id": "item-1",
+        "media": [
+            {
+                "id": "media-1",
+                "bucket": "acquisition-staging",
+                "object_path": "media/example image.avif",
+            }
+        ],
+    }
+
+    class Repository:
+        def list_items(self, **_values):
+            return [item]
+
+    class Storage:
+        def __init__(self, *_values):
+            pass
+
+        def create_signed_url(self, *, bucket, path):
+            assert bucket == "acquisition-staging"
+            assert path == "media/example image.avif"
+            return "https://storage.example/signed-preview"
+
+    monkeypatch.setattr(routes, "SupabaseObjectStorage", Storage)
+    result = routes.list_items(object(), Repository(), review_status="pending_review")
+    assert result[0]["media"][0]["preview_url"] == "https://storage.example/signed-preview"
+
+
+def test_signed_media_url_uses_service_key_only_server_side(monkeypatch) -> None:
+    captured = {}
+
+    class Response:
+        status_code = 200
+
+        @staticmethod
+        def json():
+            return {"signedURL": "/object/sign/acquisition-staging/media/image.avif?token=short-lived"}
+
+    def post(url, **kwargs):
+        captured.update(url=url, **kwargs)
+        return Response()
+
+    monkeypatch.setattr("api.acquisition.storage.httpx.post", post)
+    storage = SupabaseObjectStorage("https://storage.example", "service-secret")
+    url = storage.create_signed_url(
+        bucket="acquisition-staging", path="media/image.avif", expires_in=300
+    )
+
+    assert url == "https://storage.example/storage/v1/object/sign/acquisition-staging/media/image.avif?token=short-lived"
+    assert captured["json"] == {"expiresIn": 300}
+    assert captured["headers"]["Authorization"] == "Bearer service-secret"
+    assert "service-secret" not in url
 
 
 def test_core_media_promotion_is_idempotent_per_listing_position(monkeypatch) -> None:
