@@ -198,6 +198,7 @@ def test_review_projection_returns_evidence_media_and_duplicate_hints() -> None:
         assert field in query
     assert "acquisition_media" in query
     assert "source_external_id" in query
+    assert "CAST(:status AS text) IS NULL" in query
 
 
 def test_acquirer_and_reviewer_have_read_access_but_renter_does_not(monkeypatch) -> None:
