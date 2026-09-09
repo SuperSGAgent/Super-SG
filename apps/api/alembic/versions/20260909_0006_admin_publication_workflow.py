@@ -4,9 +4,10 @@ Revision ID: 20260909_0006
 Revises: 20260907_0005
 """
 
-from alembic import op
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import JSONB
+
+from alembic import op
 
 revision = "20260909_0006"
 down_revision = "20260907_0005"
