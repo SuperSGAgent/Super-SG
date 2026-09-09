@@ -65,7 +65,7 @@ class AcquisitionRepository:
             FROM acquisition_items i
             JOIN acquisition_sources s ON s.id=i.source_id
             LEFT JOIN acquisition_revisions r ON r.id = i.latest_revision_id
-            WHERE (:status IS NULL OR i.review_status = :status)
+            WHERE (CAST(:status AS text) IS NULL OR i.review_status = :status)
             ORDER BY i.updated_at DESC, i.id LIMIT :limit
         """), {"status": status, "limit": limit}).mappings()
         return [dict(row) for row in rows]
