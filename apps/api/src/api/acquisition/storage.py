@@ -10,6 +10,8 @@ from api.acquisition.domain import AcquisitionError, StoredObject
 class ObjectStorage(Protocol):
     def put(self, *, bucket: str, path: str, content: bytes, content_type: str) -> StoredObject: ...
 
+    def copy(self, *, source_bucket: str, source_path: str, destination_bucket: str, destination_path: str, sha256: str, byte_size: int, content_type: str) -> StoredObject: ...
+
 
 class SupabaseObjectStorage:
     def __init__(self, base_url: str, service_key: str) -> None:
@@ -69,3 +71,25 @@ class SupabaseObjectStorage:
         if signed_url.startswith(("http://", "https://")):
             return signed_url
         return f"{self._base_url}/storage/v1{signed_url if signed_url.startswith('/') else f'/{signed_url}'}"
+
+    def copy(self, *, source_bucket: str, source_path: str, destination_bucket: str, destination_path: str, sha256: str, byte_size: int, content_type: str) -> StoredObject:
+        """Copy a private staged object into the canonical media bucket."""
+        if not self._base_url or not self._service_key:
+            raise AcquisitionError("STORAGE.UNAVAILABLE", "storage is not configured")
+        try:
+            response = httpx.post(
+                f"{self._base_url}/storage/v1/object/copy",
+                json={
+                    "bucketId": source_bucket,
+                    "sourceKey": source_path,
+                    "destinationBucket": destination_bucket,
+                    "destinationKey": destination_path,
+                },
+                headers={"Authorization": f"Bearer {self._service_key}", "apikey": self._service_key},
+                timeout=30,
+            )
+        except httpx.TransportError as exc:
+            raise AcquisitionError("STORAGE.FAILED", str(exc), retryable=True) from exc
+        if response.status_code not in {200, 201, 409}:
+            raise AcquisitionError("STORAGE.FAILED", f"storage returned {response.status_code}", retryable=response.status_code >= 500)
+        return StoredObject(bucket=destination_bucket, path=destination_path, sha256=sha256, byte_size=byte_size, content_type=content_type)

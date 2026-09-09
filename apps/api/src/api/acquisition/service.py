@@ -103,8 +103,10 @@ def failure_status(error: AcquisitionError) -> str:
 class PromotionService:
     """The sole reviewed boundary from isolated acquisition data to core listings."""
 
-    def __init__(self, repository: AcquisitionRepository) -> None:
+    def __init__(self, repository: AcquisitionRepository, storage: ObjectStorage | None = None, *, media_bucket: str = "listing-media") -> None:
         self.repository = repository
+        self.storage = storage
+        self.media_bucket = media_bucket
 
     def approve(
         self, item_id: str, reviewer: str, revision_id: str | None = None
@@ -178,10 +180,21 @@ class PromotionService:
             raise ValueError(
                 "normalization rejected acquisition revision: " + ", ".join(codes)
             )
+        promoted_media = candidate["media"]
+        if self.storage is not None:
+            promoted_media = []
+            for item in candidate["media"]:
+                destination_path = f"listings/{normalized.identity.listing_id}/{item['sha256']}"
+                stored = self.storage.copy(
+                    source_bucket=item["bucket"], source_path=item["object_path"],
+                    destination_bucket=self.media_bucket, destination_path=destination_path,
+                    sha256=item["sha256"], byte_size=item["byte_size"], content_type=item["mime_type"],
+                )
+                promoted_media.append({**item, "bucket": stored.bucket, "object_path": stored.path})
         media = promote_listing_media(
             self.repository.session,
             normalized.identity.listing_id,
-            candidate["media"],
+            promoted_media,
         )
         result = {
             "listing_id": str(normalized.identity.listing_id),
@@ -189,6 +202,11 @@ class PromotionService:
             "media": media,
         }
         self.repository.mark_media_promoted(candidate["revision_id"])
+        # Compatibility with lightweight repository fakes used by existing
+        # promotion contract tests; production repositories always implement it.
+        mark_draft = getattr(self.repository, "mark_listing_draft", None)
+        if mark_draft is not None and candidate["core_listing_id"] is None:
+            mark_draft(str(normalized.identity.listing_id))
         self.repository.record_promotion(
             candidate=candidate,
             reviewer=reviewer,

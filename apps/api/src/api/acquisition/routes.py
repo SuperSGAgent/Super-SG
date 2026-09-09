@@ -119,7 +119,7 @@ def reject_item(item_id: str, command: RejectCommand, principal: Reviewer, repos
 def approve_item(item_id: str, command: ApproveCommand, principal: Reviewer, repository: Repo) -> dict[str, object]:
     try:
         with repository.session.begin_nested():
-            return PromotionService(repository).approve(item_id, principal.subject, command.revision_id)
+            return PromotionService(repository, SupabaseObjectStorage(settings.ACQUISITION_STORAGE_URL, settings.ACQUISITION_STORAGE_SERVICE_KEY), media_bucket=settings.LISTING_MEDIA_BUCKET).approve(item_id, principal.subject, command.revision_id)
     except ReviewConflictError as exc:
         raise HTTPException(status_code=409, detail={"code": "ACQUISITION.REVIEW_CONFLICT"}) from exc
     # The item command is the transaction boundary: unexpected import failures
@@ -135,7 +135,7 @@ def bulk_approve(command: BulkApproveCommand, principal: Reviewer, repository: R
     for item_id in command.item_ids:
         try:
             with repository.session.begin_nested():
-                result = PromotionService(repository).approve(item_id, principal.subject)
+                result = PromotionService(repository, SupabaseObjectStorage(settings.ACQUISITION_STORAGE_URL, settings.ACQUISITION_STORAGE_SERVICE_KEY), media_bucket=settings.LISTING_MEDIA_BUCKET).approve(item_id, principal.subject)
             results.append(result)
         except ReviewConflictError:
             results.append({"item_id": item_id, "status": "conflict"})
@@ -163,3 +163,16 @@ def bulk_reject(command: BulkRejectCommand, principal: Reviewer, repository: Rep
         except Exception:  # noqa: BLE001
             results.append({"item_id": item_id, "status": "failed"})
     return results
+
+
+@router.get("/drafts")
+def list_drafts(_principal: Reviewer, repository: Repo, limit: int = Query(100, ge=1, le=200)) -> list[dict[str, Any]]:
+    return repository.list_listing_drafts(limit)
+
+
+@router.post("/drafts/{listing_id}/publish")
+def publish_draft(listing_id: str, principal: Reviewer, repository: Repo) -> dict[str, Any]:
+    published = repository.publish_listing(listing_id, principal.subject)
+    if published is None:
+        raise HTTPException(status_code=409, detail={"code": "ACQUISITION.DRAFT_PUBLISH_CONFLICT"})
+    return published

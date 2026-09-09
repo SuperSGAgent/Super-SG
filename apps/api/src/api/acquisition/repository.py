@@ -1,10 +1,11 @@
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import text
+from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session
 
 from api.acquisition.domain import ClaimedJob, JobParameters, SourceSnapshot
+from api.persistence.models import Listing
 
 
 class ReviewConflictError(RuntimeError):
@@ -334,6 +335,40 @@ class AcquisitionRepository:
             UPDATE acquisition_media SET status='promoted'
             WHERE revision_id=CAST(:revision AS uuid) AND status='staged'
         """), {"revision": revision_id})
+
+    def mark_listing_draft(self, listing_id: str) -> None:
+        self.session.execute(
+            update(Listing)
+            .where(Listing.id == listing_id)
+            .values(publication_status="draft", published_by=None, published_at=None)
+        )
+
+    def list_listing_drafts(self, limit: int = 100) -> list[dict[str, Any]]:
+        return [dict(row) for row in self.session.execute(text("""
+            SELECT l.id::text, l.external_listing_id, l.source_url, l.status,
+                   l.publication_status, l.manual_locked_fields, l.created_at, l.updated_at,
+                   o.title, o.description, o.asking_rent, o.currency, o.available_from
+            FROM listings l
+            LEFT JOIN LATERAL (
+              SELECT title,description,asking_rent,currency,available_from
+              FROM listing_observations WHERE listing_id=l.id
+              ORDER BY observed_at DESC,created_at DESC,id DESC LIMIT 1
+            ) o ON true
+            WHERE l.publication_status='draft'
+            ORDER BY l.updated_at DESC,l.id LIMIT :limit
+        """), {"limit": limit}).mappings()]
+
+    def publish_listing(self, listing_id: str, publisher: str) -> dict[str, Any] | None:
+        listing = self.session.scalar(
+            select(Listing).where(Listing.id == listing_id).with_for_update()
+        )
+        if listing is None or listing.publication_status != "draft":
+            return None
+        listing.publication_status = "published"
+        listing.published_by = publisher
+        listing.published_at = datetime.now(UTC)
+        self.session.flush()
+        return {"id": str(listing.id), "publication_status": listing.publication_status, "published_by": listing.published_by, "published_at": listing.published_at}
 
     def record_import_failure(self, item_id: str, reviewer: str, detail: str) -> bool:
         import json

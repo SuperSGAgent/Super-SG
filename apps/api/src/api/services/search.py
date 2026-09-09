@@ -20,6 +20,7 @@ def search_listings(session: Session, request: ListingSearchRequest) -> ListingS
             joinedload(Listing.unit).joinedload(Unit.property),
             selectinload(Listing.observations),
         )
+        .where(Listing.publication_status == "published")
         .where(or_(Listing.status.is_(None), Listing.status == "active"))
         .order_by(Listing.updated_at.desc(), Listing.id)
         .limit(request.limit)

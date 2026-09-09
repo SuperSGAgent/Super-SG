@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Building2, Heart, Home, Menu, Settings } from "lucide-react";
+import { Building2, Database, Heart, Home, Menu, Settings } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { hasAcquisitionPermission } from "@/lib/admin-auth";
 
 const navigation = [
   { label: "Home", href: "/", icon: Home },
@@ -12,10 +13,12 @@ const navigation = [
   { label: "Settings", href: "/settings", icon: Settings },
 ] as const;
 
+const adminNavigation = { label: "Data acquisition", href: "/admin/acquisition", icon: Database } as const;
+
 function NavLinks({ mobile = false }: { mobile?: boolean }) {
   const pathname = usePathname();
   return <nav aria-label="Primary navigation" className={cn("flex gap-1", mobile ? "overflow-x-auto px-4 pb-3" : "flex-col")}>
-    {navigation.map(({ label, href, icon: Icon }) => {
+    {[...navigation, ...(hasAcquisitionPermission() ? [adminNavigation] : [])].map(({ label, href, icon: Icon }) => {
       const active = pathname === href;
       return <Link key={href} href={href} aria-current={active ? "page" : undefined} className={cn("flex shrink-0 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2", active ? "bg-sidebar-primary text-sidebar-primary-foreground" : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground")}><Icon className="size-4" aria-hidden="true" />{label}</Link>;
     })}

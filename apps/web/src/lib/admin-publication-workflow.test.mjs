@@ -1,0 +1,23 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+
+test("admin navigation is permission-aware and backend-protected workflow is visible", () => {
+  const shell = read("../components/app-shell.tsx");
+  const auth = read("admin-auth.ts");
+  assert.match(auth, /listing:acquire/);
+  assert.match(auth, /listing:review/);
+  assert.match(shell, /\/admin\/acquisition/);
+  assert.match(read("../app/admin/acquisition/page.tsx"), /AdminBoundary/);
+});
+
+test("approval and publication are two confirmed UI actions", () => {
+  const review = read("../components/admin/acquisition/acquisition-review.tsx");
+  const drafts = read("../components/admin/acquisition/acquisition-drafts.tsx");
+  assert.match(review, /window\.confirm/);
+  assert.match(review, /unpublished drafts/);
+  assert.match(drafts, /publishListingDraft/);
+  assert.match(drafts, /window\.confirm/);
+});
