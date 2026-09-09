@@ -129,6 +129,11 @@ public = false
 file_size_limit = "20MiB"
 allowed_mime_types = ["text/html", "image/jpeg", "image/png", "image/webp", "image/avif"]
 
+[storage.buckets.listing-media]
+public = true
+file_size_limit = "20MiB"
+allowed_mime_types = ["image/jpeg", "image/png", "image/webp", "image/avif"]
+
 # Allow connections via S3 compatible clients
 [storage.s3_protocol]
 enabled = true

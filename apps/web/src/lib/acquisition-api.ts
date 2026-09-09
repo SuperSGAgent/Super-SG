@@ -18,6 +18,8 @@ export interface FieldDiff { field: string; before: unknown; after: unknown }
 export interface DuplicateHint { listingId: string; kind: string }
 export interface ReviewItem { id: string; sourceId: string; externalId: string; sourceUrl: string; latestRevisionId: string; reviewStatus: ReviewStatus; reviewReason?: string | null; consecutiveMissingRuns: number; observedAt: string; parserVersion: string; parsedPayload: Record<string, unknown>; materialDiff: FieldDiff[]; duplicateHints: DuplicateHint[]; media: AcquisitionMedia[]; rawBucket: string; rawPath: string; rawSha256: string; rawByteSize: number; rawContentType: string; aiPayload?: Record<string, unknown> | null; createdAt: string; updatedAt: string }
 export interface ReviewDecisionResult { itemId: string; status: ReviewResultStatus; promotionListingId?: string | null; error?: string | null }
+export interface ListingDraft { id: string; externalListingId?: string | null; sourceUrl?: string | null; status?: string | null; publicationStatus: "draft"; manualLockedFields: Record<string, boolean>; title?: string | null; description?: string | null; askingRent?: number | null; currency?: string | null; availableFrom?: string | null; createdAt: string; updatedAt: string }
+export interface PublishedListing { id: string; publicationStatus: "published"; publishedBy: string; publishedAt: string }
 
 function camelize(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(camelize);
@@ -57,3 +59,5 @@ export async function decideReviewItems(items: ReviewItem[], decision: "approve"
   if (decision === "approve") return request("/items/bulk-approve", { method: "POST", body: JSON.stringify({ item_ids: items.map((item) => item.id) }) });
   return request("/items/bulk-reject", { method: "POST", body: JSON.stringify({ item_ids: items.map((item) => item.id), items: items.map((item) => ({ revision_id: item.latestRevisionId, reason: reason ?? "" })) }) });
 }
+export async function listListingDrafts(): Promise<ListingDraft[]> { return request("/drafts"); }
+export async function publishListingDraft(listingId: string): Promise<PublishedListing> { return request(`/drafts/${encodeURIComponent(listingId)}/publish`, { method: "POST" }); }

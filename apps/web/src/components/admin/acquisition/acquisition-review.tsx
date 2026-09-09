@@ -25,6 +25,7 @@ export function AcquisitionReview({ onError }: { onError: (message: string | nul
   function inspect(id: string) { setDetail(items.find((item) => item.id === id) ?? null); }
   async function decide(decision: "approve" | "reject") {
     const selectedItems = items.filter((item) => selected.has(item.id)); if (!selectedItems.length || (decision === "reject" && !reason.trim())) return;
+    if (decision === "approve" && !window.confirm(`Import ${selectedItems.length} selected listing(s) as unpublished drafts?`)) return;
     setPending(true); setResults([]);
     try { const next = await decideReviewItems(selectedItems, decision, reason.trim() || undefined); setResults(next); setSelected(new Set()); setDetail(null); await load(); }
     catch (cause) { const message = cause instanceof Error ? cause.message : "Review command failed."; setError(message); onError(message); }

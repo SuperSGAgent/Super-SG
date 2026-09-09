@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     ACQUISITION_STORAGE_URL: str = ""
     ACQUISITION_STORAGE_SERVICE_KEY: str = ""
     ACQUISITION_STAGING_BUCKET: str = "acquisition-staging"
+    LISTING_MEDIA_BUCKET: str = "listing-media"
     ACQUISITION_WORKER_ID: str = "local-acquisition-worker"
     ACQUISITION_LEASE_SECONDS: int = 60
     CONVERSATIONAL_INTAKE_SOURCE_ID: str = ""
