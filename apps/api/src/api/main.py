@@ -1,7 +1,10 @@
+from pathlib import Path
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from api.acquisition.routes import router as acquisition_router
 from api.config import settings
@@ -9,7 +12,10 @@ from api.routes.listing_conversation import router as listing_conversation_route
 from api.routes.listing_intake import router as listing_intake_router
 from api.routes.listing_screening import router as listing_screening_router
 from api.routes.listing_search import router as listing_search_router
+from api.routes.owner_listing import router as owner_listing_router
+from api.routes.rental_chat import router as rental_chat_router
 from api.routes.shortlist import router as shortlist_router
+from api.routes.speech import router as speech_router
 
 app = FastAPI(title="Super SG Agent API", version="0.1.0")
 
@@ -24,9 +30,14 @@ app.add_middleware(
 app.include_router(listing_intake_router)
 app.include_router(listing_screening_router)
 app.include_router(listing_search_router)
+app.include_router(owner_listing_router)
+app.include_router(rental_chat_router)
 app.include_router(shortlist_router)
 app.include_router(listing_conversation_router)
+app.include_router(speech_router)
 app.include_router(acquisition_router)
+Path(settings.MEDIA_ROOT).mkdir(parents=True, exist_ok=True)
+app.mount("/media", StaticFiles(directory=settings.MEDIA_ROOT), name="media")
 
 
 @app.exception_handler(RequestValidationError)

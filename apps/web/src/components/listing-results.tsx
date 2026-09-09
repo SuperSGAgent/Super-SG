@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowRight,
@@ -34,8 +35,9 @@ import type {
   SortMode,
   StatusFilter,
 } from "@/lib/listing-types";
-import { loadSearchSession, type SearchSession } from "@/lib/search-api";
+import type { SearchSession } from "@/lib/search-api";
 import { addToShortlist, listShortlist, removeFromShortlist } from "@/lib/shortlist-api";
+import { scoreRecommendations } from "@/lib/recommendation-score";
 
 const SORT_LABELS: Record<SortMode, string> = {
   recommended: "Recommended",
@@ -101,6 +103,7 @@ function ListingCard({
       )}
     >
       <CardHeader className="space-y-3">
+        {listing.media?.length ? <div><div className="grid grid-cols-3 gap-2">{listing.media.slice(0, 3).map((item, index) => item.type === "image" ? <img key={`${item.url}-${index}`} src={item.url} alt={`${listing.title} ${index + 1}`} className="aspect-video w-full rounded-lg object-cover" /> : <video key={`${item.url}-${index}`} src={item.url} controls className="aspect-video w-full rounded-lg object-cover" />)}</div>{listing.media.some((item) => item.scope === "development") && <p className="mt-1 text-[11px] text-muted-foreground">部分图片为项目/建筑参考图，并非该出租单元室内实拍；请打开来源核对。</p>}{listing.media.find((item) => item.sourceUrl)?.sourceUrl && <a className="mt-1 inline-block text-[11px] text-primary underline" href={listing.media.find((item) => item.sourceUrl)?.sourceUrl ?? "#"} target="_blank" rel="noreferrer">查看媒体来源</a>}</div> : null}
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
@@ -108,6 +111,7 @@ function ListingCard({
               <Badge variant={statusBadgeVariant(evaluation.status)}>
                 {evaluation.status === "viable" ? "Viable" : evaluation.status === "rejected" ? "Rejected" : "Incomplete"}
               </Badge>
+              {listing.recommendationScore != null && evaluation.status !== "rejected" && <Badge variant="outline">Match {listing.recommendationScore}/100</Badge>}
               {duplicateGroup && duplicateGroup.listingIds.length > 1 && (
                 <Badge variant="outline" title={`Grouped from ${duplicateGroup.sources.length} sources`}>
                   <Copy aria-hidden="true" className="mr-1 size-3" />
@@ -138,10 +142,11 @@ function ListingCard({
         </div>
 
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-          <span>Commute: {listing.commuteMinutes} min</span>
+          <span>Commute: {listing.commuteMinutes == null ? "Not verified" : `${listing.commuteMinutes} min`}</span>
           <span>Lease: {listing.leaseMonths} mo</span>
           <span>Pets: {listing.petPolicy === null ? "Unknown" : listing.petPolicy === "any" ? "Any" : listing.petPolicy === "cats" ? "Cats" : listing.petPolicy === "dogs" ? "Dogs" : "None"}</span>
         </div>
+        {listing.recommendationReasons?.length ? <ul className="space-y-1 text-xs text-muted-foreground">{listing.recommendationReasons.map((reason) => <li key={reason}>• {reason}</li>)}</ul> : null}
 
         {duplicateGroup && duplicateGroup.listingIds.length > 1 && (
           <p className="text-xs text-muted-foreground">
@@ -200,15 +205,27 @@ function ListingCard({
 }
 
 export function ListingResults() {
+  const router = useRouter();
   const [demoState, setDemoState] = useState<DemoState>("populated");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [sortMode, setSortMode] = useState<SortMode>("recommended");
   const [shortlist, setShortlist] = useState<Set<string>>(new Set());
   const [shortlistPending, setShortlistPending] = useState<Set<string>>(new Set());
   const [shortlistError, setShortlistError] = useState<string | null>(null);
-  const [searchSession] = useState<SearchSession | null>(() => (
-    typeof window === "undefined" ? null : loadSearchSession()
-  ));
+  const serializedSearchSession = useSyncExternalStore(
+    () => () => undefined,
+    () => window.sessionStorage.getItem("super-sg-search-session") ?? "",
+    () => "",
+  );
+  const sessionLoaded = useSyncExternalStore(
+    () => () => undefined,
+    () => true,
+    () => false,
+  );
+  const searchSession = useMemo(
+    () => serializedSearchSession ? JSON.parse(serializedSearchSession) as SearchSession : null,
+    [serializedSearchSession],
+  );
   const isApiBacked = searchSession !== null;
 
   useEffect(() => {
@@ -220,7 +237,7 @@ export function ListingResults() {
     return () => { active = false; };
   }, [isApiBacked]);
 
-  const sourceListings = searchSession?.listings ?? MOCK_LISTINGS;
+  const sourceListings = useMemo(() => searchSession ? scoreRecommendations(searchSession.listings, searchSession.constraints, searchSession.profile ?? "general") : MOCK_LISTINGS, [searchSession]);
   const sourceConstraints = searchSession?.constraints ?? MOCK_CONSTRAINTS;
 
   const allEvaluations = useMemo(
@@ -299,6 +316,10 @@ export function ListingResults() {
     }
   }
 
+  if (!sessionLoaded) {
+    return <LoadingState label="Loading search results" />;
+  }
+
   if (!isApiBacked && demoState === "loading") {
     return (
       <>
@@ -369,9 +390,9 @@ export function ListingResults() {
                 <p><strong>Rejected:</strong> {summary.rejected} listing{summary.rejected === 1 ? "" : "s"} failed hard constraints.</p>
                 <p><strong>Incomplete:</strong> {summary.incomplete} listing{summary.incomplete === 1 ? "" : "s"} have missing information.</p>
               </div>
-              {!isApiBacked && <Button variant="outline" size="sm" className="mt-3" onClick={() => setDemoState("populated")}>
+              <Button variant="outline" size="sm" className="mt-3" onClick={() => isApiBacked ? router.push("/rentals") : setDemoState("populated")}>
                 Adjust requirements <ArrowRight aria-hidden="true" className="ml-1.5 size-3.5" />
-              </Button>}
+              </Button>
             </div>
           </CardContent>
         </Card>

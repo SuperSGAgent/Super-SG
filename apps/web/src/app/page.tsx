@@ -1,29 +1,36 @@
 import Link from "next/link";
-import { ArrowRight, Building2, MessageSquareText } from "lucide-react";
+import { ArrowRight, Bot, Search, Upload } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { PageHeader } from "@/components/page-header";
 
 const userJourneys = [
   {
-    title: "Find a rental",
-    text: "Browse published homes, describe your requirements, and compare deterministic matches from the live listing inventory.",
+    title: "Talk to Super",
+    text: "Tell Super whether you want to find a home or publish a property. It routes you into the complete conversational flow and keeps your opening message.",
     href: "/rentals",
-    action: "Search rentals",
-    icon: Building2,
+    action: "Open concierge",
+    icon: Bot,
   },
   {
-    title: "Add a listing by conversation",
-    text: "Share property details naturally. The assistant asks for missing facts, shows a confirmation summary, and saves only after approval.",
-    href: "/listings/new",
-    action: "Start a conversation",
-    icon: MessageSquareText,
+    title: "Browse rental listings",
+    text: "Manually browse published inventory with real listing media, then open the intelligent matching flow when you want tailored recommendations.",
+    href: "/rentals/browse",
+    action: "Browse listings",
+    icon: Search,
+  },
+  {
+    title: "List a property",
+    text: "Use conversation, voice, images, and video to provide property details and confirm the normalized listing before it is saved.",
+    href: "/rentals/list-property",
+    action: "Publish a property",
+    icon: Upload,
   },
 ] as const;
 
 export default function HomePage() {
   return <>
-    <PageHeader eyebrow="Rental workspace" title="How can we help today?" description="Search the published rental inventory or add a property through the conversational intake flow." />
+    <PageHeader eyebrow="Rental workspace" title="How can Super help today?" description="Use the full conversational concierge, browse published homes manually, or list your own property." />
     <section aria-label="Rental services" className="page-grid">
       {userJourneys.map(({ title, text, href, action, icon: Icon }) => <Card key={href} className="flex min-h-64 flex-col">
         <CardHeader className="flex-row items-start gap-4">

@@ -11,13 +11,14 @@ from api.persistence.models import (
 )
 
 
-def test_six_distinct_domain_tables_exist() -> None:
+def test_seven_distinct_domain_tables_exist() -> None:
     assert set(Base.metadata.tables) == {
         "properties",
         "units",
         "listing_sources",
         "listings",
         "listing_observations",
+        "listing_media",
         "shortlists",
     }
 

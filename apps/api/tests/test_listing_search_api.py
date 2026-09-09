@@ -9,10 +9,18 @@ from api.config import settings
 from api.domain.search import ListingSearchResult
 from api.main import app
 from api.routes import listing_search
+from api.services.search import _location_terms
 
 ISSUER = "https://issuer.example.test"
 AUDIENCE = "super-sg-api"
 KEY = "test-only-verification-key-with-sufficient-length"
+
+
+def test_lavender_and_penhas_combined_location_resolves_to_searchable_terms() -> None:
+    assert _location_terms(("Lavender / 18 Penhas Road",)) == (
+        "Lavender",
+        "Penhas",
+    )
 
 
 @pytest.fixture(autouse=True)

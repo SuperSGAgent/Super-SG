@@ -44,11 +44,13 @@ export function sortListings(
       const statusDiff = STATUS_ORDER[evaluations.get(a.id)?.status ?? "rejected"]
         - STATUS_ORDER[evaluations.get(b.id)?.status ?? "rejected"];
       if (statusDiff !== 0) return statusDiff;
+      const scoreDiff = (b.recommendationScore ?? 0) - (a.recommendationScore ?? 0);
+      if (scoreDiff !== 0) return scoreDiff;
     }
     const valueDiff = mode === "price-desc"
       ? b.price - a.price
       : mode === "commute-asc"
-        ? a.commuteMinutes - b.commuteMinutes
+        ? (a.commuteMinutes ?? Number.POSITIVE_INFINITY) - (b.commuteMinutes ?? Number.POSITIVE_INFINITY)
         : a.price - b.price;
     return valueDiff || a.id.localeCompare(b.id);
   });

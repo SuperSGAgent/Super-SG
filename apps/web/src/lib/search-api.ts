@@ -4,21 +4,25 @@ const SEARCH_SESSION_KEY = "super-sg-search-session";
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
 const API_TOKEN = process.env.NEXT_PUBLIC_API_TOKEN;
 
-type BackendCriterion = { criterion_id: string; kind: "HARD" | "SOFT"; type: string; target: number | string };
+type BackendCriterion = { criterion_id: string; kind: "HARD" | "SOFT"; type: string; target: number | string | string[] };
 type BackendListing = {
   listing_id: string; observation_id: string; is_active: boolean; is_latest_observation: boolean;
-  title: string | null; source_name: string; source_url: string | null; monthly_rent_sgd: number | null;
+  title: string | null; source_name: string; source_url: string | null; address: string | null; property_type: string | null; monthly_rent_sgd: number | null;
   bedrooms: number | null; availability_date: string | null;
+  bathrooms: number | null; floor_area_sqft: number | null; furnished_status: string | null;
+  media: Array<{ media_type: "image" | "video"; url: string; media_scope: "unit" | "development"; source_url: string | null }>;
   field_statuses: Record<string, "PRESENT" | "MISSING" | "AMBIGUOUS" | "INVALID">;
   screening: { overall_hard_outcome: "HARD_PASS" | "HARD_FAIL" | "UNKNOWN" | "NO_HARD_CRITERIA"; decisions: Array<{ criterion_id: string; kind: "HARD" | "SOFT"; type: string; status: "HARD_PASS" | "HARD_FAIL" | "SOFT_MATCH" | "SOFT_MISS" | "UNKNOWN" | "UNSUPPORTED"; explanation: string }> };
 };
 type BackendSearchResponse = { listings: BackendListing[] };
 
 export type SearchSession = {
+  profile: "student" | "professional" | "family" | "general";
   constraints: RentalConstraint[];
   listings: MockListing[];
   evaluations: ListingEvaluation[];
   normalizedListings: BackendListing[];
+  searchWasBroadened: boolean;
 };
 
 function criterionFor(constraint: RentalConstraint, index: number): BackendCriterion | null {
@@ -32,6 +36,11 @@ function criterionFor(constraint: RentalConstraint, index: number): BackendCrite
     return Number.isFinite(target) ? { criterion_id: `constraint-${index}`, kind, type: "minimum_bedroom_count", target } : null;
   }
   if (constraint.kind === "moveIn" && /^\d{4}-\d{2}-\d{2}$/.test(constraint.value)) return { criterion_id: `constraint-${index}`, kind, type: "latest_acceptable_availability_date", target: constraint.value };
+  if (constraint.kind === "furnishing") {
+    const value = constraint.value.toLowerCase();
+    const statuses = value.includes("part") || value.includes("部分") ? ["partially_furnished"] : value.includes("unfurnished") || value.includes("无家具") ? ["unfurnished"] : value.includes("furnished") || value.includes("家具") ? ["furnished", "partially_furnished"] : [];
+    return statuses.length ? { criterion_id: `constraint-${index}`, kind, type: "accepted_furnished_statuses", target: statuses.join(",") } : null;
+  }
   return null;
 }
 
@@ -46,10 +55,10 @@ function evaluationFor(listing: BackendListing): ListingEvaluation {
   const hasMissingFacts = Object.values(listing.field_statuses).some((value) => value !== "PRESENT");
   const status = listing.screening.overall_hard_outcome === "HARD_FAIL"
     ? "rejected"
-    : listing.screening.overall_hard_outcome === "UNKNOWN" || hasMissingFacts || constraintEvals.some((item) => item.status === "missing")
+    : listing.screening.overall_hard_outcome === "UNKNOWN" || constraintEvals.some((item) => item.status === "missing")
       ? "incomplete"
       : "viable";
-  return { listingId: listing.listing_id, status, constraintEvals, hasWarnings: Object.values(listing.field_statuses).some((value) => value !== "PRESENT") };
+  return { listingId: listing.listing_id, status, constraintEvals, hasWarnings: hasMissingFacts };
 }
 
 function mockListingFor(listing: BackendListing): MockListing {
@@ -59,9 +68,12 @@ function mockListingFor(listing: BackendListing): MockListing {
     title: listing.title ?? "Untitled listing",
     price: listing.monthly_rent_sgd ?? 0,
     bedrooms: listing.bedrooms ?? 0,
-    area: "Backend inventory",
-    propertyType: "Apartment",
-    commuteMinutes: 0,
+    bathrooms: listing.bathrooms,
+    floorAreaSqft: listing.floor_area_sqft,
+    furnishing: listing.furnished_status,
+    area: listing.address ?? "Singapore",
+    propertyType: listing.property_type === "condominium" ? "Condo" : listing.property_type === "hdb_block" ? "HDB" : listing.property_type === "landed" ? "Landed" : "Apartment",
+    commuteMinutes: null,
     leaseMonths: 0,
     petPolicy: null,
     moveInAvailable: listing.availability_date,
@@ -74,6 +86,7 @@ function mockListingFor(listing: BackendListing): MockListing {
     isActive: listing.is_active,
     isLatestObservation: listing.is_latest_observation,
     fieldStatuses: listing.field_statuses,
+    media: listing.media.map((item) => ({ type: item.media_type, url: item.url.startsWith("http") ? item.url : `${API_BASE_URL}${item.url}`, scope: item.media_scope, sourceUrl: item.source_url })),
     screening: {
       overallHardOutcome: listing.screening.overall_hard_outcome,
       decisions: listing.screening.decisions.map((decision) => ({
@@ -87,22 +100,53 @@ function mockListingFor(listing: BackendListing): MockListing {
   };
 }
 
-export async function runSearch(constraints: RentalConstraint[]): Promise<SearchSession> {
+export async function runSearch(constraints: RentalConstraint[], profile: SearchSession["profile"] = "general"): Promise<SearchSession> {
   if (!API_TOKEN) throw new Error("API token is not configured. Set NEXT_PUBLIC_API_TOKEN for backend search.");
   const mappedCriteria = constraints.map((constraint, index) => ({ constraint, criterion: criterionFor(constraint, index) }));
-  const unsupported = mappedCriteria.filter(({ criterion }) => criterion === null).map(({ constraint }) => constraint.label);
-  if (unsupported.length) throw new Error(`Unsupported constraints: ${unsupported.join(", ")}. The backend currently supports budget, bedrooms, and move-in constraints only.`);
-  const criteria = mappedCriteria.map(({ criterion }) => criterion).filter((criterion): criterion is BackendCriterion => criterion !== null);
-  if (constraints.length > 0 && !criteria.length) throw new Error("The backend currently supports budget, bedrooms, and move-in constraints only.");
-  const response = await fetch(`${API_BASE_URL}/api/v1/listings/search`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${API_TOKEN}` }, body: JSON.stringify({ criteria, limit: 50, rule_set_version: "spec-004-v1" }) });
-  if (!response.ok) throw new Error(`Search API failed (${response.status}).`);
-  const payload = await response.json() as BackendSearchResponse;
+  const criteria = mappedCriteria.map(({ criterion }) => criterion).filter((criterion): criterion is BackendCriterion => criterion !== null).map((criterion) => criterion.type === "accepted_furnished_statuses" ? { ...criterion, target: String(criterion.target).split(",") } : criterion);
+  // MRT is a transport preference, not an address. Sending values such as
+  // "must be near MRT" to the address ILIKE filter guarantees zero results.
+  const locations = constraints.filter((constraint) => ["area", "school", "workplace"].includes(constraint.kind)).map((constraint) => constraint.value);
+  const rentalMode = constraints.find((constraint) => constraint.kind === "rentalMode")?.value;
+  const requireMedia = constraints.some((constraint) => constraint.kind === "media" && constraint.value === "required");
+  const search = async (searchLocations: string[]) => {
+    const response = await fetch(`${API_BASE_URL}/api/v1/listings/search`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${API_TOKEN}` }, body: JSON.stringify({ criteria, locations: searchLocations, rental_mode: rentalMode === "shared" ? "shared" : rentalMode === "whole_unit" ? "whole_unit" : null, require_media: requireMedia, limit: 50, rule_set_version: "spec-004-v1" }) });
+    if (!response.ok) throw new Error(`Search API failed (${response.status}).`);
+    return response.json() as Promise<BackendSearchResponse>;
+  };
+  let payload = await search(locations);
+  const searchWasBroadened = locations.length > 0 && payload.listings.length === 0;
+  if (searchWasBroadened) payload = await search([]);
+  const unverifiedLabels = constraints
+    .filter((constraint) => ["commute", "lease", "pets", "amenities", "furnishing", "property"].includes(constraint.kind))
+    .map((constraint) => constraint.label);
+  const listings = payload.listings.map(mockListingFor).map((listing) => ({
+    ...listing,
+    warnings: unverifiedLabels.length
+      ? [...listing.warnings, `Not verified by current inventory: ${unverifiedLabels.join(", ")}.`]
+      : listing.warnings,
+  }));
   return {
+    profile,
     constraints,
-    listings: payload.listings.map(mockListingFor),
+    listings,
     evaluations: payload.listings.map(evaluationFor),
     normalizedListings: payload.listings,
+    searchWasBroadened,
   };
+}
+
+export async function getRentalChatReply(messages: Array<{ role: "user" | "assistant"; content: string }>, currentConstraints: RentalConstraint[] = []): Promise<{ reply: string; model: string; profile: "student" | "professional" | "family" | "general"; ready: boolean; constraints: RentalConstraint[] }> {
+  if (!API_TOKEN) throw new Error("API token is not configured. Set NEXT_PUBLIC_API_TOKEN for the rental assistant.");
+  const response = await fetch(`${API_BASE_URL}/api/v1/rental-chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${API_TOKEN}` },
+    body: JSON.stringify({ messages, current_constraints: currentConstraints }),
+  });
+  if (!response.ok) throw new Error(`Rental assistant unavailable (${response.status}).`);
+  const payload = await response.json() as { reply?: string; model?: string; profile?: "student" | "professional" | "family" | "general"; ready?: boolean; constraints?: RentalConstraint[] };
+  if (!payload.reply || !payload.model || !payload.profile || !Array.isArray(payload.constraints) || typeof payload.ready !== "boolean") throw new Error("Rental assistant returned an invalid response.");
+  return { reply: payload.reply, model: payload.model, profile: payload.profile, ready: payload.ready, constraints: payload.constraints };
 }
 
 export function saveSearchSession(session: SearchSession) { window.sessionStorage.setItem(SEARCH_SESSION_KEY, JSON.stringify(session)); }

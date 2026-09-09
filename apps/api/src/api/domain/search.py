@@ -1,5 +1,6 @@
 from datetime import date
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -18,6 +19,9 @@ class SearchModel(BaseModel):
 
 class ListingSearchRequest(SearchModel):
     criteria: tuple[ScreeningCriterion, ...] = ()
+    locations: tuple[str, ...] = ()
+    rental_mode: Literal["whole_unit", "shared"] | None = None
+    require_media: bool = False
     rule_set_version: str = RULE_SET_VERSION
     limit: int = Field(default=50, ge=1, le=100)
 
@@ -31,6 +35,13 @@ class SearchScreening(SearchModel):
     soft_summary: dict[str, int]
 
 
+class SearchMedia(SearchModel):
+    media_type: str
+    url: str
+    media_scope: str = "unit"
+    source_url: str | None = None
+
+
 class SearchListing(SearchModel):
     listing_id: UUID
     observation_id: UUID
@@ -39,6 +50,9 @@ class SearchListing(SearchModel):
     title: str | None = None
     source_name: str
     source_url: str | None = None
+    address: str | None = None
+    property_type: str | None = None
+    media: tuple[SearchMedia, ...] = ()
     monthly_rent_sgd: Decimal | None = None
     bedrooms: int | None = None
     bathrooms: Decimal | None = None
