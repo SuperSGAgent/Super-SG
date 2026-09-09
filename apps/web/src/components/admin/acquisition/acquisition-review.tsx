@@ -7,7 +7,7 @@ import { decideReviewItems, listReviewItems, type ReviewDecisionResult, type Rev
 
 function value(value: unknown) { return value === null || value === undefined ? "—" : typeof value === "object" ? JSON.stringify(value) : String(value); }
 
-export function AcquisitionReview({ onError }: { onError: (message: string | null) => void }) {
+export function AcquisitionReview({ onError, refreshKey = 0 }: { onError: (message: string | null) => void; refreshKey?: number }) {
   const [items, setItems] = useState<ReviewItem[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [detail, setDetail] = useState<ReviewItem | null>(null);
@@ -19,7 +19,11 @@ export function AcquisitionReview({ onError }: { onError: (message: string | nul
     try { setItems(await listReviewItems()); setError(null); }
     catch (cause) { const message = cause instanceof Error ? cause.message : "Review queue could not be loaded."; setError(message); onError(message); }
   }, [onError]);
-  useEffect(() => { const timer = window.setTimeout(() => void load(), 0); return () => window.clearTimeout(timer); }, [load]);
+  useEffect(() => {
+    const initial = window.setTimeout(() => void load(), 0);
+    const timer = window.setInterval(() => void load(), 3000);
+    return () => { window.clearTimeout(initial); window.clearInterval(timer); };
+  }, [load, refreshKey]);
 
   function toggle(id: string) { setSelected((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; }); }
   function inspect(id: string) { setDetail(items.find((item) => item.id === id) ?? null); }
@@ -33,7 +37,7 @@ export function AcquisitionReview({ onError }: { onError: (message: string | nul
   }
 
   return <section aria-labelledby="review-heading" className="space-y-4">
-    <div><h2 id="review-heading" className="text-xl font-semibold">Pending review</h2><p className="text-sm text-muted-foreground">Approval is the only action that promotes a staged record to core listings.</p></div>
+    <div className="flex items-end justify-between gap-3"><div><h2 id="review-heading" className="text-xl font-semibold">Pending review</h2><p className="text-sm text-muted-foreground">New results refresh every three seconds. Approval is the only action that promotes a staged record to core listings.</p></div><Button variant="outline" onClick={() => void load()}>Refresh now</Button></div>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     <div className="flex flex-wrap items-end gap-2 rounded-lg border p-3">
       <label className="flex min-w-64 flex-1 flex-col gap-1 text-sm">Rejection reason<input className="rounded-md border bg-background px-3 py-2" value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Required when rejecting" /></label>

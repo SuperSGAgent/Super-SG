@@ -82,6 +82,15 @@ def get_job(job_id: str, _principal: Acquirer, repository: Repo) -> dict[str, An
     return job
 
 
+@router.get("/jobs")
+def list_jobs(
+    _principal: Acquirer,
+    repository: Repo,
+    limit: int = Query(50, ge=1, le=200),
+) -> list[dict[str, Any]]:
+    return repository.list_jobs(limit=limit)
+
+
 @router.post("/jobs/{job_id}/control")
 def control_job(job_id: str, command: JobControl, _principal: Acquirer, repository: Repo) -> dict[str, str]:
     if not repository.control_job(job_id, command.action):

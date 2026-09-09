@@ -1,3 +1,5 @@
+import time
+
 from api.acquisition.adapters.shichengzufang import ShichengzufangAdapter
 from api.acquisition.domain import AcquisitionError
 from api.acquisition.executors import HttpExecutor
@@ -33,6 +35,8 @@ def run_once() -> bool:
 
 
 def run() -> None:
-    """Drain currently available one-shot jobs, then exit for local supervision."""
-    while run_once():
-        pass
+    """Continuously consume queued jobs; process supervision may restart this loop."""
+    poll_seconds = max(settings.ACQUISITION_POLL_SECONDS, 0.1)
+    while True:
+        if not run_once():
+            time.sleep(poll_seconds)

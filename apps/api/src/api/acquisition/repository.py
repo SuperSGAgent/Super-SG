@@ -44,6 +44,17 @@ class AcquisitionRepository:
         row = self.session.execute(text("SELECT id::text, source_id::text, requested_by, status, source_snapshot, parameters, checkpoint, lease_owner, lease_expires_at, heartbeat_at, attempt_count, last_error_code, last_error_detail, created_at, updated_at FROM acquisition_jobs WHERE id = CAST(:id AS uuid)"), {"id": job_id}).mappings().one_or_none()
         return None if row is None else dict(row)
 
+    def list_jobs(self, *, limit: int = 50) -> list[dict[str, Any]]:
+        rows = self.session.execute(text("""
+            SELECT id::text, source_id::text, requested_by, status, source_snapshot,
+                   parameters, checkpoint, lease_owner, lease_expires_at, heartbeat_at,
+                   attempt_count, last_error_code, last_error_detail, created_at, updated_at
+            FROM acquisition_jobs
+            ORDER BY created_at DESC, id DESC
+            LIMIT :limit
+        """), {"limit": limit}).mappings()
+        return [dict(row) for row in rows]
+
     def list_items(self, *, status: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
         rows = self.session.execute(text("""
             SELECT i.id::text, i.source_id::text, i.external_id, i.source_url, i.latest_revision_id::text,
