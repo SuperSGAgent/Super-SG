@@ -145,6 +145,22 @@ def test_claim_transaction_closes_before_processing_transaction(monkeypatch) -> 
     ]
 
 
+def test_worker_waits_and_keeps_polling_when_queue_is_empty(monkeypatch) -> None:
+    events: list[object] = []
+
+    monkeypatch.setattr(worker.settings, "ACQUISITION_POLL_SECONDS", 0.25)
+    monkeypatch.setattr(worker, "run_once", lambda: events.append("poll") or False)
+
+    def stop_after_wait(seconds: float) -> None:
+        events.append(seconds)
+        raise RuntimeError("stop test loop")
+
+    monkeypatch.setattr(worker.time, "sleep", stop_after_wait)
+    with pytest.raises(RuntimeError, match="stop test loop"):
+        worker.run()
+    assert events == ["poll", 0.25]
+
+
 class _Rows:
     def __init__(self, rows=(), *, rowcount: int = 0) -> None:
         self.rows = rows

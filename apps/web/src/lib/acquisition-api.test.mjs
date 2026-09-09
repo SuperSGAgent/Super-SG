@@ -17,6 +17,7 @@ test("job creation serializes a bounded immutable run request", () => {
 });
 
 test("job reads and controls use the implemented protected routes", () => {
+  assert.match(source, /request\(`\/jobs\?limit=\$\{limit\}`\)/);
   assert.match(source, /request\(`\/jobs\/\$\{encodeURIComponent\(jobId\)\}`\)/);
   assert.match(source, /`\/jobs\/\$\{encodeURIComponent\(jobId\)\}\/control`/);
   assert.match(source, /JSON\.stringify\(\{ action \}\)/);

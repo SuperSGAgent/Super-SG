@@ -21,3 +21,12 @@ test("approval and publication are two confirmed UI actions", () => {
   assert.match(drafts, /publishListingDraft/);
   assert.match(drafts, /window\.confirm/);
 });
+
+test("jobs and review results refresh without losing tasks after navigation", () => {
+  const jobs = read("../components/admin/acquisition/acquisition-jobs.tsx");
+  const review = read("../components/admin/acquisition/acquisition-review.tsx");
+  assert.match(jobs, /listAcquisitionJobs/);
+  assert.match(jobs, /setInterval\(\(\) => void load\(\), 2000\)/);
+  assert.match(jobs, /Recent jobs are restored/);
+  assert.match(review, /setInterval\(\(\) => void load\(\), 3000\)/);
+});

@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     LISTING_MEDIA_BUCKET: str = "listing-media"
     ACQUISITION_WORKER_ID: str = "local-acquisition-worker"
     ACQUISITION_LEASE_SECONDS: int = 60
+    ACQUISITION_POLL_SECONDS: float = 2.0
     CONVERSATIONAL_INTAKE_SOURCE_ID: str = ""
     LLM_PROVIDER: str = "openai_compatible"
     LLM_MODEL: str = "qwen-plus"
