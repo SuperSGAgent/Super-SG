@@ -19,11 +19,17 @@ from api.routes.shortlist import router as shortlist_router
 from api.routes.speech import router as speech_router
 from api.routes.user_tasks import router as user_tasks_router
 
+
+def parse_frontend_origins(value: str) -> list[str]:
+    """Parse the configured comma-separated browser origins."""
+    return [origin.strip() for origin in value.split(",") if origin.strip()]
+
+
 app = FastAPI(title="Super SG Agent API", version="0.1.0")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[settings.FRONTEND_ORIGIN],
+    allow_origins=parse_frontend_origins(settings.FRONTEND_ORIGIN),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
