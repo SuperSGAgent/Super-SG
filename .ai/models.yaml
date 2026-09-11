@@ -2,22 +2,22 @@ version: 0.2.0
 models:
   grok:
     provider: xai
-    primary_roles: [reviewer]
+    primary_roles: [backend, data, frontend, ux_reasoning, architect]
   codex:
     provider: codex_cli
-    primary_roles: [orchestrator, architect, backend, data, frontend, ux_reasoning, final_verifier]
+    primary_roles: [orchestrator, architect, reviewer, final_verifier]
   qwen:
     provider: qwen_cli
     primary_roles: [qa, regression, eval, escalation_reviewer]
 role_router:
   orchestrator: {primary: codex, fallback: null}
   architect: {primary: codex, fallback: null}
-  backend: {primary: codex, fallback: qwen}
-  data: {primary: codex, fallback: qwen}
-  frontend: {primary: codex, fallback: qwen}
-  ux_reasoning: {primary: codex, fallback: qwen}
+  backend: {primary: grok, fallback: codex}
+  data: {primary: grok, fallback: codex}
+  frontend: {primary: grok, fallback: codex}
+  ux_reasoning: {primary: grok, fallback: codex}
   qa: {primary: qwen, fallback: null}
-  reviewer: {primary: grok, fallback: null}
+  reviewer: {primary: codex, fallback: null}
   escalation_reviewer: {primary: qwen, fallback: null}
   final_verifier: {primary: codex, fallback: null}
 self_review_policy:

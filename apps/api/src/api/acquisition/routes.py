@@ -1,4 +1,5 @@
 from typing import Annotated, Any
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
@@ -99,8 +100,18 @@ def control_job(job_id: str, command: JobControl, _principal: Acquirer, reposito
 
 
 @router.get("/items")
-def list_items(_principal: Reader, repository: Repo, review_status: str | None = None, limit: int = Query(100, ge=1, le=200)) -> list[dict[str, Any]]:
-    items = repository.list_items(status=review_status, limit=limit)
+def list_items(
+    _principal: Reader,
+    repository: Repo,
+    review_status: str | None = None,
+    job_id: UUID | None = None,
+    limit: int = Query(100, ge=1, le=200),
+) -> list[dict[str, Any]]:
+    items = repository.list_items(
+        status=review_status,
+        job_id=str(job_id) if job_id is not None else None,
+        limit=limit,
+    )
     storage = SupabaseObjectStorage(
         settings.ACQUISITION_STORAGE_URL,
         settings.ACQUISITION_STORAGE_SERVICE_KEY,

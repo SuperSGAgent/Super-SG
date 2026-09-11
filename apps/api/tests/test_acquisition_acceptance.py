@@ -26,7 +26,11 @@ from api.acquisition.domain import (
 )
 from api.acquisition.executors import HttpExecutor
 from api.acquisition.schemas import BulkApproveCommand, BulkRejectCommand, RejectCommand
-from api.acquisition.service import AcquisitionRunner, failure_status
+from api.acquisition.service import (
+    AcquisitionRunner,
+    acquisition_listing_type,
+    failure_status,
+)
 from api.security.auth import (
     AuthenticatedPrincipal,
     authorize_listing_acquisition,
@@ -280,6 +284,12 @@ def test_deterministic_required_fields_fail_closed() -> None:
     assert "AI" not in adapter
     with pytest.raises(AcquisitionError, match="required identity selector missing"):
         ShichengzufangAdapter().extract("<html></html>", "https://www.shichengzufang.com/house/SG-1001.html")
+
+
+def test_room_listing_classification_uses_explicit_source_language() -> None:
+    assert acquisition_listing_type({"title": "大巴窑地铁站对面两个空调单间"}) == "room"
+    assert acquisition_listing_type({"room_type": "Common room"}) == "room"
+    assert acquisition_listing_type({"title": "五房式组屋整套出租"}) == "whole_unit"
 
 
 def test_staging_media_contract_uses_object_storage_metadata() -> None:

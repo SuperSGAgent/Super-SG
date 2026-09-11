@@ -55,7 +55,13 @@ class AcquisitionRepository:
         """), {"limit": limit}).mappings()
         return [dict(row) for row in rows]
 
-    def list_items(self, *, status: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+    def list_items(
+        self,
+        *,
+        status: str | None = None,
+        job_id: str | None = None,
+        limit: int = 100,
+    ) -> list[dict[str, Any]]:
         rows = self.session.execute(text("""
             SELECT i.id::text, i.source_id::text, i.external_id, i.source_url, i.latest_revision_id::text,
                    i.review_status, i.review_reason, i.consecutive_missing_runs,
@@ -78,8 +84,19 @@ class AcquisitionRepository:
             JOIN acquisition_sources s ON s.id=i.source_id
             LEFT JOIN acquisition_revisions r ON r.id = i.latest_revision_id
             WHERE (CAST(:status AS text) IS NULL OR i.review_status = :status)
+              AND (
+                CAST(:job_id AS uuid) IS NULL
+                OR EXISTS (
+                  SELECT 1 FROM acquisition_job_events event
+                  JOIN acquisition_jobs job
+                    ON job.id=event.job_id AND job.source_id=i.source_id
+                  WHERE event.job_id=CAST(:job_id AS uuid)
+                    AND event.event_type IN ('item.accepted','item.unchanged')
+                    AND event.payload->>'external_id'=i.external_id
+                )
+              )
             ORDER BY i.updated_at DESC, i.id LIMIT :limit
-        """), {"status": status, "limit": limit}).mappings()
+        """), {"status": status, "job_id": job_id, "limit": limit}).mappings()
         return [dict(row) for row in rows]
 
     def claim_job(self, *, worker_id: str, lease_seconds: int) -> ClaimedJob | None:
@@ -352,6 +369,15 @@ class AcquisitionRepository:
             update(Listing)
             .where(Listing.id == listing_id)
             .values(publication_status="draft", published_by=None, published_at=None)
+        )
+
+    def set_listing_type(self, listing_id: str, listing_type: str) -> None:
+        self.session.execute(
+            text("""
+                UPDATE listings SET listing_type=:listing_type, updated_at=now()
+                WHERE id=CAST(:listing_id AS uuid)
+            """),
+            {"listing_id": listing_id, "listing_type": listing_type},
         )
 
     def list_listing_drafts(self, limit: int = 100) -> list[dict[str, Any]]:

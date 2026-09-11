@@ -1,10 +1,6 @@
-# Lean Framework V0.3.17
+# Lean Framework V0.3.13
 
-Lean Framework V0.3.17 is the active repository-first development baseline. The source of truth is `.ai/config.yaml` with `version: 0.3.17`, together with the merged runtime under `.ai/orchestrator/`. Existing SPEC-001–011 artifacts remain readable as immutable historical evidence.
-
-An accepted independent review may be reused only when both its ledger record and payload bind to the current exact candidate SHA. A successor candidate always requires new review evidence. The Grok call limit is four to permit one bounded successor re-review; no unbounded retry is allowed.
-
-If an exact-candidate review returns `BLOCKED_UNVERIFIABLE`, the same candidate and reviewer may receive exactly one additional evidence-only attempt after explicit Human authorization. The authorization is recorded only in the post-freeze immutable ledger, and the bounded extra attempt does not mutate tracked candidate state.
+Lean Framework V0.3.13 is the active repository-first development baseline. The source of truth is `.ai/config.yaml` with `version: 0.3.13`, together with the merged runtime under `.ai/orchestrator/`. Existing SPEC-001–011 artifacts remain readable as immutable historical evidence.
 
 Qwen implementation BUILD tasks use `max_tool_calls: 70`, `max_session_turns: 30`, and verified non-interactive `--approval-mode yolo` by default. A frozen task may provide explicit legal overrides from 1 through the hard limits of 100 tool calls and 60 session turns; wall-timeout, fail-closed, and runtime-failure accounting remain unchanged.
 
@@ -12,7 +8,7 @@ Frozen-candidate reviewer resume is idempotent: an existing reviewer-substitutio
 
 After a primary implementation provider has dispatched and failed, the runner may use one bounded fallback only when the primary session is terminated, no candidate remains, the disposable worktree is clean or safely reset, failure evidence is persisted, the fallback is present in frozen routing, and a Human provides explicit authorization with actor and reason. This includes recovery from a persisted prior pipeline failure. The path is fail-closed and cannot be used for reviewer tasks or retried indefinitely.
 
-If a bounded fallback makes the normal reviewer the candidate implementer, the runner automatically resolves the configured escalation reviewer as the independent reviewer and records the original route, actual implementer, substitution reason, and resolved provider. Normal Codex BUILD and Qwen bounded fallback remain fail-closed and Grok is the normal independent reviewer.
+If a bounded fallback makes the normal reviewer the candidate implementer, the runner automatically resolves the configured escalation reviewer as the independent reviewer and records the original route, actual implementer, substitution reason, and resolved provider. Normal Grok implementation remains subject to the runtime gate and Codex review routing is unchanged.
 
 Independent review uses an immutable, provider-agnostic Review Evidence Package bound to the exact candidate SHA. It contains the base SHA, changed files, exact diff, candidate file contents, frozen invariants and scenarios, validation results, and exact-candidate CI results, plus an independent package digest. Review outcomes are `PASS`, substantive `REJECT`, or `BLOCKED_UNVERIFIABLE` when required evidence cannot be accessed or verified. A historical evidence-only block may receive exactly one Human-authorized re-review by the same resolved independent reviewer if the candidate SHA is unchanged; substantive rejection, a changed candidate, or a second retry remains fail-closed.
 
@@ -30,7 +26,7 @@ Runtime telemetry records provider/version, configured and measurable session/to
 
 V0.3 prepares the complete `spec.md`, `plan.md`, executable `tasks.yaml`, and DAG before the single Human Contract Freeze. A V0.3 freeze rejects an incomplete or still-PLANNING package; adding the executable DAG after approval therefore cannot create a second semantic freeze.
 
-After BUILD, deterministic checks are scheduled as a parallel group. The candidate is then frozen once, and CI plus the independent review are bound to the same exact SHA. Normal SPECs route BUILD to Codex with Qwen as the bounded fallback, and one final review to Grok. R3 or explicitly escalated work routes the review to Qwen; reviewer/implementer identity is fail-closed.
+After BUILD, deterministic checks are scheduled as a parallel group. The candidate is then frozen once, and CI plus the independent review are bound to the same exact SHA. Normal SPECs route BUILD to Grok with Codex as the bounded fallback, and one final review to Codex. R3 or explicitly escalated work routes the review to Qwen; reviewer/implementer identity is fail-closed. Grok BUILD is safe to dispatch only after the pre-dispatch qualification gate passes for the current Framework/config binding.
 
 Provider output is persisted before parsing for reviewer tasks. The immutable raw-response evidence records the provider, model, invocation identifier, timestamp, exact candidate SHA, Review Evidence Package digest, raw-response digest, and a credential-free raw response. Empty transport is recorded as `REVIEW_TRANSPORT_FAILURE` and never reaches the parser; malformed output remains retained for deterministic protocol recovery. Invalid review protocol output receives at most one protocol retry; a second invalid response remains blocked and cannot consume an unbounded review budget. Repair prompts retain the failed check, blocker, relevant scope, candidate SHA, and prior attempt.
 
@@ -89,9 +85,10 @@ Before a billable provider dispatch, preflight verifies the provider route, auth
 Model allocation is configuration-driven in `.ai/models.yaml` and `.ai/config.yaml`:
 
 - ChatGPT/Codex: OpenClaw orchestration, frozen-contract interpretation, architecture/planning, task decomposition, risk decisions, and concise final governance verification.
-- Codex: normal SPEC BUILD, orchestration, architecture, and final verification.
-- Qwen: bounded secondary BUILD, QA, regression, bounded repair support, and escalation review.
-- Grok: normal independent review through the restricted evidence transport.
+- Codex: normal SPEC BUILD and high-value orchestration/final verification.
+- Grok: primary BUILD implementation through brokered function calls restricted to the disposable worktree and frozen task scope.
+- Qwen: QA, regression, bounded repair support, and escalation review.
+- Codex: orchestration, architecture, independent final review, and final verification.
 - Qwen: escalation reviewer for R3 or explicitly escalated risk.
 
 The BUILD provider implements only the frozen task scope in an isolated worktree. The selected independent reviewer receives the immutable Review Evidence Package and returns `PASS`, substantive `REJECT`, or `BLOCKED_UNVERIFIABLE`, with blocking findings separated from optional suggestions. The runner rejects a reviewer provider that also performed candidate implementation.
@@ -179,8 +176,6 @@ The GitHub merge actor and timestamp are recorded as final approval evidence. Br
 ## Provider events and resume safety
 
 Before candidate freeze, `state.json` contains the minimal append-only provider-call ledger. After freeze, the same event shape and accounting continue in the external hash-chained ledger so recording a billable dispatch or accepted result cannot move HEAD. Each dispatch records a call ID, SPEC/run/task/role/provider/purpose, attempt, timestamps, semantic-input hash, and billable/transport/parse/accepted outcomes. Raw responses and full prompts are not persistent SPEC artifacts.
-
-Provider failure text persisted in tracked state is bounded to 4096 bytes. Oversized text retains its beginning and end plus the original byte count and SHA-256 digest; complete reviewer responses remain in the immutable raw-response evidence store. This keeps review packages complete and auditable without embedding full prompts or raw provider output in `state.json`.
 
 Side effects use stable idempotency keys. Resume proceeds from the next incomplete side effect without repeating accepted provider calls, duplicating commits, incrementing budget before dispatch, or reusing invalid evidence. Successful recovery clears the active blocker while preserving the failure in event history.
 

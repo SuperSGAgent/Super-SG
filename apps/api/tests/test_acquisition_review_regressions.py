@@ -217,6 +217,18 @@ def test_review_projection_returns_evidence_media_and_duplicate_hints() -> None:
     assert "CAST(:status AS text) IS NULL" in query
 
 
+def test_job_result_projection_includes_accepted_and_unchanged_items() -> None:
+    session = _CapturingSession([_Rows([])])
+    AcquisitionRepository(session).list_items(job_id="job-1")
+
+    query = session.statements[0]
+    assert "acquisition_job_events" in query
+    assert "job.source_id=i.source_id" in query
+    assert "item.accepted" in query
+    assert "item.unchanged" in query
+    assert session.parameters[0]["job_id"] == "job-1"
+
+
 def test_acquirer_and_reviewer_have_read_access_but_renter_does_not(monkeypatch) -> None:
     monkeypatch.setattr("api.acquisition.routes.settings.LISTING_ACQUIRE_PERMISSION", "listing:acquire")
     monkeypatch.setattr("api.acquisition.routes.settings.LISTING_REVIEW_PERMISSION", "listing:review")

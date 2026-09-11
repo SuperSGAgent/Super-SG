@@ -1,0 +1,17 @@
+#!/bin/zsh
+set -eu
+
+project_root="/Users/rookie/Projects/super-sg-agent"
+set -a
+source "$project_root/apps/api/.env"
+set +a
+
+export DATABASE_URL="${DATABASE_URL%/*}/spec014_review_uat"
+export ACQUISITION_STORAGE_URL="http://127.0.0.1:54321"
+export ACQUISITION_STORAGE_SERVICE_KEY="$(docker inspect supabase_storage_super-sg-agent --format '{{range .Config.Env}}{{println .}}{{end}}' | sed -n 's/^SERVICE_KEY=//p')"
+export ACQUISITION_STAGING_BUCKET="acquisition-review-uat"
+export LISTING_MEDIA_BUCKET="listing-media"
+export ACQUISITION_POLL_SECONDS=1
+
+cd "$project_root/apps/api"
+exec "$project_root/apps/api/.venv/bin/acquisition-worker"

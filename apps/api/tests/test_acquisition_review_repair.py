@@ -29,7 +29,8 @@ def test_two_comparable_omissions_create_review_without_core_status_write() -> N
     assert "prior.parameters=current.parameters" in repository
     assert "item.consecutive_missing_runs+1 >= 2" in repository
     assert "suspected_unavailable" in repository
-    assert "UPDATE listings" not in repository
+    omission_method = repository.split("def _record_comparable_run_omissions", 1)[1].split("\n    def ", 1)[0]
+    assert "UPDATE listings" not in omission_method
 
 
 def test_review_projection_contains_evidence_media_and_duplicate_hints() -> None:

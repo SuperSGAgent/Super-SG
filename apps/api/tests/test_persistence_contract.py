@@ -11,7 +11,7 @@ from api.persistence.models import (
 )
 
 
-def test_seven_distinct_domain_tables_exist() -> None:
+def test_distinct_domain_and_runtime_configuration_tables_exist() -> None:
     assert set(Base.metadata.tables) == {
         "properties",
         "units",
@@ -20,6 +20,8 @@ def test_seven_distinct_domain_tables_exist() -> None:
         "listing_observations",
         "listing_media",
         "shortlists",
+        "llm_provider_configs",
+        "user_tasks",
     }
 
 

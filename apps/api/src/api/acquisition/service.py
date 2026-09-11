@@ -1,4 +1,5 @@
 import hashlib
+import re
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -17,6 +18,21 @@ from api.domain.normalization import (
 )
 from api.services.listings import promote_listing_media
 from api.services.normalization import normalize_single_listing
+
+ROOM_PATTERN = re.compile(
+    r"单间|普通房|主人房|床位|搭房|合租|common\s+room|master\s+room|room\s+for\s+rent",
+    re.IGNORECASE,
+)
+WHOLE_UNIT_PATTERN = re.compile(r"整套|整租|whole\s+unit|entire\s+unit", re.IGNORECASE)
+
+
+def acquisition_listing_type(payload: dict[str, object]) -> str:
+    text = " ".join(
+        str(payload.get(field) or "") for field in ("room_type", "title", "description")
+    )
+    if ROOM_PATTERN.search(text) and not WHOLE_UNIT_PATTERN.search(text):
+        return "room"
+    return "whole_unit"
 
 
 class AcquisitionRunner:
@@ -179,6 +195,11 @@ class PromotionService:
             ]
             raise ValueError(
                 "normalization rejected acquisition revision: " + ", ".join(codes)
+            )
+        set_listing_type = getattr(self.repository, "set_listing_type", None)
+        if set_listing_type is not None:
+            set_listing_type(
+                str(normalized.identity.listing_id), acquisition_listing_type(payload)
             )
         promoted_media = candidate["media"]
         if self.storage is not None:

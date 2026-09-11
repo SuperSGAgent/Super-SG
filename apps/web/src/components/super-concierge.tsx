@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Bot, Home, LoaderCircle, Send, Upload } from "lucide-react";
 import { OwnerListingIntake } from "@/components/owner-listing-intake";
 import { PageHeader } from "@/components/page-header";
@@ -9,6 +9,7 @@ import { VoiceInputButton } from "@/components/voice-input-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { routeSuperIntent } from "@/lib/owner-api";
+import { loadWorkspaceMode, saveWorkspaceMode } from "@/lib/task-cache";
 
 type Mode = "find_home" | "list_property";
 
@@ -19,10 +20,20 @@ export function SuperConcierge() {
   const [busy, setBusy] = useState(false);
   const [reply, setReply] = useState("你好，我是 Super。你想找房，还是发布自己的房源？");
   const [error, setError] = useState<string | null>(null);
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setMode(loadWorkspaceMode());
+      setHydrated(true);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   function choose(nextMode: Mode, message?: string) {
     setOpeningMessage(message);
     setMode(nextMode);
+    saveWorkspaceMode(nextMode);
   }
 
   async function routeMessage(rawMessage: string) {
@@ -39,8 +50,10 @@ export function SuperConcierge() {
 
   async function route() { await routeMessage(input); }
 
+  if (!hydrated) return <div className="flex min-h-64 items-center justify-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />正在恢复你的任务…</div>;
+
   if (mode) return <>
-    <div className="mb-4 flex items-center justify-between gap-3"><p className="text-sm text-muted-foreground">当前任务：{mode === "find_home" ? "寻找房源" : "发布房源"}</p><Button variant="outline" size="sm" onClick={() => { setMode(null); setOpeningMessage(undefined); }}>切换任务</Button></div>
+    <div className="mb-4 flex items-center justify-between gap-3"><p className="text-sm text-muted-foreground">当前任务：{mode === "find_home" ? "寻找房源" : "发布房源"}</p><Button variant="outline" size="sm" onClick={() => { setMode(null); setOpeningMessage(undefined); saveWorkspaceMode(null); }}>切换任务</Button></div>
     {mode === "find_home" ? <RentalIntake embedded initialUserMessage={openingMessage} /> : <OwnerListingIntake initialUserMessage={openingMessage} />}
   </>;
 

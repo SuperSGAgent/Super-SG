@@ -159,12 +159,6 @@ test("recursive scope globs allow normalized nested backend paths", () => {
   assert.equal(validateChangedPaths(backend, ["apps/api/src/api/main.py"]).ok, true);
 });
 
-test("explicit target allow overrides an overlapping broad forbidden pattern", () => {
-  const repair = { scope: { allowed: ["apps/web/src/components/saved/saved-listings.tsx"], forbidden: ["**/*"] } };
-  assert.equal(validateChangedPaths(repair, ["apps/web/src/components/saved/saved-listings.tsx"]).ok, true);
-  assert.equal(validateChangedPaths(repair, ["apps/web/src/components/saved/other.tsx"]).ok, false);
-});
-
 test("scope policy rejects traversal, absolute, backslash, and non-normalized paths", () => {
   for (const path of ["../secret", "/tmp/secret", "apps\\api\\main.py", "apps/api/../web/page.tsx"]) {
     assert.throws(() => normalizeRepoPath(path));
@@ -214,26 +208,26 @@ test("architect review API schema is strict and pins the only writable artifact"
   assert.equal(architectReviewSchema.properties.artifact_operations.items.properties.path.const, ".ai/artifacts/architecture/ARCH-001-review.json");
 });
 
-test("V0.3.17 model roles route BUILD to Codex, independent review to Grok, and escalation to Qwen", () => {
+test("V0.3.13 model roles route BUILD to Grok, independent review to Codex, and escalation to Qwen", () => {
   const models = YAML.parse(readFileSync(`${repoRoot}/.ai/models.yaml`, "utf8"));
   assert.deepEqual(models.role_router.qa, { primary: "qwen", fallback: null });
-  assert.deepEqual(models.role_router.backend, { primary: "codex", fallback: "qwen" });
+  assert.deepEqual(models.role_router.backend, { primary: "grok", fallback: "codex" });
   assert.deepEqual(models.role_router.architect, { primary: "codex", fallback: null });
   assert.deepEqual(models.role_router.orchestrator, { primary: "codex", fallback: null });
   assert.deepEqual(models.role_router.final_verifier, { primary: "codex", fallback: null });
-  assert.deepEqual(models.role_router.reviewer, { primary: "grok", fallback: null });
+  assert.deepEqual(models.role_router.reviewer, { primary: "codex", fallback: null });
   assert.deepEqual(models.role_router.escalation_reviewer, { primary: "qwen", fallback: null });
   assert.notEqual(models.role_router.backend.primary, models.role_router.reviewer.primary);
 });
 
-test("Grok reviewer remains fail-closed when credentials are unavailable", async () => {
+test("Grok BUILD remains fail-closed until an implementation runtime is qualified", async () => {
   const grok = createAdapters({ grok: {}, qwen: {}, codex: {} }).grok;
   const key = process.env.XAI_API_KEY;
   const model = process.env.XAI_MODEL;
   delete process.env.XAI_API_KEY;
   delete process.env.XAI_MODEL;
   try {
-    assert.equal(await grok.qualifyRuntime({ role: { primary: "reviewer" } }).then((result) => result.approval_mode), "api_restricted_artifact_only");
+    await assert.rejects(() => grok.qualifyRuntime({ role: { primary: "frontend" } }), (error) => error.classification === "PROVIDER_RUNTIME_INCOMPATIBLE");
   } finally {
     if (key) process.env.XAI_API_KEY = key;
     if (model) process.env.XAI_MODEL = model;
@@ -384,7 +378,7 @@ test("live runner completes an isolated provider-to-human-gate smoke flow", asyn
       task("REVIEW-001", "review", "reviewer", ["QA-001"], [".ai/artifacts/reviews/**"], ["apps/api/**"]),
     ],
   };
-  const models = { role_router: { architect: { primary: "codex", fallback: null }, backend: { primary: "codex", fallback: null }, qa: { primary: "qwen", fallback: null }, reviewer: { primary: "grok", fallback: null } } };
+  const models = { role_router: { architect: { primary: "grok", fallback: null }, backend: { primary: "codex", fallback: null }, qa: { primary: "qwen", fallback: null }, reviewer: { primary: "grok", fallback: null } } };
   const health = () => ({ cli: true, authenticated: true, detail: "test" });
   const adapters = {
     codex: { healthcheck: health, run: async (_task, _prompt, cwd) => { mkdirSync(join(cwd, "apps/api"), { recursive: true }); writeFileSync(join(cwd, "apps/api/implemented.txt"), "implemented\n"); return { provider: "codex", ok: true, exit_code: 0, stdout: "done", stderr: "" }; } },

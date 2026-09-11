@@ -2,8 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowRight, Bot, Check, ExternalLink, ImageIcon, LoaderCircle, Send, UserRound } from "lucide-react";
+import { AlertTriangle, ArrowRight, Bot, Check, ExternalLink, History, ImageIcon, LoaderCircle, Plus, Send, UserRound } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { VoiceInputButton } from "@/components/voice-input-button";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -11,10 +12,18 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { getRentalChatReply, runSearch, saveSearchSession } from "@/lib/search-api";
 import type { SearchSession } from "@/lib/search-api";
 import type { RentalConstraint } from "@/lib/listing-types";
+import { clearTaskCache, loadTaskCache, saveTaskCache } from "@/lib/task-cache";
+import { createUserTask, getUserTask, listUserTasks, updateUserTask, type UserTask } from "@/lib/user-task-api";
 import { cn } from "@/lib/utils";
 
 type Constraint = RentalConstraint & { id: number };
 type ChatMessage = { id: number; role: "assistant" | "user"; text: string };
+type RentalTaskState = Record<string, unknown> & {
+  messages: ChatMessage[];
+  input: string;
+  constraints: Constraint[];
+  searchSession: SearchSession | null;
+};
 
 const initialMessage = "你好，我是你的租房顾问。你是学生、上班族还是为家庭找房？另外想整租还是合租？我会根据你的情况逐步了解预算、通勤和居住偏好，再为你匹配。";
 
@@ -26,7 +35,66 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searchSession, setSearchSession] = useState<SearchSession | null>(null);
+  const [task, setTask] = useState<UserTask<RentalTaskState> | null>(null);
+  const [hydrated, setHydrated] = useState(false);
+  const [saveWarning, setSaveWarning] = useState<string | null>(null);
   const initialSent = useRef(false);
+  const taskRef = useRef<UserTask<RentalTaskState> | null>(null);
+
+  function snapshot(overrides: Partial<RentalTaskState> = {}): RentalTaskState {
+    return { messages, input, constraints, searchSession, ...overrides };
+  }
+
+  function restore(state: RentalTaskState) {
+    if (Array.isArray(state.messages) && state.messages.length) setMessages(state.messages);
+    if (typeof state.input === "string") setInput(state.input);
+    if (Array.isArray(state.constraints)) setConstraints(state.constraints);
+    setSearchSession(state.searchSession ?? null);
+  }
+
+  async function persist(state: RentalTaskState, title?: string, status?: "active" | "completed") {
+    saveTaskCache("find_home", state, taskRef.current);
+    try {
+      const current = taskRef.current;
+      const updated = current
+        ? await updateUserTask(current, state, { title, status })
+        : await createUserTask("find_home", title ?? "寻找房源", state);
+      taskRef.current = updated;
+      setTask(updated);
+      saveTaskCache("find_home", state, updated);
+      setSaveWarning(null);
+    } catch (cause) {
+      setSaveWarning(cause instanceof Error ? cause.message : "任务已保存在此浏览器，但暂时未同步到账户。" );
+    }
+  }
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const cached = loadTaskCache<RentalTaskState>("find_home");
+      if (cached?.state) restore(cached.state);
+      try {
+        let remote: UserTask<RentalTaskState> | null = null;
+        if (cached?.taskId) remote = await getUserTask<RentalTaskState>(cached.taskId);
+        else if (!cached) remote = (await listUserTasks("find_home", "active"))[0] as UserTask<RentalTaskState> | undefined ?? null;
+        if (active && remote) {
+          taskRef.current = remote;
+          setTask(remote);
+          restore(remote.state);
+          saveTaskCache("find_home", remote.state, remote);
+        }
+      } catch (cause) {
+        if (active && cached?.state) setSaveWarning(cause instanceof Error ? cause.message : "使用本地缓存恢复了任务；账户同步暂时不可用。" );
+      } finally { if (active) setHydrated(true); }
+    })();
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (hydrated) saveTaskCache("find_home", snapshot(), task);
+    // Browser cache intentionally follows every user-visible state change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, messages, input, constraints, searchSession, task]);
 
   async function sendMessage(event?: FormEvent, preset?: string) {
     event?.preventDefault();
@@ -40,6 +108,8 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
     let profile: "student" | "professional" | "family" | "general" = "general";
     const chatHistory = [...messages, { id: messages.length + 1, role: "user" as const, text }];
     setMessages(chatHistory);
+    const title = taskRef.current ? undefined : text.slice(0, 80);
+    await persist(snapshot({ messages: chatHistory, input: "", searchSession: null }), title);
     try {
       const response = await getRentalChatReply(chatHistory.map((item) => ({ role: item.role, content: item.text })), constraints);
       profile = response.profile;
@@ -48,7 +118,10 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
       // essential: merging would resurrect constraints the user just removed.
       next = incoming;
       setConstraints(next);
-      setMessages((current) => [...current, { id: current.length + 1, role: "assistant", text: `${response.reply}\n\n— ${response.model} AI` }]);
+      const replyMessage = { id: chatHistory.length + 1, role: "assistant" as const, text: `${response.reply}\n\n— ${response.model} AI` };
+      const replied = [...chatHistory, replyMessage];
+      setMessages(replied);
+      await persist(snapshot({ messages: replied, input: "", constraints: next, searchSession: null }));
       if (!response.ready) {
         setSending(false);
         return;
@@ -70,25 +143,33 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
       const candidateCount = viableCount + incompleteCount;
       if (candidateCount === 0) {
         const rejectedCount = session.evaluations.filter((item) => item.status === "rejected").length;
-        setMessages((current) => [...current, {
+        setMessages((current) => {
+          const updatedMessages = [...current, {
           id: current.length + 1,
           role: "assistant",
           text: rejectedCount > 0
             ? `目前库存中没有完全符合这些硬性条件的房源。现有 ${rejectedCount} 条候选未通过筛选；例如当前测试房源月租为 S$3,200，高于你的预算。你可以提高预算、调整区域，或告诉我哪些条件可以改为偏好，我会继续帮你筛选。`
             : "目前库存中没有完全符合条件且资料完整的房源。你可以调整预算或区域，我会继续帮你筛选。",
-        }]);
+          } as ChatMessage];
+          void persist(snapshot({ messages: updatedMessages, constraints: searchConstraints, searchSession: null }));
+          return updatedMessages;
+        });
         setSending(false);
         return;
       }
       saveSearchSession(session);
       setSearchSession(session);
-      setMessages((current) => [...current, {
+      setMessages((current) => {
+        const updatedMessages = [...current, {
         id: current.length + 1,
         role: "assistant",
         text: session.searchWasBroadened
           ? `当前库存没有精确位于目标地点的房源。我扩大范围后找到 ${candidateCount} 条没有违反已验证硬条件的候选，其中 ${incompleteCount} 条仍有资料待核实。先给你看房源和图片，地点及通勤必须进一步确认。`
           : `我从当前库存筛出 ${candidateCount} 条候选，其中 ${viableCount} 条通过现有证据验证、${incompleteCount} 条仍有资料待核实。先在这里给你看房源和图片。`,
-      }]);
+        } as ChatMessage];
+        void persist(snapshot({ messages: updatedMessages, constraints: searchConstraints, searchSession: session }));
+        return updatedMessages;
+      });
       setSending(false);
     }).catch((cause: unknown) => {
       setSending(false);
@@ -97,19 +178,34 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
   }
 
   useEffect(() => {
-    if (initialUserMessage && !initialSent.current) {
+    if (hydrated && initialUserMessage && !initialSent.current && messages.length === 1) {
       initialSent.current = true;
       void sendMessage(undefined, initialUserMessage);
     }
     // The ref guarantees this routed opening message is submitted only once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialUserMessage]); // send the routed opening message once
+  }, [hydrated, initialUserMessage]); // send the routed opening message once after restore
+
+  function startNewTask() {
+    clearTaskCache("find_home");
+    taskRef.current = null;
+    setTask(null);
+    setMessages([{ id: 1, role: "assistant", text: initialMessage }]);
+    setInput("");
+    setConstraints([]);
+    setSearchSession(null);
+    setError(null);
+    setSaveWarning(null);
+    initialSent.current = true;
+  }
+
+  if (!hydrated) return <div className="flex min-h-64 items-center justify-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />正在恢复对话和任务进度…</div>;
 
   return <>
     {!embedded && <PageHeader eyebrow="Rental concierge" title="像聊天一样找到合适的房子" description="告诉我你的想法，我会逐步确认需求，再为你筛选匹配的房源。" />}
     <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <Card className="overflow-hidden">
-        <CardHeader className="border-b bg-muted/20"><CardTitle className="flex items-center gap-2"><Bot className="size-5 text-primary" />租房顾问</CardTitle><CardDescription>可以用中文、英文或中英混合描述，不需要填写表格。</CardDescription></CardHeader>
+        <CardHeader className="border-b bg-muted/20"><div className="flex items-start justify-between gap-3"><div><CardTitle className="flex items-center gap-2"><Bot className="size-5 text-primary" />租房顾问</CardTitle><CardDescription className="mt-1">可以用中文、英文或中英混合描述，不需要填写表格。</CardDescription></div><div className="flex gap-2"><Link href="/tasks" className={buttonVariants({ variant: "ghost", size: "sm" })}><History />记录</Link><Button type="button" variant="outline" size="sm" onClick={startNewTask}><Plus />新任务</Button></div></div></CardHeader>
         <CardContent className="flex min-h-[34rem] flex-col gap-4 p-4 sm:p-6">
           <div className="flex-1 space-y-4" aria-live="polite">
             {messages.map((message) => <div key={message.id} className={`flex gap-3 ${message.role === "user" ? "justify-end" : "justify-start"}`}>
@@ -144,6 +240,7 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
               <Button type="button" className="w-full" onClick={() => router.push("/rentals/results")}>查看完整匹配依据与全部房源<ArrowRight className="size-4" /></Button>
             </div>}
           </div>
+          {saveWarning && <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">{saveWarning}</p>}
           {error && <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
           <div className="flex flex-wrap gap-2">
             {["我是 NUS 学生，想找合租", "我是上班族，在 Paya Lebar 工作", "一家三口想整租两房"].map((prompt) => <Button key={prompt} type="button" variant="outline" size="sm" onClick={() => sendMessage(undefined, prompt)} disabled={sending}>{prompt}</Button>)}

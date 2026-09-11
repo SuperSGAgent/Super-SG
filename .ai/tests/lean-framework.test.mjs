@@ -7,11 +7,10 @@ import { join } from "node:path";
 import YAML from "yaml";
 import { loadFeatureDocument, leanResumePlan, validateLeanBuildingDocument } from "../orchestrator/devctl.mjs";
 import { parseIndependentReview } from "../orchestrator/adapters.mjs";
-import { boundedEvidenceText, completeFromHumanMerge, contractDelta, contractManifest, createLeanState, evidenceKey, freezeContract, providerAttemptCount, providerPreflight, readyForHumanReview, readyForMergeEvidence, recordCleanup, recordHumanApprovalEvidence, recordProviderCall, reusableEvidence, reviewScope, routeReviewer, transitionLean, verifyExactCandidateMerge, verifyFinalCandidate } from "../orchestrator/lean-framework.mjs";
-import { appendEvidence, candidateEvidence, createReviewEvidencePackage, freezeCandidate, historicalReviewRetryEligibility, persistReviewerRawResponse, prepareReviewEvidenceTransport, recordCandidateCi, recordCandidateDone, recordCandidateHumanApproval, recordCandidateReadyForMerge, recordCandidateSuccessor, verifyCandidateStatus } from "../orchestrator/lean-evidence.mjs";
-import { acceptedReviewForCandidate, acquireRunnerLock, assertIndependentReviewer, buildRepairContext, inspectRunnerLock, persistedFailureFallbackEligibility, postDispatchFallbackEligibility, reconcileReviewerSubstitutionEvidence, resolveReviewerForCandidate, reviewAttemptLimit, reviewerProviderForTask, routedProviderCandidates, runLeanPipeline, taskPrompt } from "../orchestrator/lean-runner.mjs";
+import { completeFromHumanMerge, contractDelta, contractManifest, createLeanState, evidenceKey, freezeContract, providerAttemptCount, providerPreflight, readyForHumanReview, readyForMergeEvidence, recordCleanup, recordHumanApprovalEvidence, recordProviderCall, reusableEvidence, reviewScope, routeReviewer, transitionLean, verifyExactCandidateMerge, verifyFinalCandidate } from "../orchestrator/lean-framework.mjs";
+import { appendEvidence, bindCandidateBase, candidateEvidence, createReviewEvidencePackage, freezeCandidate, historicalReviewRetryEligibility, persistReviewerRawResponse, prepareReviewEvidenceTransport, recordCandidateCi, recordCandidateDone, recordCandidateHumanApproval, recordCandidateReadyForMerge, verifyCandidateStatus } from "../orchestrator/lean-evidence.mjs";
+import { acquireRunnerLock, assertIndependentReviewer, buildRepairContext, inspectRunnerLock, persistedFailureFallbackEligibility, postDispatchFallbackEligibility, reconcileReviewerSubstitutionEvidence, resolveReviewerForCandidate, reviewerProviderForTask, routedProviderCandidates, runLeanPipeline, taskPrompt } from "../orchestrator/lean-runner.mjs";
 import { candidateCheckPlan, qualificationKey, protocolRetryAllowed, readQualificationAttestation, reusableQualification, runParallelChecks, writeQualificationAttestation } from "../orchestrator/throughput.mjs";
-import { collectPreflightBlockers } from "../orchestrator/preflight.mjs";
 
 const spec = `# Objective\nShip one thing.\n## Scope\nIncluded.\n## Invariants\n### INV-001 Identity\nStable.\n## Scenarios\n### SCN-001 Create\nWorks.\n## Out of Scope\nNo UI.\n`;
 const validation = contractManifest(spec, "# Plan\nPlan", "version: 0.2.0");
@@ -51,17 +50,6 @@ test("qualification: empty reviewer response is a transport failure", () => {
   const root = temporaryGitRepo();
   assert.throws(() => persistReviewerRawResponse(root, { specId: "SPEC-999", task: "REVIEW-001", provider: "grok", candidateSha: "candidate", packageDigest: "package", rawResponse: "" }), /REVIEW_TRANSPORT_FAILURE/);
   rmSync(root, { recursive: true, force: true });
-});
-
-test("qualification: provider failures persist as bounded digest-bearing state evidence", () => {
-  const raw = `provider failed\n${"large raw prompt and output\n".repeat(1000)}usage limit`;
-  const bounded = boundedEvidenceText(raw, 1024);
-  assert.ok(Buffer.byteLength(bounded, "utf8") <= 1024);
-  assert.match(bounded, /^provider failed/);
-  assert.match(bounded, /original_bytes=/);
-  assert.match(bounded, /sha256=[a-f0-9]{64}/);
-  assert.match(bounded, /usage limit$/);
-  assert.equal(boundedEvidenceText("small failure", 1024), "small failure");
 });
 
 test("qualification: raw evidence binds candidate, package digest, and invocation metadata", () => {
@@ -115,69 +103,6 @@ test("qualification: preflight blocks before billable dispatch", () => {
   assert.equal(reused.dispatch, false);
 });
 
-test("qualification: unified preflight aggregates all known blockers", () => {
-  const result = collectPreflightBlockers({
-    requiredFrameworkCommits: ["framework-sha"],
-    mergedFrameworkCommits: [],
-    frameworkBinding: { version: "0.3.13" },
-    expectedBinding: { version: "0.3.17", digest: "expected" },
-    runtimeQualification: { runtime_qualification_result: "FAIL" },
-    route: null,
-    authenticated: false,
-    budgetRemaining: 0,
-    worktreeReady: false,
-    dependenciesReady: false,
-    servicesReady: false,
-    task: { id: "BUILD-002", scope: { allowed: [], forbidden: [] } },
-    targetPaths: ["/missing/target.tsx"],
-    validationCommands: ["eslint"],
-    availableCommands: [],
-    candidateIntegrationReady: false,
-    humanApprovals: { contract_freeze: false },
-  });
-  assert.equal(result.ok, false);
-  assert.ok(result.blockers.length >= 12);
-  for (const code of ["FRAMEWORK_NOT_MERGED", "FRAMEWORK_BINDING_MISMATCH", "RUNTIME_NOT_QUALIFIED", "ROUTE_MISSING", "PROVIDER_AUTH_UNAVAILABLE", "PROVIDER_BUDGET_EXHAUSTED", "WORKTREE_UNAVAILABLE", "DEPENDENCIES_UNAVAILABLE", "SERVICES_UNAVAILABLE", "SCOPE_EMPTY", "TARGET_MISSING", "VALIDATION_COMMAND_UNAVAILABLE", "CANDIDATE_INTEGRATION_UNAVAILABLE", "HUMAN_APPROVAL_MISSING"]) {
-    assert.ok(result.blockers.some((blocker) => blocker.code === code), `missing blocker ${code}`);
-  }
-});
-
-test("qualification: preflight allows an explicit target despite a broad forbidden pattern", () => {
-  const task = { id: "FRAMEWORK-REPAIR", scope: { allowed: [".ai/orchestrator/policy.mjs"], forbidden: ["**/*"] } };
-  const result = collectPreflightBlockers({
-    runtimeQualification: { runtime_qualification_result: "PASS" },
-    route: "codex",
-    authenticated: true,
-    budgetRemaining: 1,
-    worktreeReady: true,
-    dependenciesReady: true,
-    servicesReady: true,
-    task,
-    targetPaths: [".ai/orchestrator/policy.mjs"],
-    scopePaths: [".ai/orchestrator/policy.mjs"],
-    repoRoot: process.cwd(),
-    candidateIntegrationReady: true,
-  });
-  assert.equal(result.ok, true);
-  assert.equal(result.blockers.length, 0);
-
-  const rejected = collectPreflightBlockers({
-    runtimeQualification: { runtime_qualification_result: "PASS" },
-    route: "codex",
-    authenticated: true,
-    budgetRemaining: 1,
-    worktreeReady: true,
-    dependenciesReady: true,
-    servicesReady: true,
-    task,
-    targetPaths: ["apps/web/src/components/saved/other.tsx"],
-    scopePaths: ["apps/web/src/components/saved/other.tsx"],
-    repoRoot: process.cwd(),
-    candidateIntegrationReady: true,
-  });
-  assert.ok(rejected.blockers.some((blocker) => blocker.code === "SCOPE_CONFLICT"));
-});
-
 test("qualification: runner lock distinguishes live and stale owners", () => {
   const root = mkdtempSync(join(tmpdir(), "lean-runner-lock-"));
   const lock = join(root, "runner.lock");
@@ -216,37 +141,23 @@ test("qualification: exact evidence binding reuses unchanged input only", () => 
   assert.equal(reusableEvidence(evidence, { ...binding, head_sha: "def" }), false);
 });
 
-test("qualification: accepted review reuse is bound to the exact candidate SHA", () => {
-  const records = [
-    { type: "INDEPENDENT_REVIEW", candidate_sha: "candidate-a", payload: { task: "REVIEW-001", result: "PASS", head_sha: "candidate-a" } },
-  ];
-  assert.equal(acceptedReviewForCandidate(records, "REVIEW-001", "candidate-a"), records[0]);
-  assert.equal(acceptedReviewForCandidate(records, "REVIEW-001", "candidate-b"), null);
-  assert.equal(acceptedReviewForCandidate(records, "REVIEW-002", "candidate-a"), null);
-});
-
-test("qualification: one authorized evidence-only review retry gets exactly one extra attempt", () => {
-  assert.equal(reviewAttemptLimit(4, false), 4);
-  assert.equal(reviewAttemptLimit(4, true), 5);
-  assert.throws(() => reviewAttemptLimit(0, true), /positive integer/);
-});
-
-test("qualification: Grok is the normal independent reviewer and Qwen is escalation-only", () => {
-  assert.equal(routeReviewer(), "grok");
-  assert.equal(reviewerProviderForTask({ risk: "R2" }, { role_router: { reviewer: { primary: "grok" }, escalation_reviewer: { primary: "qwen" } } }, {}), "grok");
+test("qualification: Codex is the normal independent reviewer and Qwen is escalation-only", () => {
+  assert.equal(routeReviewer(), "codex");
+  assert.equal(reviewerProviderForTask({ risk: "R2" }, { role_router: { reviewer: { primary: "codex" }, escalation_reviewer: { primary: "grok" } } }, {}), "codex");
   assert.equal(reviewerProviderForTask({ risk: "R3" }, { role_router: { reviewer: { primary: "codex" }, escalation_reviewer: { primary: "qwen" } } }, {}), "qwen");
 });
 
-test("qualification: Qwen fallback implementer resolves the independent reviewer to Grok", () => {
+test("qualification: Codex fallback implementer resolves the independent reviewer to Grok", () => {
   const task = { role: { primary: "reviewer" }, risk: "R2" };
-  const models = { role_router: { reviewer: { primary: "grok" }, escalation_reviewer: { primary: "qwen" } } };
-  const config = { default_independent_reviewer: "grok", escalation_reviewer: "qwen" };
+  const models = { role_router: { reviewer: { primary: "codex" }, escalation_reviewer: { primary: "grok" } } };
+  const config = { default_independent_reviewer: "codex", escalation_reviewer: "grok" };
   const normal = resolveReviewerForCandidate(task, models, config, { provider_calls: [] });
-  assert.equal(normal.provider, "grok");
+  assert.equal(normal.provider, "codex");
   assert.equal(normal.substitution, null);
-  const substituted = resolveReviewerForCandidate(task, models, config, { provider_calls: [{ role: "frontend", provider: "qwen", billable_dispatch: true }] });
+  const substituted = resolveReviewerForCandidate(task, models, config, { provider_calls: [{ role: "frontend", provider: "codex", billable_dispatch: true }] });
   assert.equal(substituted.provider, "grok");
-  assert.deepEqual(substituted.substitution, null);
+  assert.deepEqual(substituted.substitution, { original_reviewer: "codex", actual_implementer: "codex", substitution_reason: "normal reviewer provider implemented the candidate via bounded fallback", resolved_reviewer: "grok" });
+  assert.throws(() => resolveReviewerForCandidate(task, models, config, { provider_calls: [{ role: "frontend", provider: "codex", billable_dispatch: true }, { role: "frontend", provider: "grok", billable_dispatch: true }] }), /No independent reviewer/);
 });
 
 test("qualification: reviewer substitution is written once before candidate freeze", () => {
@@ -302,39 +213,9 @@ test("qualification: frozen resume reuses identical ledger substitution and reje
   );
 });
 
-test("qualification: Codex BUILD route has bounded Qwen fallback", () => {
-  assert.deepEqual(routedProviderCandidates({ role: { primary: "backend" } }, { role_router: { backend: { primary: "codex", fallback: "qwen" } } }, {}), ["codex", "qwen"]);
-  assert.deepEqual(routedProviderCandidates({ role: { primary: "reviewer" }, risk: "R2" }, { role_router: { reviewer: { primary: "grok" }, escalation_reviewer: { primary: "qwen" } } }, {}), ["grok"]);
-});
-
-test("qualification: BUILD-002 prompt uses authoritative frontend file map and bounded policy", () => {
-  const root = temporaryGitRepo();
-  try {
-    mkdirSync(join(root, "specs"), { recursive: true });
-    writeFileSync(join(root, "spec.md"), spec);
-    writeFileSync(join(root, "plan.md"), "# Plan\nPlan\n");
-    const task = {
-      id: "BUILD-002",
-      title: "Integrate frontend",
-      role: { primary: "frontend" },
-      scope: { allowed: ["apps/web/src/**"], generated: [], forbidden: ["backend/**"] },
-    };
-    const state = {
-      semantic_input_digest: "digest",
-      contract_freeze: { manifest: { invariants: ["INV-001"], scenarios: ["SCN-001"] } },
-    };
-    const prompt = taskPrompt(task, { document: { feature: { spec: "spec.md", plan: "plan.md" } } }, state, root);
-    assert.match(prompt, /FOCUSED BUILD-002 EXECUTION POLICY/);
-    assert.match(prompt, /listing-results\.tsx/);
-    assert.match(prompt, /app\/saved\/page\.tsx/);
-    assert.match(prompt, /search-api\.ts/);
-    assert.match(prompt, /listing-types\.ts/);
-    assert.match(prompt, /Do not use broad repository scans/);
-    assert.match(prompt, /Do not re-list unchanged directories/);
-    assert.match(prompt, /Move to implementation/);
-    assert.match(prompt, /BUILD-002-relevant frontend tests/);
-    assert.match(prompt, /Stop immediately/);
-  } finally { rmSync(root, { recursive: true, force: true }); }
+test("qualification: Grok BUILD route has bounded Codex fallback", () => {
+  assert.deepEqual(routedProviderCandidates({ role: { primary: "backend" } }, { role_router: { backend: { primary: "grok", fallback: "codex" } } }, {}), ["grok", "codex"]);
+  assert.deepEqual(routedProviderCandidates({ role: { primary: "reviewer" }, risk: "R2" }, { role_router: { reviewer: { primary: "codex" }, escalation_reviewer: { primary: "grok" } } }, {}), ["codex"]);
 });
 
 test("qualification: post-dispatch fallback requires persisted failure, clean worktree, and explicit Human authorization", () => {
@@ -430,28 +311,6 @@ test("qualification: post-freeze evidence is append-only and rejects tracked mut
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-test("qualification: repaired candidate successor rebinds active evidence without rewriting history", () => {
-  const root = mkdtempSync(join(tmpdir(), "lean-candidate-successor-"));
-  const git = (args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
-  try {
-    git(["init", "-b", "feature/SPEC-999-successor"]);
-    git(["config", "user.name", "Framework Smoke"]); git(["config", "user.email", "framework@example.invalid"]);
-    writeFileSync(join(root, "product.txt"), "original\n"); git(["add", "."]); git(["commit", "-qm", "candidate"]);
-    const state = { ...createLeanState("SPEC-999"), lifecycle: "REVIEW", semantic_input_digest: "digest" };
-    const frozen = freezeCandidate(root, state, "REVIEW-001");
-    writeFileSync(join(root, "product.txt"), "repaired\n"); git(["add", "."]); git(["commit", "-qm", "repair"]);
-    const successor = git(["rev-parse", "HEAD"]);
-    const base = git(["rev-parse", "HEAD~1"]);
-    recordCandidateSuccessor(root, "SPEC-999", { predecessor_sha: frozen.candidate_sha, successor_sha: successor, base_sha: base, reason: "bounded provider compatibility repair" });
-    appendEvidence(root, "SPEC-999", successor, "CI", { result: "PASS", head_sha: successor });
-    const evidence = candidateEvidence(root, "SPEC-999");
-    assert.equal(evidence.candidate_sha, successor);
-    assert.deepEqual(evidence.records.map((record) => record.type), ["FINAL_CANDIDATE_FROZEN", "CANDIDATE_SUCCESSOR", "CI"]);
-    assert.equal(evidence.records.filter((record) => record.type === "FINAL_CANDIDATE_FROZEN").length, 1);
-    assert.equal(createReviewEvidencePackage(root, state, { candidateSha: successor }).package.base_sha, base);
-  } finally { rmSync(root, { recursive: true, force: true }); }
-});
-
 test("qualification: review evidence package is exact, hashed, immutable, and provider-agnostic", () => {
   const root = mkdtempSync(join(tmpdir(), "lean-review-package-"));
   const git = (args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
@@ -472,6 +331,30 @@ test("qualification: review evidence package is exact, hashed, immutable, and pr
     assert.equal(packaged.package_digest, packageInfo.digest);
     assert.equal(statSync(packageInfo.path).mode & 0o222, 0);
     assert.equal(createReviewEvidencePackage(root, state, { candidateSha: frozen.candidate_sha }).digest, packageInfo.digest);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("qualification: review scope uses the bound candidate base, not inherited main changes", () => {
+  const root = mkdtempSync(join(tmpdir(), "lean-review-candidate-base-"));
+  const git = (args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+  try {
+    git(["init", "-b", "main"]);
+    git(["config", "user.name", "Framework Smoke"]); git(["config", "user.email", "framework@example.invalid"]);
+    mkdirSync(join(root, ".ai"), { recursive: true });
+    writeFileSync(join(root, ".ai", "framework.txt"), "inherited framework\n");
+    writeFileSync(join(root, "base.txt"), "base\n"); git(["add", "."]); git(["commit", "-m", "base"]);
+    writeFileSync(join(root, "product.txt"), "product\n"); git(["add", "."]); git(["commit", "-m", "product"]);
+    const candidate = git(["rev-parse", "HEAD"]);
+    const base = git(["rev-parse", "HEAD^"]);
+    const state = { ...createLeanState("SPEC-999"), lifecycle: "REVIEW", semantic_input_digest: "digest", contract_freeze: { manifest: { invariants: ["INV-012"], scenarios: ["SCN-001"] } } };
+    freezeCandidate(root, state, "REVIEW-001", "2026-08-23T00:00:00Z");
+    bindCandidateBase(root, "SPEC-999", candidate, base);
+    const packageInfo = createReviewEvidencePackage(root, state, { candidateSha: candidate });
+    const packaged = JSON.parse(readFileSync(packageInfo.path, "utf8"));
+    assert.equal(packaged.base_sha, base);
+    assert.deepEqual(packaged.changed_files, ["product.txt"]);
+    assert.equal(packaged.candidate_files[".ai/framework.txt"], undefined);
+    assert.equal(packaged.provenance.current_main_sha, candidate);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -517,15 +400,13 @@ test("qualification: evidence transport fails closed on corruption, candidate dr
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-test("qualification: evidence-only review retry follows successor lineage but remains single-use and reviewer-bound", () => {
+test("qualification: evidence-only review retry requires unchanged candidate, same reviewer, and one Human authorization", () => {
   const records = [{ type: "INDEPENDENT_REVIEW", payload: { result: "BLOCKED_UNVERIFIABLE", head_sha: "candidate", provider: "grok" } }];
   const authorization = { approved: true, actor: "Human", reason: "make immutable evidence available" };
   assert.equal(historicalReviewRetryEligibility({ records, candidateSha: "candidate", reviewer: "grok", authorization }).eligible, true);
   assert.equal(historicalReviewRetryEligibility({ records, candidateSha: "changed", reviewer: "grok", authorization }).eligible, false);
-  const successorRecords = [...records, { type: "CANDIDATE_SUCCESSOR", candidate_sha: "successor", payload: { predecessor_sha: "candidate", successor_sha: "successor" } }];
-  assert.equal(historicalReviewRetryEligibility({ records: successorRecords, candidateSha: "successor", reviewer: "grok", authorization }).eligible, true);
   assert.equal(historicalReviewRetryEligibility({ records, candidateSha: "candidate", reviewer: "codex", authorization }).eligible, false);
-  assert.equal(historicalReviewRetryEligibility({ records: [...successorRecords, { type: "REVIEW_RETRY_AUTHORIZED", payload: { candidate_sha: "candidate" } }], candidateSha: "successor", reviewer: "grok", authorization }).eligible, false);
+  assert.equal(historicalReviewRetryEligibility({ records: [...records, { type: "REVIEW_RETRY_AUTHORIZED", payload: { candidate_sha: "candidate" } }], candidateSha: "candidate", reviewer: "grok", authorization }).eligible, false);
   assert.equal(historicalReviewRetryEligibility({ records, candidateSha: "candidate", reviewer: "grok", authorization: { approved: true } }).eligible, false);
 });
 

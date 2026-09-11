@@ -1,0 +1,16 @@
+#!/bin/zsh
+set -eu
+
+project_root="/Users/rookie/Projects/super-sg-agent"
+set -a
+source "$project_root/apps/api/.env"
+set +a
+
+export DATABASE_URL="${DATABASE_URL%/*}/spec014_review_uat"
+export FRONTEND_ORIGIN="http://localhost:3000"
+export PYTHONPATH="$project_root/apps/api/src"
+
+exec "$project_root/apps/api/.venv/bin/uvicorn" api.main:app \
+  --app-dir "$project_root/apps/api/src" \
+  --host 127.0.0.1 \
+  --port 8000

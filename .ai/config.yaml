@@ -1,11 +1,11 @@
-version: 0.3.17
+version: 0.3.13
 repository_first: true
 max_parallel_workers: 6
 repair_attempts: 2
 provider_call_limits:
   codex: 3
   qwen: 6
-  grok: 4
+  grok: 3
 worktree_root: .ai/worktrees
 state_root: .ai/state
 logs_root: .ai/logs
@@ -16,8 +16,8 @@ main_merge: human_only
 states: [PLANNING, BUILDING, REVIEW, DONE]
 human_gates: [CONTRACT_FREEZE_REQUIRED, READY_FOR_HUMAN_REVIEW]
 orchestrator: codex
-default_implementer: codex
-default_independent_reviewer: grok
+default_implementer: grok
+default_independent_reviewer: codex
 escalation_reviewer: qwen
 final_verifier: codex
 contract_freeze:

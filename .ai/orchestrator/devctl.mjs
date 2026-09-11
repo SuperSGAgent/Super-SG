@@ -210,9 +210,9 @@ function validateAll() {
   if (config.repair_attempts !== 2) throw new Error("repair_attempts must be 2");
   if (config.provider_call_limits?.codex !== 3) throw new Error("codex provider call limit must be 3");
   if (config.provider_call_limits?.qwen !== 6) throw new Error("qwen provider call limit must be 6");
-  if (config.provider_call_limits?.grok !== 4) throw new Error("grok provider call limit must be 4 for one bounded successor re-review");
+  if (config.provider_call_limits?.grok !== 3) throw new Error("grok provider call limit must be 3 for bounded independent re-review");
   if (config.main_merge !== "human_only") throw new Error("main must remain human-only");
-  if (config.version !== "0.3.17") throw new Error("Lean Framework baseline must be 0.3.17");
+  if (config.version !== "0.3.13") throw new Error("Lean Framework baseline must be 0.3.13");
   if (providers.providers.qwen?.max_tool_calls !== 70) throw new Error("Qwen BUILD default max_tool_calls must be 70");
   if (providers.providers.qwen?.max_session_turns !== 30) throw new Error("Qwen BUILD default max_session_turns must be 30");
   if (providers.providers.qwen?.implementation_approval_mode !== "yolo") throw new Error("Qwen BUILD must use non-interactive yolo approval mode");
@@ -221,8 +221,8 @@ function validateAll() {
   if (frameworkFreeze.version !== config.version || frameworkFreeze.semantic_digest !== freezeDigest) throw new Error("Framework semantic freeze is stale; re-freeze is required");
   if (JSON.stringify(config.states) !== JSON.stringify(["PLANNING", "BUILDING", "REVIEW", "DONE"])) throw new Error("Lean Framework must expose exactly four lifecycle states");
   if (JSON.stringify(config.human_gates) !== JSON.stringify(["CONTRACT_FREEZE_REQUIRED", "READY_FOR_HUMAN_REVIEW"])) throw new Error("Lean Framework must expose exactly two Human gates");
-  if (config.orchestrator !== "codex" || config.default_implementer !== "codex" || config.default_independent_reviewer !== "grok" || config.escalation_reviewer !== "qwen" || config.final_verifier !== "codex") throw new Error("Lean model-role policy must route normal coding/BUILD to Codex, Qwen bounded fallback, Grok review, and Qwen escalation review");
-  if (models.role_router.orchestrator?.primary !== "codex" || models.role_router.final_verifier?.primary !== "codex" || models.role_router.backend?.primary !== "codex" || models.role_router.backend?.fallback !== "qwen" || models.role_router.data?.primary !== "codex" || models.role_router.data?.fallback !== "qwen" || models.role_router.frontend?.primary !== "codex" || models.role_router.frontend?.fallback !== "qwen" || models.role_router.reviewer?.primary !== "grok" || models.role_router.escalation_reviewer?.primary !== "qwen") throw new Error("Model routing disagrees with Lean V0.3.17 model-role policy");
+  if (config.orchestrator !== "codex" || config.default_implementer !== "grok" || config.default_independent_reviewer !== "codex" || config.escalation_reviewer !== "qwen" || config.final_verifier !== "codex") throw new Error("Lean model-role policy must route normal coding/BUILD to Grok, Codex fallback/review/final verification, and Qwen escalation review");
+  if (models.role_router.orchestrator?.primary !== "codex" || models.role_router.final_verifier?.primary !== "codex" || models.role_router.backend?.primary !== "grok" || models.role_router.backend?.fallback !== "codex" || models.role_router.data?.primary !== "grok" || models.role_router.data?.fallback !== "codex" || models.role_router.frontend?.primary !== "grok" || models.role_router.frontend?.fallback !== "codex" || models.role_router.reviewer?.primary !== "codex" || models.role_router.escalation_reviewer?.primary !== "qwen") throw new Error("Model routing disagrees with Lean V0.3.13 model-role policy");
   if (config.reviewer_evidence_transport?.mode !== "inline_verified_json" || config.reviewer_evidence_transport?.truncation !== "forbidden" || !Number.isSafeInteger(config.reviewer_evidence_transport?.max_payload_bytes) || config.reviewer_evidence_transport.max_payload_bytes <= 0) throw new Error("Reviewer evidence transport must inline a bounded complete verified package without truncation");
   if (config.reviewer_evidence_transport?.raw_response_persistence !== "immutable_before_parse" || config.reviewer_evidence_transport?.empty_response !== "REVIEW_TRANSPORT_FAILURE" || config.reviewer_evidence_transport?.credentials !== "forbidden") throw new Error("Reviewer raw response persistence must be immutable, pre-parse, and credential-free");
   if (models.role_router.reviewer.primary === models.role_router.backend.primary) throw new Error("Independent reviewer must not be the primary implementer");
@@ -407,9 +407,9 @@ async function architectReview(featureId) {
   const task = document.tasks.find((candidate) => candidate.id === "ARCH-001");
   if (!task || task.role.primary !== "architect" || task.dependencies.length !== 0) throw new Error("ARCH-001 is not a safe root architect task");
   const models = readYaml(join(aiRoot, "models.yaml"));
-  if (models.role_router.architect.primary !== "codex" || models.role_router.architect.fallback !== null) throw new Error("Architect routing must be Codex-only with no fallback");
+  if (models.role_router.architect.primary !== "grok" || models.role_router.architect.fallback !== null) throw new Error("Architect routing must be Grok-only with no fallback");
   const prompt = [
-    "You are the Codex Architect for ARCH-001. Review the approved Draft only; do not implement code and do not request shell/tools.",
+    "You are the Grok Architect for ARCH-001. Review the approved Draft only; do not implement code and do not request shell/tools.",
     "Return exactly one JSON object, without markdown fences, with keys result, summary, contract_decisions, concerns, artifact_operations.",
     "result must be APPROVE, REQUEST_CHANGES, NEEDS_PRODUCT_DECISION, or NEEDS_ARCHITECTURE_DECISION.",
     "artifact_operations must contain exactly one create/update operation for .ai/artifacts/architecture/ARCH-001-review.json.",
@@ -418,8 +418,8 @@ async function architectReview(featureId) {
     `PLAN:\n${readFileSync(join(repoRoot, document.feature.plan), "utf8")}`,
   ].join("\n\n");
   const providers = readYaml(join(aiRoot, "providers.yaml")).providers;
-  const result = await createAdapters(providers).codex.run(task, prompt);
-  if (!result.ok) throw new Error(`Codex architect review failed: ${result.stderr || "unknown provider error"}`);
+  const result = await createAdapters(providers).grok.run(task, prompt);
+  if (!result.ok) throw new Error(`Grok architect review failed: ${result.stderr || "unknown provider error"}`);
   if (result.artifact_operations.length !== 1) throw new Error("ARCH-001 must return exactly one artifact operation");
   const policy = validateArchitectReviewOperations(task, result.artifact_operations);
   if (!policy.ok) throw new Error(`Architect artifact policy violation: ${(policy.violations ?? []).join(", ")}`);
@@ -437,7 +437,7 @@ async function architectReview(featureId) {
 }
 
 function usage() {
-  console.log(`Usage: devctl <command> [feature] [args]\n\nCommands:\n  doctor\n  validate\n  worktree-check\n  lean-init FEATURE slug\n  contract-validate FEATURE\n  architect-review FEATURE\n  feature-start FEATURE\n  run FEATURE --dry-run\n  pipeline-status FEATURE\n  pipeline-resume FEATURE [ACTOR AUTHORITY REASON]\n  pr-render framework|spec INPUT_JSON\n  candidate-status FEATURE [PR_HEAD]\n  candidate-ci FEATURE HEAD PASS [CHECK_URL]\n  candidate-approve FEATURE ACTOR AUTHORITY [REVIEW_ID]\n  candidate-ready FEATURE PR_NUMBER\n  candidate-done FEATURE MERGED_HEAD MERGE_SHA PR_NUMBER ACTOR\n  pipeline-stop FEATURE\n  feature-finish FEATURE`);
+  console.log(`Usage: devctl <command> [feature] [args]\n\nCommands:\n  doctor\n  validate\n  worktree-check\n  lean-init FEATURE slug\n  contract-validate FEATURE\n  architect-review FEATURE\n  feature-start FEATURE\n  run FEATURE --dry-run\n  pipeline-status FEATURE\n  pipeline-resume FEATURE\n  pr-render framework|spec INPUT_JSON\n  candidate-status FEATURE [PR_HEAD]\n  candidate-ci FEATURE HEAD PASS [CHECK_URL]\n  candidate-approve FEATURE ACTOR AUTHORITY [REVIEW_ID]\n  candidate-ready FEATURE PR_NUMBER\n  candidate-done FEATURE MERGED_HEAD MERGE_SHA PR_NUMBER ACTOR\n  pipeline-stop FEATURE\n  feature-finish FEATURE`);
   console.log("V0.3 additions: candidate-close FEATURE PR_NUMBER; qualification-status");
 }
 
@@ -585,10 +585,6 @@ async function main() {
     case "pipeline-resume": {
       const loaded = loadFeatureDocument(featureId);
       if (loaded.kind === "lean") {
-        if (flags.length !== 0 && flags.length !== 3) throw new Error("pipeline-resume review retry requires ACTOR AUTHORITY REASON");
-        const reviewAuthorization = flags.length === 3
-          ? { approved: true, actor: flags[0], authority: flags[1], reason: flags[2] }
-          : null;
         validateAll();
         const plan = leanResumePlan(loaded);
         console.log(`RESUME ${featureId} (Lean V0.2): next=${plan.next.join(", ") || "REVIEW transition"}`);
@@ -601,7 +597,6 @@ async function main() {
           providers: readYaml(join(aiRoot, "providers.yaml")),
           config: readYaml(join(aiRoot, "config.yaml")),
           recoverOrphan: true,
-          reviewAuthorization,
         });
         console.log(JSON.stringify({ feature: featureId, task: result.task ?? null, provider: result.provider ?? null, result: result.result ?? "REVIEW", lifecycle: result.state.lifecycle }, null, 2));
         break;
