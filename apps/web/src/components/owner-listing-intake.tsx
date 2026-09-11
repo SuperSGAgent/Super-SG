@@ -1,18 +1,32 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Bot, ImagePlus, LoaderCircle, Send, Upload } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import { Bot, History, ImagePlus, LoaderCircle, Plus, Send, Upload } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { VoiceInputButton } from "@/components/voice-input-button";
 import { ownerChat, publishOwnerListing, uploadListingMedia } from "@/lib/owner-api";
 import type { OwnerListingDraft } from "@/lib/owner-api";
+import { clearTaskCache, loadTaskCache, saveTaskCache } from "@/lib/task-cache";
+import { createUserTask, getUserTask, listUserTasks, updateUserTask, type UserTask } from "@/lib/user-task-api";
 
 type Message = { role: "user" | "assistant"; content: string };
 type Media = { id: string; type: "image" | "video"; preview: string; name: string; analysis: string | null };
+type OwnerTaskState = Record<string, unknown> & {
+  messages: Message[];
+  input: string;
+  media: Media[];
+  draft: OwnerListingDraft | null;
+  ready: boolean;
+  result: string | null;
+  uploadSessionId: string;
+};
+
+const openingMessage = "你好，我来帮你发布房源。请先告诉我是整租还是单间/合租，以及房源地址或项目名称。";
 
 export function OwnerListingIntake({ initialUserMessage }: { initialUserMessage?: string }) {
-  const [messages, setMessages] = useState<Message[]>([{ role: "assistant", content: "你好，我来帮你发布房源。请先告诉我是整租还是单间/合租，以及房源地址或项目名称。" }]);
+  const [messages, setMessages] = useState<Message[]>([{ role: "assistant", content: openingMessage }]);
   const [input, setInput] = useState("");
   const [media, setMedia] = useState<Media[]>([]);
   const [draft, setDraft] = useState<OwnerListingDraft | null>(null);
@@ -20,29 +34,94 @@ export function OwnerListingIntake({ initialUserMessage }: { initialUserMessage?
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [uploadSessionId] = useState(() => crypto.randomUUID());
+  const [uploadSessionId, setUploadSessionId] = useState(() => crypto.randomUUID());
+  const [task, setTask] = useState<UserTask<OwnerTaskState> | null>(null);
+  const [hydrated, setHydrated] = useState(false);
+  const [saveWarning, setSaveWarning] = useState<string | null>(null);
   const initialSent = useRef(false);
+  const taskRef = useRef<UserTask<OwnerTaskState> | null>(null);
+
+  function snapshot(overrides: Partial<OwnerTaskState> = {}): OwnerTaskState {
+    return { messages, input, media, draft, ready, result, uploadSessionId, ...overrides };
+  }
+
+  function restore(state: OwnerTaskState) {
+    if (Array.isArray(state.messages) && state.messages.length) setMessages(state.messages);
+    if (typeof state.input === "string") setInput(state.input);
+    if (Array.isArray(state.media)) setMedia(state.media);
+    setDraft(state.draft ?? null);
+    setReady(Boolean(state.ready));
+    setResult(typeof state.result === "string" ? state.result : null);
+    if (typeof state.uploadSessionId === "string" && state.uploadSessionId) setUploadSessionId(state.uploadSessionId);
+  }
+
+  async function persist(state: OwnerTaskState, title?: string, status?: "active" | "completed") {
+    saveTaskCache("list_property", state, taskRef.current);
+    try {
+      const current = taskRef.current;
+      const updated = current
+        ? await updateUserTask(current, state, { title, status })
+        : await createUserTask("list_property", title ?? "发布房源", state);
+      taskRef.current = updated;
+      setTask(updated);
+      saveTaskCache("list_property", state, updated);
+      setSaveWarning(null);
+    } catch (cause) {
+      setSaveWarning(cause instanceof Error ? cause.message : "任务已保存在此浏览器，但暂时未同步到账户。" );
+    }
+  }
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const cached = loadTaskCache<OwnerTaskState>("list_property");
+      if (cached?.state) restore(cached.state);
+      try {
+        let remote: UserTask<OwnerTaskState> | null = null;
+        if (cached?.taskId) remote = await getUserTask<OwnerTaskState>(cached.taskId);
+        else if (!cached) remote = (await listUserTasks("list_property", "active"))[0] as UserTask<OwnerTaskState> | undefined ?? null;
+        if (active && remote) {
+          taskRef.current = remote;
+          setTask(remote);
+          restore(remote.state);
+          saveTaskCache("list_property", remote.state, remote);
+        }
+      } catch (cause) {
+        if (active && cached?.state) setSaveWarning(cause instanceof Error ? cause.message : "使用本地缓存恢复了任务；账户同步暂时不可用。" );
+      } finally { if (active) setHydrated(true); }
+    })();
+    return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    if (hydrated) saveTaskCache("list_property", snapshot(), task);
+    // Browser cache intentionally follows every user-visible state change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, messages, input, media, draft, ready, result, uploadSessionId, task]);
 
   async function send(text = input) {
     const value = text.trim(); if (!value || busy) return;
     const next = [...messages, { role: "user" as const, content: value }];
     setMessages(next); setInput(""); setBusy(true); setError(null);
+    await persist(snapshot({ messages: next, input: "" }), taskRef.current ? undefined : value.slice(0, 80));
     try {
       const response = await ownerChat(next);
-      setMessages([...next, { role: "assistant", content: `${response.reply}\n\n— ${response.model} AI` }]);
+      const replied = [...next, { role: "assistant" as const, content: `${response.reply}\n\n— ${response.model} AI` }];
+      setMessages(replied);
       setDraft(response.listing); setReady(response.ready);
+      await persist(snapshot({ messages: replied, input: "", draft: response.listing, ready: response.ready }));
     } catch (cause) { setError(cause instanceof Error ? cause.message : "聊天失败"); }
     finally { setBusy(false); }
   }
 
   useEffect(() => {
-    if (initialUserMessage && !initialSent.current) {
+    if (hydrated && initialUserMessage && !initialSent.current && messages.length === 1) {
       initialSent.current = true;
       void send(initialUserMessage);
     }
     // The ref guarantees this routed opening message is submitted only once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialUserMessage]); // send the routed opening message once
+  }, [hydrated, initialUserMessage]); // send the routed opening message once after restore
 
   async function addMedia(files: FileList | null) {
     if (!files?.length) return; setBusy(true); setError(null);
@@ -50,16 +129,20 @@ export function OwnerListingIntake({ initialUserMessage }: { initialUserMessage?
       const added: Media[] = [];
       for (const file of Array.from(files).slice(0, 10)) {
         const uploaded = await uploadListingMedia(file, uploadSessionId);
-        added.push({ id: uploaded.id, type: uploaded.media_type, preview: URL.createObjectURL(file), name: file.name, analysis: uploaded.analysis });
+        added.push({ id: uploaded.id, type: uploaded.media_type, preview: uploaded.url, name: file.name, analysis: uploaded.analysis });
       }
       setMedia((current) => [...current, ...added]);
       const visualFacts = added.filter((item) => item.analysis).map((item) => `${item.name}：${item.analysis}`).join("\n");
       const notice = `已上传${added.filter((item) => item.type === "image").length}张图片和${added.filter((item) => item.type === "video").length}个视频。${visualFacts ? `视觉模型观察到：\n${visualFacts}\n` : ""}请结合这些媒体信息继续检查还缺什么，不要推测画面外的信息。`;
       const next = [...messages, { role: "user" as const, content: notice }];
       setMessages(next);
+      const nextMedia = [...media, ...added];
+      await persist(snapshot({ messages: next, media: nextMedia }));
       const response = await ownerChat(next);
-      setMessages([...next, { role: "assistant", content: `${response.reply}\n\n— ${response.model} AI` }]);
+      const replied = [...next, { role: "assistant" as const, content: `${response.reply}\n\n— ${response.model} AI` }];
+      setMessages(replied);
       setDraft(response.listing); setReady(response.ready);
+      await persist(snapshot({ messages: replied, media: nextMedia, draft: response.listing, ready: response.ready }));
     } catch (cause) { setError(cause instanceof Error ? cause.message : "媒体上传失败"); }
     finally { setBusy(false); }
   }
@@ -67,15 +150,32 @@ export function OwnerListingIntake({ initialUserMessage }: { initialUserMessage?
   async function publish() {
     if (!draft || !ready || !media.some((item) => item.type === "image")) return;
     setBusy(true); setError(null);
-    try { const response = await publishOwnerListing(uploadSessionId, media.map((item) => item.id), draft); setResult(`房源已写入数据库：${response.listing_id}（${response.media_count} 个媒体文件）`); }
+    try {
+      const response = await publishOwnerListing(uploadSessionId, media.map((item) => item.id), draft);
+      const nextResult = `房源已写入数据库：${response.listing_id}（${response.media_count} 个媒体文件）`;
+      setResult(nextResult);
+      await persist(snapshot({ result: nextResult }), undefined, "completed");
+    }
     catch (cause) { setError(cause instanceof Error ? cause.message : "发布失败"); }
     finally { setBusy(false); }
   }
 
+  function startNewTask() {
+    clearTaskCache("list_property");
+    taskRef.current = null;
+    setTask(null);
+    setMessages([{ role: "assistant", content: openingMessage }]);
+    setInput(""); setMedia([]); setDraft(null); setReady(false); setResult(null); setError(null); setSaveWarning(null);
+    setUploadSessionId(crypto.randomUUID());
+    initialSent.current = true;
+  }
+
+  if (!hydrated) return <div className="flex min-h-64 items-center justify-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />正在恢复对话和发布进度…</div>;
+
   return <div className="mx-auto grid max-w-5xl gap-5 lg:grid-cols-[1fr_20rem]">
-    <Card><CardHeader><CardTitle className="flex items-center gap-2"><Bot className="size-5" />发布房源</CardTitle></CardHeader><CardContent className="space-y-4">
+    <Card><CardHeader><div className="flex items-start justify-between gap-3"><CardTitle className="flex items-center gap-2"><Bot className="size-5" />发布房源</CardTitle><div className="flex gap-2"><Link href="/tasks" className={buttonVariants({ variant: "ghost", size: "sm" })}><History />记录</Link><Button variant="outline" size="sm" onClick={startNewTask}><Plus />新任务</Button></div></div></CardHeader><CardContent className="space-y-4">
       <div className="min-h-96 space-y-3">{messages.map((message, index) => <div key={index} className={`rounded-xl p-3 text-sm whitespace-pre-wrap ${message.role === "user" ? "ml-auto max-w-[80%] bg-primary text-primary-foreground" : "max-w-[85%] bg-muted"}`}>{message.content}</div>)}</div>
-      {error && <p className="text-sm text-destructive">{error}</p>}{result && <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{result}</p>}
+      {saveWarning && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{saveWarning}</p>}{error && <p className="text-sm text-destructive">{error}</p>}{result && <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{result}</p>}
       <div className="flex gap-2"><input className="min-w-0 flex-1 rounded-xl border px-3" value={input} onChange={(event) => setInput(event.target.value)} placeholder="描述房源信息…" /><VoiceInputButton disabled={busy} onError={setError} onTranscript={(text) => send(text)} /><Button onClick={() => void send()} disabled={busy || !input.trim()}>{busy ? <LoaderCircle className="animate-spin" /> : <Send />}</Button></div>
     </CardContent></Card>
     <Card className="h-fit"><CardHeader><CardTitle>图片与视频</CardTitle></CardHeader><CardContent className="space-y-3">

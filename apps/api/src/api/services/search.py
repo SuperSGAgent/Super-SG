@@ -1,6 +1,7 @@
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
+from api.config import settings
 from api.domain.screening import ScreenListingRequest, evaluate_listing_screening
 from api.domain.search import (
     ListingSearchRequest,
@@ -26,6 +27,8 @@ LOCATION_ALIASES = {
     "lavender": ("Lavender", "Penhas"),
     "18 penhas": ("18 Penhas", "Penhas"),
     "orchard": ("Orchard", "Tanglin", "River Valley"),
+    "toa payoh": ("Toa Payoh", "大巴窑"),
+    "大巴窑": ("Toa Payoh", "大巴窑"),
 }
 
 
@@ -57,6 +60,7 @@ def search_listings(
             joinedload(Listing.unit).joinedload(Unit.property),
             selectinload(Listing.observations),
         )
+        .where(Listing.publication_status == "published")
         .where(or_(Listing.status.is_(None), Listing.status == "active"))
         .order_by(Listing.updated_at.desc(), Listing.id)
         .limit(request.limit)
@@ -86,10 +90,21 @@ def search_listings(
             .order_by(ListingMedia.position, ListingMedia.created_at)
         ).all()
         for asset in media_assets:
+            media_type = asset.media_type or (
+                "video" if asset.content_type.startswith("video/") else "image"
+            )
+            if asset.storage_backend == "local_dev":
+                media_url = f"/media/{asset.storage_path}"
+            else:
+                base_url = settings.ACQUISITION_STORAGE_URL.rstrip("/")
+                media_url = (
+                    f"{base_url}/storage/v1/object/public/"
+                    f"{asset.storage_bucket}/{asset.storage_path}"
+                )
             media_by_listing.setdefault(asset.listing_id, []).append(
                 SearchMedia(
-                    media_type=asset.media_type,
-                    url=f"/media/{asset.storage_path}",
+                    media_type=media_type,
+                    url=media_url,
                     media_scope=asset.media_scope,
                     source_url=asset.source_url,
                 )

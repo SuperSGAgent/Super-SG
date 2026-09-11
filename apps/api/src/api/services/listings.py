@@ -1,4 +1,5 @@
 import uuid
+from typing import Any
 
 from sqlalchemy.orm import Session
 
@@ -27,3 +28,10 @@ def record_listing_observation(
     repository = ListingRepository(session)
     listing = repository.get_for_update(listing_id)
     return repository.append_observation(listing, data)
+
+
+def promote_listing_media(
+    session: Session, listing_id: uuid.UUID, media: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Persist staged image metadata in the canonical media model."""
+    return ListingRepository(session).add_media(listing_id, media)

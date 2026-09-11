@@ -131,7 +131,7 @@ def ensure_tap_listing(session) -> Listing:
         listing_type="room",
         listed_at=CAPTURED_AT,
         status="active",
-        asking_rent=Decimal("1600"),
+        asking_rent=Decimal(1600),
         currency="SGD",
         available_from=date(2026, 9, 7),
     )
@@ -141,7 +141,7 @@ def ensure_tap_listing(session) -> Listing:
         ListingObservation(
             listing_id=listing.id,
             observed_at=CAPTURED_AT,
-            asking_rent=Decimal("1600"),
+            asking_rent=Decimal(1600),
             currency="SGD",
             available_from=date(2026, 9, 7),
             status="active",
@@ -172,7 +172,7 @@ def ensure_tap_luxe_listing(session, lite: Listing) -> Listing:
         property_id=lite.unit.property_id,
         unit_number="TAP Luxe room",
         bedrooms=1,
-        bathrooms=Decimal("1"),
+        bathrooms=Decimal(1),
     )
     session.add(unit)
     session.flush()
@@ -184,7 +184,7 @@ def ensure_tap_luxe_listing(session, lite: Listing) -> Listing:
         listing_type="room",
         listed_at=CAPTURED_AT,
         status="active",
-        asking_rent=Decimal("2500"),
+        asking_rent=Decimal(2500),
         currency="SGD",
         available_from=CAPTURED_AT.date(),
     )
@@ -205,12 +205,12 @@ def ensure_tap_luxe_listing(session, lite: Listing) -> Listing:
         ListingObservation(
             listing_id=listing.id,
             observed_at=CAPTURED_AT,
-            asking_rent=Decimal("2500"),
+            asking_rent=Decimal(2500),
             currency="SGD",
             available_from=CAPTURED_AT.date(),
             status="active",
             bedrooms=1,
-            bathrooms=Decimal("1"),
+            bathrooms=Decimal(1),
             furnishing="furnished",
             lease_term="1 month flexible",
             listing_url=TAP_PAGE,

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import os
 import re
 from datetime import UTC, datetime
 from typing import Annotated
@@ -13,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from api.config import settings
 from api.security.auth import AuthenticatedPrincipal, authorize_listing_search
+from api.services.llm_profiles import resolve_active_llm_profile
 
 router = APIRouter(prefix="/api/v1", tags=["rental-chat"])
 
@@ -233,17 +233,14 @@ def rental_chat(
     request: RentalChatRequest,
     _principal: Annotated[AuthenticatedPrincipal, Depends(authorize_listing_search)],
 ) -> RentalChatResponse:
-    key_name = settings.LLM_API_KEY_ENV.strip()
-    api_key = (
-        (os.getenv(key_name) or getattr(settings, key_name, "")) if key_name else ""
-    )
-    if not settings.LLM_API_BASE_URL or not api_key:
+    profile = resolve_active_llm_profile()
+    if not profile.base_url or (profile.api_key_env and not profile.api_key):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={"code": "LLM.NOT_CONFIGURED"},
         )
     payload = {
-        "model": settings.LLM_MODEL,
+        "model": profile.model,
         "messages": [
             {
                 "role": "system",
@@ -256,10 +253,10 @@ def rental_chat(
         "response_format": {"type": "json_object"},
     }
     http_request = Request(
-        f"{settings.LLM_API_BASE_URL.rstrip('/')}/chat/completions",
+        f"{profile.base_url}/chat/completions",
         data=json.dumps(payload).encode(),
         headers={
-            "Authorization": f"Bearer {api_key}",
+            **({"Authorization": f"Bearer {profile.api_key}"} if profile.api_key else {}),
             "Content-Type": "application/json",
         },
         method="POST",
@@ -271,7 +268,7 @@ def rental_chat(
         if not isinstance(content, str) or not content.strip():
             raise ValueError("empty model response")
         parsed = RentalChatResponse.model_validate(
-            {**json.loads(content), "model": settings.LLM_MODEL}
+            {**json.loads(content), "model": profile.model}
         )
         return _restore_explicit_constraints(
             request.messages, parsed, request.current_constraints

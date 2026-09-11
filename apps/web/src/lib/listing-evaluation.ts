@@ -5,7 +5,7 @@ import type {
   MockListing,
   RentalConstraint,
 } from "@/lib/listing-types";
-import { CBD_AREA_NAMES } from "./mock-listings";
+import { CBD_AREA_NAMES } from "./mock-listings.ts";
 
 function evalBudget(
   listing: MockListing,

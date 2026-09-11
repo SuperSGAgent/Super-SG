@@ -2,11 +2,12 @@ import { execFileSync } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { createAdapters, parseIndependentReview } from "./adapters.mjs";
-import { appendEvent, providerAttemptCount, recordProviderCall, routeReviewerForRisk, transitionLean } from "./lean-framework.mjs";
+import { appendEvent, boundedEvidenceText, providerAttemptCount, recordProviderCall, routeReviewerForRisk, transitionLean } from "./lean-framework.mjs";
 import { appendEvidence, candidateEvidence, createReviewEvidencePackage, freezeCandidate, historicalReviewRetryEligibility, persistReviewerRawResponse, prepareReviewEvidenceTransport } from "./lean-evidence.mjs";
 import { validateChangedPaths } from "./policy.mjs";
 import { candidateCheckPlan, protocolRetryAllowed } from "./throughput.mjs";
 import { classifyRuntimeFailure } from "./runtime-qualification.mjs";
+import { collectPreflightBlockers } from "./preflight.mjs";
 
 function command(name, args, cwd) {
   return execFileSync(name, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 30_000, env: process.env }).trim();
@@ -29,6 +30,21 @@ function latestMatching(items, predicate) {
   return [...(items ?? [])].reverse().find(predicate) ?? null;
 }
 
+export function acceptedReviewForCandidate(records, taskId, candidateSha) {
+  return [...(records ?? [])].reverse().find((record) =>
+    record.type === "INDEPENDENT_REVIEW"
+      && record.candidate_sha === candidateSha
+      && record.payload?.task === taskId
+      && record.payload?.result === "PASS"
+      && record.payload?.head_sha === candidateSha
+  ) ?? null;
+}
+
+export function reviewAttemptLimit(baseLimit, evidenceRetryAuthorized = false) {
+  if (!Number.isSafeInteger(baseLimit) || baseLimit < 1) throw new Error("Review attempt limit must be a positive integer");
+  return baseLimit + (evidenceRetryAuthorized ? 1 : 0);
+}
+
 export function assertIndependentReviewer(state, reviewerProvider) {
   const candidateImplementers = new Set((state.provider_calls ?? [])
     .filter((event) => event.billable_dispatch && event.role !== "reviewer")
@@ -38,8 +54,8 @@ export function assertIndependentReviewer(state, reviewerProvider) {
 }
 
 export function reviewerProviderForTask(task, models, config) {
-  const normal = config.default_independent_reviewer ?? models.role_router.reviewer?.primary;
-  const escalation = config.escalation_reviewer ?? models.role_router.escalation_reviewer?.primary ?? normal;
+  const normal = config.default_independent_reviewer ?? models.role_router.reviewer?.primary ?? "grok";
+  const escalation = config.escalation_reviewer ?? models.role_router.escalation_reviewer?.primary ?? "qwen";
   return routeReviewerForRisk(task.risk, { normal, escalation });
 }
 
@@ -185,6 +201,14 @@ export function taskPrompt(task, loaded, state, repoRoot, attempt = 0, reviewPay
     );
   } else {
     common.splice(1, 0, "Implement only this frozen contract. Do not commit, push, merge, or edit outside task scope. Run relevant deterministic tests.");
+    if (task.id === "BUILD-002") common.splice(2, 0, [
+      "FOCUSED BUILD-002 EXECUTION POLICY:",
+      "Authoritative file map (complete; use as primary context): apps/web/src/components/listing-results.tsx; apps/web/src/app/saved/page.tsx; apps/web/src/components/saved/**; apps/web/src/lib/search-api.ts; apps/web/src/lib/listing-types.ts; apps/web/src/lib/listing-results.ts; apps/web/src/**/shortlist*.*; apps/web/src/**/__tests__/**.",
+      "Do not use broad repository scans or directory listing. Do not re-list unchanged directories or reread unchanged files. Inspect only files in the authoritative map and only when required to implement BUILD-002.",
+      "Move to implementation after the minimum dependency reads. Implement only Results shortlist actions, Saved page/components, shortlist API client integration, related frontend types, and BUILD-002 frontend tests. Do not inspect or modify backend, Framework, other SPEC paths, or unrelated frontend features.",
+      "Run only BUILD-002-relevant frontend tests and validation for the changed scope; do not run unrelated suites, broad linting, or build diagnostics.",
+      "Stop immediately after scoped implementation, required validation, and a concise candidate summary. Do not spend turns on bookkeeping or post-summary exploration.",
+    ].join("\n"));
     const repair = buildRepairContext(state, task, attempt);
     if (repair) common.splice(2, 0, [
       "REPAIR CONTEXT (persisted framework evidence):",
@@ -353,6 +377,7 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
     const priorEvidence = frozen ? candidateEvidence(repoRoot, state.spec_id).records : [];
     let reviewPackage = null;
     let reviewPayload = null;
+    let evidenceRetryAuthorized = false;
     if (frozen) {
       reviewPackage = createReviewEvidencePackage(repoRoot, state, { candidateSha: frozen.candidate_sha });
       reviewPayload = prepareReviewEvidenceTransport(reviewPackage, {
@@ -364,13 +389,20 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
         package_digest: reviewPackage.digest, transport: reviewPayload.transport, payload_bytes: reviewPayload.payload_bytes,
       });
       const retry = historicalReviewRetryEligibility({ records: priorEvidence, candidateSha: frozen.candidate_sha, reviewer: provider, authorization: reviewAuthorization });
+      const blockedUnverifiable = priorEvidence.findLast((record) =>
+        record.type === "INDEPENDENT_REVIEW"
+          && record.candidate_sha === frozen.candidate_sha
+          && record.payload?.task === task.id
+          && record.payload?.result === "BLOCKED_UNVERIFIABLE"
+          && record.payload?.head_sha === frozen.candidate_sha
+      );
+      if (blockedUnverifiable && !retry.eligible) throw new Error(`Evidence-only re-review requires explicit Human authorization: ${retry.failures.join("; ")}`);
       if (retry.eligible) {
-        state = appendEvent(state, { type: "REVIEW_RETRY_AUTHORIZED", task: task.id, candidate_sha: frozen.candidate_sha, original_reviewer: retry.prior_review.provider, actual_reviewer: provider, authorization: reviewAuthorization });
-        atomicJson(statePath, state);
+        evidenceRetryAuthorized = true;
         appendEvidence(repoRoot, state.spec_id, frozen.candidate_sha, "REVIEW_RETRY_AUTHORIZED", { task: task.id, candidate_sha: frozen.candidate_sha, original_reviewer: retry.prior_review.provider, authorization: reviewAuthorization });
       }
     }
-    const acceptedReview = priorEvidence.findLast((record) => record.type === "INDEPENDENT_REVIEW" && record.payload.task === task.id && record.payload.result === "PASS");
+    const acceptedReview = acceptedReviewForCandidate(priorEvidence, task.id, frozen?.candidate_sha);
     if (acceptedReview) {
       state.evidence = { ...state.evidence, integrated_tasks: [...new Set([...(state.evidence.integrated_tasks ?? []), task.id])], independent_review: acceptedReview.payload };
       return { state, dispatched: false, reused: true, task: task.id, provider: acceptedReview.payload.provider, result: "PASS" };
@@ -402,6 +434,34 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
       }
     }
     if (!adapter) throw preflightError ?? new Error(`${task.id} has no healthy routed provider`);
+    const attempts = task.role.primary === "reviewer"
+      ? providerAttemptCount(state, priorEvidence, task.id)
+      : state.provider_calls.filter((event) => event.task === task.id && event.provider === provider && event.billable_dispatch).length;
+    const limit = task.role.primary === "reviewer"
+      ? reviewAttemptLimit(config.provider_call_limits[provider], evidenceRetryAuthorized)
+      : config.provider_call_limits[provider];
+    const preflightInput = {
+      route: provider,
+      authenticated: true,
+      budgetRemaining: limit - attempts,
+      worktreeReady: true,
+      dependenciesReady: (task.dependencies ?? []).every((dependency) => state.evidence.integrated_tasks?.includes(dependency)),
+      servicesReady: true,
+      task,
+      targetPaths: task.preflight?.target_paths ?? [],
+      scopePaths: task.preflight?.scope_paths ?? [],
+      repoRoot,
+      validationCommands: task.preflight?.validation_commands ?? [],
+      availableCommands: task.preflight?.available_commands ?? [],
+      candidateIntegrationReady: task.preflight?.candidate_integration_ready ?? true,
+      requiredFrameworkCommits: config.required_framework_commits ?? [],
+      mergedFrameworkCommits: config.merged_framework_commits ?? [],
+      frameworkBinding: config.framework_binding ?? {},
+      expectedBinding: config.expected_framework_binding ?? {},
+      humanApprovals: task.role.primary === "reviewer" ? { contract_freeze: state.contract_freeze?.decision === "APPROVED" } : {},
+    };
+    const staticPreflight = collectPreflightBlockers({ ...preflightInput, requireRuntimeQualification: false });
+    if (!staticPreflight.ok) throw new Error(`Preflight blockers: ${staticPreflight.blockers.map((blocker) => `${blocker.code}: ${blocker.message}`).join("; ")}`);
     let runtimeTelemetry = null;
     if (task.role.primary !== "reviewer") {
       try {
@@ -410,24 +470,26 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
         atomicJson(statePath, state);
       } catch (error) {
         const classification = error.classification ?? classifyRuntimeFailure(error.message, { preDispatch: true });
+        const message = boundedEvidenceText(error.message);
         state = appendEvent(state, {
           type: "PROVIDER_RUNTIME_QUALIFICATION_FAILED",
           task: task.id,
           provider,
           classification,
-          message: error.message,
+          message,
           telemetry: error.telemetry ?? null,
         });
         atomicJson(statePath, state);
         throw Object.assign(error, { classification, runtimeTelemetry: error.telemetry ?? null });
       }
     }
-    const attempts = task.role.primary === "reviewer"
-      ? providerAttemptCount(state, priorEvidence, task.id)
-      : state.provider_calls.filter((event) => event.task === task.id && event.provider === provider && event.billable_dispatch).length;
+    const preflight = collectPreflightBlockers({
+      ...preflightInput,
+      runtimeQualification: runtimeTelemetry ?? { runtime_qualification_result: "PASS" },
+    });
+    if (!preflight.ok) throw new Error(`Preflight blockers: ${preflight.blockers.map((blocker) => `${blocker.code}: ${blocker.message}`).join("; ")}`);
     const protocolInvalidAttempts = priorEvidence.filter((record) => record.type === "PROTOCOL_INVALID").length;
     if (task.role.primary === "reviewer" && protocolInvalidAttempts >= 2) throw new Error("Provider protocol validation failed after the single allowed retry");
-    const limit = config.provider_call_limits[provider];
     if (attempts >= limit) throw new Error(`${provider} call budget exceeded for ${task.id}`);
     const dispatchEvent = {
       spec_id: state.spec_id, task: task.id, role: task.role.primary, provider,
@@ -513,17 +575,18 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
       if (!result.ok) {
         const failureClassification = classifyRuntimeFailure(result.stderr || result.stdout || "unknown provider failure", { candidatePresent: false });
         const primaryFailure = `${provider} provider failed: ${result.stderr || result.stdout || "unknown provider failure"}`;
+        const persistedPrimaryFailure = boundedEvidenceText(primaryFailure);
         const fallback = candidates[1];
         const primaryWorktreeDiff = changedPaths(worktree.path).length > 0;
         state = recordProviderCall(state, {
           spec_id: state.spec_id, task: task.id, role: task.role.primary, provider,
           purpose: "implementation result", attempt: attempts, semantic_input_hash: state.semantic_input_digest,
           billable_dispatch: false, transport: "FAILED", parse: "NOT_APPLICABLE", accepted_result: "BLOCKED",
-          failure: primaryFailure,
+          failure: persistedPrimaryFailure,
           classification: failureClassification,
           telemetry: result.telemetry ?? runtimeTelemetry,
         });
-        state = appendEvent(state, { type: "PRIMARY_PROVIDER_FAILED", task: task.id, provider, attempt: attempts, message: primaryFailure, fallback_eligible: false });
+        state = appendEvent(state, { type: "PRIMARY_PROVIDER_FAILED", task: task.id, provider, attempt: attempts, message: persistedPrimaryFailure, fallback_eligible: false });
         state.events[state.events.length - 1].classification = failureClassification;
         state.events[state.events.length - 1].telemetry = result.telemetry ?? runtimeTelemetry;
         atomicJson(statePath, state);
@@ -540,7 +603,7 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
         });
         state.events[state.events.length - 1].fallback_eligible = fallbackDecision.eligible;
         atomicJson(statePath, state);
-        if (!fallbackDecision.eligible) throw new Error(primaryFailure);
+        if (!fallbackDecision.eligible) throw new Error(persistedPrimaryFailure);
         command("git", ["reset", "--hard", before], worktree.path);
         command("git", ["clean", "-fd"], worktree.path);
         state = appendEvent(state, { type: "POST_DISPATCH_FALLBACK_AUTHORIZED", task: task.id, primary_provider: provider, fallback_provider: fallback, authorization: fallbackAuthorization, reason: "primary dispatched then failed without candidate; disposable worktree reset" });
@@ -606,9 +669,10 @@ export async function runLeanPipeline({ repoRoot, aiRoot, loaded, plan, models, 
     }
   } catch (error) {
     const classification = error.classification ?? classifyRuntimeFailure(error.message, { candidatePresent: Boolean(candidateEvidence(repoRoot, state.spec_id)) });
-    state = appendEvent({ ...state, current_blocker: { code: classification, message: error.message, detected_at: new Date().toISOString(), telemetry: error.runtimeTelemetry ?? error.telemetry ?? null } }, { type: "PIPELINE_EXECUTION_BLOCKED", classification, message: error.message, telemetry: error.runtimeTelemetry ?? error.telemetry ?? null });
+    const message = boundedEvidenceText(error.message);
+    state = appendEvent({ ...state, current_blocker: { code: classification, message, detected_at: new Date().toISOString(), telemetry: error.runtimeTelemetry ?? error.telemetry ?? null } }, { type: "PIPELINE_EXECUTION_BLOCKED", classification, message, telemetry: error.runtimeTelemetry ?? error.telemetry ?? null });
     const frozen = candidateEvidence(repoRoot, state.spec_id);
-    if (frozen && command("git", ["rev-parse", "HEAD"], repoRoot) === frozen.candidate_sha) appendEvidence(repoRoot, state.spec_id, frozen.candidate_sha, "PIPELINE_EXECUTION_BLOCKED", { message: error.message });
+    if (frozen && command("git", ["rev-parse", "HEAD"], repoRoot) === frozen.candidate_sha) appendEvidence(repoRoot, state.spec_id, frozen.candidate_sha, "PIPELINE_EXECUTION_BLOCKED", { message });
     else atomicJson(statePath, state);
     throw error;
   } finally {

@@ -1,0 +1,1161 @@
+{
+  "version": "0.3.0",
+  "spec_id": "SPEC-014",
+  "lifecycle": "REVIEW",
+  "gate": null,
+  "current_blocker": null,
+  "head_sha": "66f709168c4a3cc1c2e45b740115c5de6df652d1",
+  "semantic_input_digest": "7847c429d16f8b9d33c88d5155024ddb6f5d68dbff7ff9091390b5abde187eb8",
+  "contract_freeze": {
+    "decision": "APPROVED",
+    "actor": "Rookie Kuo",
+    "authority": "Telegram SPEC-014 disappearance safety repair pipeline approval message 3450",
+    "timestamp": "2026-09-08T14:59:54.418Z",
+    "semantic_input_digest": "7847c429d16f8b9d33c88d5155024ddb6f5d68dbff7ff9091390b5abde187eb8",
+    "manifest": {
+      "invariants": [
+        "INV-001",
+        "INV-002",
+        "INV-003",
+        "INV-004",
+        "INV-005",
+        "INV-006",
+        "INV-007",
+        "INV-008",
+        "INV-009",
+        "INV-010",
+        "INV-011",
+        "INV-012",
+        "INV-013",
+        "INV-014"
+      ],
+      "scenarios": [
+        "SCN-001",
+        "SCN-002",
+        "SCN-003",
+        "SCN-004",
+        "SCN-005",
+        "SCN-006",
+        "SCN-007",
+        "SCN-008",
+        "SCN-009",
+        "SCN-010",
+        "SCN-011",
+        "SCN-012"
+      ],
+      "non_goals_present": true,
+      "plan_ready": true,
+      "executable_dag_present": true,
+      "spec_hash": "0556d894881d9ef934dc95870016a7eb561b4a160141d8768848cedc67059263",
+      "plan_hash": "d77bab0b8714bb30aa0a3d3c01aceec0129f5086e400cec20479cfc5d463ddce",
+      "tasks_hash": "422cfb293f5441ba05acdc1c5ef94836862f567d8160a9f47bab5dec3040ff60"
+    }
+  },
+  "evidence": {
+    "integrated_tasks": [
+      "BUILD-001",
+      "BUILD-002",
+      "BUILD-003",
+      "QA-001",
+      "REPAIR-001",
+      "REPAIR-002",
+      "QA-002",
+      "REPAIR-003",
+      "QA-003"
+    ],
+    "task_commits": {
+      "BUILD-001": "c1d130d2bfb94764b3ac6d32285519093cc8a34b",
+      "BUILD-002": "62c2882d495cfe73640c36639e91088ba720a3c8",
+      "BUILD-003": "ee1f67124c1ce0284dcf6399a0ada9a01bd815e8",
+      "QA-001": "b600cf0c9e85e48cd491331ef444a48c15ba9556",
+      "REPAIR-001": "ae935709e77b2f5fa494414e637edc446b907ad8",
+      "REPAIR-002": "bcd435e2a532c83ff4fdbe048b07ced144f4933c",
+      "QA-002": "3cfadf9fb135a3ea60b29e51a3967575661d8938",
+      "REPAIR-003": "e207a69fa6b457cea5687d3db5beee2d40767d3e",
+      "QA-003": "66f709168c4a3cc1c2e45b740115c5de6df652d1"
+    }
+  },
+  "provider_calls": [
+    {
+      "call_id": "ec39c3f1-979b-4733-9b5e-f4fa67de4142",
+      "timestamp": "2026-09-07T13:38:03.934Z",
+      "spec_id": "SPEC-013",
+      "task": "BUILD-001",
+      "role": "backend",
+      "provider": "codex",
+      "purpose": "implementation",
+      "attempt": 0,
+      "semantic_input_hash": "9138f41799e464f22a5ecc97b0286b69034a98328d2085ee2a8a9c943c2d390f",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING",
+      "runtime_qualification": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "call_id": "712122ae-5e1b-4dac-ba45-0b813c795a26",
+      "timestamp": "2026-09-07T13:50:44.987Z",
+      "spec_id": "SPEC-013",
+      "task": "BUILD-001",
+      "role": "backend",
+      "provider": "codex",
+      "purpose": "implementation result",
+      "attempt": 0,
+      "semantic_input_hash": "9138f41799e464f22a5ecc97b0286b69034a98328d2085ee2a8a9c943c2d390f",
+      "billable_dispatch": false,
+      "transport": "PASS",
+      "parse": "NOT_APPLICABLE",
+      "accepted_result": "INTEGRATED"
+    },
+    {
+      "call_id": "d7eef92d-cca4-4262-aa93-9356c9424127",
+      "timestamp": "2026-09-07T13:51:05.756Z",
+      "spec_id": "SPEC-013",
+      "task": "BUILD-002",
+      "role": "frontend",
+      "provider": "codex",
+      "purpose": "implementation",
+      "attempt": 0,
+      "semantic_input_hash": "9138f41799e464f22a5ecc97b0286b69034a98328d2085ee2a8a9c943c2d390f",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING",
+      "runtime_qualification": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "call_id": "d795d396-9a73-408f-b84d-a616ff57c6fc",
+      "timestamp": "2026-09-07T13:57:41.894Z",
+      "spec_id": "SPEC-013",
+      "task": "BUILD-002",
+      "role": "frontend",
+      "provider": "codex",
+      "purpose": "implementation result",
+      "attempt": 0,
+      "semantic_input_hash": "9138f41799e464f22a5ecc97b0286b69034a98328d2085ee2a8a9c943c2d390f",
+      "billable_dispatch": false,
+      "transport": "PASS",
+      "parse": "NOT_APPLICABLE",
+      "accepted_result": "INTEGRATED"
+    },
+    {
+      "call_id": "675e978d-d991-4063-96f6-4fe9711ea733",
+      "timestamp": "2026-09-07T13:57:51.832Z",
+      "spec_id": "SPEC-013",
+      "task": "BUILD-003",
+      "role": "backend",
+      "provider": "codex",
+      "purpose": "implementation",
+      "attempt": 0,
+      "semantic_input_hash": "9138f41799e464f22a5ecc97b0286b69034a98328d2085ee2a8a9c943c2d390f",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING",
+      "runtime_qualification": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "call_id": "46799545-af85-48d3-9158-9ed77095d151",
+      "timestamp": "2026-09-07T14:06:57.182Z",
+      "spec_id": "SPEC-013",
+      "task": "BUILD-003",
+      "role": "backend",
+      "provider": "codex",
+      "purpose": "implementation result",
+      "attempt": 0,
+      "semantic_input_hash": "9138f41799e464f22a5ecc97b0286b69034a98328d2085ee2a8a9c943c2d390f",
+      "billable_dispatch": false,
+      "transport": "PASS",
+      "parse": "NOT_APPLICABLE",
+      "accepted_result": "INTEGRATED"
+    },
+    {
+      "call_id": "fec44792-a04d-41f5-898b-b087d987a327",
+      "timestamp": "2026-09-07T14:07:30.201Z",
+      "spec_id": "SPEC-013",
+      "task": "QA-001",
+      "role": "qa",
+      "provider": "qwen",
+      "purpose": "implementation",
+      "attempt": 0,
+      "semantic_input_hash": "9138f41799e464f22a5ecc97b0286b69034a98328d2085ee2a8a9c943c2d390f",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING",
+      "runtime_qualification": {
+        "provider": "qwen",
+        "provider_cli_version": "0.21.15",
+        "session_turn_limit": 30,
+        "session_turns_used": null,
+        "tool_call_limit": 70,
+        "tool_calls_used": 5,
+        "tool_calls_used_source": "framework_smoke_counter",
+        "last_tool_call": "git diff -- output.txt",
+        "termination_reason": "completed",
+        "approval_mode": "yolo",
+        "runtime_qualification_result": "PASS",
+        "smoke_operations": [
+          "workspace_created",
+          "read_file",
+          "write_file",
+          "shell_command",
+          "git_status",
+          "git_diff"
+        ]
+      }
+    },
+    {
+      "call_id": "0a376365-a83c-44ad-8284-626fdd112233",
+      "timestamp": "2026-09-07T15:04:22.672Z",
+      "spec_id": "SPEC-013",
+      "task": "QA-001",
+      "role": "qa",
+      "provider": "qwen",
+      "purpose": "implementation",
+      "attempt": 1,
+      "semantic_input_hash": "7cd03b1fca1f119da315b8a677c1c5cb66356bbf28cf00e1b0b4ccc44c2352e2",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING",
+      "runtime_qualification": {
+        "provider": "qwen",
+        "provider_cli_version": "0.21.15",
+        "session_turn_limit": 30,
+        "session_turns_used": null,
+        "tool_call_limit": 70,
+        "tool_calls_used": 5,
+        "tool_calls_used_source": "framework_smoke_counter",
+        "last_tool_call": "git diff -- output.txt",
+        "termination_reason": "completed",
+        "approval_mode": "yolo",
+        "runtime_qualification_result": "PASS",
+        "smoke_operations": [
+          "workspace_created",
+          "read_file",
+          "write_file",
+          "shell_command",
+          "git_status",
+          "git_diff"
+        ]
+      }
+    },
+    {
+      "call_id": "8e2cd71c-3c74-4123-ad96-cc3c0c90a946",
+      "timestamp": "2026-09-07T15:09:51.981Z",
+      "spec_id": "SPEC-013",
+      "task": "QA-001",
+      "role": "qa",
+      "provider": "qwen",
+      "purpose": "implementation",
+      "attempt": 2,
+      "semantic_input_hash": "7fc9dfb7e013ec5887b989f0d379008f7186e255074e712313cde5586b5af2ac",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING",
+      "runtime_qualification": {
+        "provider": "qwen",
+        "provider_cli_version": "0.21.15",
+        "session_turn_limit": 30,
+        "session_turns_used": null,
+        "tool_call_limit": 70,
+        "tool_calls_used": 5,
+        "tool_calls_used_source": "framework_smoke_counter",
+        "last_tool_call": "git diff -- output.txt",
+        "termination_reason": "completed",
+        "approval_mode": "yolo",
+        "runtime_qualification_result": "PASS",
+        "smoke_operations": [
+          "workspace_created",
+          "read_file",
+          "write_file",
+          "shell_command",
+          "git_status",
+          "git_diff"
+        ]
+      }
+    },
+    {
+      "call_id": "8cb1bb53-b2ee-40ad-8553-8c5c8fe408bb",
+      "timestamp": "2026-09-07T15:17:49.038Z",
+      "spec_id": "SPEC-013",
+      "task": "QA-001",
+      "role": "backend",
+      "provider": "codex",
+      "purpose": "implementation",
+      "attempt": 0,
+      "semantic_input_hash": "dd9c716996cc58523a60da24d773885c6cc4eb576b3eeeeb9a341f305da68403",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING",
+      "runtime_qualification": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "call_id": "069e1b2a-21dc-4e3f-9026-0474cd8b7d92",
+      "timestamp": "2026-09-07T15:26:21.373Z",
+      "spec_id": "SPEC-013",
+      "task": "QA-001",
+      "role": "backend",
+      "provider": "codex",
+      "purpose": "implementation result",
+      "attempt": 0,
+      "semantic_input_hash": "dd9c716996cc58523a60da24d773885c6cc4eb576b3eeeeb9a341f305da68403",
+      "billable_dispatch": false,
+      "transport": "PASS",
+      "parse": "NOT_APPLICABLE",
+      "accepted_result": "INTEGRATED"
+    },
+    {
+      "call_id": "b9891a19-3f21-421b-8b2e-be0d429eb084",
+      "timestamp": "2026-09-07T15:41:14.169Z",
+      "spec_id": "SPEC-014",
+      "task": "REPAIR-001",
+      "role": "backend",
+      "provider": "codex",
+      "purpose": "implementation",
+      "attempt": 0,
+      "semantic_input_hash": "6228f42bd69673b67818fc14af8780ff6969fbe767ca04dd90dcd98052afc15c",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING",
+      "runtime_qualification": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "call_id": "128cc95a-5197-4426-ae4e-00310b33d837",
+      "timestamp": "2026-09-07T15:52:09.443Z",
+      "spec_id": "SPEC-014",
+      "task": "REPAIR-001",
+      "role": "backend",
+      "provider": "codex",
+      "purpose": "implementation result",
+      "attempt": 0,
+      "semantic_input_hash": "6228f42bd69673b67818fc14af8780ff6969fbe767ca04dd90dcd98052afc15c",
+      "billable_dispatch": false,
+      "transport": "PASS",
+      "parse": "NOT_APPLICABLE",
+      "accepted_result": "INTEGRATED"
+    },
+    {
+      "call_id": "b3e13099-2ed2-4cd3-aad2-1a1ead898266",
+      "timestamp": "2026-09-07T15:52:19.986Z",
+      "spec_id": "SPEC-014",
+      "task": "REPAIR-002",
+      "role": "frontend",
+      "provider": "codex",
+      "purpose": "implementation",
+      "attempt": 0,
+      "semantic_input_hash": "6228f42bd69673b67818fc14af8780ff6969fbe767ca04dd90dcd98052afc15c",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING",
+      "runtime_qualification": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "call_id": "af4a7887-aaa3-483e-8755-f864a66190b1",
+      "timestamp": "2026-09-07T16:04:37.316Z",
+      "spec_id": "SPEC-014",
+      "task": "REPAIR-002",
+      "role": "frontend",
+      "provider": "codex",
+      "purpose": "implementation result",
+      "attempt": 0,
+      "semantic_input_hash": "6228f42bd69673b67818fc14af8780ff6969fbe767ca04dd90dcd98052afc15c",
+      "billable_dispatch": false,
+      "transport": "PASS",
+      "parse": "NOT_APPLICABLE",
+      "accepted_result": "INTEGRATED"
+    },
+    {
+      "call_id": "80ae26a5-7a95-4765-843a-8b74d7af25a8",
+      "timestamp": "2026-09-07T16:04:49.685Z",
+      "spec_id": "SPEC-014",
+      "task": "QA-002",
+      "role": "backend",
+      "provider": "codex",
+      "purpose": "implementation",
+      "attempt": 0,
+      "semantic_input_hash": "6228f42bd69673b67818fc14af8780ff6969fbe767ca04dd90dcd98052afc15c",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING",
+      "runtime_qualification": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "call_id": "4f769c3b-81ac-4dcc-a291-948281017a29",
+      "timestamp": "2026-09-07T17:00:11.194Z",
+      "spec_id": "SPEC-014",
+      "task": "QA-002",
+      "role": "backend",
+      "provider": "codex",
+      "purpose": "implementation result",
+      "attempt": 0,
+      "semantic_input_hash": "6228f42bd69673b67818fc14af8780ff6969fbe767ca04dd90dcd98052afc15c",
+      "billable_dispatch": false,
+      "transport": "FAILED",
+      "parse": "NOT_APPLICABLE",
+      "accepted_result": "BLOCKED",
+      "failure": "codex provider failed: Reading additional input from stdin...\nOpenAI Codex v0.149.0\n--------\nworkdir: /Users/rookie/Projects/super-sg-web-listing-acquisition/.ai/worktrees/SPEC-014/qa-002-codex-42696-1788797089685\nmodel: gpt-5.6-sol\nprovider: openai\napproval: never\nsandbox: workspace-write [workdir, /tmp, $TMPDIR]\nreasoning effort: none\nreasoning summaries: none\nsession id: 01a07c9d-783f-7041-98c9-e17617376db3\n--------\nuser\nExecute QA-002: Execute candidate-bound regression coverage for every substantive review finding.\n\nImplement only this frozen contract. Do not commit, push, merge, or edit outside task scope. Run relevant deterministic tests.\n\nFrozen semantic input: 6228f42bd69673b67818fc14af8780ff6969fbe767ca04dd90dcd98052afc15c.\n\nInvariants: INV-001, INV-002, INV-003, INV-004, INV-005, INV-006, INV-007, INV-008, INV-009, INV-010, INV-011, INV-012, INV-013, INV-014.\n\nScenarios: SCN-001, SCN-002, SCN-003, SCN-004, SCN-005, SCN-006, SCN-007, SCN-008, SCN-009, SCN-010, SCN-011, SCN-012.\n\nAllowed paths: apps/api/tests/**, apps/web/src/**, specs/014-web-listing-acquisition/**, apps/api/tests/test_acquisition_review_regressions.py.\n\nForbidden paths: .ai/**, specs/001-013/**, apps/web/.env.local.\n\nSPEC:\n# SPEC-014 Product Contract\n\n# Objective\n\nProvide an administrator-only web listing acquisition subsystem for Super that can collect rental advertisements from approved websites into an isolated staging area, preserve source evidence and media, support deterministic review, and promote only explicitly approved records through the existing normalization and listing-intake path. The first adapter targets `www.shichengzufang.com`; the architecture must admit later site adapters and browser or mobile executors without changing the core listing model.\n\n# Scope\n\n- Add an administrator-only visual acquisition workspace without changing the renter-facing conversation, search, or listing-browse experience.\n- Add source configuration, one-shot manual jobs, append-\n...[bounded state evidence; original_bytes=290938; sha256=0601d4f458d4dd51d8042e11ad3f1d853abbd9055a5300ec8403cfe40ed3737a]...\nmaterial_change\",\n+        \"core_listing_id\": None,\n+        \"parsed_payload\": {\"title\": \"Home\", \"address\": \"1 Example Road\"},\n+        \"media\": [{\"position\": 0, \"status\": \"staged\"}],\n+    }\n+\n+    class Repository:\n+        session = object()\n+\n+        def review_candidate(self, *_args):\n+            return candidate\n+\n+        def mark_media_promoted(self, revision_id):\n+            calls.append((\"staging-media\", revision_id))\n+\n+        def record_promotion(self, **values):\n+            calls.append((\"audit\", values))\n+\n+    def normalize(_session, _request, *, evidence):\n+        calls.append((\"normalize\", evidence))\n+        return SimpleNamespace(\n+            outcome=OverallOutcome.RECORDED,\n+            identity=SimpleNamespace(listing_id=listing_id),\n+            observation_id=observation_id,\n+        )\n+\n+    def promote(_session, promoted_listing_id, _media):\n+        calls.append((\"core-media\", promoted_listing_id))\n+        return [{\"position\": 0}]\n+\n+    monkeypatch.setattr(service, \"normalize_single_listing\", normalize)\n+    monkeypatch.setattr(service, \"promote_listing_media\", promote)\n+    result = PromotionService(Repository()).approve(\"item-1\", \"reviewer-1\")\n+\n+    assert result[\"status\"] == \"approved\"\n+    assert [name for name, _value in calls] == [\"normalize\", \"core-media\", \"staging-media\", \"audit\"]\n+    assert calls[0][1] == {\n+        \"raw_storage_bucket\": \"acquisition-staging\",\n+        \"raw_storage_path\": \"raw/evidence.html\",\n+        \"raw_content_sha256\": \"c\" * 64,\n+        \"raw_content_type\": \"text/html\",\n+        \"raw_byte_size\": 321,\n+    }\n\nERROR: You've hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/codex/settings/usage to purchase more credits or try again at 4:03 AM.\nERROR: You've hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/codex/settings/usage to purchase more credits or try again at 4:03 AM.\ntokens used\n53,202",
+      "classification": "PROVIDER_BUDGET_EXHAUSTED",
+      "telemetry": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "call_id": "82b4072d-f30f-4d9b-9254-76bda9471620",
+      "timestamp": "2026-09-08T13:54:50.972Z",
+      "spec_id": "SPEC-014",
+      "task": "QA-002",
+      "role": "backend",
+      "provider": "codex",
+      "purpose": "implementation",
+      "attempt": 1,
+      "semantic_input_hash": "6228f42bd69673b67818fc14af8780ff6969fbe767ca04dd90dcd98052afc15c",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING",
+      "runtime_qualification": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "call_id": "ebef8246-c227-47c5-a98b-4c148ff23cb5",
+      "timestamp": "2026-09-08T13:58:23.674Z",
+      "spec_id": "SPEC-014",
+      "task": "QA-002",
+      "role": "backend",
+      "provider": "codex",
+      "purpose": "implementation result",
+      "attempt": 1,
+      "semantic_input_hash": "6228f42bd69673b67818fc14af8780ff6969fbe767ca04dd90dcd98052afc15c",
+      "billable_dispatch": false,
+      "transport": "PASS",
+      "parse": "NOT_APPLICABLE",
+      "accepted_result": "INTEGRATED"
+    },
+    {
+      "call_id": "b526a132-5e43-46cd-b183-c0f343561d8d",
+      "timestamp": "2026-09-08T15:00:03.861Z",
+      "spec_id": "SPEC-014",
+      "task": "REPAIR-003",
+      "role": "backend",
+      "provider": "codex",
+      "purpose": "implementation",
+      "attempt": 0,
+      "semantic_input_hash": "7847c429d16f8b9d33c88d5155024ddb6f5d68dbff7ff9091390b5abde187eb8",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING",
+      "runtime_qualification": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "call_id": "01bd4bc9-e3b8-4eaa-9905-d35bbfbb0b9f",
+      "timestamp": "2026-09-08T15:04:34.135Z",
+      "spec_id": "SPEC-014",
+      "task": "REPAIR-003",
+      "role": "backend",
+      "provider": "codex",
+      "purpose": "implementation result",
+      "attempt": 0,
+      "semantic_input_hash": "7847c429d16f8b9d33c88d5155024ddb6f5d68dbff7ff9091390b5abde187eb8",
+      "billable_dispatch": false,
+      "transport": "PASS",
+      "parse": "NOT_APPLICABLE",
+      "accepted_result": "INTEGRATED"
+    },
+    {
+      "call_id": "a30f2c48-7f58-4356-bcf9-010353b85f07",
+      "timestamp": "2026-09-08T15:04:43.447Z",
+      "spec_id": "SPEC-014",
+      "task": "QA-003",
+      "role": "backend",
+      "provider": "codex",
+      "purpose": "implementation",
+      "attempt": 0,
+      "semantic_input_hash": "7847c429d16f8b9d33c88d5155024ddb6f5d68dbff7ff9091390b5abde187eb8",
+      "billable_dispatch": true,
+      "transport": "DISPATCHED",
+      "parse": "PENDING",
+      "accepted_result": "PENDING",
+      "runtime_qualification": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "call_id": "0d2e66c9-bff0-4932-8360-e02594ba9068",
+      "timestamp": "2026-09-08T15:10:28.504Z",
+      "spec_id": "SPEC-014",
+      "task": "QA-003",
+      "role": "backend",
+      "provider": "codex",
+      "purpose": "implementation result",
+      "attempt": 0,
+      "semantic_input_hash": "7847c429d16f8b9d33c88d5155024ddb6f5d68dbff7ff9091390b5abde187eb8",
+      "billable_dispatch": false,
+      "transport": "PASS",
+      "parse": "NOT_APPLICABLE",
+      "accepted_result": "INTEGRATED"
+    }
+  ],
+  "events": [
+    {
+      "id": "31bcc5d6-449d-48a9-aebf-62edd915d2c1",
+      "at": "2026-09-07T13:25:35.547Z",
+      "type": "SPEC_INITIALIZED"
+    },
+    {
+      "id": "dfd23b7a-5e0a-46f9-b241-bcca470098e2",
+      "at": "2026-09-07T13:31:15.864Z",
+      "type": "HUMAN_CONTRACT_FREEZE",
+      "from": "PLANNING",
+      "to": "BUILDING",
+      "actor": "Rookie Kuo",
+      "authority": "Telegram direct approval message 3391",
+      "semantic_input_digest": "b3b27238624f34d56df6ebec9b02a3d3b38c3b663abda7168497dc8ed198d6e9"
+    },
+    {
+      "id": "4f16318a-3bb3-46c6-a7bd-aaa164db491a",
+      "at": "2026-09-07T13:36:06.286Z",
+      "type": "CONTRACT_REFREEZE_REQUIRED",
+      "reason": "Correct BUILD-003 task type enum from integration to backend; no semantic task change"
+    },
+    {
+      "id": "d2bade76-63d3-4631-8606-f511e7a665f3",
+      "at": "2026-09-07T13:36:06.289Z",
+      "type": "HUMAN_CONTRACT_FREEZE",
+      "from": "PLANNING",
+      "to": "BUILDING",
+      "actor": "Rookie Kuo",
+      "authority": "Telegram direct approval message 3394",
+      "semantic_input_digest": "6cf82da42fd3bf5078e50c35fbd0726971c44b6745415df4b81d46f24410fa12"
+    },
+    {
+      "id": "30c4ba40-8646-4ee9-add9-7363918d7a1d",
+      "at": "2026-09-07T13:37:22.627Z",
+      "type": "CONTRACT_REFREEZE_REQUIRED",
+      "reason": "Align REVIEW-001 per-task risk with the repository normal reviewer route; BUILD and QA remain R3"
+    },
+    {
+      "id": "bef7d0bc-5037-45b8-8bd1-ec549638dd95",
+      "at": "2026-09-07T13:37:22.630Z",
+      "type": "HUMAN_CONTRACT_FREEZE",
+      "from": "PLANNING",
+      "to": "BUILDING",
+      "actor": "Rookie Kuo",
+      "authority": "Telegram direct approval and start-build message 3394",
+      "semantic_input_digest": "9138f41799e464f22a5ecc97b0286b69034a98328d2085ee2a8a9c943c2d390f"
+    },
+    {
+      "id": "13cd9ded-ff4e-4bbc-adbf-4b7406b54d32",
+      "at": "2026-09-07T13:38:03.934Z",
+      "type": "PROVIDER_RUNTIME_QUALIFIED",
+      "task": "BUILD-001",
+      "provider": "codex",
+      "telemetry": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "id": "2aa49736-1f47-43bb-88fd-64d68c2e69ae",
+      "at": "2026-09-07T13:38:03.934Z",
+      "type": "TASK_DISPATCHED",
+      "task": "BUILD-001",
+      "provider": "codex",
+      "attempt": 0
+    },
+    {
+      "id": "9647af0a-68f6-4ae6-b280-173a26cf6603",
+      "at": "2026-09-07T13:50:44.987Z",
+      "type": "TASK_INTEGRATED",
+      "task": "BUILD-001",
+      "provider": "codex",
+      "head_sha": "c1d130d2bfb94764b3ac6d32285519093cc8a34b"
+    },
+    {
+      "id": "7450b02e-b854-41f1-b9eb-7fe40c4b09ce",
+      "at": "2026-09-07T13:51:05.756Z",
+      "type": "PROVIDER_RUNTIME_QUALIFIED",
+      "task": "BUILD-002",
+      "provider": "codex",
+      "telemetry": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "id": "b4daecd6-3ccb-4a8a-bd08-ab71bba046e4",
+      "at": "2026-09-07T13:51:05.756Z",
+      "type": "TASK_DISPATCHED",
+      "task": "BUILD-002",
+      "provider": "codex",
+      "attempt": 0
+    },
+    {
+      "id": "d8835490-f225-4029-8505-ded214c329a8",
+      "at": "2026-09-07T13:57:41.894Z",
+      "type": "TASK_INTEGRATED",
+      "task": "BUILD-002",
+      "provider": "codex",
+      "head_sha": "62c2882d495cfe73640c36639e91088ba720a3c8"
+    },
+    {
+      "id": "7414333b-bee7-45fa-9b72-d44d0617c1ff",
+      "at": "2026-09-07T13:57:51.832Z",
+      "type": "PROVIDER_RUNTIME_QUALIFIED",
+      "task": "BUILD-003",
+      "provider": "codex",
+      "telemetry": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "id": "b856c9e5-7b3f-4481-87b4-4f8626441ba6",
+      "at": "2026-09-07T13:57:51.832Z",
+      "type": "TASK_DISPATCHED",
+      "task": "BUILD-003",
+      "provider": "codex",
+      "attempt": 0
+    },
+    {
+      "id": "af3c439c-062b-4eff-8c44-8a996d57cb4b",
+      "at": "2026-09-07T14:06:57.182Z",
+      "type": "TASK_INTEGRATED",
+      "task": "BUILD-003",
+      "provider": "codex",
+      "head_sha": "ee1f67124c1ce0284dcf6399a0ada9a01bd815e8"
+    },
+    {
+      "id": "7b7015f4-38c5-4a3b-ab37-9281c4c7f64d",
+      "at": "2026-09-07T14:07:30.200Z",
+      "type": "PROVIDER_RUNTIME_QUALIFIED",
+      "task": "QA-001",
+      "provider": "qwen",
+      "telemetry": {
+        "provider": "qwen",
+        "provider_cli_version": "0.21.15",
+        "session_turn_limit": 30,
+        "session_turns_used": null,
+        "tool_call_limit": 70,
+        "tool_calls_used": 5,
+        "tool_calls_used_source": "framework_smoke_counter",
+        "last_tool_call": "git diff -- output.txt",
+        "termination_reason": "completed",
+        "approval_mode": "yolo",
+        "runtime_qualification_result": "PASS",
+        "smoke_operations": [
+          "workspace_created",
+          "read_file",
+          "write_file",
+          "shell_command",
+          "git_status",
+          "git_diff"
+        ]
+      }
+    },
+    {
+      "id": "a45944c3-3705-4f74-adfa-0426b482f55a",
+      "at": "2026-09-07T14:07:30.201Z",
+      "type": "TASK_DISPATCHED",
+      "task": "QA-001",
+      "provider": "qwen",
+      "attempt": 0
+    },
+    {
+      "id": "54f54f61-1d8d-4cd4-b2dd-35ebd540713c",
+      "at": "2026-09-07T14:12:27.983Z",
+      "type": "PIPELINE_EXECUTION_BLOCKED",
+      "classification": "IMPLEMENTATION_FAILURE",
+      "message": "QA-001 scope validation failed: no changes",
+      "telemetry": null
+    },
+    {
+      "id": "2a2dd7a5-d8cb-4e9c-a43d-d72e127e1478",
+      "at": "2026-09-07T14:13:01.297Z",
+      "type": "PIPELINE_EXECUTION_BLOCKED",
+      "classification": "IMPLEMENTATION_FAILURE",
+      "message": "Tracked working tree must be clean before Lean execution",
+      "telemetry": null
+    },
+    {
+      "id": "51495c52-b44c-41d3-b9e4-044c60e37b16",
+      "at": "2026-09-07T14:20:54.656Z",
+      "type": "CONTRACT_REFREEZE_REQUIRED",
+      "reason": "Define QA-001 as executable acceptance-test completion and permit one bounded repair after no-change validation mismatch"
+    },
+    {
+      "id": "30f37ff8-adb4-4826-97a6-c49bb737004a",
+      "at": "2026-09-07T14:20:54.660Z",
+      "type": "HUMAN_CONTRACT_FREEZE",
+      "from": "PLANNING",
+      "to": "BUILDING",
+      "actor": "Rookie Kuo",
+      "authority": "Telegram QA correction approval message 3397",
+      "semantic_input_digest": "7cd03b1fca1f119da315b8a677c1c5cb66356bbf28cf00e1b0b4ccc44c2352e2"
+    },
+    {
+      "id": "77672627-adac-45a1-b413-ec1131aa23ce",
+      "at": "2026-09-07T15:04:22.671Z",
+      "type": "PROVIDER_RUNTIME_QUALIFIED",
+      "task": "QA-001",
+      "provider": "qwen",
+      "telemetry": {
+        "provider": "qwen",
+        "provider_cli_version": "0.21.15",
+        "session_turn_limit": 30,
+        "session_turns_used": null,
+        "tool_call_limit": 70,
+        "tool_calls_used": 5,
+        "tool_calls_used_source": "framework_smoke_counter",
+        "last_tool_call": "git diff -- output.txt",
+        "termination_reason": "completed",
+        "approval_mode": "yolo",
+        "runtime_qualification_result": "PASS",
+        "smoke_operations": [
+          "workspace_created",
+          "read_file",
+          "write_file",
+          "shell_command",
+          "git_status",
+          "git_diff"
+        ]
+      }
+    },
+    {
+      "id": "7f022203-8771-49b4-9d18-faa99b8a87a7",
+      "at": "2026-09-07T15:04:22.672Z",
+      "type": "TASK_DISPATCHED",
+      "task": "QA-001",
+      "provider": "qwen",
+      "attempt": 1
+    },
+    {
+      "id": "16e6657f-7e47-4487-a0f0-ebf2b146e449",
+      "at": "2026-09-07T15:08:00.803Z",
+      "type": "PIPELINE_EXECUTION_BLOCKED",
+      "classification": "IMPLEMENTATION_FAILURE",
+      "message": "QA-001 unresolved repair produced no changes; persisted repair context remains required",
+      "telemetry": null
+    },
+    {
+      "id": "2a96dec3-ec7f-4486-8ccd-7047567617df",
+      "at": "2026-09-07T15:09:01.062Z",
+      "type": "CONTRACT_REFREEZE_REQUIRED",
+      "reason": "Materialize the approved QA correction as a required executable acceptance matrix after the provider twice verified no code change"
+    },
+    {
+      "id": "21e3fdcb-8504-4b39-8137-6ad4006f0a0a",
+      "at": "2026-09-07T15:09:01.062Z",
+      "type": "HUMAN_CONTRACT_FREEZE",
+      "from": "PLANNING",
+      "to": "BUILDING",
+      "actor": "Rookie Kuo",
+      "authority": "Telegram QA correction approval message 3397",
+      "semantic_input_digest": "7fc9dfb7e013ec5887b989f0d379008f7186e255074e712313cde5586b5af2ac"
+    },
+    {
+      "id": "e3b02a62-9630-4a33-8ac9-8072a2191ad4",
+      "at": "2026-09-07T15:09:51.980Z",
+      "type": "PROVIDER_RUNTIME_QUALIFIED",
+      "task": "QA-001",
+      "provider": "qwen",
+      "telemetry": {
+        "provider": "qwen",
+        "provider_cli_version": "0.21.15",
+        "session_turn_limit": 30,
+        "session_turns_used": null,
+        "tool_call_limit": 70,
+        "tool_calls_used": 5,
+        "tool_calls_used_source": "framework_smoke_counter",
+        "last_tool_call": "git diff -- output.txt",
+        "termination_reason": "completed",
+        "approval_mode": "yolo",
+        "runtime_qualification_result": "PASS",
+        "smoke_operations": [
+          "workspace_created",
+          "read_file",
+          "write_file",
+          "shell_command",
+          "git_status",
+          "git_diff"
+        ]
+      }
+    },
+    {
+      "id": "0a059118-8b39-487b-b9a7-ef375a1b732d",
+      "at": "2026-09-07T15:09:51.981Z",
+      "type": "TASK_DISPATCHED",
+      "task": "QA-001",
+      "provider": "qwen",
+      "attempt": 2
+    },
+    {
+      "id": "5d49c5dc-06a9-462c-aca1-53e67114175c",
+      "at": "2026-09-07T15:11:00.315Z",
+      "type": "PIPELINE_EXECUTION_BLOCKED",
+      "classification": "IMPLEMENTATION_FAILURE",
+      "message": "QA-001 unresolved repair produced no changes; persisted repair context remains required",
+      "telemetry": null
+    },
+    {
+      "id": "7d53da72-577a-4fdd-bb8a-8bb01366b2f0",
+      "at": "2026-09-07T15:17:40.569Z",
+      "type": "CONTRACT_REFREEZE_REQUIRED",
+      "reason": "Route QA-001 through Codex backend after Qwen twice produced no required acceptance artifact"
+    },
+    {
+      "id": "286c9127-d372-4c37-b5eb-681a4992cb5d",
+      "at": "2026-09-07T15:17:40.572Z",
+      "type": "HUMAN_CONTRACT_FREEZE",
+      "from": "PLANNING",
+      "to": "BUILDING",
+      "actor": "Rookie Kuo",
+      "authority": "Telegram QA provider-route approval message 3403",
+      "semantic_input_digest": "dd9c716996cc58523a60da24d773885c6cc4eb576b3eeeeb9a341f305da68403"
+    },
+    {
+      "id": "c374d901-ed3d-4af1-afcd-05227fdb38a6",
+      "at": "2026-09-07T15:17:49.038Z",
+      "type": "PROVIDER_RUNTIME_QUALIFIED",
+      "task": "QA-001",
+      "provider": "codex",
+      "telemetry": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "id": "af496f5c-2650-4714-ad4d-9ef1b2fa059b",
+      "at": "2026-09-07T15:17:49.038Z",
+      "type": "TASK_DISPATCHED",
+      "task": "QA-001",
+      "provider": "codex",
+      "attempt": 0
+    },
+    {
+      "id": "1907b55a-05e0-4caa-93c6-799d438718b2",
+      "at": "2026-09-07T15:26:21.373Z",
+      "type": "TASK_INTEGRATED",
+      "task": "QA-001",
+      "provider": "codex",
+      "head_sha": "b600cf0c9e85e48cd491331ef444a48c15ba9556"
+    },
+    {
+      "id": "bcaf2505-c4cf-4d33-8202-a98ba7c5a59c",
+      "at": "2026-09-07T15:26:32.762Z",
+      "type": "LIFECYCLE_TRANSITION",
+      "from": "BUILDING",
+      "to": "REVIEW",
+      "reason": "FINAL_CANDIDATE_PREPARED"
+    },
+    {
+      "id": "14609130-e438-454c-8754-47d4647210d0",
+      "at": "2026-09-07T15:26:32.824Z",
+      "type": "PIPELINE_EXECUTION_BLOCKED",
+      "classification": "IMPLEMENTATION_FAILURE",
+      "message": "Existing candidate 63bff43d69232d98958e562bd0ac09014e2e5d83 differs from HEAD 68e956724a06dcb6ea233b0c10ea98f83018497e",
+      "telemetry": null
+    },
+    {
+      "id": "92e2b3d7-468e-4225-a515-783a7bff1047",
+      "at": "2026-09-07T15:35:08.795Z",
+      "type": "CONTRACT_ID_MIGRATED",
+      "from_spec_id": "SPEC-013",
+      "to_spec_id": "SPEC-014",
+      "reason": "Resolve collision with the pre-existing conversational rental matching candidate ledger",
+      "authority": "Telegram message 3409"
+    },
+    {
+      "id": "e7d369e3-5f12-477a-b486-0a49710a6317",
+      "at": "2026-09-07T15:35:08.795Z",
+      "type": "HUMAN_CONTRACT_FREEZE",
+      "from": "PLANNING",
+      "to": "BUILDING",
+      "actor": "Rookie Kuo",
+      "authority": "Telegram Contract identity migration approval message 3409",
+      "semantic_input_digest": "ae1e6efd98debab9eb83deeec7b0be0e1c680d9fc8bf3bd10e38b9ed65763b25"
+    },
+    {
+      "id": "b662b07c-a9b9-4aa9-add3-380876a8cc7d",
+      "at": "2026-09-07T15:35:27.028Z",
+      "type": "LIFECYCLE_TRANSITION",
+      "from": "BUILDING",
+      "to": "REVIEW",
+      "reason": "FINAL_CANDIDATE_PREPARED"
+    },
+    {
+      "id": "59f93b65-5195-48b4-8e8b-e73b0d1ed83b",
+      "at": "2026-09-07T15:40:40.827Z",
+      "type": "SUBSTANTIVE_REVIEW_REPAIR_AUTHORIZED",
+      "candidate_sha": "51dffb3f",
+      "authority": "Telegram message 3412",
+      "findings": 6
+    },
+    {
+      "id": "600cdfbe-66a8-4f4a-ba6f-d86990c6c306",
+      "at": "2026-09-07T15:40:40.827Z",
+      "type": "HUMAN_CONTRACT_FREEZE",
+      "from": "PLANNING",
+      "to": "BUILDING",
+      "actor": "Rookie Kuo",
+      "authority": "Telegram SPEC-014 review repair pipeline approval message 3412",
+      "semantic_input_digest": "2212d98e7e960245e9c5ea1aed3bf17e56e012f16175368a336581aed8051fad"
+    },
+    {
+      "id": "b9c7fe52-abe9-45fa-9556-def8962b30ea",
+      "at": "2026-09-07T15:41:14.168Z",
+      "type": "PROVIDER_RUNTIME_QUALIFIED",
+      "task": "REPAIR-001",
+      "provider": "codex",
+      "telemetry": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "id": "a1c71fb6-1fb6-4231-ba8f-38f0bf303c6d",
+      "at": "2026-09-07T15:41:14.169Z",
+      "type": "TASK_DISPATCHED",
+      "task": "REPAIR-001",
+      "provider": "codex",
+      "attempt": 0
+    },
+    {
+      "id": "dbbdd4de-2d37-4a9a-aa0f-5a2c9b4bf7cf",
+      "at": "2026-09-07T15:52:09.443Z",
+      "type": "TASK_INTEGRATED",
+      "task": "REPAIR-001",
+      "provider": "codex",
+      "head_sha": "ae935709e77b2f5fa494414e637edc446b907ad8"
+    },
+    {
+      "id": "e90db470-f046-46bc-a5aa-a7d4dffc74df",
+      "at": "2026-09-07T15:52:19.986Z",
+      "type": "PROVIDER_RUNTIME_QUALIFIED",
+      "task": "REPAIR-002",
+      "provider": "codex",
+      "telemetry": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "id": "8b12b434-73ce-4f4f-8584-08c28e72f566",
+      "at": "2026-09-07T15:52:19.986Z",
+      "type": "TASK_DISPATCHED",
+      "task": "REPAIR-002",
+      "provider": "codex",
+      "attempt": 0
+    },
+    {
+      "id": "a6b6f29c-5ff5-4b13-a591-17f620ef22e0",
+      "at": "2026-09-07T16:04:37.316Z",
+      "type": "TASK_INTEGRATED",
+      "task": "REPAIR-002",
+      "provider": "codex",
+      "head_sha": "bcd435e2a532c83ff4fdbe048b07ced144f4933c"
+    },
+    {
+      "id": "51303a52-e15f-453d-becc-db19effbfb30",
+      "at": "2026-09-07T16:04:49.684Z",
+      "type": "PROVIDER_RUNTIME_QUALIFIED",
+      "task": "QA-002",
+      "provider": "codex",
+      "telemetry": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "id": "952ab68a-b40e-4dd4-a108-cd81f04e2ac4",
+      "at": "2026-09-07T16:04:49.685Z",
+      "type": "TASK_DISPATCHED",
+      "task": "QA-002",
+      "provider": "codex",
+      "attempt": 0
+    },
+    {
+      "id": "51301915-4d24-4407-a2a9-28c19963c382",
+      "at": "2026-09-07T17:00:11.194Z",
+      "type": "PRIMARY_PROVIDER_FAILED",
+      "task": "QA-002",
+      "provider": "codex",
+      "attempt": 0,
+      "message": "codex provider failed: Reading additional input from stdin...\nOpenAI Codex v0.149.0\n--------\nworkdir: /Users/rookie/Projects/super-sg-web-listing-acquisition/.ai/worktrees/SPEC-014/qa-002-codex-42696-1788797089685\nmodel: gpt-5.6-sol\nprovider: openai\napproval: never\nsandbox: workspace-write [workdir, /tmp, $TMPDIR]\nreasoning effort: none\nreasoning summaries: none\nsession id: 01a07c9d-783f-7041-98c9-e17617376db3\n--------\nuser\nExecute QA-002: Execute candidate-bound regression coverage for every substantive review finding.\n\nImplement only this frozen contract. Do not commit, push, merge, or edit outside task scope. Run relevant deterministic tests.\n\nFrozen semantic input: 6228f42bd69673b67818fc14af8780ff6969fbe767ca04dd90dcd98052afc15c.\n\nInvariants: INV-001, INV-002, INV-003, INV-004, INV-005, INV-006, INV-007, INV-008, INV-009, INV-010, INV-011, INV-012, INV-013, INV-014.\n\nScenarios: SCN-001, SCN-002, SCN-003, SCN-004, SCN-005, SCN-006, SCN-007, SCN-008, SCN-009, SCN-010, SCN-011, SCN-012.\n\nAllowed paths: apps/api/tests/**, apps/web/src/**, specs/014-web-listing-acquisition/**, apps/api/tests/test_acquisition_review_regressions.py.\n\nForbidden paths: .ai/**, specs/001-013/**, apps/web/.env.local.\n\nSPEC:\n# SPEC-014 Product Contract\n\n# Objective\n\nProvide an administrator-only web listing acquisition subsystem for Super that can collect rental advertisements from approved websites into an isolated staging area, preserve source evidence and media, support deterministic review, and promote only explicitly approved records through the existing normalization and listing-intake path. The first adapter targets `www.shichengzufang.com`; the architecture must admit later site adapters and browser or mobile executors without changing the core listing model.\n\n# Scope\n\n- Add an administrator-only visual acquisition workspace without changing the renter-facing conversation, search, or listing-browse experience.\n- Add source configuration, one-shot manual jobs, append-\n...[bounded state evidence; original_bytes=290938; sha256=0601d4f458d4dd51d8042e11ad3f1d853abbd9055a5300ec8403cfe40ed3737a]...\nmaterial_change\",\n+        \"core_listing_id\": None,\n+        \"parsed_payload\": {\"title\": \"Home\", \"address\": \"1 Example Road\"},\n+        \"media\": [{\"position\": 0, \"status\": \"staged\"}],\n+    }\n+\n+    class Repository:\n+        session = object()\n+\n+        def review_candidate(self, *_args):\n+            return candidate\n+\n+        def mark_media_promoted(self, revision_id):\n+            calls.append((\"staging-media\", revision_id))\n+\n+        def record_promotion(self, **values):\n+            calls.append((\"audit\", values))\n+\n+    def normalize(_session, _request, *, evidence):\n+        calls.append((\"normalize\", evidence))\n+        return SimpleNamespace(\n+            outcome=OverallOutcome.RECORDED,\n+            identity=SimpleNamespace(listing_id=listing_id),\n+            observation_id=observation_id,\n+        )\n+\n+    def promote(_session, promoted_listing_id, _media):\n+        calls.append((\"core-media\", promoted_listing_id))\n+        return [{\"position\": 0}]\n+\n+    monkeypatch.setattr(service, \"normalize_single_listing\", normalize)\n+    monkeypatch.setattr(service, \"promote_listing_media\", promote)\n+    result = PromotionService(Repository()).approve(\"item-1\", \"reviewer-1\")\n+\n+    assert result[\"status\"] == \"approved\"\n+    assert [name for name, _value in calls] == [\"normalize\", \"core-media\", \"staging-media\", \"audit\"]\n+    assert calls[0][1] == {\n+        \"raw_storage_bucket\": \"acquisition-staging\",\n+        \"raw_storage_path\": \"raw/evidence.html\",\n+        \"raw_content_sha256\": \"c\" * 64,\n+        \"raw_content_type\": \"text/html\",\n+        \"raw_byte_size\": 321,\n+    }\n\nERROR: You've hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/codex/settings/usage to purchase more credits or try again at 4:03 AM.\nERROR: You've hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/codex/settings/usage to purchase more credits or try again at 4:03 AM.\ntokens used\n53,202",
+      "fallback_eligible": false,
+      "classification": "PROVIDER_BUDGET_EXHAUSTED",
+      "telemetry": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "id": "f3215e9e-dbb5-4182-a1cb-23c4dd4797d9",
+      "at": "2026-09-07T17:00:11.263Z",
+      "type": "PIPELINE_EXECUTION_BLOCKED",
+      "classification": "PROVIDER_BUDGET_EXHAUSTED",
+      "message": "codex provider failed: Reading additional input from stdin...\nOpenAI Codex v0.149.0\n--------\nworkdir: /Users/rookie/Projects/super-sg-web-listing-acquisition/.ai/worktrees/SPEC-014/qa-002-codex-42696-1788797089685\nmodel: gpt-5.6-sol\nprovider: openai\napproval: never\nsandbox: workspace-write [workdir, /tmp, $TMPDIR]\nreasoning effort: none\nreasoning summaries: none\nsession id: 01a07c9d-783f-7041-98c9-e17617376db3\n--------\nuser\nExecute QA-002: Execute candidate-bound regression coverage for every substantive review finding.\n\nImplement only this frozen contract. Do not commit, push, merge, or edit outside task scope. Run relevant deterministic tests.\n\nFrozen semantic input: 6228f42bd69673b67818fc14af8780ff6969fbe767ca04dd90dcd98052afc15c.\n\nInvariants: INV-001, INV-002, INV-003, INV-004, INV-005, INV-006, INV-007, INV-008, INV-009, INV-010, INV-011, INV-012, INV-013, INV-014.\n\nScenarios: SCN-001, SCN-002, SCN-003, SCN-004, SCN-005, SCN-006, SCN-007, SCN-008, SCN-009, SCN-010, SCN-011, SCN-012.\n\nAllowed paths: apps/api/tests/**, apps/web/src/**, specs/014-web-listing-acquisition/**, apps/api/tests/test_acquisition_review_regressions.py.\n\nForbidden paths: .ai/**, specs/001-013/**, apps/web/.env.local.\n\nSPEC:\n# SPEC-014 Product Contract\n\n# Objective\n\nProvide an administrator-only web listing acquisition subsystem for Super that can collect rental advertisements from approved websites into an isolated staging area, preserve source evidence and media, support deterministic review, and promote only explicitly approved records through the existing normalization and listing-intake path. The first adapter targets `www.shichengzufang.com`; the architecture must admit later site adapters and browser or mobile executors without changing the core listing model.\n\n# Scope\n\n- Add an administrator-only visual acquisition workspace without changing the renter-facing conversation, search, or listing-browse experience.\n- Add source configuration, one-shot manual jobs, append-\n...[bounded state evidence; original_bytes=290938; sha256=0601d4f458d4dd51d8042e11ad3f1d853abbd9055a5300ec8403cfe40ed3737a]...\nmaterial_change\",\n+        \"core_listing_id\": None,\n+        \"parsed_payload\": {\"title\": \"Home\", \"address\": \"1 Example Road\"},\n+        \"media\": [{\"position\": 0, \"status\": \"staged\"}],\n+    }\n+\n+    class Repository:\n+        session = object()\n+\n+        def review_candidate(self, *_args):\n+            return candidate\n+\n+        def mark_media_promoted(self, revision_id):\n+            calls.append((\"staging-media\", revision_id))\n+\n+        def record_promotion(self, **values):\n+            calls.append((\"audit\", values))\n+\n+    def normalize(_session, _request, *, evidence):\n+        calls.append((\"normalize\", evidence))\n+        return SimpleNamespace(\n+            outcome=OverallOutcome.RECORDED,\n+            identity=SimpleNamespace(listing_id=listing_id),\n+            observation_id=observation_id,\n+        )\n+\n+    def promote(_session, promoted_listing_id, _media):\n+        calls.append((\"core-media\", promoted_listing_id))\n+        return [{\"position\": 0}]\n+\n+    monkeypatch.setattr(service, \"normalize_single_listing\", normalize)\n+    monkeypatch.setattr(service, \"promote_listing_media\", promote)\n+    result = PromotionService(Repository()).approve(\"item-1\", \"reviewer-1\")\n+\n+    assert result[\"status\"] == \"approved\"\n+    assert [name for name, _value in calls] == [\"normalize\", \"core-media\", \"staging-media\", \"audit\"]\n+    assert calls[0][1] == {\n+        \"raw_storage_bucket\": \"acquisition-staging\",\n+        \"raw_storage_path\": \"raw/evidence.html\",\n+        \"raw_content_sha256\": \"c\" * 64,\n+        \"raw_content_type\": \"text/html\",\n+        \"raw_byte_size\": 321,\n+    }\n\nERROR: You've hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/codex/settings/usage to purchase more credits or try again at 4:03 AM.\nERROR: You've hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/codex/settings/usage to purchase more credits or try again at 4:03 AM.\ntokens used\n53,202",
+      "telemetry": null
+    },
+    {
+      "id": "e4eb5596-5da6-4413-bfc3-3aa06505fa12",
+      "at": "2026-09-08T13:54:13.786Z",
+      "type": "PIPELINE_EXECUTION_BLOCKED",
+      "classification": "IMPLEMENTATION_FAILURE",
+      "message": "Tracked working tree must be clean before Lean execution",
+      "telemetry": null
+    },
+    {
+      "id": "363bf72b-5e1c-46ae-9da5-4f3ad545578a",
+      "at": "2026-09-08T13:54:50.969Z",
+      "type": "PROVIDER_RUNTIME_QUALIFIED",
+      "task": "QA-002",
+      "provider": "codex",
+      "telemetry": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "id": "cffd8beb-bfb7-4843-af23-da8b2ffc3c00",
+      "at": "2026-09-08T13:54:50.972Z",
+      "type": "TASK_DISPATCHED",
+      "task": "QA-002",
+      "provider": "codex",
+      "attempt": 1
+    },
+    {
+      "id": "1b5baa10-d0a9-48f2-9f5d-f62de7661b00",
+      "at": "2026-09-08T13:58:23.674Z",
+      "type": "TASK_INTEGRATED",
+      "task": "QA-002",
+      "provider": "codex",
+      "head_sha": "3cfadf9fb135a3ea60b29e51a3967575661d8938"
+    },
+    {
+      "id": "044172e9-7a42-46ac-a300-656667f9b8a7",
+      "at": "2026-09-08T13:58:33.679Z",
+      "type": "LIFECYCLE_TRANSITION",
+      "from": "BUILDING",
+      "to": "REVIEW",
+      "reason": "FINAL_CANDIDATE_PREPARED"
+    },
+    {
+      "id": "795a66a2-acab-4352-a356-f4f2f1e72b0a",
+      "at": "2026-09-08T14:59:54.418Z",
+      "type": "SUBSTANTIVE_REVIEW_REPAIR_AUTHORIZED",
+      "candidate_sha": "940649d4f89adf58a2f3e3dc9b47710e14fa61ee",
+      "authority": "Telegram message 3450",
+      "findings": 1
+    },
+    {
+      "id": "82cc21ab-28c9-45b0-ba54-fe6d54ba85b1",
+      "at": "2026-09-08T14:59:54.418Z",
+      "type": "HUMAN_CONTRACT_FREEZE",
+      "from": "REVIEW",
+      "to": "BUILDING",
+      "actor": "Rookie Kuo",
+      "authority": "Telegram SPEC-014 disappearance safety repair pipeline approval message 3450",
+      "semantic_input_digest": "7847c429d16f8b9d33c88d5155024ddb6f5d68dbff7ff9091390b5abde187eb8"
+    },
+    {
+      "id": "c66b06f5-bd04-4261-8c44-1251dd49cdd4",
+      "at": "2026-09-08T15:00:03.860Z",
+      "type": "PROVIDER_RUNTIME_QUALIFIED",
+      "task": "REPAIR-003",
+      "provider": "codex",
+      "telemetry": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "id": "05203131-22c8-442c-9596-1c4ff8578b4d",
+      "at": "2026-09-08T15:00:03.861Z",
+      "type": "TASK_DISPATCHED",
+      "task": "REPAIR-003",
+      "provider": "codex",
+      "attempt": 0
+    },
+    {
+      "id": "256ff554-07b8-458a-b674-4876c09c7e85",
+      "at": "2026-09-08T15:04:34.135Z",
+      "type": "TASK_INTEGRATED",
+      "task": "REPAIR-003",
+      "provider": "codex",
+      "head_sha": "e207a69fa6b457cea5687d3db5beee2d40767d3e"
+    },
+    {
+      "id": "e1e40363-caee-492b-aaa2-9b7fab84f675",
+      "at": "2026-09-08T15:04:43.446Z",
+      "type": "PROVIDER_RUNTIME_QUALIFIED",
+      "task": "QA-003",
+      "provider": "codex",
+      "telemetry": {
+        "runtime_qualification_result": "PASS",
+        "approval_mode": "default"
+      }
+    },
+    {
+      "id": "1d3cf539-e31c-41fb-b400-7dfeea9ec516",
+      "at": "2026-09-08T15:04:43.447Z",
+      "type": "TASK_DISPATCHED",
+      "task": "QA-003",
+      "provider": "codex",
+      "attempt": 0
+    },
+    {
+      "id": "1b846cc1-ba89-4f2d-99b3-c55086ee5958",
+      "at": "2026-09-08T15:10:28.504Z",
+      "type": "TASK_INTEGRATED",
+      "task": "QA-003",
+      "provider": "codex",
+      "head_sha": "66f709168c4a3cc1c2e45b740115c5de6df652d1"
+    },
+    {
+      "id": "27dc4011-908f-41db-99b6-96adf493ce80",
+      "at": "2026-09-08T15:10:41.590Z",
+      "type": "LIFECYCLE_TRANSITION",
+      "from": "BUILDING",
+      "to": "REVIEW",
+      "reason": "FINAL_CANDIDATE_PREPARED"
+    }
+  ],
+  "merge": null,
+  "cleanup": []
+}

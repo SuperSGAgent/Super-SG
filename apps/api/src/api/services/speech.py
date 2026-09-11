@@ -51,7 +51,7 @@ def transcribe_audio(content: bytes, content_type: str) -> SpeechTranscript:
 
     key_name = settings.SPEECH_API_KEY_ENV.strip() or settings.LLM_API_KEY_ENV.strip()
     api_key = (
-        (os.getenv(key_name) or getattr(settings, key_name, "")) if key_name else ""
+        (getattr(settings, key_name, "") or os.getenv(key_name)) if key_name else ""
     )
     api_base_url = settings.SPEECH_API_BASE_URL or settings.LLM_API_BASE_URL
     if not api_key or not api_base_url:

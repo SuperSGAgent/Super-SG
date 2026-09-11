@@ -35,6 +35,7 @@ def _load_migrations():
     for name in (
         "20260822_0001_listing_foundation.py",
         "20260823_0002_listing_normalization.py",
+        "20260909_0006_admin_publication_workflow.py",
     ):
         spec = importlib.util.spec_from_file_location(name, versions / name)
         assert spec is not None and spec.loader is not None

@@ -1,0 +1,42 @@
+import time
+
+from api.acquisition.adapters.shichengzufang import ShichengzufangAdapter
+from api.acquisition.domain import AcquisitionError
+from api.acquisition.executors import HttpExecutor
+from api.acquisition.repository import AcquisitionRepository
+from api.acquisition.service import AcquisitionRunner, failure_status
+from api.acquisition.storage import SupabaseObjectStorage
+from api.config import settings
+from api.persistence.session import SessionFactory
+
+
+def run_once() -> bool:
+    with SessionFactory.begin() as session:
+        repository = AcquisitionRepository(session)
+        job = repository.claim_job(worker_id=settings.ACQUISITION_WORKER_ID, lease_seconds=settings.ACQUISITION_LEASE_SECONDS)
+    if job is None:
+        return False
+    with SessionFactory() as session:
+        repository = AcquisitionRepository(session)
+        runner = AcquisitionRunner(repository, ShichengzufangAdapter(), HttpExecutor(), SupabaseObjectStorage(settings.ACQUISITION_STORAGE_URL, settings.ACQUISITION_STORAGE_SERVICE_KEY), bucket=settings.ACQUISITION_STAGING_BUCKET, lease_seconds=settings.ACQUISITION_LEASE_SECONDS)
+        try:
+            runner.execute(job)
+        except AcquisitionError as exc:
+            repository.rollback()
+            repository.transition(job.id, job.lease_owner, failure_status(exc), code=exc.code, detail=str(exc))
+            repository.commit()
+        # The worker boundary must persist an honest terminal state for
+        # otherwise-unclassified failures before allowing another job claim.
+        except Exception as exc:  # noqa: BLE001
+            repository.rollback()
+            repository.transition(job.id, job.lease_owner, "failed", code="WORKER.UNEXPECTED", detail=str(exc))
+            repository.commit()
+        return True
+
+
+def run() -> None:
+    """Continuously consume queued jobs; process supervision may restart this loop."""
+    poll_seconds = max(settings.ACQUISITION_POLL_SECONDS, 0.1)
+    while True:
+        if not run_once():
+            time.sleep(poll_seconds)

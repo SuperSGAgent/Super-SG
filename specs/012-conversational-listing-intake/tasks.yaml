@@ -1,0 +1,71 @@
+version: 0.3.0
+readiness: BUILDING_READY
+feature: &feature
+  id: SPEC-012
+  branch: feature/SPEC-012-conversational-listing-intake
+  spec: specs/012-conversational-listing-intake/spec.md
+  plan: specs/012-conversational-listing-intake/plan.md
+tasks:
+  - id: BUILD-001
+    title: Implement bounded conversational listing intake service
+    type: backend
+    feature: *feature
+    role: {primary: backend}
+    risk: R2
+    dependencies: []
+    execution: {mode: automated, timeout_minutes: 90, database_mutating: true}
+    scope:
+      allowed:
+        - apps/api/src/api/config.py
+        - apps/api/src/api/domain/conversation.py
+        - apps/api/src/api/providers/**
+        - apps/api/src/api/routes/listing_conversation.py
+        - apps/api/src/api/services/conversation.py
+        - apps/api/src/api/main.py
+        - apps/api/tests/test_listing_conversation.py
+      forbidden: [.ai/**, supabase/**, apps/api/alembic/**, apps/web/**, specs/001-011/**]
+    budget: {repair_attempts: 1}
+    gate: {human_required_on: [product_decision, architecture_conflict, provider_budget, integration_conflict]}
+  - id: BUILD-002
+    title: Add conversational listing intake to Rentals UI
+    type: frontend
+    feature: *feature
+    role: {primary: frontend}
+    risk: R2
+    dependencies: [BUILD-001]
+    execution: {mode: automated, timeout_minutes: 90, database_mutating: false}
+    scope:
+      allowed:
+        - apps/web/src/components/rental-intake.tsx
+        - apps/web/src/lib/listing-conversation-api.ts
+        - apps/web/src/lib/**conversation**
+        - apps/web/src/**/__tests__/**
+      forbidden: [.ai/**, supabase/**, apps/api/**, specs/001-011/**]
+    budget: {repair_attempts: 1}
+    gate: {human_required_on: [product_decision, provider_budget, integration_conflict]}
+  - id: QA-001
+    title: Validate conversational intake and completed SPEC regressions
+    type: qa
+    feature: *feature
+    role: {primary: qa}
+    risk: R2
+    dependencies: [BUILD-001, BUILD-002]
+    execution: {mode: automated, timeout_minutes: 90, database_mutating: true}
+    scope:
+      allowed: [apps/api/tests/**, apps/web/src/**, specs/012-conversational-listing-intake/**]
+      forbidden: [.ai/**, supabase/**, apps/api/alembic/**, apps/web/.env.local, specs/001-011/**]
+    budget: {repair_attempts: 0}
+    gate: {human_required_on: [integration_conflict, provider_budget]}
+  - id: REVIEW-001
+    title: Independently review exact SPEC-012 candidate
+    type: review
+    feature: *feature
+    role: {primary: reviewer}
+    risk: R2
+    dependencies: [QA-001]
+    execution: {mode: automated, timeout_minutes: 45, database_mutating: false}
+    scope:
+      allowed: [specs/012-conversational-listing-intake/review.md]
+      forbidden: [apps/**, .ai/**, supabase/**, specs/012-conversational-listing-intake/spec.md, specs/012-conversational-listing-intake/plan.md, specs/012-conversational-listing-intake/tasks.yaml]
+    budget: {repair_attempts: 0}
+    gate: {human_required_on: [product_decision, architecture_conflict, provider_budget, feature_merge]}

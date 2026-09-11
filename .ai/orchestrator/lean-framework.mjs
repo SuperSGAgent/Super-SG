@@ -30,6 +30,23 @@ export function digest(value) {
   return createHash("sha256").update(typeof value === "string" ? value : JSON.stringify(value)).digest("hex");
 }
 
+export function boundedEvidenceText(value, maxBytes = 4096) {
+  const text = String(value ?? "");
+  const originalBytes = Buffer.byteLength(text, "utf8");
+  if (originalBytes <= maxBytes) return text;
+  if (!Number.isSafeInteger(maxBytes) || maxBytes < 256) throw new Error("Evidence text limit must be an integer of at least 256 bytes");
+  const marker = `\n...[bounded state evidence; original_bytes=${originalBytes}; sha256=${digest(text)}]...\n`;
+  const available = maxBytes - Buffer.byteLength(marker, "utf8");
+  if (available <= 0) throw new Error("Evidence text limit is too small for integrity metadata");
+  const source = Buffer.from(text, "utf8");
+  const prefixBytes = Math.ceil(available / 2);
+  const suffixBytes = Math.floor(available / 2);
+  const prefix = source.subarray(0, prefixBytes).toString("utf8").replace(/\uFFFD$/u, "");
+  const suffix = source.subarray(source.length - suffixBytes).toString("utf8").replace(/^\uFFFD/u, "");
+  const bounded = `${prefix}${marker}${suffix}`;
+  return Buffer.byteLength(bounded, "utf8") <= maxBytes ? bounded : Buffer.from(bounded, "utf8").subarray(0, maxBytes).toString("utf8").replace(/\uFFFD$/u, "");
+}
+
 export function transitionLean(state, next, event = {}) {
   if (!leanTransitions[state.lifecycle]?.includes(next)) throw new Error(`Invalid Lean lifecycle transition: ${state.lifecycle} -> ${next}`);
   return appendEvent({ ...state, lifecycle: next, gate: null, current_blocker: null }, { type: "LIFECYCLE_TRANSITION", from: state.lifecycle, to: next, ...event });
@@ -101,23 +118,20 @@ export function reusableEvidence(evidence, binding) {
   return Boolean(evidence?.result && evidence.key === evidenceKey(binding));
 }
 
+import { collectPreflightBlockers } from "./preflight.mjs";
+
 export function routeReviewer() {
-  return "codex";
+  return "grok";
 }
 
-export function routeReviewerForRisk(taskRisk = "R2", { normal = "codex", escalation = "grok" } = {}) {
+export function routeReviewerForRisk(taskRisk = "R2", { normal = "grok", escalation = "qwen" } = {}) {
   return taskRisk === "R3" ? escalation : normal;
 }
 
 export function providerPreflight({ route, authenticated, budgetRemaining, worktreeReady, dependenciesReady, servicesReady, reusable = false }) {
-  const failures = [];
-  if (!route) failures.push("provider route missing");
-  if (!authenticated) failures.push("provider authentication unavailable");
-  if (!(budgetRemaining > 0)) failures.push("provider budget exhausted");
-  if (!worktreeReady) failures.push("isolated worktree unavailable");
-  if (!dependenciesReady) failures.push("dependencies unavailable");
-  if (!servicesReady) failures.push("required services unavailable");
-  return { ok: reusable || failures.length === 0, dispatch: !reusable && failures.length === 0, reusable, failures };
+  const result = collectPreflightBlockers({ route, authenticated, budgetRemaining, worktreeReady, dependenciesReady, servicesReady, runtimeQualification: { runtime_qualification_result: "PASS" } });
+  const failures = result.blockers.map((blocker) => blocker.message);
+  return { ok: reusable || result.ok, dispatch: !reusable && result.ok, reusable, failures, blockers: result.blockers };
 }
 
 export function recordProviderCall(state, event) {
