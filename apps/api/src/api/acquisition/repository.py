@@ -88,6 +88,8 @@ class AcquisitionRepository:
                 CAST(:job_id AS uuid) IS NULL
                 OR EXISTS (
                   SELECT 1 FROM acquisition_job_events event
+                  JOIN acquisition_jobs job
+                    ON job.id=event.job_id AND job.source_id=i.source_id
                   WHERE event.job_id=CAST(:job_id AS uuid)
                     AND event.event_type IN ('item.accepted','item.unchanged')
                     AND event.payload->>'external_id'=i.external_id

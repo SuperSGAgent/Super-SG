@@ -223,6 +223,7 @@ def test_job_result_projection_includes_accepted_and_unchanged_items() -> None:
 
     query = session.statements[0]
     assert "acquisition_job_events" in query
+    assert "job.source_id=i.source_id" in query
     assert "item.accepted" in query
     assert "item.unchanged" in query
     assert session.parameters[0]["job_id"] == "job-1"
