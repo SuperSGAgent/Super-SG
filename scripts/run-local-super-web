@@ -1,0 +1,40 @@
+#!/bin/zsh
+set -eu
+
+project_root="/Users/rookie/Projects/super-sg-agent"
+set -a
+source "$project_root/apps/api/.env"
+set +a
+
+token="$("$project_root/apps/api/.venv/bin/python" - <<'PY'
+import os
+import time
+import uuid
+
+import jwt
+
+now = int(time.time())
+print(jwt.encode({
+    "sub": "local-admin-uat",
+    "iss": os.environ["JWT_TRUSTED_ISSUER"],
+    "aud": os.environ["JWT_TRUSTED_AUDIENCE"],
+    "iat": now,
+    "exp": now + 604800,
+    "jti": str(uuid.uuid4()),
+    "permissions": [
+        "listing:acquire",
+        "listing:review",
+        "listing:search",
+        "listing:intake",
+        "listing:screening",
+        "shortlist:write",
+    ],
+}, os.environ["JWT_VERIFICATION_KEY"], algorithm=os.environ.get("JWT_SIGNATURE_ALGORITHM", "HS256")))
+PY
+)"
+
+export NEXT_PUBLIC_API_TOKEN="$token"
+export NEXT_PUBLIC_API_BASE_URL="http://127.0.0.1:8000"
+
+cd "$project_root/apps/web"
+exec npm run dev -- --hostname 127.0.0.1 --port 3000
