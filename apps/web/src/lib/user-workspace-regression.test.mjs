@@ -5,10 +5,11 @@ import test from "node:test";
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
 test("Super is the single entry point for finding and listing a home", () => {
-  const home = read("../app/page.tsx");
+  const config = read("../../next.config.ts");
   const shell = read("../components/app-shell.tsx");
   const concierge = read("../components/super-concierge.tsx");
-  assert.match(home, /redirect\("\/rentals"\)/);
+  assert.match(config, /"\/rentals\/list-property"/);
+  assert.match(config, /destination: "\/rentals"/);
   assert.match(concierge, /find_home/);
   assert.match(concierge, /list_property/);
   assert.doesNotMatch(shell, /label: "List a property"/);
