@@ -7,7 +7,7 @@ import { decideReviewItems, listReviewItems, type ReviewDecisionResult, type Rev
 
 function value(value: unknown) { return value === null || value === undefined ? "—" : typeof value === "object" ? JSON.stringify(value) : String(value); }
 
-export function AcquisitionReview({ onError, refreshKey = 0 }: { onError: (message: string | null) => void; refreshKey?: number }) {
+export function AcquisitionReview({ onError, refreshKey = 0, jobId = null, onClearJob }: { onError: (message: string | null) => void; refreshKey?: number; jobId?: string | null; onClearJob?: () => void }) {
   const [items, setItems] = useState<ReviewItem[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [detail, setDetail] = useState<ReviewItem | null>(null);
@@ -16,9 +16,14 @@ export function AcquisitionReview({ onError, refreshKey = 0 }: { onError: (messa
   const [results, setResults] = useState<ReviewDecisionResult[]>([]);
   const [pending, setPending] = useState(false);
   const load = useCallback(async () => {
-    try { setItems(await listReviewItems()); setError(null); }
+    try {
+      const next = await listReviewItems(jobId ? { jobId } : { status: "pending_review" });
+      setItems(next);
+      setSelected((current) => new Set(next.filter((item) => item.reviewStatus === "pending_review" && current.has(item.id)).map((item) => item.id)));
+      setError(null);
+    }
     catch (cause) { const message = cause instanceof Error ? cause.message : "Review queue could not be loaded."; setError(message); onError(message); }
-  }, [onError]);
+  }, [jobId, onError]);
   useEffect(() => {
     const initial = window.setTimeout(() => void load(), 0);
     const timer = window.setInterval(() => void load(), 3000);
@@ -37,7 +42,7 @@ export function AcquisitionReview({ onError, refreshKey = 0 }: { onError: (messa
   }
 
   return <section aria-labelledby="review-heading" className="space-y-4">
-    <div className="flex items-end justify-between gap-3"><div><h2 id="review-heading" className="text-xl font-semibold">Pending review</h2><p className="text-sm text-muted-foreground">New results refresh every three seconds. Approval is the only action that promotes a staged record to core listings.</p></div><Button variant="outline" onClick={() => void load()}>Refresh now</Button></div>
+    <div className="flex items-end justify-between gap-3"><div><h2 id="review-heading" className="text-xl font-semibold">{jobId ? "Job results" : "Pending review"}</h2><p className="text-sm text-muted-foreground">{jobId ? <>Showing every listing processed by job <span className="font-mono">{jobId}</span>, including unchanged or already approved records.</> : "New results refresh every three seconds. Approval is the only action that promotes a staged record to core listings."}</p></div><div className="flex gap-2">{jobId && <Button variant="ghost" onClick={onClearJob}>Show pending only</Button>}<Button variant="outline" onClick={() => void load()}>Refresh now</Button></div></div>
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     <div className="flex flex-wrap items-end gap-2 rounded-lg border p-3">
       <label className="flex min-w-64 flex-1 flex-col gap-1 text-sm">Rejection reason<input className="rounded-md border bg-background px-3 py-2" value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Required when rejecting" /></label>
@@ -45,8 +50,8 @@ export function AcquisitionReview({ onError, refreshKey = 0 }: { onError: (messa
       <Button variant="destructive" disabled={pending || selected.size === 0 || !reason.trim()} onClick={() => decide("reject")}>Reject selected</Button>
     </div>
     {results.length > 0 && <div role="status" className="rounded-lg border p-3 text-sm"><p className="font-medium">Review results</p><ul>{results.map((result) => <li key={result.itemId}>{result.itemId}: {result.error ?? result.status}{result.promotionListingId ? ` → listing ${result.promotionListingId}` : ""}</li>)}</ul></div>}
-    {!error && items.length === 0 && <p>No records are awaiting review.</p>}
-    <div className="grid gap-4 lg:grid-cols-2"><div className="space-y-3">{items.map((item) => <Card key={item.id}><CardHeader><CardTitle className="text-base"><label className="flex items-start gap-3"><input type="checkbox" checked={selected.has(item.id)} onChange={() => toggle(item.id)} aria-label={`Select ${String(item.parsedPayload.title ?? item.externalId)}`} /><span>{String(item.parsedPayload.title ?? `Source item ${item.externalId}`)}</span></label></CardTitle></CardHeader><CardContent className="space-y-2 text-sm"><p>Source {item.sourceId} · observed {new Date(item.observedAt).toLocaleString()}</p><p>{item.materialDiff.length} material changes · {item.media.length} staged images · {item.duplicateHints.length} duplicate hints</p>{item.reviewReason && <p>Review reason: {item.reviewReason}</p>}<Button variant="outline" onClick={() => inspect(item.id)}>Review evidence</Button></CardContent></Card>)}</div>
+    {!error && items.length === 0 && <p>{jobId ? "This job did not process any listing records." : "No records are awaiting review."}</p>}
+    <div className="grid gap-4 lg:grid-cols-2"><div className="space-y-3">{items.map((item) => <Card key={item.id}><CardHeader><CardTitle className="text-base"><label className="flex items-start gap-3"><input type="checkbox" disabled={item.reviewStatus !== "pending_review"} checked={selected.has(item.id)} onChange={() => toggle(item.id)} aria-label={`Select ${String(item.parsedPayload.title ?? item.externalId)}`} /><span>{String(item.parsedPayload.title ?? `Source item ${item.externalId}`)}</span></label></CardTitle></CardHeader><CardContent className="space-y-2 text-sm"><p>Source {item.sourceId} · observed {new Date(item.observedAt).toLocaleString()}</p><p><span className="rounded-full border px-2 py-0.5 font-medium">{item.reviewStatus.replace("_", " ")}</span> · {item.materialDiff.length} material changes · {item.media.length} staged images · {item.duplicateHints.length} duplicate hints</p>{item.reviewReason && <p>Review reason: {item.reviewReason}</p>}<Button variant="outline" onClick={() => inspect(item.id)}>Review evidence</Button></CardContent></Card>)}</div>
       {detail && <ReviewDetail item={detail} onClose={() => setDetail(null)} />}
     </div>
   </section>;

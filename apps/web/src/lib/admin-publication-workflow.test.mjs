@@ -29,4 +29,17 @@ test("jobs and review results refresh without losing tasks after navigation", ()
   assert.match(jobs, /setInterval\(\(\) => void load\(\), 2000\)/);
   assert.match(jobs, /Recent jobs are restored/);
   assert.match(review, /setInterval\(\(\) => void load\(\), 3000\)/);
+  assert.match(jobs, /View results/);
+  assert.match(review, /jobId \? \{ jobId \}/);
+  assert.match(review, /including unchanged or already approved records/);
+});
+
+test("administrators can switch server-side LLM profiles without browser secrets", () => {
+  const workspace = read("../components/admin/acquisition/acquisition-workspace.tsx");
+  const profiles = read("../components/admin/acquisition/admin-llm-profiles.tsx");
+  const api = read("admin-llm-api.ts");
+  assert.match(workspace, /AI models/);
+  assert.match(profiles, /OpenAI, Grok, compatible APIs, or a local model/);
+  assert.match(api, /api_key_env/);
+  assert.doesNotMatch(api, /api_key:/);
 });

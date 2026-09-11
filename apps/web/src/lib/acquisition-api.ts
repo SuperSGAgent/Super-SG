@@ -53,7 +53,12 @@ export async function createAcquisitionJob(input: CreateJobInput): Promise<Acqui
 export async function getAcquisitionJob(jobId: string): Promise<AcquisitionJob> { return request(`/jobs/${encodeURIComponent(jobId)}`); }
 export async function listAcquisitionJobs(limit = 50): Promise<AcquisitionJob[]> { return request(`/jobs?limit=${limit}`); }
 export async function controlAcquisitionJob(jobId: string, action: JobControlAction): Promise<void> { await request(`/jobs/${encodeURIComponent(jobId)}/control`, { method: "POST", body: JSON.stringify({ action }) }); }
-export async function listReviewItems(status: ReviewStatus = "pending_review"): Promise<ReviewItem[]> { return (await request<ReviewItem[]>(`/items?review_status=${encodeURIComponent(status)}`)).map(normalizeReviewItem); }
+export async function listReviewItems(options: { status?: ReviewStatus; jobId?: string } = { status: "pending_review" }): Promise<ReviewItem[]> {
+  const query = new URLSearchParams();
+  if (options.status) query.set("review_status", options.status);
+  if (options.jobId) query.set("job_id", options.jobId);
+  return (await request<ReviewItem[]>(`/items?${query.toString()}`)).map(normalizeReviewItem);
+}
 export async function decideReviewItem(item: ReviewItem, decision: "approve" | "reject", reason?: string): Promise<ReviewDecisionResult> { return request(`/items/${encodeURIComponent(item.id)}/${decision}`, { method: "POST", body: JSON.stringify(decision === "reject" ? { revision_id: item.latestRevisionId, reason: reason ?? "" } : { revision_id: item.latestRevisionId }) }); }
 export async function decideReviewItems(items: ReviewItem[], decision: "approve" | "reject", reason?: string): Promise<ReviewDecisionResult[]> {
   if (items.length === 0) return [];

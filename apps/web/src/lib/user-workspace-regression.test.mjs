@@ -4,12 +4,15 @@ import test from "node:test";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
 
-test("home exposes both completed user journeys", () => {
+test("Super is the single entry point for finding and listing a home", () => {
   const home = read("../app/page.tsx");
-  assert.match(home, /href: "\/rentals"/);
-  assert.match(home, /href: "\/rentals\/browse"/);
-  assert.match(home, /href: "\/rentals\/list-property"/);
-  assert.doesNotMatch(home, /demo-only|Coming later|Foundation preview/);
+  const shell = read("../components/app-shell.tsx");
+  const concierge = read("../components/super-concierge.tsx");
+  assert.match(home, /redirect\("\/rentals"\)/);
+  assert.match(concierge, /find_home/);
+  assert.match(concierge, /list_property/);
+  assert.doesNotMatch(shell, /label: "List a property"/);
+  assert.doesNotMatch(shell, /label: "Settings"/);
 });
 
 test("rental browsing and matching remain connected to backend search", () => {

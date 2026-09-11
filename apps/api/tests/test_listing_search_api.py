@@ -23,6 +23,10 @@ def test_lavender_and_penhas_combined_location_resolves_to_searchable_terms() ->
     )
 
 
+def test_toa_payoh_natural_language_resolves_to_bilingual_address_terms() -> None:
+    assert _location_terms(("大巴窑区域",)) == ("Toa Payoh", "大巴窑")
+
+
 @pytest.fixture(autouse=True)
 def configured_auth(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "JWT_TRUSTED_ISSUER", ISSUER)

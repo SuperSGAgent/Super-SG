@@ -27,6 +27,8 @@ LOCATION_ALIASES = {
     "lavender": ("Lavender", "Penhas"),
     "18 penhas": ("18 Penhas", "Penhas"),
     "orchard": ("Orchard", "Tanglin", "River Valley"),
+    "toa payoh": ("Toa Payoh", "大巴窑"),
+    "大巴窑": ("Toa Payoh", "大巴窑"),
 }
 
 

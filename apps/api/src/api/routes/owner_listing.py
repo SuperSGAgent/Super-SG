@@ -29,6 +29,7 @@ from api.persistence.models import (
 )
 from api.persistence.session import SessionFactory
 from api.security.auth import AuthenticatedPrincipal, authorize_listing_search
+from api.services.llm_profiles import resolve_active_llm_profile
 
 router = APIRouter(prefix="/api/v1", tags=["owner-listing"])
 ALLOWED_MEDIA = {
@@ -160,12 +161,11 @@ def super_intent(
     request: SuperIntentRequest,
     _principal: Annotated[AuthenticatedPrincipal, Depends(authorize_listing_search)],
 ) -> SuperIntentResponse:
-    key_name = settings.LLM_API_KEY_ENV.strip()
-    api_key = (
-        (getattr(settings, key_name, "") or os.getenv(key_name)) if key_name else ""
-    )
+    profile = resolve_active_llm_profile()
+    if not profile.base_url or (profile.api_key_env and not profile.api_key):
+        raise HTTPException(status_code=503, detail={"code": "LLM.NOT_CONFIGURED"})
     payload = {
-        "model": settings.LLM_MODEL,
+        "model": profile.model,
         "messages": [
             {
                 "role": "system",
@@ -179,10 +179,10 @@ def super_intent(
     }
     try:
         upstream = UrlRequest(
-            f"{settings.LLM_API_BASE_URL.rstrip('/')}/chat/completions",
+            f"{profile.base_url}/chat/completions",
             data=json.dumps(payload).encode(),
             headers={
-                "Authorization": f"Bearer {api_key}",
+                **({"Authorization": f"Bearer {profile.api_key}"} if profile.api_key else {}),
                 "Content-Type": "application/json",
             },
             method="POST",
@@ -190,7 +190,7 @@ def super_intent(
         with urlopen(upstream, timeout=settings.LLM_TIMEOUT_SECONDS) as response:
             content = json.load(response)["choices"][0]["message"]["content"]
         return SuperIntentResponse.model_validate(
-            {**json.loads(content), "model": settings.LLM_MODEL}
+            {**json.loads(content), "model": profile.model}
         )
     except (
         HTTPError,
@@ -211,12 +211,11 @@ def owner_chat(
     request: OwnerChatRequest,
     _principal: Annotated[AuthenticatedPrincipal, Depends(authorize_listing_search)],
 ) -> OwnerChatResponse:
-    key_name = settings.LLM_API_KEY_ENV.strip()
-    api_key = (
-        (getattr(settings, key_name, "") or os.getenv(key_name)) if key_name else ""
-    )
+    profile = resolve_active_llm_profile()
+    if not profile.base_url or (profile.api_key_env and not profile.api_key):
+        raise HTTPException(status_code=503, detail={"code": "LLM.NOT_CONFIGURED"})
     payload = {
-        "model": settings.LLM_MODEL,
+        "model": profile.model,
         "messages": [{"role": "system", "content": OWNER_PROMPT}]
         + [item.model_dump() for item in request.messages],
         "temperature": 0.2,
@@ -225,10 +224,10 @@ def owner_chat(
     }
     try:
         upstream = UrlRequest(
-            f"{settings.LLM_API_BASE_URL.rstrip('/')}/chat/completions",
+            f"{profile.base_url}/chat/completions",
             data=json.dumps(payload).encode(),
             headers={
-                "Authorization": f"Bearer {api_key}",
+                **({"Authorization": f"Bearer {profile.api_key}"} if profile.api_key else {}),
                 "Content-Type": "application/json",
             },
             method="POST",
@@ -236,7 +235,7 @@ def owner_chat(
         with urlopen(upstream, timeout=settings.LLM_TIMEOUT_SECONDS) as response:
             content = json.load(response)["choices"][0]["message"]["content"]
         return OwnerChatResponse.model_validate(
-            {**json.loads(content), "model": settings.LLM_MODEL}
+            {**json.loads(content), "model": profile.model}
         )
     except (
         HTTPError,

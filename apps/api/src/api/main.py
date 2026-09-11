@@ -8,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 
 from api.acquisition.routes import router as acquisition_router
 from api.config import settings
+from api.routes.admin_llm import router as admin_llm_router
 from api.routes.listing_conversation import router as listing_conversation_router
 from api.routes.listing_intake import router as listing_intake_router
 from api.routes.listing_screening import router as listing_screening_router
@@ -16,6 +17,7 @@ from api.routes.owner_listing import router as owner_listing_router
 from api.routes.rental_chat import router as rental_chat_router
 from api.routes.shortlist import router as shortlist_router
 from api.routes.speech import router as speech_router
+from api.routes.user_tasks import router as user_tasks_router
 
 app = FastAPI(title="Super SG Agent API", version="0.1.0")
 
@@ -35,7 +37,9 @@ app.include_router(rental_chat_router)
 app.include_router(shortlist_router)
 app.include_router(listing_conversation_router)
 app.include_router(speech_router)
+app.include_router(user_tasks_router)
 app.include_router(acquisition_router)
+app.include_router(admin_llm_router)
 Path(settings.MEDIA_ROOT).mkdir(parents=True, exist_ok=True)
 app.mount("/media", StaticFiles(directory=settings.MEDIA_ROOT), name="media")
 

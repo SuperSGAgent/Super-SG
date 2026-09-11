@@ -5,6 +5,7 @@ from typing import Any
 
 from sqlalchemy import (
     CHAR,
+    Boolean,
     CheckConstraint,
     Date,
     DateTime,
@@ -315,4 +316,63 @@ class Shortlist(TimestampMixin, Base):
     listing: Mapped[Listing | None] = relationship(
         primaryjoin=lambda: foreign(Shortlist.listing_id) == Listing.id,
         viewonly=True,
+    )
+
+
+class LLMProviderConfig(TimestampMixin, Base):
+    __tablename__ = "llm_provider_configs"
+    __table_args__ = (
+        CheckConstraint(
+            "provider_type IN ('openai','grok','openai_compatible','local')",
+            name="llm_provider_type_allowed",
+        ),
+        Index(
+            "uq_llm_provider_one_active",
+            "is_active",
+            unique=True,
+            postgresql_where=text("is_active"),
+        ),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    name: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    provider_type: Mapped[str] = mapped_column(Text, nullable=False)
+    base_url: Mapped[str] = mapped_column(Text, nullable=False)
+    model: Mapped[str] = mapped_column(Text, nullable=False)
+    api_key_env: Mapped[str | None] = mapped_column(Text)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_by: Mapped[str] = mapped_column(Text, nullable=False)
+    updated_by: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class UserTask(TimestampMixin, Base):
+    __tablename__ = "user_tasks"
+    __table_args__ = (
+        CheckConstraint(
+            "task_type IN ('find_home','list_property')", name="ck_user_tasks_type"
+        ),
+        CheckConstraint(
+            "status IN ('active','completed','archived')", name="ck_user_tasks_status"
+        ),
+        CheckConstraint("revision >= 1", name="ck_user_tasks_revision"),
+        Index("ix_user_tasks_user_activity", "user_id", "last_activity_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    user_id: Mapped[str] = mapped_column(Text, nullable=False)
+    task_type: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="active")
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    state: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    last_activity_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
     )
