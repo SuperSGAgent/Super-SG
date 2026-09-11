@@ -121,10 +121,10 @@ export function reusableEvidence(evidence, binding) {
 import { collectPreflightBlockers } from "./preflight.mjs";
 
 export function routeReviewer() {
-  return "grok";
+  return "codex";
 }
 
-export function routeReviewerForRisk(taskRisk = "R2", { normal = "grok", escalation = "qwen" } = {}) {
+export function routeReviewerForRisk(taskRisk = "R2", { normal = "codex", escalation = "qwen" } = {}) {
   return taskRisk === "R3" ? escalation : normal;
 }
 
