@@ -13,23 +13,51 @@ from api.persistence.session import SessionFactory
 def run_once() -> bool:
     with SessionFactory.begin() as session:
         repository = AcquisitionRepository(session)
-        job = repository.claim_job(worker_id=settings.ACQUISITION_WORKER_ID, lease_seconds=settings.ACQUISITION_LEASE_SECONDS)
+        enqueue_due = getattr(repository, "enqueue_due_scheduled_jobs", None)
+        if enqueue_due is not None:
+            enqueue_due()
+        job = repository.claim_job(
+            worker_id=settings.ACQUISITION_WORKER_ID,
+            lease_seconds=settings.ACQUISITION_LEASE_SECONDS,
+        )
     if job is None:
         return False
     with SessionFactory() as session:
         repository = AcquisitionRepository(session)
-        runner = AcquisitionRunner(repository, ShichengzufangAdapter(), HttpExecutor(), SupabaseObjectStorage(settings.ACQUISITION_STORAGE_URL, settings.ACQUISITION_STORAGE_SERVICE_KEY), bucket=settings.ACQUISITION_STAGING_BUCKET, lease_seconds=settings.ACQUISITION_LEASE_SECONDS)
+        runner = AcquisitionRunner(
+            repository,
+            ShichengzufangAdapter(),
+            HttpExecutor(),
+            SupabaseObjectStorage(
+                settings.ACQUISITION_STORAGE_URL,
+                settings.ACQUISITION_STORAGE_SERVICE_KEY,
+            ),
+            bucket=settings.ACQUISITION_STAGING_BUCKET,
+            lease_seconds=settings.ACQUISITION_LEASE_SECONDS,
+        )
         try:
             runner.execute(job)
         except AcquisitionError as exc:
             repository.rollback()
-            repository.transition(job.id, job.lease_owner, failure_status(exc), code=exc.code, detail=str(exc))
+            repository.transition(
+                job.id,
+                job.lease_owner,
+                failure_status(exc),
+                code=exc.code,
+                detail=str(exc),
+            )
             repository.commit()
         # The worker boundary must persist an honest terminal state for
         # otherwise-unclassified failures before allowing another job claim.
         except Exception as exc:  # noqa: BLE001
             repository.rollback()
-            repository.transition(job.id, job.lease_owner, "failed", code="WORKER.UNEXPECTED", detail=str(exc))
+            repository.transition(
+                job.id,
+                job.lease_owner,
+                "failed",
+                code="WORKER.UNEXPECTED",
+                detail=str(exc),
+            )
             repository.commit()
         return True
 

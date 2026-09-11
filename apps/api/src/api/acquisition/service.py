@@ -5,7 +5,7 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 
 from api.acquisition.adapters.base import SiteAdapter
-from api.acquisition.domain import AcquisitionError, ClaimedJob, material_diff
+from api.acquisition.domain import AcquisitionError, ClaimedJob, JobMode, material_diff
 from api.acquisition.executors import Executor
 from api.acquisition.repository import AcquisitionRepository
 from api.acquisition.storage import ObjectStorage
@@ -36,7 +36,17 @@ def acquisition_listing_type(payload: dict[str, object]) -> str:
 
 
 class AcquisitionRunner:
-    def __init__(self, repository: AcquisitionRepository, adapter: SiteAdapter, executor: Executor, storage: ObjectStorage, *, bucket: str, lease_seconds: int, sleep: Callable[[float], None] = time.sleep) -> None:
+    def __init__(
+        self,
+        repository: AcquisitionRepository,
+        adapter: SiteAdapter,
+        executor: Executor,
+        storage: ObjectStorage,
+        *,
+        bucket: str,
+        lease_seconds: int,
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
         self.repository = repository
         self.adapter = adapter
         self.executor = executor
@@ -52,8 +62,16 @@ class AcquisitionRunner:
         page_url = checkpoint.get("next_page_url") or job.snapshot.start_url
         page_count = int(checkpoint.get("page_count", 0))
         item_count = int(checkpoint.get("item_count", 0))
+        filtered_out_count = int(checkpoint.get("filtered_out_count", 0))
+        missing_published_at_count = int(
+            checkpoint.get("missing_published_at_count", 0)
+        )
         page_fully_processed = False
-        while page_url and page_count < job.parameters.page_limit and item_count < job.parameters.item_limit:
+        while (
+            page_url
+            and page_count < job.parameters.page_limit
+            and item_count < job.parameters.item_limit
+        ):
             page = self.executor.fetch(self.adapter.validate_url(page_url))
             discovery = self.adapter.discover(page.text, page_url)
             page_count += 1
@@ -69,6 +87,21 @@ class AcquisitionRunner:
                 raw_hash = hashlib.sha256(response.content).hexdigest()
                 raw = self.storage.put(bucket=self.bucket, path=f"raw/{raw_hash}.html", content=response.content, content_type="text/html")
                 detail = self.adapter.extract(response.text, detail_url)
+                if detail.source_published_at is None:
+                    missing_published_at_count += 1
+                elif job.parameters.mode == JobMode.INCREMENTAL and (
+                    (job.parameters.published_from is not None and detail.source_published_at < job.parameters.published_from)
+                    or (job.parameters.published_to is not None and detail.source_published_at >= job.parameters.published_to)
+                ):
+                    processed.add(detail_url)
+                    filtered_out_count += 1
+                    checkpoint = {"processed_urls": sorted(processed), "page_count": page_count, "item_count": item_count, "filtered_out_count": filtered_out_count, "missing_published_at_count": missing_published_at_count, "next_page_url": page_url}
+                    if not self.repository.heartbeat(job.id, job.lease_owner, self.lease_seconds, checkpoint):
+                        self.repository.rollback()
+                        raise AcquisitionError("WORKER.LEASE_EXPIRED", "job lease expired")
+                    self.repository.add_event(job.id, "item.outside_publication_window", {"external_id": detail.external_id, "source_url": detail_url, "source_published_at": detail.source_published_at.isoformat()})
+                    self.repository.commit()
+                    continue
                 payload = detail.model_dump(mode="json", exclude={"contact", "images"})
                 diff = material_diff(self.repository.latest_payload(job.source_id, detail.external_id), payload)
                 stored_media = []
@@ -84,7 +117,7 @@ class AcquisitionRunner:
                 _, created = self.repository.accept_revision(job_id=job.id, source_id=job.source_id, external_id=detail.external_id, source_url=detail_url, observed_at=datetime.now(UTC), raw=raw, parser_version=self.adapter.parser_version, parsed_payload=payload, diff=diff, media=stored_media, contact_payload=detail.contact.model_dump(mode="json"))
                 processed.add(detail_url)
                 item_count += 1
-                checkpoint = {"processed_urls": sorted(processed), "page_count": page_count, "item_count": item_count, "next_page_url": page_url}
+                checkpoint = {"processed_urls": sorted(processed), "page_count": page_count, "item_count": item_count, "filtered_out_count": filtered_out_count, "missing_published_at_count": missing_published_at_count, "next_page_url": page_url}
                 if not self.repository.heartbeat(job.id, job.lease_owner, self.lease_seconds, checkpoint):
                     self.repository.rollback()
                     raise AcquisitionError("WORKER.LEASE_EXPIRED", "job lease expired")
@@ -99,6 +132,8 @@ class AcquisitionRunner:
             "processed_urls": sorted(processed),
             "page_count": page_count,
             "item_count": item_count,
+            "filtered_out_count": filtered_out_count,
+            "missing_published_at_count": missing_published_at_count,
             "next_page_url": page_url,
             "coverage_complete": coverage_complete,
             "coverage_termination": "source_exhausted" if coverage_complete else "bounded_or_partial",
@@ -111,7 +146,11 @@ class AcquisitionRunner:
 
 
 def failure_status(error: AcquisitionError) -> str:
-    if error.code in {"TRANSPORT.AUTH_OR_VERIFICATION", "ADAPTER.REQUIRED_FIELD_MISSING", "WORKER.LEASE_EXPIRED"}:
+    if error.code in {
+        "TRANSPORT.AUTH_OR_VERIFICATION",
+        "ADAPTER.REQUIRED_FIELD_MISSING",
+        "WORKER.LEASE_EXPIRED",
+    }:
         return "paused"
     return "retryable" if error.retryable else "failed"
 
@@ -119,7 +158,13 @@ def failure_status(error: AcquisitionError) -> str:
 class PromotionService:
     """The sole reviewed boundary from isolated acquisition data to core listings."""
 
-    def __init__(self, repository: AcquisitionRepository, storage: ObjectStorage | None = None, *, media_bucket: str = "listing-media") -> None:
+    def __init__(
+        self,
+        repository: AcquisitionRepository,
+        storage: ObjectStorage | None = None,
+        *,
+        media_bucket: str = "listing-media",
+    ) -> None:
         self.repository = repository
         self.storage = storage
         self.media_bucket = media_bucket
@@ -129,10 +174,13 @@ class PromotionService:
     ) -> dict[str, object]:
         candidate = self.repository.review_candidate(item_id, revision_id)
         if candidate["review_reason"] == "suspected_unavailable":
+            status_changed = self.repository.mark_listing_unavailable(
+                candidate["core_listing_id"]
+            )
             result = {
                 "listing_id": candidate["core_listing_id"],
                 "suspected_unavailable": True,
-                "core_status_changed": False,
+                "core_status_changed": status_changed,
             }
             self.repository.record_promotion(
                 candidate=candidate,
@@ -146,10 +194,18 @@ class PromotionService:
                 "promotion_listing_id": candidate["core_listing_id"],
             }
         payload = candidate["parsed_payload"]
+        existing_listing_id = candidate["core_listing_id"]
+        external_listing_id = candidate["external_id"]
+        if (
+            existing_listing_id is not None
+            and candidate["core_external_id"] != external_listing_id
+        ):
+            external_listing_id = None
         request = NormalizeListingRequest(
             source_id=candidate["listing_source_id"],
             source_provenance="approved",
-            external_listing_id=candidate["external_id"],
+            external_listing_id=external_listing_id,
+            existing_listing_id=existing_listing_id,
             observed_at=candidate["observed_at"],
             fields=RawListingFields(
                 property_address=payload.get("address"),
@@ -205,13 +261,21 @@ class PromotionService:
         if self.storage is not None:
             promoted_media = []
             for item in candidate["media"]:
-                destination_path = f"listings/{normalized.identity.listing_id}/{item['sha256']}"
-                stored = self.storage.copy(
-                    source_bucket=item["bucket"], source_path=item["object_path"],
-                    destination_bucket=self.media_bucket, destination_path=destination_path,
-                    sha256=item["sha256"], byte_size=item["byte_size"], content_type=item["mime_type"],
+                destination_path = (
+                    f"listings/{normalized.identity.listing_id}/{item['sha256']}"
                 )
-                promoted_media.append({**item, "bucket": stored.bucket, "object_path": stored.path})
+                stored = self.storage.copy(
+                    source_bucket=item["bucket"],
+                    source_path=item["object_path"],
+                    destination_bucket=self.media_bucket,
+                    destination_path=destination_path,
+                    sha256=item["sha256"],
+                    byte_size=item["byte_size"],
+                    content_type=item["mime_type"],
+                )
+                promoted_media.append(
+                    {**item, "bucket": stored.bucket, "object_path": stored.path}
+                )
         media = promote_listing_media(
             self.repository.session,
             normalized.identity.listing_id,

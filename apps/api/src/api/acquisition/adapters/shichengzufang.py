@@ -1,7 +1,9 @@
 import json
 import re
+from datetime import UTC, datetime, timedelta
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, urljoin, urlparse
+from zoneinfo import ZoneInfo
 
 from api.acquisition.domain import (
     AcquisitionError,
@@ -40,7 +42,14 @@ class _Document(HTMLParser):
             chunks.append(data)
 
     def handle_endtag(self, tag: str) -> None:
-        index = next((i for i in range(len(self._stack) - 1, -1, -1) if self._stack[i][0] == tag), None)
+        index = next(
+            (
+                i
+                for i in range(len(self._stack) - 1, -1, -1)
+                if self._stack[i][0] == tag
+            ),
+            None,
+        )
         if index is None:
             return
         opened, attrs, chunks = self._stack.pop(index)
@@ -61,7 +70,13 @@ class _Document(HTMLParser):
         return [
             value
             for attrs, value in self.text_by_attr
-            if value and any(marker in set(attrs.get("class", "").split()) or attrs.get("id") == marker or attrs.get("data-field") == marker for marker in wanted)
+            if value
+            and any(
+                marker in set(attrs.get("class", "").split())
+                or attrs.get("id") == marker
+                or attrs.get("data-field") == marker
+                for marker in wanted
+            )
         ]
 
 
@@ -70,21 +85,44 @@ class ShichengzufangAdapter:
     adapter_version = "1.0.0"
     parser_version = "shichengzufang-html-v1"
     allowed_domain = "www.shichengzufang.com"
-    _listing_path = re.compile(r"/(?:((?:house|room|listing|zufang)/(?:detail/)?)([A-Za-z0-9_-]+)(?:\.html)?|([0-9]+))/?$")
+    _listing_path = re.compile(
+        r"/(?:((?:house|room|listing|zufang)/(?:detail/)?)([A-Za-z0-9_-]+)(?:\.html)?|([0-9]+))/?$"
+    )
 
     def validate_snapshot(self, snapshot: SourceSnapshot) -> None:
-        if snapshot.adapter_key != self.key or snapshot.allowed_domain != self.allowed_domain:
-            raise AcquisitionError("ADAPTER.CONFIG_INVALID", "adapter key or domain is not allowlisted")
-        if snapshot.adapter_version != self.adapter_version or snapshot.parser_version != self.parser_version:
-            raise AcquisitionError("ADAPTER.VERSION_MISMATCH", "job version does not match installed adapter")
+        if (
+            snapshot.adapter_key != self.key
+            or snapshot.allowed_domain != self.allowed_domain
+        ):
+            raise AcquisitionError(
+                "ADAPTER.CONFIG_INVALID", "adapter key or domain is not allowlisted"
+            )
+        if (
+            snapshot.adapter_version != self.adapter_version
+            or snapshot.parser_version != self.parser_version
+        ):
+            raise AcquisitionError(
+                "ADAPTER.VERSION_MISMATCH",
+                "job version does not match installed adapter",
+            )
         if snapshot.executor_mode != "http":
-            raise AcquisitionError("ADAPTER.EXECUTOR_UNSUPPORTED", "this adapter requires HTTP mode")
+            raise AcquisitionError(
+                "ADAPTER.EXECUTOR_UNSUPPORTED", "this adapter requires HTTP mode"
+            )
         self.validate_url(snapshot.start_url)
 
     def validate_url(self, url: str) -> str:
         parsed = urlparse(url)
-        if parsed.scheme != "https" or parsed.hostname != self.allowed_domain or parsed.username or parsed.password or parsed.port:
-            raise AcquisitionError("ADAPTER.URL_NOT_ALLOWED", "URL is outside the approved origin")
+        if (
+            parsed.scheme != "https"
+            or parsed.hostname != self.allowed_domain
+            or parsed.username
+            or parsed.password
+            or parsed.port
+        ):
+            raise AcquisitionError(
+                "ADAPTER.URL_NOT_ALLOWED", "URL is outside the approved origin"
+            )
         return url
 
     def discover(self, html: str, page_url: str) -> DiscoveryPage:
@@ -99,10 +137,17 @@ class ShichengzufangAdapter:
                 continue
             candidate = self.validate_url(candidate)
             rel = attrs.get("rel", "").lower()
-            label = f'{attrs.get("class", "")} {attrs.get("_parent_class", "")}'.lower()
-            if "next" in rel.split() or "next" in label.split() or attrs.get("aria-label", "").lower() == "next":
+            label = f"{attrs.get('class', '')} {attrs.get('_parent_class', '')}".lower()
+            if (
+                "next" in rel.split()
+                or "next" in label.split()
+                or attrs.get("aria-label", "").lower() == "next"
+            ):
                 next_page = candidate
-            if self._listing_path.search(urlparse(candidate).path) and candidate not in found:
+            if (
+                self._listing_path.search(urlparse(candidate).path)
+                and candidate not in found
+            ):
                 found.append(candidate)
         return DiscoveryPage(listing_urls=tuple(found), next_page_url=next_page)
 
@@ -112,16 +157,55 @@ class ShichengzufangAdapter:
         document.feed(html)
         structured = self._json_ld(document)
         external_id = self._external_id(detail_url, document, structured)
-        title = self._first(document, structured, ("listing-title", "title", "house-title", "node-view-title"), ("name", "headline"))
-        address = self._first(document, structured, ("listing-address", "address", "house-address"), ("address",), required=False) or self._labeled(document, "地址", "地铁")
+        title = self._first(
+            document,
+            structured,
+            ("listing-title", "title", "house-title", "node-view-title"),
+            ("name", "headline"),
+        )
+        address = self._first(
+            document,
+            structured,
+            ("listing-address", "address", "house-address"),
+            ("address",),
+            required=False,
+        ) or self._labeled(document, "地址", "地铁")
         if not external_id or not title or not address:
-            raise AcquisitionError("ADAPTER.REQUIRED_FIELD_MISSING", "required identity selector missing")
-        description = self._first(document, structured, ("listing-description", "description", "house-description"), ("description",), required=False)
-        price_text = self._first(document, structured, ("listing-price", "price", "rent", "price-value"), ("price",), required=False)
-        bedrooms_text = self._first(document, structured, ("bedrooms", "bedroom"), ("numberOfRooms",), required=False)
+            raise AcquisitionError(
+                "ADAPTER.REQUIRED_FIELD_MISSING", "required identity selector missing"
+            )
+        description = self._first(
+            document,
+            structured,
+            ("listing-description", "description", "house-description"),
+            ("description",),
+            required=False,
+        )
+        price_text = self._first(
+            document,
+            structured,
+            ("listing-price", "price", "rent", "price-value"),
+            ("price",),
+            required=False,
+        )
+        bedrooms_text = self._first(
+            document,
+            structured,
+            ("bedrooms", "bedroom"),
+            ("numberOfRooms",),
+            required=False,
+        )
         images = self._images(document, structured, detail_url)
-        phone = self._first(document, {}, ("contact-phone", "phone", "mobile"), (), required=False) or self._whatsapp_phone(document)
-        name = self._first(document, {}, ("contact-name", "agent-name", "landlord-name"), (), required=False)
+        phone = self._first(
+            document, {}, ("contact-phone", "phone", "mobile"), (), required=False
+        ) or self._whatsapp_phone(document)
+        name = self._first(
+            document,
+            {},
+            ("contact-name", "agent-name", "landlord-name"),
+            (),
+            required=False,
+        )
         wechat = self._contact_attribute(document, "wechat")
         return ListingDetail(
             external_id=external_id,
@@ -129,11 +213,29 @@ class ShichengzufangAdapter:
             title=title,
             address=address,
             asking_rent=self._number(price_text),
-            bedrooms=int(self._number(bedrooms_text)) if self._number(bedrooms_text) is not None else None,
+            bedrooms=int(self._number(bedrooms_text))
+            if self._number(bedrooms_text) is not None
+            else None,
             description=description,
+            source_published_at=self._timestamp(
+                document,
+                structured,
+                ("datePublished", "uploadDate"),
+                ("published-at", "publish-time", "created"),
+            ),
+            source_updated_at=self._timestamp(
+                document,
+                structured,
+                ("dateModified",),
+                ("updated-at", "update-time", "modified"),
+            ),
             images=images,
             contact=ContactData(name=name, phone=phone, whatsapp=phone, wechat=wechat),
-            evidence={"title": title, "address": address, **({"asking_rent": price_text} if price_text else {})},
+            evidence={
+                "title": title,
+                "address": address,
+                **({"asking_rent": price_text} if price_text else {}),
+            },
         )
 
     @staticmethod
@@ -143,19 +245,25 @@ class ShichengzufangAdapter:
                 try:
                     value = json.loads(body)
                     if isinstance(value, list):
-                        value = next((item for item in value if isinstance(item, dict)), {})
+                        value = next(
+                            (item for item in value if isinstance(item, dict)), {}
+                        )
                     if isinstance(value, dict):
                         return value
                 except json.JSONDecodeError:
                     continue
         return {}
 
-    def _external_id(self, url: str, document: _Document, structured: dict[str, object]) -> str | None:
+    def _external_id(
+        self, url: str, document: _Document, structured: dict[str, object]
+    ) -> str | None:
         value = structured.get("sku") or structured.get("productID")
         if value:
             return str(value).strip()
         for meta in document.meta:
-            if meta.get("name") in {"listing-id", "external-id"} and meta.get("content"):
+            if meta.get("name") in {"listing-id", "external-id"} and meta.get(
+                "content"
+            ):
                 return meta["content"].strip()
         match = self._listing_path.search(urlparse(url).path)
         if match:
@@ -164,7 +272,14 @@ class ShichengzufangAdapter:
         return (query.get("id") or [None])[0]
 
     @staticmethod
-    def _first(document: _Document, structured: dict[str, object], markers: tuple[str, ...], keys: tuple[str, ...], *, required: bool = True) -> str | None:
+    def _first(
+        document: _Document,
+        structured: dict[str, object],
+        markers: tuple[str, ...],
+        keys: tuple[str, ...],
+        *,
+        required: bool = True,
+    ) -> str | None:
         texts = document.texts(*markers)
         if texts:
             return texts[0]
@@ -176,16 +291,26 @@ class ShichengzufangAdapter:
                 return str(value).strip()
         return None
 
-    def _images(self, document: _Document, structured: dict[str, object], page_url: str) -> tuple[ImageReference, ...]:
+    def _images(
+        self, document: _Document, structured: dict[str, object], page_url: str
+    ) -> tuple[ImageReference, ...]:
         candidates: list[str] = []
         value = structured.get("image")
         if isinstance(value, str):
             candidates.append(value)
         elif isinstance(value, list):
             candidates.extend(str(item) for item in value)
-        gallery = [image for image in document.images if "node-lightgallery" in image.get("_ancestor_classes", "")]
+        gallery = [
+            image
+            for image in document.images
+            if "node-lightgallery" in image.get("_ancestor_classes", "")
+        ]
         page_images = gallery or document.images
-        candidates.extend(image.get("data-src") or image.get("src", "") for image in page_images if image.get("data-src") or image.get("src"))
+        candidates.extend(
+            image.get("data-src") or image.get("src", "")
+            for image in page_images
+            if image.get("data-src") or image.get("src")
+        )
         result: list[ImageReference] = []
         for candidate in candidates:
             url = urljoin(page_url, candidate)
@@ -215,7 +340,9 @@ class ShichengzufangAdapter:
     @staticmethod
     def _contact_attribute(document: _Document, marker: str) -> str | None:
         for attrs, _ in document.text_by_attr:
-            if marker in attrs.get("class", "").lower() and attrs.get("data-clipboard-text"):
+            if marker in attrs.get("class", "").lower() and attrs.get(
+                "data-clipboard-text"
+            ):
                 return attrs["data-clipboard-text"].strip() or None
         return None
 
@@ -225,3 +352,45 @@ class ShichengzufangAdapter:
             return None
         match = re.search(r"\d[\d,]*(?:\.\d+)?", value)
         return None if match is None else match.group(0).replace(",", "")
+
+    @staticmethod
+    def _timestamp(
+        document: _Document,
+        structured: dict[str, object],
+        keys: tuple[str, ...],
+        markers: tuple[str, ...],
+    ) -> datetime | None:
+        candidates = [structured.get(key) for key in keys]
+        candidates.extend(document.texts(*markers))
+        candidates.append(ShichengzufangAdapter._labeled(document, "日期"))
+        for candidate in candidates:
+            if candidate is None:
+                continue
+            value = str(candidate).strip()
+            relative = re.search(r"(\d+)\s*(分钟前|小时前|天前)", value)
+            if relative is not None:
+                amount = int(relative.group(1))
+                unit = relative.group(2)
+                delta = {
+                    "分钟前": timedelta(minutes=amount),
+                    "小时前": timedelta(hours=amount),
+                    "天前": timedelta(days=amount),
+                }[unit]
+                return (datetime.now(ZoneInfo("Asia/Singapore")) - delta).astimezone(
+                    UTC
+                )
+            match = re.search(
+                r"\d{4}-\d{1,2}-\d{1,2}(?:[T\s]\d{1,2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:?\d{2})?)?",
+                value,
+            )
+            if match is None:
+                continue
+            cleaned = match.group(0).replace("Z", "+00:00")
+            try:
+                parsed = datetime.fromisoformat(cleaned)
+            except ValueError:
+                continue
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=ZoneInfo("Asia/Singapore"))
+            return parsed.astimezone(UTC)
+        return None

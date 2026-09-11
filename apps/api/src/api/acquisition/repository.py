@@ -4,7 +4,8 @@ from typing import Any
 from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session
 
-from api.acquisition.domain import ClaimedJob, JobParameters, SourceSnapshot
+from api.acquisition.domain import ClaimedJob, JobMode, JobParameters, SourceSnapshot
+from api.acquisition.matching import listing_similarity, match_resolution
 from api.persistence.models import Listing
 
 
@@ -16,43 +17,245 @@ class AcquisitionRepository:
     def __init__(self, session: Session) -> None:
         self.session = session
 
-    def create_source(self, *, name: str, adapter_key: str, allowed_domain: str, configuration: dict[str, Any], enabled: bool) -> dict[str, Any]:
-        row = self.session.execute(text("""
+    def create_source(
+        self,
+        *,
+        name: str,
+        adapter_key: str,
+        allowed_domain: str,
+        configuration: dict[str, Any],
+        enabled: bool,
+    ) -> dict[str, Any]:
+        row = (
+            self.session.execute(
+                text("""
             INSERT INTO acquisition_sources(name, adapter_key, allowed_domain, configuration, enabled)
             VALUES (:name, :adapter_key, :domain, CAST(:configuration AS jsonb), :enabled)
             RETURNING id::text, name, adapter_key, allowed_domain, configuration, enabled, created_at
-        """), {"name": name, "adapter_key": adapter_key, "domain": allowed_domain, "configuration": __import__("json").dumps(configuration), "enabled": enabled}).mappings().one()
+        """),
+                {
+                    "name": name,
+                    "adapter_key": adapter_key,
+                    "domain": allowed_domain,
+                    "configuration": __import__("json").dumps(configuration),
+                    "enabled": enabled,
+                },
+            )
+            .mappings()
+            .one()
+        )
         return dict(row)
 
     def list_sources(self) -> list[dict[str, Any]]:
-        return [dict(row) for row in self.session.execute(text("SELECT id::text, name, adapter_key, allowed_domain, configuration, enabled, created_at FROM acquisition_sources ORDER BY created_at, id")).mappings()]
+        return [
+            dict(row)
+            for row in self.session.execute(
+                text(
+                    "SELECT id::text, name, adapter_key, allowed_domain, configuration, enabled, discovery_watermark, last_complete_reconciliation_at, schedule_enabled, incremental_interval_minutes, reconciliation_interval_hours, next_incremental_at, next_reconciliation_at, created_at FROM acquisition_sources ORDER BY created_at, id"
+                )
+            ).mappings()
+        ]
 
-    def create_job(self, *, source_id: str, requested_by: str, snapshot: SourceSnapshot, parameters: JobParameters) -> dict[str, Any]:
+    def update_source_schedule(
+        self,
+        source_id: str,
+        *,
+        enabled: bool,
+        incremental_interval_minutes: int,
+        reconciliation_interval_hours: int,
+    ) -> dict[str, Any] | None:
+        row = (
+            self.session.execute(
+                text("""
+                    UPDATE acquisition_sources SET schedule_enabled=:enabled,
+                      incremental_interval_minutes=:incremental,
+                      reconciliation_interval_hours=:reconciliation,
+                      next_incremental_at=CASE WHEN :enabled THEN COALESCE(next_incremental_at,now()) ELSE NULL END,
+                      next_reconciliation_at=CASE WHEN :enabled THEN COALESCE(next_reconciliation_at,now()) ELSE NULL END,
+                      updated_at=now()
+                    WHERE id=CAST(:source AS uuid)
+                    RETURNING id::text,schedule_enabled,incremental_interval_minutes,
+                      reconciliation_interval_hours,next_incremental_at,next_reconciliation_at
+                """),
+                {
+                    "source": source_id,
+                    "enabled": enabled,
+                    "incremental": incremental_interval_minutes,
+                    "reconciliation": reconciliation_interval_hours,
+                },
+            )
+            .mappings()
+            .one_or_none()
+        )
+        return None if row is None else dict(row)
+
+    def enqueue_due_scheduled_jobs(self) -> int:
+        now = datetime.now(UTC)
+        rows = list(
+            self.session.execute(
+                text("""
+                    SELECT id::text,adapter_key,allowed_domain,configuration,
+                      discovery_watermark,incremental_interval_minutes,
+                      reconciliation_interval_hours,next_incremental_at,next_reconciliation_at
+                    FROM acquisition_sources
+                    WHERE enabled AND schedule_enabled
+                      AND (next_incremental_at IS NULL OR next_incremental_at<=:now
+                        OR next_reconciliation_at IS NULL OR next_reconciliation_at<=:now)
+                    ORDER BY id FOR UPDATE SKIP LOCKED
+                """),
+                {"now": now},
+            ).mappings()
+        )
+        created = 0
+        for row in rows:
+            configuration = row["configuration"] or {}
+            snapshot = SourceSnapshot(
+                adapter_key=row["adapter_key"],
+                adapter_version=configuration.get("adapterVersion", "1.0.0"),
+                parser_version=configuration.get(
+                    "parserVersion", "shichengzufang-html-v1"
+                ),
+                allowed_domain=row["allowed_domain"],
+                start_url=configuration.get(
+                    "startUrl", f"https://{row['allowed_domain']}/"
+                ),
+                executor_mode=configuration.get("executorMode", "http"),
+            )
+            item_limit = int(configuration.get("itemLimit", 500))
+            page_limit = int(configuration.get("pageLimit", 50))
+            request_interval = int(configuration.get("requestIntervalMs", 1000))
+            next_incremental = row["next_incremental_at"]
+            next_reconciliation = row["next_reconciliation_at"]
+            if next_incremental is None or next_incremental <= now:
+                overlap = 24
+                start = row["discovery_watermark"] or (
+                    now - timedelta(minutes=row["incremental_interval_minutes"])
+                )
+                if not self._has_active_job(row["id"], JobMode.INCREMENTAL):
+                    self.create_job(
+                        source_id=row["id"],
+                        requested_by="system:scheduler",
+                        snapshot=snapshot,
+                        parameters=JobParameters(
+                            item_limit=item_limit,
+                            page_limit=page_limit,
+                            request_interval_ms=request_interval,
+                            mode=JobMode.INCREMENTAL,
+                            published_from=start - timedelta(hours=overlap),
+                            published_to=now,
+                            overlap_hours=overlap,
+                        ),
+                    )
+                    created += 1
+                next_incremental = now + timedelta(
+                    minutes=row["incremental_interval_minutes"]
+                )
+            if next_reconciliation is None or next_reconciliation <= now:
+                if not self._has_active_job(
+                    row["id"], JobMode.INVENTORY_RECONCILIATION
+                ):
+                    self.create_job(
+                        source_id=row["id"],
+                        requested_by="system:scheduler",
+                        snapshot=snapshot,
+                        parameters=JobParameters(
+                            item_limit=item_limit,
+                            page_limit=page_limit,
+                            request_interval_ms=request_interval,
+                            mode=JobMode.INVENTORY_RECONCILIATION,
+                        ),
+                    )
+                    created += 1
+                next_reconciliation = now + timedelta(
+                    hours=row["reconciliation_interval_hours"]
+                )
+            self.session.execute(
+                text("""
+                    UPDATE acquisition_sources SET next_incremental_at=:incremental,
+                      next_reconciliation_at=:reconciliation,updated_at=now()
+                    WHERE id=CAST(:source AS uuid)
+                """),
+                {
+                    "source": row["id"],
+                    "incremental": next_incremental,
+                    "reconciliation": next_reconciliation,
+                },
+            )
+        return created
+
+    def _has_active_job(self, source_id: str, mode: JobMode) -> bool:
+        return bool(
+            self.session.execute(
+                text("""
+                    SELECT EXISTS(
+                      SELECT 1 FROM acquisition_jobs
+                      WHERE source_id=CAST(:source AS uuid)
+                        AND status IN ('queued','running','retryable','paused')
+                        AND COALESCE(parameters->>'mode','incremental')=:mode
+                    )
+                """),
+                {"source": source_id, "mode": mode.value},
+            ).scalar_one()
+        )
+
+    def create_job(
+        self,
+        *,
+        source_id: str,
+        requested_by: str,
+        snapshot: SourceSnapshot,
+        parameters: JobParameters,
+    ) -> dict[str, Any]:
         import json
-        row = self.session.execute(text("""
+
+        row = (
+            self.session.execute(
+                text("""
             INSERT INTO acquisition_jobs(source_id, requested_by, source_snapshot, parameters)
             SELECT id, :requested_by, CAST(:snapshot AS jsonb), CAST(:parameters AS jsonb)
             FROM acquisition_sources WHERE id = CAST(:source_id AS uuid) AND enabled
             RETURNING id::text, source_id::text, requested_by, status, source_snapshot, parameters, checkpoint, created_at
-        """), {"source_id": source_id, "requested_by": requested_by, "snapshot": json.dumps(snapshot.model_dump(mode="json")), "parameters": json.dumps(parameters.model_dump(mode="json"))}).mappings().one_or_none()
+        """),
+                {
+                    "source_id": source_id,
+                    "requested_by": requested_by,
+                    "snapshot": json.dumps(snapshot.model_dump(mode="json")),
+                    "parameters": json.dumps(parameters.model_dump(mode="json")),
+                },
+            )
+            .mappings()
+            .one_or_none()
+        )
         if row is None:
             raise LookupError("enabled source not found")
         self.add_event(row["id"], "job.created", {"requested_by": requested_by})
         return dict(row)
 
     def get_job(self, job_id: str) -> dict[str, Any] | None:
-        row = self.session.execute(text("SELECT id::text, source_id::text, requested_by, status, source_snapshot, parameters, checkpoint, lease_owner, lease_expires_at, heartbeat_at, attempt_count, last_error_code, last_error_detail, created_at, updated_at FROM acquisition_jobs WHERE id = CAST(:id AS uuid)"), {"id": job_id}).mappings().one_or_none()
+        row = (
+            self.session.execute(
+                text(
+                    "SELECT id::text, source_id::text, requested_by, status, source_snapshot, parameters, checkpoint, lease_owner, lease_expires_at, heartbeat_at, attempt_count, last_error_code, last_error_detail, created_at, updated_at FROM acquisition_jobs WHERE id = CAST(:id AS uuid)"
+                ),
+                {"id": job_id},
+            )
+            .mappings()
+            .one_or_none()
+        )
         return None if row is None else dict(row)
 
     def list_jobs(self, *, limit: int = 50) -> list[dict[str, Any]]:
-        rows = self.session.execute(text("""
+        rows = self.session.execute(
+            text("""
             SELECT id::text, source_id::text, requested_by, status, source_snapshot,
                    parameters, checkpoint, lease_owner, lease_expires_at, heartbeat_at,
                    attempt_count, last_error_code, last_error_detail, created_at, updated_at
             FROM acquisition_jobs
             ORDER BY created_at DESC, id DESC
             LIMIT :limit
-        """), {"limit": limit}).mappings()
+        """),
+            {"limit": limit},
+        ).mappings()
         return [dict(row) for row in rows]
 
     def list_items(
@@ -62,10 +265,14 @@ class AcquisitionRepository:
         job_id: str | None = None,
         limit: int = 100,
     ) -> list[dict[str, Any]]:
-        rows = self.session.execute(text("""
+        rows = self.session.execute(
+            text("""
             SELECT i.id::text, i.source_id::text, i.external_id, i.source_url, i.latest_revision_id::text,
                    i.review_status, i.review_reason, i.consecutive_missing_runs,
+                   i.first_seen_at, i.last_seen_at, i.core_listing_id::text,
+                   i.match_listing_id::text, i.match_score, i.match_resolution, i.match_signals,
                    i.created_at, i.updated_at, r.parsed_payload, r.material_diff, r.observed_at,
+                   r.source_published_at, r.source_updated_at,
                    r.raw_bucket, r.raw_path, r.raw_sha256, r.raw_byte_size,
                    r.raw_content_type, r.parser_version, r.ai_payload,
                    COALESCE((SELECT jsonb_agg(jsonb_build_object(
@@ -96,12 +303,16 @@ class AcquisitionRepository:
                 )
               )
             ORDER BY i.updated_at DESC, i.id LIMIT :limit
-        """), {"status": status, "job_id": job_id, "limit": limit}).mappings()
+        """),
+            {"status": status, "job_id": job_id, "limit": limit},
+        ).mappings()
         return [dict(row) for row in rows]
 
     def claim_job(self, *, worker_id: str, lease_seconds: int) -> ClaimedJob | None:
         now = datetime.now(UTC)
-        row = self.session.execute(text("""
+        row = (
+            self.session.execute(
+                text("""
             WITH candidate AS (
               SELECT id FROM acquisition_jobs
               WHERE status IN ('queued','retryable','running')
@@ -114,42 +325,96 @@ class AcquisitionRepository:
             FROM candidate WHERE j.id=candidate.id
             RETURNING j.id::text, j.source_id::text, j.source_snapshot, j.parameters, j.checkpoint,
                       j.lease_owner, j.lease_expires_at
-        """), {"now": now, "expires": now + timedelta(seconds=lease_seconds), "worker": worker_id}).mappings().one_or_none()
+        """),
+                {
+                    "now": now,
+                    "expires": now + timedelta(seconds=lease_seconds),
+                    "worker": worker_id,
+                },
+            )
+            .mappings()
+            .one_or_none()
+        )
         if row is None:
             return None
         self.add_event(row["id"], "job.claimed", {"worker_id": worker_id})
-        return ClaimedJob(id=row["id"], source_id=row["source_id"], snapshot=SourceSnapshot.model_validate(row["source_snapshot"]), parameters=JobParameters.model_validate(row["parameters"]), checkpoint=row["checkpoint"], lease_owner=row["lease_owner"], lease_expires_at=row["lease_expires_at"])
+        return ClaimedJob(
+            id=row["id"],
+            source_id=row["source_id"],
+            snapshot=SourceSnapshot.model_validate(row["source_snapshot"]),
+            parameters=JobParameters.model_validate(row["parameters"]),
+            checkpoint=row["checkpoint"],
+            lease_owner=row["lease_owner"],
+            lease_expires_at=row["lease_expires_at"],
+        )
 
-    def heartbeat(self, job_id: str, worker_id: str, lease_seconds: int, checkpoint: dict[str, Any]) -> bool:
+    def heartbeat(
+        self,
+        job_id: str,
+        worker_id: str,
+        lease_seconds: int,
+        checkpoint: dict[str, Any],
+    ) -> bool:
         import json
+
         now = datetime.now(UTC)
-        result = self.session.execute(text("""
+        result = self.session.execute(
+            text("""
             UPDATE acquisition_jobs SET heartbeat_at=:now, lease_expires_at=:expires,
               checkpoint=CAST(:checkpoint AS jsonb), updated_at=:now
             WHERE id=CAST(:id AS uuid) AND status='running' AND lease_owner=:worker AND lease_expires_at >= :now
-        """), {"id": job_id, "worker": worker_id, "now": now, "expires": now + timedelta(seconds=lease_seconds), "checkpoint": json.dumps(checkpoint)})
+        """),
+            {
+                "id": job_id,
+                "worker": worker_id,
+                "now": now,
+                "expires": now + timedelta(seconds=lease_seconds),
+                "checkpoint": json.dumps(checkpoint),
+            },
+        )
         return result.rowcount == 1
 
-    def transition(self, job_id: str, worker_id: str, status: str, *, code: str | None = None, detail: str | None = None) -> None:
+    def transition(
+        self,
+        job_id: str,
+        worker_id: str,
+        status: str,
+        *,
+        code: str | None = None,
+        detail: str | None = None,
+    ) -> None:
         if status == "completed":
             self._record_comparable_run_omissions(job_id)
+            self._advance_source_state(job_id)
         completed = datetime.now(UTC) if status == "completed" else None
-        result = self.session.execute(text("""
+        result = self.session.execute(
+            text("""
             UPDATE acquisition_jobs SET status=:status, last_error_code=:code, last_error_detail=:detail,
               completed_at=:completed, lease_owner=NULL, lease_expires_at=NULL, updated_at=now()
             WHERE id=CAST(:id AS uuid) AND lease_owner=:worker
-        """), {"id": job_id, "worker": worker_id, "status": status, "code": code, "detail": detail, "completed": completed})
+        """),
+            {
+                "id": job_id,
+                "worker": worker_id,
+                "status": status,
+                "code": code,
+                "detail": detail,
+                "completed": completed,
+            },
+        )
         if result.rowcount != 1:
             raise RuntimeError("job lease was lost")
         self.add_event(job_id, f"job.{status}", {"code": code, "detail": detail})
 
     def _record_comparable_run_omissions(self, job_id: str) -> None:
         """Create review work only after two comparable completed-run omissions."""
-        result = self.session.execute(text("""
+        result = self.session.execute(
+            text("""
             WITH current_job AS (
               SELECT id,source_id,source_snapshot,parameters,checkpoint,created_at
               FROM acquisition_jobs WHERE id=CAST(:job AS uuid)
                 AND checkpoint->>'coverage_complete'='true'
+                AND parameters->>'mode'='inventory_reconciliation'
             ), comparable AS (
               SELECT prior.id FROM acquisition_jobs prior,current_job current
               WHERE prior.source_id=current.source_id AND prior.status='completed'
@@ -174,9 +439,36 @@ class AcquisitionRepository:
             WHERE EXISTS (SELECT 1 FROM comparable)
               AND item.source_id=current_job.source_id
               AND item.last_seen_job_id<>current_job.id
-        """), {"job": job_id})
+        """),
+            {"job": job_id},
+        )
         if result.rowcount:
             self.add_event(job_id, "items.omitted", {"count": result.rowcount})
+
+    def _advance_source_state(self, job_id: str) -> None:
+        """Advance source watermarks only after a fully covered successful run."""
+        self.session.execute(
+            text("""
+            UPDATE acquisition_sources source SET
+              discovery_watermark=CASE
+                WHEN job.parameters->>'mode'='incremental'
+                  AND job.parameters->>'published_to' IS NOT NULL
+                THEN GREATEST(
+                  source.discovery_watermark,
+                  LEAST(CAST(job.parameters->>'published_to' AS timestamptz),now())
+                )
+                ELSE source.discovery_watermark END,
+              last_complete_reconciliation_at=CASE
+                WHEN job.parameters->>'mode'='inventory_reconciliation' THEN now()
+                ELSE source.last_complete_reconciliation_at END,
+              updated_at=now()
+            FROM acquisition_jobs job
+            WHERE job.id=CAST(:job AS uuid)
+              AND source.id=job.source_id
+              AND job.checkpoint->>'coverage_complete'='true'
+        """),
+            {"job": job_id},
+        )
 
     def commit(self) -> None:
         self.session.commit()
@@ -185,23 +477,41 @@ class AcquisitionRepository:
         self.session.rollback()
 
     def control_job(self, job_id: str, action: str) -> bool:
-        mapping = {"pause": ("paused", ("queued", "running", "retryable")), "resume": ("queued", ("paused",)), "cancel": ("cancelled", ("queued", "running", "paused", "retryable"))}
+        mapping = {
+            "pause": ("paused", ("queued", "running", "retryable")),
+            "resume": ("queued", ("paused",)),
+            "cancel": ("cancelled", ("queued", "running", "paused", "retryable")),
+        }
         target, allowed = mapping[action]
-        result = self.session.execute(text("UPDATE acquisition_jobs SET status=:target, lease_owner=NULL, lease_expires_at=NULL, updated_at=now() WHERE id=CAST(:id AS uuid) AND status = ANY(:allowed)"), {"id": job_id, "target": target, "allowed": list(allowed)})
+        result = self.session.execute(
+            text(
+                "UPDATE acquisition_jobs SET status=:target, lease_owner=NULL, lease_expires_at=NULL, updated_at=now() WHERE id=CAST(:id AS uuid) AND status = ANY(:allowed)"
+            ),
+            {"id": job_id, "target": target, "allowed": list(allowed)},
+        )
         if result.rowcount:
             self.add_event(job_id, f"job.{action}d", {})
         return result.rowcount == 1
 
     def add_event(self, job_id: str, event_type: str, payload: dict[str, Any]) -> None:
         import json
-        self.session.execute(text("INSERT INTO acquisition_job_events(job_id,event_type,payload) VALUES (CAST(:job AS uuid),:type,CAST(:payload AS jsonb))"), {"job": job_id, "type": event_type, "payload": json.dumps(payload)})
+
+        self.session.execute(
+            text(
+                "INSERT INTO acquisition_job_events(job_id,event_type,payload) VALUES (CAST(:job AS uuid),:type,CAST(:payload AS jsonb))"
+            ),
+            {"job": job_id, "type": event_type, "payload": json.dumps(payload)},
+        )
 
     def latest_payload(self, source_id: str, external_id: str) -> dict[str, Any] | None:
-        value = self.session.execute(text("""
+        value = self.session.execute(
+            text("""
             SELECT r.parsed_payload FROM acquisition_items i
             JOIN acquisition_revisions r ON r.id=i.latest_revision_id
             WHERE i.source_id=CAST(:source AS uuid) AND i.external_id=:external
-        """), {"source": source_id, "external": external_id}).scalar_one_or_none()
+        """),
+            {"source": source_id, "external": external_id},
+        ).scalar_one_or_none()
         return value
 
     def accept_revision(
@@ -220,45 +530,189 @@ class AcquisitionRepository:
         contact_payload: dict[str, Any] | None,
     ) -> tuple[str, bool]:
         import json
-        item_id = self.session.execute(text("""
-            INSERT INTO acquisition_items(source_id,external_id,source_url,last_seen_job_id)
-            VALUES (CAST(:source AS uuid),:external,:url,CAST(:job AS uuid))
+
+        item_id = self.session.execute(
+            text("""
+            INSERT INTO acquisition_items(
+              source_id,external_id,source_url,last_seen_job_id,first_seen_at,last_seen_at
+            )
+            VALUES (
+              CAST(:source AS uuid),:external,:url,CAST(:job AS uuid),:observed,:observed
+            )
             ON CONFLICT (source_id,external_id) DO UPDATE SET source_url=EXCLUDED.source_url,
-              last_seen_job_id=EXCLUDED.last_seen_job_id, consecutive_missing_runs=0,
+              last_seen_job_id=EXCLUDED.last_seen_job_id,
+              last_seen_at=GREATEST(acquisition_items.last_seen_at,EXCLUDED.last_seen_at),
+              consecutive_missing_runs=0,
               review_status=CASE WHEN acquisition_items.review_reason='suspected_unavailable'
                 THEN 'approved' ELSE acquisition_items.review_status END,
               review_reason=CASE WHEN acquisition_items.review_reason='suspected_unavailable'
                 THEN NULL ELSE acquisition_items.review_reason END,
               updated_at=now()
             RETURNING id::text
-        """), {"source": source_id, "external": external_id, "url": source_url, "job": job_id}).scalar_one()
-        revision = self.session.execute(text("""
+        """),
+            {
+                "source": source_id,
+                "external": external_id,
+                "url": source_url,
+                "job": job_id,
+                "observed": observed_at,
+            },
+        ).scalar_one()
+        revision = self.session.execute(
+            text("""
             INSERT INTO acquisition_revisions(item_id,job_id,source_url,observed_at,raw_bucket,raw_path,
-              raw_sha256,raw_byte_size,raw_content_type,parser_version,parsed_payload,material_diff)
+              raw_sha256,raw_byte_size,raw_content_type,parser_version,parsed_payload,material_diff,
+              source_published_at,source_updated_at)
             VALUES (CAST(:item AS uuid),CAST(:job AS uuid),:url,:observed,:bucket,:path,:sha,:size,:ctype,
-              :parser,CAST(:parsed AS jsonb),CAST(:diff AS jsonb))
+              :parser,CAST(:parsed AS jsonb),CAST(:diff AS jsonb),:published,:source_updated)
             ON CONFLICT (item_id,raw_sha256,parser_version) DO NOTHING RETURNING id::text
-        """), {"item": item_id, "job": job_id, "url": source_url, "observed": observed_at, "bucket": raw.bucket, "path": raw.path, "sha": raw.sha256, "size": raw.byte_size, "ctype": raw.content_type, "parser": parser_version, "parsed": json.dumps(parsed_payload, default=str), "diff": json.dumps(diff, default=str)}).scalar_one_or_none()
+        """),
+            {
+                "item": item_id,
+                "job": job_id,
+                "url": source_url,
+                "observed": observed_at,
+                "bucket": raw.bucket,
+                "path": raw.path,
+                "sha": raw.sha256,
+                "size": raw.byte_size,
+                "ctype": raw.content_type,
+                "parser": parser_version,
+                "parsed": json.dumps(parsed_payload, default=str),
+                "diff": json.dumps(diff, default=str),
+                "published": parsed_payload.get("source_published_at"),
+                "source_updated": parsed_payload.get("source_updated_at"),
+            },
+        ).scalar_one_or_none()
         if revision is None:
             return item_id, False
         for media_url, position, stored in media:
-            self.session.execute(text("""
+            self.session.execute(
+                text("""
                 INSERT INTO acquisition_media(revision_id,source_url,position,bucket,object_path,sha256,byte_size,mime_type)
                 VALUES (CAST(:revision AS uuid),:url,:position,:bucket,:path,:sha,:size,:mime)
-            """), {"revision": revision, "url": media_url, "position": position, "bucket": stored.bucket, "path": stored.path, "sha": stored.sha256, "size": stored.byte_size, "mime": stored.content_type})
+            """),
+                {
+                    "revision": revision,
+                    "url": media_url,
+                    "position": position,
+                    "bucket": stored.bucket,
+                    "path": stored.path,
+                    "sha": stored.sha256,
+                    "size": stored.byte_size,
+                    "mime": stored.content_type,
+                },
+            )
         if contact_payload and any(contact_payload.values()):
-            self.session.execute(text("INSERT INTO acquisition_contacts(revision_id,contact_payload) VALUES(CAST(:revision AS uuid),CAST(:payload AS jsonb))"), {"revision": revision, "payload": json.dumps(contact_payload)})
+            self.session.execute(
+                text(
+                    "INSERT INTO acquisition_contacts(revision_id,contact_payload) VALUES(CAST(:revision AS uuid),CAST(:payload AS jsonb))"
+                ),
+                {"revision": revision, "payload": json.dumps(contact_payload)},
+            )
         # Technical-only revisions remain audit history without review noise.
-        self.session.execute(text("""
+        self.session.execute(
+            text("""
             UPDATE acquisition_items SET latest_revision_id=CAST(:revision AS uuid),
               review_status=CASE WHEN CAST(:material AS boolean) THEN 'pending_review' ELSE review_status END,
               review_reason=CASE WHEN CAST(:material AS boolean) THEN 'material_change' ELSE NULL END,
               updated_at=now() WHERE id=CAST(:item AS uuid)
-        """), {"revision": revision, "item": item_id, "material": bool(diff)})
+        """),
+            {"revision": revision, "item": item_id, "material": bool(diff)},
+        )
+        self._record_similarity_match(
+            item_id=item_id,
+            revision_id=revision,
+            source_id=source_id,
+            external_id=external_id,
+            payload=parsed_payload,
+            image_hashes={stored.sha256 for _, _, stored in media},
+        )
         return item_id, True
 
-    def reject_item(self, item_id: str, revision_id: str | None, reviewer: str, reason: str) -> bool:
-        result = self.session.execute(text("""
+    def _record_similarity_match(
+        self,
+        *,
+        item_id: str,
+        revision_id: str,
+        source_id: str,
+        external_id: str,
+        payload: dict[str, Any],
+        image_hashes: set[str],
+    ) -> None:
+        import json
+
+        candidates = self.session.execute(
+            text("""
+            SELECT listing.id::text AS listing_id,
+                   listing.external_listing_id,
+                   property.address,
+                   observation.title,observation.description,observation.asking_rent,
+                   observation.bedrooms,
+                   COALESCE((SELECT array_agg(media.sha256)
+                     FROM listing_media media WHERE media.listing_id=listing.id),ARRAY[]::text[]) AS image_hashes
+            FROM acquisition_sources source
+            JOIN listing_sources listing_source
+              ON listing_source.source_type='property_portal'
+             AND lower(listing_source.platform)=lower(source.allowed_domain)
+            JOIN listings listing ON listing.source_id=listing_source.id
+            LEFT JOIN units unit ON unit.id=listing.unit_id
+            LEFT JOIN properties property ON property.id=unit.property_id
+            LEFT JOIN LATERAL (
+              SELECT title,description,asking_rent,bedrooms
+              FROM listing_observations
+              WHERE listing_id=listing.id
+              ORDER BY observed_at DESC,created_at DESC,id DESC LIMIT 1
+            ) observation ON true
+            WHERE source.id=CAST(:source AS uuid)
+              AND (listing.status IS NULL OR listing.status='active')
+            ORDER BY listing.updated_at DESC,listing.id
+            LIMIT 500
+        """),
+            {"source": source_id},
+        ).mappings()
+        best: tuple[float, dict[str, float | bool], str] | None = None
+        for candidate in candidates:
+            if candidate["external_listing_id"] == external_id:
+                score, signals = 1.0, {"source_external_id": True}
+            else:
+                score, signals = listing_similarity(
+                    payload,
+                    dict(candidate),
+                    incoming_image_hashes=image_hashes,
+                    candidate_image_hashes=set(candidate["image_hashes"] or []),
+                )
+            if best is None or score > best[0]:
+                best = (score, signals, candidate["listing_id"])
+        score = best[0] if best is not None else 0.0
+        resolution = match_resolution(score)
+        self.session.execute(
+            text("""
+            UPDATE acquisition_items SET
+              match_listing_id=CAST(:listing AS uuid),match_score=:score,
+              match_resolution=:resolution,match_signals=CAST(:signals AS jsonb),
+              review_reason=CASE
+                WHEN :resolution='auto_update' THEN 'high_similarity_update'
+                WHEN :resolution='review' THEN 'possible_duplicate'
+                ELSE review_reason END,
+              updated_at=now()
+            WHERE id=CAST(:item AS uuid) AND latest_revision_id=CAST(:revision AS uuid)
+        """),
+            {
+                "item": item_id,
+                "revision": revision_id,
+                "listing": best[2] if best is not None else None,
+                "score": score,
+                "resolution": resolution,
+                "signals": json.dumps(best[1] if best is not None else {}),
+            },
+        )
+
+    def reject_item(
+        self, item_id: str, revision_id: str | None, reviewer: str, reason: str
+    ) -> bool:
+        result = self.session.execute(
+            text("""
             WITH changed AS (
               UPDATE acquisition_items SET review_status='rejected', updated_at=now()
               WHERE id=CAST(:item AS uuid)
@@ -267,16 +721,41 @@ class AcquisitionRepository:
             )
             INSERT INTO acquisition_review_decisions(item_id,revision_id,decision,reviewer_subject,reason)
             SELECT id,latest_revision_id,'rejected',:reviewer,:reason FROM changed RETURNING id
-        """), {"item": item_id, "revision": revision_id, "reviewer": reviewer, "reason": reason}).scalar_one_or_none()
+        """),
+            {
+                "item": item_id,
+                "revision": revision_id,
+                "reviewer": reviewer,
+                "reason": reason,
+            },
+        ).scalar_one_or_none()
         return result is not None
 
-    def review_candidate(self, item_id: str, revision_id: str | None = None) -> dict[str, Any]:
+    def review_candidate(
+        self, item_id: str, revision_id: str | None = None
+    ) -> dict[str, Any]:
         """Lock and return exactly the latest pending revision without contact data."""
-        row = self.session.execute(text("""
+        row = (
+            self.session.execute(
+                text("""
             SELECT i.id::text AS item_id, i.external_id, i.latest_revision_id::text AS revision_id,
-                   i.source_url, i.review_reason, s.allowed_domain, r.observed_at, r.parsed_payload,
+                   i.source_url, i.review_reason, i.match_resolution, i.match_score,
+                   i.match_signals, s.allowed_domain, r.observed_at, r.parsed_payload,
                    r.raw_bucket,r.raw_path,r.raw_sha256,r.raw_byte_size,r.raw_content_type,
-                   ls.id::text AS listing_source_id,l.id::text AS core_listing_id
+                   ls.id::text AS listing_source_id,
+                   COALESCE(
+                     i.core_listing_id,
+                     l.id,
+                     CASE WHEN i.match_resolution='auto_update' THEN i.match_listing_id END
+                   )::text AS core_listing_id,
+                   COALESCE(
+                     l.external_listing_id,
+                     (SELECT linked.external_listing_id FROM listings linked
+                       WHERE linked.id=COALESCE(
+                         i.core_listing_id,
+                         CASE WHEN i.match_resolution='auto_update' THEN i.match_listing_id END
+                       ))
+                   ) AS core_external_id
             FROM acquisition_items i
             JOIN acquisition_sources s ON s.id=i.source_id
             JOIN acquisition_revisions r ON r.id=i.latest_revision_id
@@ -288,7 +767,12 @@ class AcquisitionRepository:
             WHERE i.id=CAST(:item AS uuid) AND i.review_status='pending_review'
               AND (CAST(:revision AS uuid) IS NULL OR i.latest_revision_id=CAST(:revision AS uuid))
             FOR UPDATE OF i
-        """), {"item": item_id, "revision": revision_id}).mappings().one_or_none()
+        """),
+                {"item": item_id, "revision": revision_id},
+            )
+            .mappings()
+            .one_or_none()
+        )
         if row is None:
             raise ReviewConflictError("item is not pending at the requested revision")
         result = dict(row)
@@ -296,12 +780,18 @@ class AcquisitionRepository:
             result["listing_source_id"] = self.ensure_portal_listing_source(
                 result["allowed_domain"]
             )
-        result["media"] = [dict(media) for media in self.session.execute(text("""
+        result["media"] = [
+            dict(media)
+            for media in self.session.execute(
+                text("""
             SELECT id::text, source_url, position, bucket, object_path, sha256,
                    byte_size, mime_type, status
             FROM acquisition_media WHERE revision_id=CAST(:revision AS uuid)
             ORDER BY position, id
-        """), {"revision": result["revision_id"]}).mappings()]
+        """),
+                {"revision": result["revision_id"]},
+            ).mappings()
+        ]
         return result
 
     def ensure_portal_listing_source(self, platform: str) -> str:
@@ -340,9 +830,14 @@ class AcquisitionRepository:
         reason: str | None = None,
     ) -> None:
         import json
-        result = self.session.execute(text("""
+
+        result = self.session.execute(
+            text("""
             WITH changed AS (
-              UPDATE acquisition_items SET review_status=:decision, updated_at=now()
+              UPDATE acquisition_items SET review_status=:decision,
+                core_listing_id=COALESCE(
+                  CAST(:listing_id AS uuid),core_listing_id
+                ),updated_at=now()
               WHERE id=CAST(:item AS uuid) AND latest_revision_id=CAST(:revision AS uuid)
                 AND review_status='pending_review' RETURNING id
             )
@@ -353,6 +848,7 @@ class AcquisitionRepository:
         """), {
             "item": candidate["item_id"], "revision": candidate["revision_id"],
             "decision": decision, "reviewer": reviewer, "reason": reason,
+            "listing_id": promotion_result.get("listing_id"),
             "result": json.dumps(promotion_result, default=str),
         }).scalar_one_or_none()
         if result is None:
@@ -380,8 +876,41 @@ class AcquisitionRepository:
             {"listing_id": listing_id, "listing_type": listing_type},
         )
 
+    def mark_listing_unavailable(self, listing_id: str | None) -> bool:
+        if listing_id is None:
+            return False
+        result = self.session.execute(
+            text("""
+            WITH latest AS (
+              SELECT observation.* FROM listing_observations observation
+              WHERE observation.listing_id=CAST(:listing AS uuid)
+              ORDER BY observed_at DESC,created_at DESC,id DESC LIMIT 1
+            ), history AS (
+              INSERT INTO listing_observations(
+                id,listing_id,observed_at,asking_rent,currency,available_from,status,
+                bedrooms,bathrooms,area_sqft,floor,unit_number,furnishing,lease_term,
+                listing_url,title,description,normalization_rule_set_version,
+                source_provenance,normalization_metadata
+              )
+              SELECT gen_random_uuid(),CAST(:listing AS uuid),now(),asking_rent,currency,
+                available_from,'unavailable',bedrooms,bathrooms,area_sqft,floor,
+                unit_number,furnishing,lease_term,listing_url,title,description,
+                normalization_rule_set_version,source_provenance,normalization_metadata
+              FROM latest RETURNING id
+            )
+            UPDATE listings SET status='unavailable',updated_at=now()
+            WHERE id=CAST(:listing AS uuid)
+              AND EXISTS (SELECT 1 FROM history)
+        """),
+            {"listing": listing_id},
+        )
+        return result.rowcount == 1
+
     def list_listing_drafts(self, limit: int = 100) -> list[dict[str, Any]]:
-        return [dict(row) for row in self.session.execute(text("""
+        return [
+            dict(row)
+            for row in self.session.execute(
+                text("""
             SELECT l.id::text, l.external_listing_id, l.source_url, l.status,
                    l.publication_status, l.manual_locked_fields, l.created_at, l.updated_at,
                    o.title, o.description, o.asking_rent, o.currency, o.available_from
@@ -393,7 +922,10 @@ class AcquisitionRepository:
             ) o ON true
             WHERE l.publication_status='draft'
             ORDER BY l.updated_at DESC,l.id LIMIT :limit
-        """), {"limit": limit}).mappings()]
+        """),
+                {"limit": limit},
+            ).mappings()
+        ]
 
     def publish_listing(self, listing_id: str, publisher: str) -> dict[str, Any] | None:
         listing = self.session.scalar(
@@ -405,11 +937,18 @@ class AcquisitionRepository:
         listing.published_by = publisher
         listing.published_at = datetime.now(UTC)
         self.session.flush()
-        return {"id": str(listing.id), "publication_status": listing.publication_status, "published_by": listing.published_by, "published_at": listing.published_at}
+        return {
+            "id": str(listing.id),
+            "publication_status": listing.publication_status,
+            "published_by": listing.published_by,
+            "published_at": listing.published_at,
+        }
 
     def record_import_failure(self, item_id: str, reviewer: str, detail: str) -> bool:
         import json
-        result = self.session.execute(text("""
+
+        result = self.session.execute(
+            text("""
             WITH changed AS (
               UPDATE acquisition_items SET review_status='import_failed', updated_at=now()
               WHERE id=CAST(:item AS uuid) AND review_status='pending_review'
