@@ -67,6 +67,38 @@ def test_filter_rejects_qr_codes_without_recording_the_payload() -> None:
     assert result.reason == "machine_code"
 
 
+def test_filter_rejects_images_with_a_confident_face_detection() -> None:
+    class FaceDetector:
+        def setInputSize(self, _input_size):
+            return None
+
+        def detect(self, _image):
+            return 1, [[120, 80, 180, 180, 0, 0, 0, 0, 0.95]]
+
+    result = ListingImageFilter(face_detector=FaceDetector()).inspect(
+        _image_bytes(1000, 750)
+    )
+
+    assert result.accepted is False
+    assert result.reason == "face_detected"
+    assert (result.width, result.height) == (1000, 750)
+
+
+def test_filter_ignores_tiny_face_detections_in_screenshot_chrome() -> None:
+    class FaceDetector:
+        def setInputSize(self, _input_size):
+            return None
+
+        def detect(self, _image):
+            return 1, [[950, 700, 10, 10, 0, 0, 0, 0, 0.99]]
+
+    result = ListingImageFilter(face_detector=FaceDetector()).inspect(
+        _image_bytes(1000, 750)
+    )
+
+    assert result.accepted is True
+
+
 def test_adapter_only_extracts_listing_media_from_page_chrome() -> None:
     detail = ShichengzufangAdapter().extract(
         """

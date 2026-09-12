@@ -230,6 +230,10 @@ def test_review_projection_returns_evidence_media_and_duplicate_hints() -> None:
     assert "source_external_id" in query
     assert "CAST(:status AS text) IS NULL" in query
     assert "already_in_database" in query
+    assert "awaiting_approval" in query
+    assert "previously_captured" in query
+    assert "first_seen_in_job" in query
+    assert "capture_status" in query
     assert "review_eligible" in query
     assert "high_similarity_duplicate" in query
 
@@ -243,6 +247,7 @@ def test_job_result_projection_includes_accepted_and_unchanged_items() -> None:
     assert "job.source_id=i.source_id" in query
     assert "item.accepted" in query
     assert "item.unchanged" in query
+    assert "selected_job.created_at" in query
     assert session.parameters[0]["job_id"] == "job-1"
 
 

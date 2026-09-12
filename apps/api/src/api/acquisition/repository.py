@@ -298,6 +298,17 @@ class AcquisitionRepository:
                      WHEN i.review_reason='high_similarity_duplicate' THEN 'duplicate_suppressed'
                      ELSE 'new'
                    END AS database_status,
+                   CASE
+                     WHEN COALESCE(i.core_listing_id, exact_core.id,
+                       CASE WHEN i.match_resolution='auto_update' THEN i.match_listing_id END
+                     ) IS NOT NULL THEN 'approved_database'
+                     WHEN i.review_reason='high_similarity_duplicate' THEN 'duplicate_suppressed'
+                     WHEN selected_job.id IS NULL THEN 'awaiting_approval'
+                     WHEN selected_job.id IS NOT NULL
+                       AND i.first_seen_at < selected_job.created_at
+                       THEN 'previously_captured'
+                     ELSE 'first_seen_in_job'
+                   END AS capture_status,
                    (
                      i.review_status='pending_review'
                      AND COALESCE(i.review_reason,'')<>'high_similarity_duplicate'
@@ -326,6 +337,8 @@ class AcquisitionRepository:
             FROM acquisition_items i
             JOIN acquisition_sources s ON s.id=i.source_id
             LEFT JOIN acquisition_revisions r ON r.id = i.latest_revision_id
+            LEFT JOIN acquisition_jobs selected_job
+              ON selected_job.id=CAST(:job_id AS uuid)
             LEFT JOIN LATERAL (
               SELECT listing.id,listing.status,listing.publication_status
               FROM listing_sources listing_source
