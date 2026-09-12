@@ -3,20 +3,85 @@
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { createAcquisitionJob, listAcquisitionSources, sourceJobDefaults, type AcquisitionJob, type AcquisitionSource, type CreateJobInput } from "@/lib/acquisition-api";
+import {
+  createAcquisitionJob,
+  listAcquisitionSources,
+  sourceJobDefaults,
+  updateAcquisitionSourceSchedule,
+  type AcquisitionJob,
+  type AcquisitionSource,
+  type CreateJobInput,
+  type JobMode,
+  type SourceScheduleInput,
+} from "@/lib/acquisition-api";
+
+function localInput(value?: string | null) {
+  if (!value) return "";
+  const date = new Date(value);
+  const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 16);
+}
+
+function isoInput(value: string) { return value ? new Date(value).toISOString() : null; }
 
 export function AcquisitionSources({ onError, onJobCreated }: { onError: (message: string | null) => void; onJobCreated: (job: AcquisitionJob) => void }) {
-  const [sources, setSources] = useState<AcquisitionSource[]>([]); const [drafts, setDrafts] = useState<Record<string, CreateJobInput>>({}); const [loading, setLoading] = useState(true); const [error, setError] = useState<string | null>(null); const [pending, setPending] = useState<string | null>(null);
-  const load = () => { setLoading(true); setError(null); listAcquisitionSources().then((value) => { setSources(value); setDrafts(Object.fromEntries(value.map((source) => [source.id, sourceJobDefaults(source)]))); }).catch((cause: unknown) => { const message = cause instanceof Error ? cause.message : "Sources could not be loaded."; setError(message); onError(message); }).finally(() => setLoading(false)); };
+  const [sources, setSources] = useState<AcquisitionSource[]>([]);
+  const [drafts, setDrafts] = useState<Record<string, CreateJobInput>>({});
+  const [scheduleDrafts, setScheduleDrafts] = useState<Record<string, SourceScheduleInput>>({});
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, setPending] = useState<string | null>(null);
+  const [pendingSchedule, setPendingSchedule] = useState<string | null>(null);
+
+  const load = () => {
+    setLoading(true); setError(null);
+    listAcquisitionSources().then((value) => {
+      setSources(value);
+      setDrafts(Object.fromEntries(value.map((source) => [source.id, sourceJobDefaults(source)])));
+      setScheduleDrafts(Object.fromEntries(value.map((source) => [source.id, { enabled: source.scheduleEnabled ?? false, incrementalIntervalMinutes: source.incrementalIntervalMinutes ?? 30, reconciliationIntervalHours: source.reconciliationIntervalHours ?? 24 }])));
+    }).catch((cause: unknown) => {
+      const message = cause instanceof Error ? cause.message : "Sources could not be loaded.";
+      setError(message); onError(message);
+    }).finally(() => setLoading(false));
+  };
+
   useEffect(() => { const timer = window.setTimeout(load, 0); return () => window.clearTimeout(timer); }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  function updateParameters(sourceId: string, field: "itemLimit" | "pageLimit" | "requestIntervalMs", next: number) { setDrafts((current) => ({ ...current, [sourceId]: { ...current[sourceId], parameters: { ...current[sourceId].parameters, [field]: next } } })); }
-  async function run(source: AcquisitionSource) { const input = drafts[source.id]; if (!input) return; setPending(source.id); setError(null); try { onJobCreated(await createAcquisitionJob(input)); } catch (cause) { const message = cause instanceof Error ? cause.message : "Job could not be created."; setError(message); onError(message); } finally { setPending(null); } }
+
+  function updateParameters(sourceId: string, next: Partial<CreateJobInput["parameters"]>) {
+    setDrafts((current) => ({ ...current, [sourceId]: { ...current[sourceId], parameters: { ...current[sourceId].parameters, ...next } } }));
+  }
+
+  async function run(source: AcquisitionSource) {
+    const input = drafts[source.id]; if (!input) return;
+    setPending(source.id); setError(null);
+    try { onJobCreated(await createAcquisitionJob(input)); }
+    catch (cause) { const message = cause instanceof Error ? cause.message : "Job could not be created."; setError(message); onError(message); }
+    finally { setPending(null); }
+  }
+
+  async function saveSchedule(source: AcquisitionSource) {
+    const input = scheduleDrafts[source.id]; if (!input) return;
+    setPendingSchedule(source.id); setError(null);
+    try {
+      const updated = await updateAcquisitionSourceSchedule(source.id, input);
+      setSources((current) => current.map((item) => item.id === source.id ? { ...item, ...updated } : item));
+    } catch (cause) { const message = cause instanceof Error ? cause.message : "Schedule could not be saved."; setError(message); onError(message); }
+    finally { setPendingSchedule(null); }
+  }
+
   if (loading) return <p role="status">Loading approved sources…</p>;
-  return <section aria-labelledby="sources-heading" className="space-y-4"><div><h2 id="sources-heading" className="text-xl font-semibold">Approved sources</h2><p className="text-sm text-muted-foreground">Set bounded run parameters. The submitted source snapshot is immutable.</p></div>
-    {error && <div role="alert" className="text-sm text-destructive">{error} <Button variant="link" onClick={load}>Retry</Button></div>}{!error && sources.length === 0 && <p>No acquisition sources are configured.</p>}
-    <div className="grid gap-4 md:grid-cols-2">{sources.map((source) => { const draft = drafts[source.id]; return <Card key={source.id}><CardHeader><CardTitle>{source.name}</CardTitle><CardDescription>{source.allowedDomain} · {source.adapterKey}</CardDescription></CardHeader><CardContent className="space-y-3 text-sm">
-      {draft && <><dl className="grid grid-cols-2 gap-2"><dt>Adapter version</dt><dd>{draft.snapshot.adapterVersion}</dd><dt>Parser version</dt><dd>{draft.snapshot.parserVersion}</dd><dt>Executor</dt><dd>{draft.snapshot.executorMode}</dd></dl><label className="block">Start URL<input className="mt-1 w-full rounded-md border bg-background px-3 py-2" type="url" value={draft.snapshot.startUrl} onChange={(event) => setDrafts((current) => ({ ...current, [source.id]: { ...current[source.id], snapshot: { ...current[source.id].snapshot, startUrl: event.target.value } } }))} /></label>
-        <div className="grid grid-cols-3 gap-2"><label>Item limit<input aria-label={`${source.name} item limit`} className="mt-1 w-full rounded-md border bg-background px-2 py-2" type="number" min={1} max={500} value={draft.parameters.itemLimit} onChange={(event) => updateParameters(source.id, "itemLimit", Number(event.target.value))} /></label><label>Page limit<input aria-label={`${source.name} page limit`} className="mt-1 w-full rounded-md border bg-background px-2 py-2" type="number" min={1} max={50} value={draft.parameters.pageLimit} onChange={(event) => updateParameters(source.id, "pageLimit", Number(event.target.value))} /></label><label>Interval (ms)<input aria-label={`${source.name} request interval`} className="mt-1 w-full rounded-md border bg-background px-2 py-2" type="number" min={250} max={60000} value={draft.parameters.requestIntervalMs} onChange={(event) => updateParameters(source.id, "requestIntervalMs", Number(event.target.value))} /></label></div></>}
-      <Button disabled={!source.enabled || pending !== null || !draft} onClick={() => run(source)}>{pending === source.id ? "Starting…" : "Start one-shot job"}</Button>{!source.enabled && <p className="text-muted-foreground">This source is disabled.</p>}
-    </CardContent></Card>; })}</div></section>;
+  return <section aria-labelledby="sources-heading" className="space-y-5">
+    <div className="max-w-3xl"><h2 id="sources-heading" className="text-xl font-semibold">Collection plan</h2><p className="mt-1 text-sm leading-6 text-muted-foreground">Collect a publication window for new inventory, or run a complete reconciliation to detect unavailable listings safely.</p></div>
+    {error && <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error} <Button variant="link" onClick={load}>Retry</Button></div>}
+    {!error && sources.length === 0 && <p>No acquisition sources are configured.</p>}
+    <div className="grid gap-5">{sources.map((source) => { const draft = drafts[source.id]; return <Card key={source.id} className="overflow-hidden">
+      <CardHeader className="border-b bg-muted/30"><div className="flex flex-wrap items-start justify-between gap-3"><div><CardTitle>{source.name}</CardTitle><CardDescription className="mt-1">{source.allowedDomain} · {source.adapterKey}</CardDescription></div><div className="rounded-full border bg-background px-3 py-1 text-xs font-medium">{source.enabled ? "Source active" : "Source disabled"}</div></div></CardHeader>
+      <CardContent className="space-y-5 p-4 sm:p-6">{draft && <>
+        {scheduleDrafts[source.id] && <div className="rounded-xl border bg-muted/10 p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-medium">Continuous collection</h3><p className="mt-1 text-xs leading-5 text-muted-foreground">Automatically overlap incremental windows and run periodic full-inventory reconciliation.</p></div><label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={scheduleDrafts[source.id].enabled} onChange={(event) => setScheduleDrafts((current) => ({ ...current, [source.id]: { ...current[source.id], enabled: event.target.checked } }))} />Enabled</label></div><div className="mt-4 grid gap-3 sm:grid-cols-2"><label className="text-sm">Incremental interval (minutes)<input className="mt-1 w-full rounded-md border bg-background px-3 py-2" type="number" min={15} max={1440} value={scheduleDrafts[source.id].incrementalIntervalMinutes} onChange={(event) => setScheduleDrafts((current) => ({ ...current, [source.id]: { ...current[source.id], incrementalIntervalMinutes: Number(event.target.value) } }))} /></label><label className="text-sm">Reconciliation interval (hours)<input className="mt-1 w-full rounded-md border bg-background px-3 py-2" type="number" min={6} max={168} value={scheduleDrafts[source.id].reconciliationIntervalHours} onChange={(event) => setScheduleDrafts((current) => ({ ...current, [source.id]: { ...current[source.id], reconciliationIntervalHours: Number(event.target.value) } }))} /></label></div><div className="mt-3 flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-muted-foreground">Next incremental: {source.nextIncrementalAt ? new Date(source.nextIncrementalAt).toLocaleString() : "after enabling"} · reconciliation: {source.nextReconciliationAt ? new Date(source.nextReconciliationAt).toLocaleString() : "after enabling"}</p><Button variant="outline" disabled={pendingSchedule !== null} onClick={() => saveSchedule(source)}>{pendingSchedule === source.id ? "Saving…" : "Save automation"}</Button></div></div>}
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,0.55fr)]"><label className="text-sm font-medium">Collection mode<select className="mt-1.5 w-full rounded-md border bg-background px-3 py-2.5" value={draft.parameters.mode} onChange={(event) => updateParameters(source.id, { mode: event.target.value as JobMode })}><option value="incremental">New and updated listings</option><option value="inventory_reconciliation">Full inventory reconciliation</option></select></label><div className="rounded-lg border bg-muted/20 p-3 text-xs leading-5 text-muted-foreground"><p className="font-medium text-foreground">Source continuity</p><p>Discovery watermark: {source.discoveryWatermark ? new Date(source.discoveryWatermark).toLocaleString() : "Not established"}</p><p>Last full reconciliation: {source.lastCompleteReconciliationAt ? new Date(source.lastCompleteReconciliationAt).toLocaleString() : "Not completed"}</p></div></div>
+        {draft.parameters.mode === "incremental" ? <div className="rounded-xl border p-4"><div className="mb-3"><h3 className="font-medium">Publication window</h3><p className="text-xs leading-5 text-muted-foreground">Defaults to the rolling past 24 hours. The overlap protects against late publication and moving pagination.</p></div><div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_9rem]"><label className="text-sm">Published from<input className="mt-1 w-full rounded-md border bg-background px-3 py-2" type="datetime-local" value={localInput(draft.parameters.publishedFrom)} onChange={(event) => updateParameters(source.id, { publishedFrom: isoInput(event.target.value) })} /></label><label className="text-sm">Published before<input className="mt-1 w-full rounded-md border bg-background px-3 py-2" type="datetime-local" value={localInput(draft.parameters.publishedTo)} onChange={(event) => updateParameters(source.id, { publishedTo: isoInput(event.target.value) })} /></label><label className="text-sm">Overlap hours<input className="mt-1 w-full rounded-md border bg-background px-3 py-2" type="number" min={0} max={168} value={draft.parameters.overlapHours} onChange={(event) => updateParameters(source.id, { overlapHours: Number(event.target.value) })} /></label></div></div> : <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm leading-6"><p className="font-medium">Full coverage required</p><p className="text-muted-foreground">Only a completed full-inventory run can count a missing listing. Two comparable omissions create a review item; no listing is physically deleted.</p></div>}
+        <details className="rounded-xl border p-4"><summary className="cursor-pointer font-medium">Crawl safety and source details</summary><div className="mt-4 space-y-4"><label className="block text-sm">Start URL<input className="mt-1 w-full rounded-md border bg-background px-3 py-2" type="url" value={draft.snapshot.startUrl} onChange={(event) => setDrafts((current) => ({ ...current, [source.id]: { ...current[source.id], snapshot: { ...current[source.id].snapshot, startUrl: event.target.value } } }))} /></label><div className="grid gap-3 sm:grid-cols-3"><label className="text-sm">Item safety limit<input aria-label={`${source.name} item limit`} className="mt-1 w-full rounded-md border bg-background px-3 py-2" type="number" min={1} value={draft.parameters.itemLimit ?? ""} placeholder="Unlimited" onChange={(event) => updateParameters(source.id, { itemLimit: event.target.value ? Number(event.target.value) : null })} /></label><label className="text-sm">Page safety limit<input aria-label={`${source.name} page limit`} className="mt-1 w-full rounded-md border bg-background px-3 py-2" type="number" min={1} value={draft.parameters.pageLimit ?? ""} placeholder="Unlimited" onChange={(event) => updateParameters(source.id, { pageLimit: event.target.value ? Number(event.target.value) : null })} /></label><label className="text-sm">Interval (ms)<input aria-label={`${source.name} request interval`} className="mt-1 w-full rounded-md border bg-background px-3 py-2" type="number" min={250} max={60000} value={draft.parameters.requestIntervalMs} onChange={(event) => updateParameters(source.id, { requestIntervalMs: Number(event.target.value) })} /></label></div><p className="text-xs text-muted-foreground">Blank safety limits crawl every source page until exhaustion. Repeated pagination URLs still stop safely. Adapter {draft.snapshot.adapterVersion} · parser {draft.snapshot.parserVersion} · {draft.snapshot.executorMode}</p></div></details>
+      </>}<div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4"><p className="text-xs text-muted-foreground">The submitted source snapshot and parameters remain immutable for auditability.</p><Button disabled={!source.enabled || pending !== null || !draft} onClick={() => run(source)}>{pending === source.id ? "Starting…" : draft?.parameters.mode === "inventory_reconciliation" ? "Start reconciliation" : "Collect publication window"}</Button></div></CardContent>
+    </Card>; })}</div>
+  </section>;
 }

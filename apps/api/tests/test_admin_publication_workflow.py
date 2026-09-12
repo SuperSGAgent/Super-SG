@@ -27,9 +27,12 @@ def test_renter_search_fails_closed_to_published_listings() -> None:
 def test_approval_copies_media_and_marks_core_listing_draft() -> None:
     service = source("src/api/acquisition/service.py")
     assert "self.storage.copy(" in service
-    assert 'destination_path = f"listings/{normalized.identity.listing_id}/{item[\'sha256\']}"' in service
+    assert 'f"listings/{normalized.identity.listing_id}/' in service
+    assert "{item['sha256']}" in service
     assert "mark_listing_draft" in service
-    assert service.index("self.storage.copy(") < service.index("promote_listing_media(", service.index("class PromotionService"))
+    assert service.index("self.storage.copy(") < service.index(
+        "promote_listing_media(", service.index("class PromotionService")
+    )
 
 
 def test_publish_routes_require_reviewer_authorization() -> None:

@@ -1,9 +1,10 @@
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from enum import StrEnum
 from typing import Any
 from urllib.parse import urlparse
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -39,6 +40,11 @@ class ExecutorMode(StrEnum):
     BROWSER = "browser"
 
 
+class JobMode(StrEnum):
+    INCREMENTAL = "incremental"
+    INVENTORY_RECONCILIATION = "inventory_reconciliation"
+
+
 class SourceSnapshot(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -63,9 +69,40 @@ class SourceSnapshot(BaseModel):
 class JobParameters(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    item_limit: int = Field(ge=1, le=500)
-    page_limit: int = Field(ge=1, le=50)
+    # None means crawl until the approved source is exhausted. Zero remains
+    # invalid so immutable job parameters never contain an ambiguous limit.
+    item_limit: int | None = Field(default=None, ge=1, le=500)
+    page_limit: int | None = Field(default=None, ge=1, le=50)
     request_interval_ms: int = Field(ge=250, le=60_000)
+    mode: JobMode = JobMode.INCREMENTAL
+    published_from: datetime | None = None
+    published_to: datetime | None = None
+    overlap_hours: int = Field(default=24, ge=0, le=168)
+
+    @field_validator("published_from", "published_to")
+    @classmethod
+    def normalize_window_time(cls, value: datetime | None) -> datetime | None:
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            value = value.replace(tzinfo=ZoneInfo("Asia/Singapore"))
+        return value.astimezone(UTC)
+
+    @model_validator(mode="after")
+    def valid_publication_window(self) -> "JobParameters":
+        if self.mode == JobMode.INVENTORY_RECONCILIATION:
+            if self.published_from is not None or self.published_to is not None:
+                raise ValueError(
+                    "inventory reconciliation must scan the full inventory"
+                )
+            return self
+        if (
+            self.published_from is not None
+            and self.published_to is not None
+            and self.published_from >= self.published_to
+        ):
+            raise ValueError("published_from must be earlier than published_to")
+        return self
 
 
 class DiscoveryPage(BaseModel):
@@ -130,6 +167,8 @@ class ListingDetail(BaseModel):
     area_sqft: Decimal | None = None
     room_type: str | None = None
     available_from: date | None = None
+    source_published_at: datetime | None = None
+    source_updated_at: datetime | None = None
     description: str | None = None
     images: tuple[ImageReference, ...] = ()
     contact: ContactData = Field(default_factory=ContactData)
@@ -137,7 +176,11 @@ class ListingDetail(BaseModel):
 
     @model_validator(mode="after")
     def required_identity(self) -> "ListingDetail":
-        if not self.external_id.strip() or not self.title.strip() or not self.address.strip():
+        if (
+            not self.external_id.strip()
+            or not self.title.strip()
+            or not self.address.strip()
+        ):
             raise ValueError("external_id, title, and address are required")
         return self
 

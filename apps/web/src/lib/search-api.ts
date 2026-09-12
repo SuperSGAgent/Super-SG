@@ -7,7 +7,7 @@ const API_TOKEN = process.env.NEXT_PUBLIC_API_TOKEN;
 type BackendCriterion = { criterion_id: string; kind: "HARD" | "SOFT"; type: string; target: number | string | string[] };
 type BackendListing = {
   listing_id: string; observation_id: string; is_active: boolean; is_latest_observation: boolean;
-  title: string | null; source_name: string; source_url: string | null; address: string | null; property_type: string | null; monthly_rent_sgd: number | null;
+  title: string | null; description: string | null; source_name: string; source_url: string | null; address: string | null; property_type: string | null; monthly_rent_sgd: number | null;
   bedrooms: number | null; availability_date: string | null;
   bathrooms: number | null; floor_area_sqft: number | null; furnished_status: string | null;
   media: Array<{ media_type: "image" | "video"; url: string; media_scope: "unit" | "development"; source_url: string | null }>;
@@ -66,6 +66,7 @@ function mockListingFor(listing: BackendListing): MockListing {
   return {
     id: listing.listing_id,
     title: listing.title ?? "Untitled listing",
+    description: listing.description,
     price: listing.monthly_rent_sgd ?? 0,
     bedrooms: listing.bedrooms ?? 0,
     bathrooms: listing.bathrooms,
