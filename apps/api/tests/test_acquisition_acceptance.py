@@ -81,7 +81,7 @@ def _source(relative: str) -> str:
 
 def _snapshot() -> SourceSnapshot:
     return SourceSnapshot(
-        adapter_version="1.0.0",
+        adapter_version="1.1.0",
         parser_version="shichengzufang-html-v2",
         start_url="https://www.shichengzufang.com/rentals",
     )
@@ -181,7 +181,7 @@ def test_job_snapshot_is_immutable_allowlisted_and_bounded() -> None:
         snapshot.start_url = "https://example.com"
     with pytest.raises(ValidationError):
         SourceSnapshot(
-            adapter_version="1.0.0",
+            adapter_version="1.1.0",
             parser_version="shichengzufang-html-v2",
             start_url="https://evil.example/rentals",
         )

@@ -27,28 +27,68 @@ class SupabaseObjectStorage:
     def __init__(self, base_url: str, service_key: str) -> None:
         self._base_url = base_url.rstrip("/")
         self._service_key = service_key
+        self._known_objects: set[tuple[str, str]] = set()
 
     def put(self, *, bucket: str, path: str, content: bytes, content_type: str) -> StoredObject:
         if not self._base_url or not self._service_key:
             raise AcquisitionError("STORAGE.UNAVAILABLE", "staging storage is not configured")
         digest = hashlib.sha256(content).hexdigest()
+        object_key = (bucket, path)
+        if object_key in self._known_objects:
+            return StoredObject(
+                bucket=bucket,
+                path=path,
+                sha256=digest,
+                byte_size=len(content),
+                content_type=content_type,
+            )
+        headers = {
+            "Authorization": f"Bearer {self._service_key}",
+            "apikey": self._service_key,
+        }
+        # Paths are content-addressed. Avoid uploading an object that a previous
+        # job/pass has already stored: large duplicate uploads can take long
+        # enough for the worker lease or HTTP request to time out.
+        try:
+            existing = httpx.head(
+                f"{self._base_url}/storage/v1/object/authenticated/{bucket}/{path}",
+                headers=headers,
+                timeout=20,
+            )
+        except httpx.TransportError:
+            existing = None
+        if existing is not None and existing.status_code == 200:
+            self._known_objects.add(object_key)
+            return StoredObject(
+                bucket=bucket,
+                path=path,
+                sha256=digest,
+                byte_size=len(content),
+                content_type=content_type,
+            )
+        if existing is not None and existing.status_code in {401, 403}:
+            raise AcquisitionError(
+                "STORAGE.FAILED",
+                f"storage existence check returned {existing.status_code}",
+                retryable=False,
+            )
         try:
             response = httpx.post(
                 f"{self._base_url}/storage/v1/object/{bucket}/{path}",
                 content=content,
                 headers={
-                    "Authorization": f"Bearer {self._service_key}",
-                    "apikey": self._service_key,
+                    **headers,
                     "Content-Type": content_type,
                     "x-upsert": "false",
                 },
-                timeout=30,
+                timeout=60,
             )
         except httpx.TransportError as exc:
             raise AcquisitionError("STORAGE.FAILED", str(exc), retryable=True) from exc
         # Object paths are content-addressed. A conflict is an idempotent resume.
         if response.status_code not in {200, 201} and not _is_duplicate(response):
             raise AcquisitionError("STORAGE.FAILED", f"storage returned {response.status_code}", retryable=response.status_code >= 500)
+        self._known_objects.add(object_key)
         return StoredObject(bucket=bucket, path=path, sha256=digest, byte_size=len(content), content_type=content_type)
 
     def create_signed_url(self, *, bucket: str, path: str, expires_in: int = 300) -> str:

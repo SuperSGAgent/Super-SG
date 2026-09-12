@@ -15,7 +15,11 @@ from api.acquisition.domain import (
     ListingDetail,
     SourceSnapshot,
 )
-from api.acquisition.matching import listing_similarity, match_resolution
+from api.acquisition.matching import (
+    is_staged_duplicate,
+    listing_similarity,
+    match_resolution,
+)
 from api.acquisition.repository import AcquisitionRepository
 from api.acquisition.routes import (
     bulk_publish_drafts,
@@ -54,6 +58,67 @@ def test_collection_limits_are_optional_but_zero_remains_invalid() -> None:
     assert parameters.page_limit is None
     with pytest.raises(ValueError):
         JobParameters(item_limit=0, request_interval_ms=1000)
+
+
+def test_staged_duplicate_requires_matching_address_media_description_and_rent() -> None:
+    signals = {
+        "address": 1.0,
+        "title": 0.8,
+        "description": 0.99,
+        "rent": 1.0,
+        "bedrooms": False,
+        "image_match": True,
+    }
+
+    assert is_staged_duplicate(0.86, signals) is True
+    assert is_staged_duplicate(0.84, signals) is False
+    assert is_staged_duplicate(0.90, {**signals, "image_match": False}) is False
+    assert is_staged_duplicate(0.90, {**signals, "address": 0.99}) is False
+
+
+def test_repository_finds_only_a_high_confidence_staged_duplicate() -> None:
+    incoming = {
+        "address": "10 Kent Ridge Road",
+        "title": "Bright common room",
+        "description": "Furnished room near MRT, utilities included",
+        "asking_rent": 1200,
+    }
+    candidate = {
+        "item_id": "item-older",
+        "external_id": "source-older",
+        "parsed_payload": {
+            **incoming,
+            "title": "Bright common room",
+        },
+        "image_hashes": ["shared-image"],
+    }
+
+    class Result:
+        def mappings(self):
+            return [candidate]
+
+    repository = AcquisitionRepository(
+        SimpleNamespace(execute=lambda *_args, **_kwargs: Result())
+    )
+
+    duplicate = repository.find_staged_duplicate(
+        source_id="source",
+        item_id="item-new",
+        external_id="source-new",
+        payload=incoming,
+        image_hashes={"shared-image"},
+    )
+    unrelated = repository.find_staged_duplicate(
+        source_id="source",
+        item_id="item-new",
+        external_id="source-new",
+        payload=incoming,
+        image_hashes={"different-image"},
+    )
+
+    assert duplicate is not None
+    assert duplicate["item_id"] == "item-older"
+    assert unrelated is None
 
 
 def test_admin_listing_update_is_versioned_and_attributed() -> None:
@@ -297,7 +362,7 @@ def test_incremental_runner_filters_a_listing_outside_the_publication_window() -
         id="job",
         source_id="source",
         snapshot=SourceSnapshot(
-            adapter_version="1.0.0",
+            adapter_version="1.1.0",
             parser_version="parser-v1",
             start_url="https://www.shichengzufang.com/",
         ),
@@ -329,3 +394,202 @@ def test_incremental_runner_filters_a_listing_outside_the_publication_window() -
     assert checkpoints[-1]["filtered_out_count"] == 1
     assert checkpoints[-1]["item_count"] == 0
     assert checkpoints[-1]["coverage_complete"] is True
+
+
+def test_incremental_runner_repeats_an_exact_window_until_it_converges() -> None:
+    checkpoints: list[dict[str, object]] = []
+    events: list[tuple[str, dict[str, object]]] = []
+    fetches: list[str] = []
+
+    class Adapter:
+        parser_version = "parser-v1"
+
+        def validate_snapshot(self, _snapshot):
+            return None
+
+        def validate_url(self, url):
+            return url
+
+        def discover(self, _html, _url):
+            return DiscoveryPage(
+                listing_urls=("https://www.shichengzufang.com/inside",)
+            )
+
+        def extract(self, _html, detail_url):
+            return ListingDetail(
+                external_id="inside",
+                source_url=detail_url,
+                title="Stable room",
+                address="Kent Ridge",
+                source_published_at=datetime(2026, 9, 11, 12, tzinfo=UTC),
+            )
+
+    class Repository:
+        def latest_payload(self, *_args):
+            return None
+
+        def accept_revision(self, **_kwargs):
+            return "item-1", True
+
+        def find_staged_duplicate(self, **_kwargs):
+            return None
+
+        def heartbeat(self, _job, _worker, _lease, checkpoint):
+            checkpoints.append(dict(checkpoint))
+            return True
+
+        def add_event(self, _job, event_type, payload):
+            events.append((event_type, payload))
+
+        def commit(self):
+            return None
+
+        def rollback(self):
+            return None
+
+        def transition(self, *_args):
+            return None
+
+    class Storage:
+        def put(self, **values):
+            return SimpleNamespace(
+                bucket=values["bucket"],
+                path=values["path"],
+                sha256="a" * 64,
+                byte_size=len(values["content"]),
+                content_type=values["content_type"],
+            )
+
+    def fetch(url):
+        fetches.append(url)
+        return FetchResponse(url, 200, b"html", "text/html")
+
+    now = datetime(2026, 9, 12, tzinfo=UTC)
+    AcquisitionRunner(
+        Repository(),
+        Adapter(),
+        SimpleNamespace(fetch=fetch),
+        Storage(),
+        bucket="staging",
+        lease_seconds=60,
+        sleep=lambda _seconds: None,
+    ).execute(
+        ClaimedJob(
+            id="job",
+            source_id="source",
+            snapshot=SourceSnapshot(
+                adapter_version="1.1.0",
+                parser_version="parser-v1",
+                start_url="https://www.shichengzufang.com/",
+            ),
+            parameters=JobParameters(
+                request_interval_ms=250,
+                published_from=now - timedelta(days=1),
+                published_to=now,
+            ),
+            checkpoint={},
+            lease_owner="worker",
+            lease_expires_at=now + timedelta(minutes=1),
+        )
+    )
+
+    assert fetches.count("https://www.shichengzufang.com/") == 2
+    assert fetches.count("https://www.shichengzufang.com/inside") == 1
+    assert checkpoints[-1]["item_count"] == 1
+    assert checkpoints[-1]["stable_passes"] == 2
+    assert checkpoints[-1]["coverage_complete"] is True
+    assert checkpoints[-1]["coverage_termination"] == "publication_window_converged"
+    assert [payload["new_eligible"] for kind, payload in events if kind == "pass.completed"] == [1, 0]
+
+
+def test_strict_window_excludes_a_pinned_listing_without_time_evidence() -> None:
+    checkpoints: list[dict[str, object]] = []
+
+    class Adapter:
+        parser_version = "parser-v1"
+
+        def validate_snapshot(self, _snapshot):
+            return None
+
+        def validate_url(self, url):
+            return url
+
+        def discover(self, _html, _url):
+            return DiscoveryPage(
+                listing_urls=("https://www.shichengzufang.com/pinned",)
+            )
+
+        def extract(self, _html, detail_url):
+            return ListingDetail(
+                external_id="pinned",
+                source_url=detail_url,
+                title="Pinned room",
+                address="Kent Ridge",
+            )
+
+    class Repository:
+        def accept_revision(self, **_kwargs):
+            raise AssertionError("a timestamp-less listing must not enter a strict window")
+
+        def heartbeat(self, _job, _worker, _lease, checkpoint):
+            checkpoints.append(dict(checkpoint))
+            return True
+
+        def add_event(self, *_args):
+            return None
+
+        def commit(self):
+            return None
+
+        def rollback(self):
+            return None
+
+        def transition(self, *_args):
+            return None
+
+    class Storage:
+        def put(self, **values):
+            return SimpleNamespace(
+                bucket=values["bucket"],
+                path=values["path"],
+                sha256="a" * 64,
+                byte_size=len(values["content"]),
+                content_type=values["content_type"],
+            )
+
+    now = datetime(2026, 9, 12, tzinfo=UTC)
+    AcquisitionRunner(
+        Repository(),
+        Adapter(),
+        SimpleNamespace(
+            fetch=lambda url: FetchResponse(url, 200, b"html", "text/html")
+        ),
+        Storage(),
+        bucket="staging",
+        lease_seconds=60,
+        sleep=lambda _seconds: None,
+    ).execute(
+        ClaimedJob(
+            id="job",
+            source_id="source",
+            snapshot=SourceSnapshot(
+                adapter_version="1.1.0",
+                parser_version="parser-v1",
+                start_url="https://www.shichengzufang.com/",
+            ),
+            parameters=JobParameters(
+                item_limit=10,
+                page_limit=1,
+                request_interval_ms=250,
+                published_from=now - timedelta(days=1),
+                published_to=now,
+            ),
+            checkpoint={},
+            lease_owner="worker",
+            lease_expires_at=now + timedelta(minutes=1),
+        )
+    )
+
+    assert checkpoints[-1]["item_count"] == 0
+    assert checkpoints[-1]["missing_published_at_count"] == 1
+    assert checkpoints[-1]["filtered_out_count"] == 1

@@ -4,8 +4,18 @@ from typing import Any
 from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session
 
-from api.acquisition.domain import ClaimedJob, JobMode, JobParameters, SourceSnapshot
-from api.acquisition.matching import listing_similarity, match_resolution
+from api.acquisition.domain import (
+    ClaimedJob,
+    JobMode,
+    JobParameters,
+    SourceSnapshot,
+    StoredObject,
+)
+from api.acquisition.matching import (
+    is_staged_duplicate,
+    listing_similarity,
+    match_resolution,
+)
 from api.persistence.models import Listing
 
 
@@ -111,7 +121,7 @@ class AcquisitionRepository:
             configuration = row["configuration"] or {}
             snapshot = SourceSnapshot(
                 adapter_key=row["adapter_key"],
-                adapter_version=configuration.get("adapterVersion", "1.0.0"),
+                adapter_version=configuration.get("adapterVersion", "1.1.0"),
                 parser_version=configuration.get(
                     "parserVersion", "shichengzufang-html-v2"
                 ),
@@ -303,7 +313,9 @@ class AcquisitionRepository:
                   JOIN acquisition_jobs job
                     ON job.id=event.job_id AND job.source_id=i.source_id
                   WHERE event.job_id=CAST(:job_id AS uuid)
-                    AND event.event_type IN ('item.accepted','item.unchanged')
+                    AND event.event_type IN (
+                      'item.accepted','item.unchanged','item.cached_in_window'
+                    )
                     AND event.payload->>'external_id'=i.external_id
                 )
               )
@@ -508,6 +520,90 @@ class AcquisitionRepository:
             {"job": job_id, "type": event_type, "payload": json.dumps(payload)},
         )
 
+    def reconcile_incremental_window(
+        self,
+        *,
+        job_id: str,
+        source_id: str,
+        published_from: datetime,
+        published_to: datetime,
+    ) -> dict[str, int]:
+        """Union discovery with previously proven in-window evidence.
+
+        Disappearance is handled by inventory reconciliation, so an incremental
+        run must not lose a known in-window listing merely because the source
+        temporarily omitted it from a later page snapshot.
+        """
+        self.session.execute(
+            text("""
+                INSERT INTO acquisition_job_events(job_id,event_type,payload)
+                SELECT CAST(:job AS uuid),'item.cached_in_window',
+                       jsonb_build_object(
+                         'external_id',item.external_id,
+                         'source_url',item.source_url,
+                         'evidence','previously_observed_in_frozen_window'
+                       )
+                FROM acquisition_items item
+                JOIN acquisition_revisions revision
+                  ON revision.id=item.latest_revision_id
+                WHERE item.source_id=CAST(:source AS uuid)
+                  AND revision.source_published_at>=:published_from
+                  AND revision.source_published_at<:published_to
+                  AND COALESCE(item.review_reason,'')<>'high_similarity_duplicate'
+                  AND NOT EXISTS (
+                    SELECT 1 FROM acquisition_job_events event
+                    WHERE event.job_id=CAST(:job AS uuid)
+                      AND event.event_type IN (
+                        'item.accepted','item.unchanged','item.cached_in_window'
+                      )
+                      AND event.payload->>'external_id'=item.external_id
+                  )
+            """),
+            {
+                "job": job_id,
+                "source": source_id,
+                "published_from": published_from,
+                "published_to": published_to,
+            },
+        )
+        row = self.session.execute(
+            text("""
+                SELECT
+                  count(*) FILTER (
+                    WHERE COALESCE(item.review_reason,'')<>'high_similarity_duplicate'
+                  ) AS retained_count,
+                  count(*) FILTER (
+                    WHERE item.review_reason='high_similarity_duplicate'
+                  ) AS duplicate_count,
+                  count(*) FILTER (
+                    WHERE COALESCE(item.review_reason,'')<>'high_similarity_duplicate'
+                      AND EXISTS (
+                        SELECT 1 FROM acquisition_job_events event
+                        WHERE event.job_id=CAST(:job AS uuid)
+                          AND event.event_type='item.cached_in_window'
+                          AND event.payload->>'external_id'=item.external_id
+                      )
+                  ) AS cached_count
+                FROM acquisition_items item
+                JOIN acquisition_revisions revision
+                  ON revision.id=item.latest_revision_id
+                WHERE item.source_id=CAST(:source AS uuid)
+                  AND revision.source_published_at>=:published_from
+                  AND revision.source_published_at<:published_to
+            """),
+            {
+                "job": job_id,
+                "source": source_id,
+                "published_from": published_from,
+                "published_to": published_to,
+            },
+        ).mappings().one()
+        return {
+            "retained_count": int(row["retained_count"] or 0),
+            "duplicate_count": int(row["duplicate_count"] or 0),
+            "cached_count": int(row["cached_count"] or 0),
+        }
+
     def latest_payload(self, source_id: str, external_id: str) -> dict[str, Any] | None:
         value = self.session.execute(
             text("""
@@ -518,6 +614,239 @@ class AcquisitionRepository:
             {"source": source_id, "external": external_id},
         ).scalar_one_or_none()
         return value
+
+    def latest_revision_id(self, item_id: str) -> str:
+        revision_id = self.session.execute(
+            text(
+                "SELECT latest_revision_id::text FROM acquisition_items "
+                "WHERE id=CAST(:item AS uuid)"
+            ),
+            {"item": item_id},
+        ).scalar_one_or_none()
+        if revision_id is None:
+            raise RuntimeError("accepted acquisition item has no latest revision")
+        return revision_id
+
+    def known_stored_object(
+        self, sha256: str, content_type: str
+    ) -> StoredObject | None:
+        """Reuse storage proven by committed acquisition evidence."""
+        row = self.session.execute(
+            text("""
+                SELECT bucket,object_path,sha256,byte_size,mime_type
+                FROM acquisition_media
+                WHERE sha256=:sha AND mime_type=:content_type
+                UNION ALL
+                SELECT raw_bucket,raw_path,raw_sha256,raw_byte_size,raw_content_type
+                FROM acquisition_revisions
+                WHERE raw_sha256=:sha AND raw_content_type=:content_type
+                LIMIT 1
+            """),
+            {"sha": sha256, "content_type": content_type},
+        ).mappings().first()
+        if row is None:
+            return None
+        return StoredObject(
+            bucket=row["bucket"],
+            path=row["object_path"],
+            sha256=row["sha256"],
+            byte_size=row["byte_size"],
+            content_type=row["mime_type"],
+        )
+
+    def latest_media_objects(
+        self, source_id: str, external_id: str
+    ) -> dict[str, StoredObject] | None:
+        item = self.session.execute(
+            text("""
+                SELECT id::text,latest_revision_id::text
+                FROM acquisition_items
+                WHERE source_id=CAST(:source AS uuid) AND external_id=:external
+            """),
+            {"source": source_id, "external": external_id},
+        ).mappings().one_or_none()
+        if item is None or item["latest_revision_id"] is None:
+            return None
+        rows = self.session.execute(
+            text("""
+                SELECT source_url,bucket,object_path,sha256,byte_size,mime_type
+                FROM acquisition_media
+                WHERE revision_id=CAST(:revision AS uuid)
+                  AND status IN ('staged','promoted')
+                ORDER BY position,id
+            """),
+            {"revision": item["latest_revision_id"]},
+        ).mappings()
+        return {
+            row["source_url"]: StoredObject(
+                bucket=row["bucket"],
+                path=row["object_path"],
+                sha256=row["sha256"],
+                byte_size=row["byte_size"],
+                content_type=row["mime_type"],
+            )
+            for row in rows
+        }
+
+    def touch_unchanged_item(
+        self,
+        *,
+        job_id: str,
+        source_id: str,
+        external_id: str,
+        source_url: str,
+        observed_at: datetime,
+    ) -> str | None:
+        return self.session.execute(
+            text("""
+                UPDATE acquisition_items SET source_url=:url,
+                  last_seen_job_id=CAST(:job AS uuid),
+                  last_seen_at=GREATEST(last_seen_at,:observed),
+                  consecutive_missing_runs=0,
+                  review_status=CASE WHEN review_reason='suspected_unavailable'
+                    THEN 'approved' ELSE review_status END,
+                  review_reason=CASE WHEN review_reason='suspected_unavailable'
+                    THEN NULL ELSE review_reason END,
+                  updated_at=now()
+                WHERE source_id=CAST(:source AS uuid) AND external_id=:external
+                RETURNING id::text
+            """),
+            {
+                "job": job_id,
+                "source": source_id,
+                "external": external_id,
+                "url": source_url,
+                "observed": observed_at,
+            },
+        ).scalar_one_or_none()
+
+    def find_staged_duplicate(
+        self,
+        *,
+        source_id: str,
+        item_id: str,
+        external_id: str,
+        payload: dict[str, Any],
+        image_hashes: set[str],
+    ) -> dict[str, Any] | None:
+        """Find an older high-confidence duplicate already held in staging."""
+        candidates = self.session.execute(
+            text("""
+                SELECT item.id::text AS item_id,item.external_id,
+                       revision.parsed_payload,
+                       COALESCE((
+                         SELECT array_agg(media.sha256)
+                         FROM acquisition_media media
+                         WHERE media.revision_id=revision.id
+                           AND media.status IN ('staged','promoted')
+                       ),ARRAY[]::text[]) AS image_hashes
+                FROM acquisition_items item
+                JOIN acquisition_items current_item
+                  ON current_item.id=CAST(:item AS uuid)
+                JOIN acquisition_revisions revision
+                  ON revision.id=item.latest_revision_id
+                WHERE item.source_id=CAST(:source AS uuid)
+                  AND item.id<>CAST(:item AS uuid)
+                  AND item.external_id<>:external
+                  AND (item.first_seen_at,item.id)
+                      < (current_item.first_seen_at,current_item.id)
+                  AND item.review_status IN ('pending_review','approved','import_failed')
+                  AND COALESCE(item.review_reason,'')<>'high_similarity_duplicate'
+                ORDER BY item.first_seen_at,item.id
+                LIMIT 1000
+            """),
+            {"source": source_id, "item": item_id, "external": external_id},
+        ).mappings()
+        best: dict[str, Any] | None = None
+        for candidate in candidates:
+            score, signals = listing_similarity(
+                payload,
+                dict(candidate["parsed_payload"] or {}),
+                incoming_image_hashes=image_hashes,
+                candidate_image_hashes=set(candidate["image_hashes"] or []),
+            )
+            if not is_staged_duplicate(score, signals):
+                continue
+            if best is None or score > best["score"]:
+                best = {
+                    "item_id": candidate["item_id"],
+                    "external_id": candidate["external_id"],
+                    "score": score,
+                    "signals": signals,
+                }
+        return best
+
+    def suppress_staged_duplicate(
+        self,
+        *,
+        job_id: str,
+        item_id: str,
+        revision_id: str,
+        external_id: str,
+        duplicate: dict[str, Any],
+    ) -> bool:
+        """Auto-reject only a strongly identified duplicate and retain audit evidence."""
+        import json
+
+        signals = {
+            **dict(duplicate["signals"]),
+            "staged_duplicate_item_id": duplicate["item_id"],
+            "staged_duplicate_external_id": duplicate["external_id"],
+        }
+        changed = self.session.execute(
+            text("""
+                UPDATE acquisition_items SET review_status='rejected',
+                  review_reason='high_similarity_duplicate',match_score=:score,
+                  match_resolution='auto_update',match_signals=CAST(:signals AS jsonb),
+                  updated_at=now()
+                WHERE id=CAST(:item AS uuid)
+                  AND latest_revision_id=CAST(:revision AS uuid)
+                  AND review_status='pending_review'
+                RETURNING id
+            """),
+            {
+                "item": item_id,
+                "revision": revision_id,
+                "score": duplicate["score"],
+                "signals": json.dumps(signals),
+            },
+        ).scalar_one_or_none()
+        if changed is None:
+            return False
+        self.session.execute(
+            text("""
+                INSERT INTO acquisition_review_decisions(
+                  item_id,revision_id,decision,reviewer_subject,reason,promotion_result
+                ) VALUES (
+                  CAST(:item AS uuid),CAST(:revision AS uuid),'rejected','system:dedupe',
+                  'High-confidence duplicate suppressed before human review',
+                  CAST(:result AS jsonb)
+                )
+            """),
+            {
+                "item": item_id,
+                "revision": revision_id,
+                "result": json.dumps(
+                    {
+                        "duplicate_of_item_id": duplicate["item_id"],
+                        "duplicate_of_external_id": duplicate["external_id"],
+                        "score": duplicate["score"],
+                        "signals": duplicate["signals"],
+                    }
+                ),
+            },
+        )
+        self.add_event(
+            job_id,
+            "item.duplicate_suppressed",
+            {
+                "external_id": external_id,
+                "duplicate_item_id": item_id,
+                "representative_item_id": duplicate["item_id"],
+                "score": duplicate["score"],
+            },
+        )
+        return True
 
     def accept_revision(
         self,

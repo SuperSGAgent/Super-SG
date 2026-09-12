@@ -83,7 +83,7 @@ class _Document(HTMLParser):
 
 class ShichengzufangAdapter:
     key = "shichengzufang"
-    adapter_version = "1.0.0"
+    adapter_version = "1.1.0"
     parser_version = "shichengzufang-html-v2"
     allowed_domain = "www.shichengzufang.com"
     _listing_path = re.compile(
@@ -131,7 +131,8 @@ class ShichengzufangAdapter:
         document = _Document()
         document.feed(html)
         found: list[str] = []
-        next_page: str | None = None
+        next_candidates: list[str] = []
+        disabled_next_seen = False
         for attrs, _ in document.links:
             candidate = urljoin(page_url, attrs["href"])
             if urlparse(candidate).hostname != self.allowed_domain:
@@ -139,18 +140,43 @@ class ShichengzufangAdapter:
             candidate = self.validate_url(candidate)
             rel = attrs.get("rel", "").lower()
             label = f"{attrs.get('class', '')} {attrs.get('_parent_class', '')}".lower()
-            if (
+            is_next = (
                 "next" in rel.split()
                 or "next" in label.split()
                 or attrs.get("aria-label", "").lower() == "next"
-            ):
-                next_page = candidate
+            )
+            if is_next:
+                if "disabled" in label.split() or attrs.get("aria-disabled") == "true":
+                    disabled_next_seen = True
+                else:
+                    next_candidates.append(candidate)
             if (
                 self._listing_path.search(urlparse(candidate).path)
                 and candidate not in found
             ):
                 found.append(candidate)
-        return DiscoveryPage(listing_urls=tuple(found), next_page_url=next_page)
+        current_page = self._page_number(page_url)
+        forward = sorted(
+            {
+                (self._page_number(candidate), candidate)
+                for candidate in next_candidates
+                if self._page_number(candidate) > current_page
+            }
+        )
+        next_page = forward[0][1] if forward else None
+        return DiscoveryPage(
+            listing_urls=tuple(found),
+            next_page_url=next_page,
+            pagination_anomaly=bool(next_candidates and not forward and not disabled_next_seen),
+        )
+
+    @staticmethod
+    def _page_number(url: str) -> int:
+        raw = (parse_qs(urlparse(url).query).get("page") or ["1"])[0]
+        try:
+            return max(1, int(raw))
+        except (TypeError, ValueError):
+            return 1
 
     def extract(self, html: str, detail_url: str) -> ListingDetail:
         self.validate_url(detail_url)

@@ -5,6 +5,7 @@ from typing import Any
 
 AUTO_UPDATE_THRESHOLD = 0.95
 REVIEW_THRESHOLD = 0.80
+STAGED_DUPLICATE_THRESHOLD = 0.85
 
 
 def _text(value: object) -> str:
@@ -77,3 +78,14 @@ def match_resolution(score: float) -> str:
     if score >= REVIEW_THRESHOLD:
         return "review"
     return "new"
+
+
+def is_staged_duplicate(score: float, signals: dict[str, float | bool]) -> bool:
+    """Suppress republished staging ads only when identity evidence is strong."""
+    return bool(
+        score >= STAGED_DUPLICATE_THRESHOLD
+        and signals.get("address") == 1.0
+        and signals.get("image_match") is True
+        and float(signals.get("description") or 0) >= 0.95
+        and float(signals.get("rent") or 0) >= 0.95
+    )

@@ -81,7 +81,7 @@ def _claimed_job() -> ClaimedJob:
         id="job-1",
         source_id="source-1",
         snapshot=SourceSnapshot(
-            adapter_version="1.0.0",
+            adapter_version="1.1.0",
             parser_version="shichengzufang-html-v2",
             start_url="https://www.shichengzufang.com/rentals",
         ),

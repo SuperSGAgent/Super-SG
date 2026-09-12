@@ -65,54 +65,154 @@ class AcquisitionRunner:
         processed = set(checkpoint.get("processed_urls", []))
         page_url = checkpoint.get("next_page_url") or job.snapshot.start_url
         page_count = int(checkpoint.get("page_count", 0))
+        pass_number = int(checkpoint.get("stability_pass", 1))
+        pass_page_count = int(checkpoint.get("pass_page_count", 0))
+        pass_new_eligible = int(checkpoint.get("pass_new_eligible", 0))
+        stable_passes = int(checkpoint.get("stable_passes", 0))
         item_count = int(checkpoint.get("item_count", 0))
         filtered_out_count = int(checkpoint.get("filtered_out_count", 0))
         missing_published_at_count = int(
             checkpoint.get("missing_published_at_count", 0)
         )
+        duplicate_suppressed_count = int(
+            checkpoint.get("duplicate_suppressed_count", 0)
+        )
         media_kept_count = int(checkpoint.get("media_kept_count", 0))
         media_filtered_count = int(checkpoint.get("media_filtered_count", 0))
         media_filter_reasons = Counter(checkpoint.get("media_filter_reasons") or {})
-        page_fully_processed = False
         visited_pages = set(checkpoint.get("visited_pages", []))
-        while (
-            page_url
-            and page_url not in visited_pages
-            and (
-                job.parameters.page_limit is None
-                or page_count < job.parameters.page_limit
-            )
-            and (
-                job.parameters.item_limit is None
-                or item_count < job.parameters.item_limit
-            )
-        ):
-            visited_pages.add(page_url)
-            page = self.executor.fetch(self.adapter.validate_url(page_url))
-            discovery = self.adapter.discover(page.text, page_url)
+        current_pass_pages = set(checkpoint.get("current_pass_pages", []))
+        publication_outcomes = dict(checkpoint.get("publication_outcomes", {}))
+        older_page_streak = int(checkpoint.get("older_page_streak", 0))
+        coverage_complete = False
+        coverage_termination = "bounded_or_partial"
+        required_stable_passes = (
+            job.parameters.stability_passes
+            if job.parameters.mode == JobMode.INCREMENTAL
+            and job.parameters.item_limit is None
+            and job.parameters.page_limit is None
+            else 1
+        )
+        max_passes = required_stable_passes + 2
+        if checkpoint.get("next_page_url") is None and current_pass_pages:
+            if stable_passes >= required_stable_passes:
+                page_url = None
+                coverage_complete = True
+                coverage_termination = "publication_window_converged"
+            else:
+                pass_number += 1
+                pass_page_count = 0
+                pass_new_eligible = 0
+                older_page_streak = 0
+                current_pass_pages = set()
+                page_url = job.snapshot.start_url
+
+        def save_progress(next_page_url: str | None) -> None:
+            progress = {
+                "processed_urls": sorted(processed),
+                "visited_pages": sorted(visited_pages),
+                "current_pass_pages": sorted(current_pass_pages),
+                "publication_outcomes": publication_outcomes,
+                "page_count": page_count,
+                "pass_page_count": pass_page_count,
+                "stability_pass": pass_number,
+                "pass_new_eligible": pass_new_eligible,
+                "stable_passes": stable_passes,
+                "older_page_streak": older_page_streak,
+                "item_count": item_count,
+                "filtered_out_count": filtered_out_count,
+                "missing_published_at_count": missing_published_at_count,
+                "duplicate_suppressed_count": duplicate_suppressed_count,
+                "media_kept_count": media_kept_count,
+                "media_filtered_count": media_filtered_count,
+                "media_filter_reasons": dict(media_filter_reasons),
+                "next_page_url": next_page_url,
+            }
+            if not self.repository.heartbeat(
+                job.id, job.lease_owner, self.lease_seconds, progress
+            ):
+                self.repository.rollback()
+                raise AcquisitionError("WORKER.LEASE_EXPIRED", "job lease expired")
+
+        while page_url:
+            if (
+                job.parameters.page_limit is not None
+                and pass_page_count >= job.parameters.page_limit
+            ) or (
+                job.parameters.item_limit is not None
+                and item_count >= job.parameters.item_limit
+            ):
+                break
+            if page_url in current_pass_pages:
+                raise AcquisitionError(
+                    "SOURCE.PAGINATION_UNSTABLE",
+                    f"pagination revisited {page_url} within one pass",
+                    retryable=True,
+                )
+
+            discovery = None
+            for attempt in range(3):
+                page = self.executor.fetch(self.adapter.validate_url(page_url))
+                candidate = self.adapter.discover(page.text, page_url)
+                if not candidate.pagination_anomaly:
+                    discovery = candidate
+                    break
+                self.repository.add_event(
+                    job.id,
+                    "page.pagination_retry",
+                    {"page_url": page_url, "attempt": attempt + 1},
+                )
+                self.repository.commit()
+                self.sleep(max(1, job.parameters.request_interval_ms / 1000))
+            if discovery is None:
+                raise AcquisitionError(
+                    "SOURCE.PAGINATION_UNSTABLE",
+                    f"source returned a regressive next link for {page_url}",
+                    retryable=True,
+                )
+
             page_count += 1
-            page_fully_processed = True
+            pass_page_count += 1
+            page_outcomes: list[str] = []
             for detail_url in discovery.listing_urls:
                 if detail_url in processed:
+                    if outcome := publication_outcomes.get(detail_url):
+                        page_outcomes.append(outcome)
                     continue
                 if (
                     job.parameters.item_limit is not None
                     and item_count >= job.parameters.item_limit
                 ):
-                    page_fully_processed = False
-                    continue
+                    break
                 self.sleep(job.parameters.request_interval_ms / 1000)
                 response = self.executor.fetch(self.adapter.validate_url(detail_url))
-                raw_hash = hashlib.sha256(response.content).hexdigest()
-                raw = self.storage.put(
-                    bucket=self.bucket,
-                    path=f"raw/{raw_hash}.html",
-                    content=response.content,
-                    content_type="text/html",
-                )
                 detail = self.adapter.extract(response.text, detail_url)
                 if detail.source_published_at is None:
                     missing_published_at_count += 1
+                    outcome = "unknown"
+                    if (
+                        job.parameters.mode == JobMode.INCREMENTAL
+                        and job.parameters.strict_publication_window
+                        and (
+                            job.parameters.published_from is not None
+                            or job.parameters.published_to is not None
+                        )
+                    ):
+                        processed.add(detail_url)
+                        publication_outcomes[detail_url] = outcome
+                        page_outcomes.append(outcome)
+                        filtered_out_count += 1
+                        self.repository.add_event(
+                            job.id,
+                            "item.publication_time_unknown",
+                            {
+                                "external_id": detail.external_id,
+                                "source_url": detail_url,
+                            },
+                        )
+                        save_progress(page_url)
+                        self.repository.commit()
+                        continue
                 elif job.parameters.mode == JobMode.INCREMENTAL and (
                     (
                         job.parameters.published_from is not None
@@ -123,27 +223,16 @@ class AcquisitionRunner:
                         and detail.source_published_at >= job.parameters.published_to
                     )
                 ):
+                    outcome = (
+                        "before"
+                        if job.parameters.published_from is not None
+                        and detail.source_published_at < job.parameters.published_from
+                        else "after"
+                    )
                     processed.add(detail_url)
+                    publication_outcomes[detail_url] = outcome
+                    page_outcomes.append(outcome)
                     filtered_out_count += 1
-                    checkpoint = {
-                        "processed_urls": sorted(processed),
-                        "visited_pages": sorted(visited_pages),
-                        "page_count": page_count,
-                        "item_count": item_count,
-                        "filtered_out_count": filtered_out_count,
-                        "missing_published_at_count": missing_published_at_count,
-                        "media_kept_count": media_kept_count,
-                        "media_filtered_count": media_filtered_count,
-                        "media_filter_reasons": dict(media_filter_reasons),
-                        "next_page_url": page_url,
-                    }
-                    if not self.repository.heartbeat(
-                        job.id, job.lease_owner, self.lease_seconds, checkpoint
-                    ):
-                        self.repository.rollback()
-                        raise AcquisitionError(
-                            "WORKER.LEASE_EXPIRED", "job lease expired"
-                        )
                     self.repository.add_event(
                         job.id,
                         "item.outside_publication_window",
@@ -153,13 +242,94 @@ class AcquisitionRunner:
                             "source_published_at": detail.source_published_at.isoformat(),
                         },
                     )
+                    save_progress(page_url)
                     self.repository.commit()
                     continue
+                else:
+                    outcome = "in"
+                publication_outcomes[detail_url] = outcome
+                page_outcomes.append(outcome)
+                raw_hash = hashlib.sha256(response.content).hexdigest()
+                save_progress(page_url)
+                self.repository.commit()
+                known_object = getattr(
+                    self.repository, "known_stored_object", lambda *_args: None
+                )
+                raw = known_object(raw_hash, "text/html") or self.storage.put(
+                    bucket=self.bucket,
+                    path=f"raw/{raw_hash}.html",
+                    content=response.content,
+                    content_type="text/html",
+                )
                 payload = detail.model_dump(mode="json", exclude={"contact", "images"})
                 diff = material_diff(
                     self.repository.latest_payload(job.source_id, detail.external_id),
                     payload,
                 )
+                latest_media = getattr(
+                    self.repository, "latest_media_objects", lambda *_args: None
+                )(job.source_id, detail.external_id)
+                preflight_urls = {
+                    image.url
+                    for image in detail.images
+                    if self.image_filter.preflight(image.url).accepted
+                }
+                if (
+                    not diff
+                    and latest_media is not None
+                    and preflight_urls == set(latest_media)
+                ):
+                    item_id = self.repository.touch_unchanged_item(
+                        job_id=job.id,
+                        source_id=job.source_id,
+                        external_id=detail.external_id,
+                        source_url=detail_url,
+                        observed_at=datetime.now(UTC),
+                    )
+                    if item_id is None:
+                        raise AcquisitionError(
+                            "DATABASE.ITEM_MISSING",
+                            f"unchanged item disappeared: {detail.external_id}",
+                            retryable=True,
+                        )
+                    find_duplicate = getattr(
+                        self.repository, "find_staged_duplicate", None
+                    )
+                    duplicate = (
+                        find_duplicate(
+                            source_id=job.source_id,
+                            item_id=item_id,
+                            external_id=detail.external_id,
+                            payload=payload,
+                            image_hashes={
+                                stored.sha256 for stored in latest_media.values()
+                            },
+                        )
+                        if callable(find_duplicate)
+                        else None
+                    )
+                    if (
+                        duplicate is not None
+                        and self.repository.suppress_staged_duplicate(
+                            job_id=job.id,
+                            item_id=item_id,
+                            revision_id=self.repository.latest_revision_id(item_id),
+                            external_id=detail.external_id,
+                            duplicate=duplicate,
+                        )
+                    ):
+                        duplicate_suppressed_count += 1
+                    processed.add(detail_url)
+                    item_count += 1
+                    pass_new_eligible += 1
+                    save_progress(page_url)
+                    self.repository.add_event(
+                        job.id,
+                        "item.unchanged",
+                        {"external_id": detail.external_id, "source_url": detail_url},
+                    )
+                    self.repository.commit()
+                    continue
                 stored_media = []
                 filtered_media: list[dict[str, object]] = []
                 stored_hashes: set[str] = set()
@@ -206,7 +376,9 @@ class AcquisitionRunner:
                         "image/webp": "webp",
                         "image/avif": "avif",
                     }.get(fetched.content_type, "bin")
-                    stored = self.storage.put(
+                    save_progress(page_url)
+                    self.repository.commit()
+                    stored = known_object(digest, fetched.content_type) or self.storage.put(
                         bucket=self.bucket,
                         path=f"media/{digest}.{extension}",
                         content=fetched.content,
@@ -224,7 +396,7 @@ class AcquisitionRunner:
                             "items": filtered_media,
                         },
                     )
-                _, created = self.repository.accept_revision(
+                item_id, created = self.repository.accept_revision(
                     job_id=job.id,
                     source_id=job.source_id,
                     external_id=detail.external_id,
@@ -237,56 +409,145 @@ class AcquisitionRunner:
                     media=stored_media,
                     contact_payload=detail.contact.model_dump(mode="json"),
                 )
+                find_duplicate = getattr(
+                    self.repository, "find_staged_duplicate", None
+                )
+                duplicate = (
+                    find_duplicate(
+                        source_id=job.source_id,
+                        item_id=item_id,
+                        external_id=detail.external_id,
+                        payload=payload,
+                        image_hashes={stored.sha256 for _, _, stored in stored_media},
+                    )
+                    if callable(find_duplicate)
+                    else None
+                )
+                if (
+                    duplicate is not None
+                    and self.repository.suppress_staged_duplicate(
+                        job_id=job.id,
+                        item_id=item_id,
+                        revision_id=self.repository.latest_revision_id(item_id),
+                        external_id=detail.external_id,
+                        duplicate=duplicate,
+                    )
+                ):
+                    duplicate_suppressed_count += 1
                 processed.add(detail_url)
                 item_count += 1
-                checkpoint = {
-                    "processed_urls": sorted(processed),
-                    "visited_pages": sorted(visited_pages),
-                    "page_count": page_count,
-                    "item_count": item_count,
-                    "filtered_out_count": filtered_out_count,
-                    "missing_published_at_count": missing_published_at_count,
-                    "media_kept_count": media_kept_count,
-                    "media_filtered_count": media_filtered_count,
-                    "media_filter_reasons": dict(media_filter_reasons),
-                    "next_page_url": page_url,
-                }
-                if not self.repository.heartbeat(
-                    job.id, job.lease_owner, self.lease_seconds, checkpoint
-                ):
-                    self.repository.rollback()
-                    raise AcquisitionError("WORKER.LEASE_EXPIRED", "job lease expired")
+                pass_new_eligible += 1
+                save_progress(page_url)
                 self.repository.add_event(
                     job.id,
                     "item.accepted" if created else "item.unchanged",
                     {"external_id": detail.external_id, "source_url": detail_url},
                 )
                 self.repository.commit()
+            current_pass_pages.add(page_url)
+            visited_pages.add(page_url)
             page_url = discovery.next_page_url
+            dated_outcomes = [value for value in page_outcomes if value != "unknown"]
+            if (
+                job.parameters.mode == JobMode.INCREMENTAL
+                and job.parameters.published_from is not None
+                and dated_outcomes
+                and all(value == "before" for value in dated_outcomes)
+            ):
+                older_page_streak += 1
+            else:
+                older_page_streak = 0
+            if older_page_streak >= 2:
+                page_url = None
+                coverage_termination = "publication_boundary"
             checkpoint["next_page_url"] = page_url
+            save_progress(page_url)
+            self.repository.commit()
             if page_url:
                 self.sleep(job.parameters.request_interval_ms / 1000)
-        coverage_complete = page_url is None and page_fully_processed
+
+            if page_url is None:
+                if required_stable_passes == 1:
+                    coverage_complete = True
+                    coverage_termination = "source_exhausted"
+                    break
+                stable_passes = stable_passes + 1 if pass_new_eligible == 0 else 1
+                save_progress(None)
+                self.repository.add_event(
+                    job.id,
+                    "pass.completed",
+                    {
+                        "pass": pass_number,
+                        "new_eligible": pass_new_eligible,
+                        "stable_passes": stable_passes,
+                        "frontier": coverage_termination,
+                    },
+                )
+                self.repository.commit()
+                if stable_passes >= required_stable_passes:
+                    coverage_complete = True
+                    coverage_termination = "publication_window_converged"
+                    break
+                if pass_number >= max_passes:
+                    raise AcquisitionError(
+                        "SOURCE.WINDOW_NOT_STABLE",
+                        "publication window did not converge across repeated passes",
+                        retryable=True,
+                    )
+                pass_number += 1
+                pass_page_count = 0
+                pass_new_eligible = 0
+                older_page_streak = 0
+                current_pass_pages = set()
+                page_url = job.snapshot.start_url
+
+        observed_item_count = item_count
+        cached_in_window_count = 0
+        duplicate_excluded_count = duplicate_suppressed_count
+        reconcile_window = getattr(
+            self.repository, "reconcile_incremental_window", None
+        )
+        if (
+            job.parameters.mode == JobMode.INCREMENTAL
+            and coverage_complete
+            and job.parameters.published_from is not None
+            and job.parameters.published_to is not None
+            and callable(reconcile_window)
+        ):
+            inventory = reconcile_window(
+                job_id=job.id,
+                source_id=job.source_id,
+                published_from=job.parameters.published_from,
+                published_to=job.parameters.published_to,
+            )
+            item_count = inventory["retained_count"]
+            cached_in_window_count = inventory["cached_count"]
+            duplicate_excluded_count = inventory["duplicate_count"]
         checkpoint.update(
             {
                 "processed_urls": sorted(processed),
                 "visited_pages": sorted(visited_pages),
+                "current_pass_pages": sorted(current_pass_pages),
+                "publication_outcomes": publication_outcomes,
                 "page_count": page_count,
+                "pass_page_count": pass_page_count,
+                "stability_pass": pass_number,
+                "pass_new_eligible": pass_new_eligible,
+                "stable_passes": stable_passes,
+                "older_page_streak": older_page_streak,
                 "item_count": item_count,
+                "observed_item_count": observed_item_count,
+                "cached_in_window_count": cached_in_window_count,
                 "filtered_out_count": filtered_out_count,
                 "missing_published_at_count": missing_published_at_count,
+                "duplicate_suppressed_count": duplicate_suppressed_count,
+                "duplicate_excluded_count": duplicate_excluded_count,
                 "media_kept_count": media_kept_count,
                 "media_filtered_count": media_filtered_count,
                 "media_filter_reasons": dict(media_filter_reasons),
                 "next_page_url": page_url,
                 "coverage_complete": coverage_complete,
-                "coverage_termination": (
-                    "source_exhausted"
-                    if coverage_complete
-                    else "pagination_cycle"
-                    if page_url in visited_pages
-                    else "bounded_or_partial"
-                ),
+                "coverage_termination": coverage_termination,
             }
         )
         if not self.repository.heartbeat(
