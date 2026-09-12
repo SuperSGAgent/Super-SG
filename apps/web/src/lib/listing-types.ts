@@ -9,6 +9,7 @@ export type StatusFilter = "all" | ListingStatus;
 export interface MockListing {
   id: string;
   title: string;
+  description?: string | null;
   price: number;
   bedrooms: number;
   bathrooms?: number | null;

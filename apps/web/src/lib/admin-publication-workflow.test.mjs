@@ -19,6 +19,9 @@ test("approval and publication are two confirmed UI actions", () => {
   assert.match(review, /window\.confirm/);
   assert.match(review, /unpublished drafts/);
   assert.match(drafts, /publishListingDraft/);
+  assert.match(drafts, /publishListingDrafts/);
+  assert.match(drafts, /Select all drafts/);
+  assert.match(review, /Select all/);
   assert.match(drafts, /window\.confirm/);
 });
 

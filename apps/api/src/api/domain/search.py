@@ -48,6 +48,7 @@ class SearchListing(SearchModel):
     is_active: bool
     is_latest_observation: bool
     title: str | None = None
+    description: str | None = None
     source_name: str
     source_url: str | None = None
     address: str | None = None

@@ -11,9 +11,21 @@ test("acquisition requests are authenticated and isolated under the admin API", 
 });
 
 test("job creation serializes a bounded immutable run request", () => {
-  for (const field of ["source_id", "snapshot", "parameters", "adapter_key", "adapter_version", "parser_version", "allowed_domain", "start_url", "item_limit", "page_limit", "request_interval_ms", "executor_mode"]) {
+  for (const field of ["source_id", "snapshot", "parameters", "adapter_key", "adapter_version", "parser_version", "allowed_domain", "start_url", "item_limit", "page_limit", "request_interval_ms", "executor_mode", "mode", "published_from", "published_to", "overlap_hours"]) {
     assert.match(source, new RegExp(`${field}:`));
   }
+});
+
+test("source automation persists both collection cadences", () => {
+  assert.match(source, /updateAcquisitionSourceSchedule/);
+  assert.match(source, /incremental_interval_minutes/);
+  assert.match(source, /reconciliation_interval_hours/);
+});
+
+test("manual collection defaults to a rolling day with no page or item cap", () => {
+  assert.match(source, /getTime\(\) - 24 \* 60 \* 60 \* 1000/);
+  assert.match(source, /itemLimit: configuration\.itemLimit \?\? null/);
+  assert.match(source, /pageLimit: configuration\.pageLimit \?\? null/);
 });
 
 test("job reads and controls use the implemented protected routes", () => {
@@ -31,8 +43,13 @@ test("bulk review uses bounded backend commands and revision identities", () => 
   assert.match(source, /item_ids: items\.map/);
 });
 
+test("draft publication supports one bounded bulk command", () => {
+  assert.match(source, /request\("\/drafts\/bulk-publish"/);
+  assert.match(source, /listing_ids: listingIds/);
+});
+
 test("review DTOs retain evidence, media, duplicate, and material-diff fields", () => {
-  for (const field of ["rawBucket", "rawPath", "rawSha256", "rawByteSize", "rawContentType", "parsedPayload", "materialDiff", "duplicateHints", "byteSize", "kind"]) {
+  for (const field of ["rawBucket", "rawPath", "rawSha256", "rawByteSize", "rawContentType", "parsedPayload", "materialDiff", "duplicateHints", "matchScore", "matchResolution", "matchSignals", "sourcePublishedAt", "lastSeenAt", "byteSize", "kind"]) {
     assert.match(source, new RegExp(field));
   }
 });

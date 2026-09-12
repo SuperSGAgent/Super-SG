@@ -24,10 +24,10 @@ export function AcquisitionWorkspace() {
   useEffect(() => { document.title = "Listing acquisition administration"; }, []);
 
   return <>
-    <PageHeader eyebrow="Administrator" title="Listing acquisition" description="Run bounded source collection jobs and explicitly review staged listings before promotion." />
+    <PageHeader eyebrow="Administrator" title="Listing acquisition" description="Collect continuous source inventory, reconcile availability, and review every material change before promotion." />
     <main className="mx-auto w-full max-w-6xl space-y-6 px-4 pb-12" aria-label="Acquisition administration">
       {authorizationError && <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">{authorizationError}</div>}
-      <nav aria-label="Acquisition sections" className="flex gap-2 border-b pb-3">
+      <nav aria-label="Acquisition sections" className="flex max-w-full gap-2 overflow-x-auto border-b pb-3">
         {(["sources", "jobs", "review", "drafts", "ai-models"] as const).map((item) => <Button key={item} type="button" variant={view === item ? "default" : "ghost"} onClick={() => setView(item)}>{item === "ai-models" ? "AI models" : item[0].toUpperCase() + item.slice(1)}</Button>)}
       </nav>
       {view === "sources" && <AcquisitionSources onError={reportError} onJobCreated={(job) => { setJobs((current) => [job, ...current.filter((value) => value.id !== job.id)]); setView("jobs"); }} />}
