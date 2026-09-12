@@ -1,3 +1,5 @@
+from datetime import date
+from decimal import Decimal
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
@@ -58,3 +60,30 @@ class BulkRejectCommand(BaseModel):
 
 class BulkPublishCommand(BaseModel):
     listing_ids: list[str] = Field(min_length=1, max_length=100)
+
+
+class CoreListingUpdate(BaseModel):
+    property_name: str | None = Field(default=None, max_length=300)
+    address: str | None = Field(default=None, max_length=1000)
+    postal_code: str | None = Field(default=None, max_length=20)
+    unit_number: str | None = Field(default=None, max_length=80)
+    floor: str | None = Field(default=None, max_length=80)
+    title: str | None = Field(default=None, max_length=300)
+    description: str | None = Field(default=None, max_length=20000)
+    asking_rent: Decimal | None = Field(default=None, ge=0)
+    currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
+    available_from: date | None = None
+    bedrooms: int | None = Field(default=None, ge=0, le=99)
+    bathrooms: Decimal | None = Field(default=None, ge=0, le=99)
+    area_sqft: Decimal | None = Field(default=None, ge=0)
+    furnishing: str | None = Field(default=None, max_length=120)
+    lease_term: str | None = Field(default=None, max_length=240)
+    listing_type: Literal["whole_unit", "room"] | None = None
+    status: Literal["active", "unavailable"] | None = None
+    publication_status: Literal["draft", "published", "archived"] | None = None
+    reason: str = Field(min_length=3, max_length=1000)
+
+
+class CoreListingDelete(BaseModel):
+    confirmation: str
+    reason: str = Field(min_length=3, max_length=1000)

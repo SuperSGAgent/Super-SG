@@ -66,4 +66,22 @@ test("core listing database unifies inventory and draft publication", () => {
   assert.match(listings, /published/);
   assert.match(listings, /unavailable/);
   assert.match(api, /\/listings\?/);
+  assert.match(listings, /Save new version/);
+  assert.match(listings, /Delete permanently/);
+  assert.match(listings, /type the listing ID/i);
+  assert.match(api, /updateCoreListing/);
+  assert.match(api, /deleteCoreListing/);
+  assert.match(api, /method: "PATCH"/);
+  assert.match(api, /method: "DELETE"/);
+  assert.match(listings, /Admin activity/);
+  assert.match(api, /listListingAdminAudit/);
+});
+
+test("review and canonical inventory expose matching-ready source details", () => {
+  const review = read("../components/admin/acquisition/acquisition-review.tsx");
+  const listings = read("../components/admin/admin-listings.tsx");
+  assert.match(review, /Matching-ready source details/);
+  assert.match(review, /tenantRequirementCodes/);
+  assert.match(listings, /Source details/);
+  assert.match(listings, /normalizationMetadata/);
 });

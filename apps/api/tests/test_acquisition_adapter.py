@@ -15,7 +15,7 @@ FIXTURES = Path(__file__).parent / "fixtures" / "acquisition"
 
 
 def snapshot(**changes):
-    values = {"adapter_version": "1.0.0", "parser_version": "shichengzufang-html-v1", "start_url": "https://www.shichengzufang.com/rentals", "executor_mode": ExecutorMode.HTTP}
+    values = {"adapter_version": "1.0.0", "parser_version": "shichengzufang-html-v2", "start_url": "https://www.shichengzufang.com/rentals", "executor_mode": ExecutorMode.HTTP}
     values.update(changes)
     return SourceSnapshot(**values)
 
@@ -54,6 +54,16 @@ def test_current_detail_shape_extracts_location_contacts_and_gallery() -> None:
     assert detail.title == "Current room listing"
     assert detail.address == "Kovan, 高文"
     assert detail.asking_rent == 1600
+    assert detail.description == "Bright room near transit. No smoking."
+    assert detail.room_type == "单间租房"
+    assert detail.source_details.tags == ("近地铁", "包水电", "可煮", "限女生", "带家具")
+    assert detail.source_details.feature_codes == (
+        "near_mrt",
+        "utilities_included",
+        "cooking_allowed",
+        "furnished",
+    )
+    assert detail.source_details.tenant_requirement_codes == ("female_only",)
     assert detail.contact.phone == "91234567"
     assert detail.contact.wechat == "room_owner"
     assert [image.url for image in detail.images] == [

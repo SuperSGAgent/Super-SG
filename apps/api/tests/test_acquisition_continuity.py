@@ -17,8 +17,17 @@ from api.acquisition.domain import (
 )
 from api.acquisition.matching import listing_similarity, match_resolution
 from api.acquisition.repository import AcquisitionRepository
-from api.acquisition.routes import bulk_publish_drafts
-from api.acquisition.schemas import BulkPublishCommand, SourceScheduleUpdate
+from api.acquisition.routes import (
+    bulk_publish_drafts,
+    delete_core_listing,
+    update_core_listing,
+)
+from api.acquisition.schemas import (
+    BulkPublishCommand,
+    CoreListingDelete,
+    CoreListingUpdate,
+    SourceScheduleUpdate,
+)
 from api.acquisition.service import AcquisitionRunner, PromotionService
 from api.security.auth import AuthenticatedPrincipal
 
@@ -45,6 +54,47 @@ def test_collection_limits_are_optional_but_zero_remains_invalid() -> None:
     assert parameters.page_limit is None
     with pytest.raises(ValueError):
         JobParameters(item_limit=0, request_interval_ms=1000)
+
+
+def test_admin_listing_update_is_versioned_and_attributed() -> None:
+    calls = []
+
+    class Repository:
+        def update_core_listing(self, listing_id, **values):
+            calls.append((listing_id, values))
+            return {"id": listing_id}
+
+    listing_id = "00000000-0000-0000-0000-000000000001"
+    result = update_core_listing(
+        listing_id,
+        CoreListingUpdate(title="Corrected title", reason="verified source"),
+        AuthenticatedPrincipal("admin-1", {}),
+        Repository(),
+    )
+    assert result["id"] == listing_id
+    assert calls[0][1] == {
+        "actor": "admin-1",
+        "reason": "verified source",
+        "changes": {"title": "Corrected title"},
+    }
+
+
+def test_admin_listing_delete_requires_exact_identity_confirmation() -> None:
+    class Repository:
+        def delete_core_listing(self, *_args, **_kwargs):
+            raise AssertionError("mismatched confirmation must not reach persistence")
+
+    with pytest.raises(Exception) as error:
+        delete_core_listing(
+            "00000000-0000-0000-0000-000000000001",
+            CoreListingDelete(
+                confirmation="00000000-0000-0000-0000-000000000002",
+                reason="duplicate record",
+            ),
+            AuthenticatedPrincipal("admin-1", {}),
+            Repository(),
+        )
+    assert getattr(error.value, "status_code", None) == 422
 
 
 def test_scheduler_uses_a_rolling_day_when_no_watermark_exists() -> None:

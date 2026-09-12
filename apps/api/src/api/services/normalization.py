@@ -45,6 +45,7 @@ def normalize_single_listing(
     request: NormalizeListingRequest,
     *,
     evidence: dict[str, Any] | None = None,
+    metadata_extensions: dict[str, Any] | None = None,
 ) -> NormalizeListingResult:
     """Normalize and atomically stage exactly one canonical listing observation.
 
@@ -155,6 +156,8 @@ def normalize_single_listing(
         listing_entity.unit_id = unit_entity.id
 
     metadata = normalization.model_dump(mode="json")
+    if metadata_extensions:
+        metadata.update(metadata_extensions)
     observation = ListingRepository(session).append_observation(
         listing_entity,
         ObservationCreate(

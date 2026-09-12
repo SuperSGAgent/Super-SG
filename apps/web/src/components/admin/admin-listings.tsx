@@ -1,14 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ExternalLink, ImageIcon, RefreshCw, X } from "lucide-react";
+import { ExternalLink, ImageIcon, Pencil, RefreshCw, Save, Trash2, X } from "lucide-react";
 import { AcquisitionDrafts } from "@/components/admin/acquisition/acquisition-drafts";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { listCoreListings, type CoreListing } from "@/lib/acquisition-api";
+import { deleteCoreListing, listCoreListings, listListingAdminAudit, updateCoreListing, type CoreListing, type CoreListingUpdateInput, type ListingAdminAudit } from "@/lib/acquisition-api";
 
 type PublicationFilter = "all" | CoreListing["publicationStatus"];
-type DatabaseView = "inventory" | "drafts";
+type DatabaseView = "inventory" | "drafts" | "activity";
 
 function statusClass(status: string | null | undefined) {
   if (status === "published" || status === "active") return "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300";
@@ -29,6 +29,7 @@ function DatabaseImage({ src, alt, className }: { src: string; alt: string; clas
 export function AdminListings() {
   const [view, setView] = useState<DatabaseView>("inventory");
   const [listings, setListings] = useState<CoreListing[]>([]);
+  const [activity, setActivity] = useState<ListingAdminAudit[]>([]);
   const [publication, setPublication] = useState<PublicationFilter>("all");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<CoreListing | null>(null);
@@ -37,7 +38,7 @@ export function AdminListings() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    try { setListings(await listCoreListings({ limit: 500 })); setError(null); }
+    try { const [inventory, history] = await Promise.all([listCoreListings({ limit: 500 }), listListingAdminAudit(100)]); setListings(inventory); setActivity(history); setError(null); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Listing database could not be loaded."); }
     finally { setLoading(false); }
   }, []);
@@ -64,8 +65,10 @@ export function AdminListings() {
     <nav className="flex max-w-full gap-2 overflow-x-auto border-b pb-3" aria-label="Listing database sections">
       <Button variant={view === "inventory" ? "default" : "ghost"} onClick={() => setView("inventory")}>Inventory</Button>
       <Button variant={view === "drafts" ? "default" : "ghost"} onClick={() => setView("drafts")}>Draft publication</Button>
+      <Button variant={view === "activity" ? "default" : "ghost"} onClick={() => setView("activity")}>Admin activity</Button>
     </nav>
     {view === "drafts" && <AcquisitionDrafts onError={setError} />}
+    {view === "activity" && <AdminActivity entries={activity} />}
     {view === "inventory" && <>
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
         {(["all", "draft", "published", "archived", "unavailable"] as const).map((key) => <div key={key} className="min-w-0 rounded-xl border bg-card p-4"><dt className="truncate text-xs font-medium uppercase tracking-wide text-muted-foreground">{key}</dt><dd className="mt-1 text-2xl font-semibold">{counts[key]}</dd></div>)}
@@ -87,20 +90,107 @@ export function AdminListings() {
         </div>
       </Card>)}</div>
     </>}
-    {selected && <ListingRecordDialog listing={selected} onClose={() => setSelected(null)} />}
+    {selected && <ListingRecordDialog listing={selected} onClose={() => setSelected(null)} onChanged={async () => { setSelected(null); await load(); }} />}
   </section>;
 }
 
-function ListingRecordDialog({ listing, onClose }: { listing: CoreListing; onClose: () => void }) {
+function AdminActivity({ entries }: { entries: ListingAdminAudit[] }) {
+  if (entries.length === 0) return <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">No administrator edits or deletions have been recorded.</p>;
+  return <div className="space-y-3">{entries.map((entry) => <Card key={entry.id} className="overflow-hidden"><CardContent className="grid gap-2 p-4 text-sm sm:grid-cols-[9rem_minmax(0,1fr)]"><div><span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${entry.action === "deleted" ? "border-destructive/30 bg-destructive/5 text-destructive" : "bg-muted"}`}>{entry.action}</span><p className="mt-2 text-xs text-muted-foreground">{new Date(entry.createdAt).toLocaleString()}</p></div><div className="min-w-0"><p className="break-all font-mono text-xs">{entry.listingId}</p><p className="mt-2 break-words font-medium">{entry.reason}</p><p className="mt-1 break-words text-xs text-muted-foreground">Actor: {entry.actorSubject}</p></div></CardContent></Card>)}</div>;
+}
+
+function ListingRecordDialog({ listing, onClose, onChanged }: { listing: CoreListing; onClose: () => void; onChanged: () => Promise<void> }) {
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [dialogError, setDialogError] = useState<string | null>(null);
+  const [deleteConfirmation, setDeleteConfirmation] = useState("");
+  const [deleteReason, setDeleteReason] = useState("");
+  const [form, setForm] = useState({
+    propertyName: listing.propertyName ?? "", address: listing.address ?? "",
+    postalCode: listing.postalCode ?? "", unitNumber: listing.unitNumber ?? "", floor: listing.floor ?? "",
+    title: listing.title ?? "", description: listing.description ?? "",
+    askingRent: listing.askingRent?.toString() ?? "", currency: listing.currency ?? "SGD",
+    availableFrom: listing.availableFrom ?? "", bedrooms: listing.bedrooms?.toString() ?? "",
+    bathrooms: listing.bathrooms?.toString() ?? "", areaSqft: listing.areaSqft?.toString() ?? "",
+    furnishing: listing.furnishing ?? "", leaseTerm: listing.leaseTerm ?? "",
+    listingType: listing.listingType, status: listing.status ?? "active",
+    publicationStatus: listing.publicationStatus, reason: "",
+  });
+  const sourceDetails = (listing.normalizationMetadata?.sourceDetails ?? {}) as Record<string, unknown>;
+  const tags = Array.isArray(sourceDetails.tags) ? sourceDetails.tags.map(String) : [];
+  const featureCodes = Array.isArray(sourceDetails.featureCodes) ? sourceDetails.featureCodes.map(String) : [];
+  const tenantCodes = Array.isArray(sourceDetails.tenantRequirementCodes) ? sourceDetails.tenantRequirementCodes.map(String) : [];
+  const save = async () => {
+    setSaving(true); setDialogError(null);
+    const numeric = (value: string) => value.trim() === "" ? null : Number(value);
+    const input: CoreListingUpdateInput = { reason: form.reason.trim() };
+    const changedText = (value: string, original: string | null | undefined) => value.trim() !== (original ?? "");
+    if (changedText(form.propertyName, listing.propertyName)) input.propertyName = form.propertyName.trim() || null;
+    if (changedText(form.address, listing.address)) input.address = form.address.trim() || null;
+    if (changedText(form.postalCode, listing.postalCode)) input.postalCode = form.postalCode.trim() || null;
+    if (changedText(form.unitNumber, listing.unitNumber)) input.unitNumber = form.unitNumber.trim() || null;
+    if (changedText(form.floor, listing.floor)) input.floor = form.floor.trim() || null;
+    if (changedText(form.title, listing.title)) input.title = form.title.trim() || null;
+    if (changedText(form.description, listing.description)) input.description = form.description.trim() || null;
+    if (form.askingRent !== (listing.askingRent?.toString() ?? "")) input.askingRent = numeric(form.askingRent);
+    if (form.currency !== (listing.currency ?? "SGD")) input.currency = form.currency.trim().toUpperCase() || null;
+    if (form.availableFrom !== (listing.availableFrom ?? "")) input.availableFrom = form.availableFrom || null;
+    if (form.bedrooms !== (listing.bedrooms?.toString() ?? "")) input.bedrooms = numeric(form.bedrooms);
+    if (form.bathrooms !== (listing.bathrooms?.toString() ?? "")) input.bathrooms = numeric(form.bathrooms);
+    if (form.areaSqft !== (listing.areaSqft?.toString() ?? "")) input.areaSqft = numeric(form.areaSqft);
+    if (changedText(form.furnishing, listing.furnishing)) input.furnishing = form.furnishing.trim() || null;
+    if (changedText(form.leaseTerm, listing.leaseTerm)) input.leaseTerm = form.leaseTerm.trim() || null;
+    if (form.listingType !== listing.listingType) input.listingType = form.listingType;
+    if (form.status !== (listing.status ?? "active")) input.status = form.status as "active" | "unavailable";
+    if (form.publicationStatus !== listing.publicationStatus) input.publicationStatus = form.publicationStatus;
+    try { await updateCoreListing(listing.id, input); await onChanged(); }
+    catch (cause) { setDialogError(cause instanceof Error ? cause.message : "Listing update failed."); }
+    finally { setSaving(false); }
+  };
+  const remove = async () => {
+    if (deleteConfirmation !== listing.id) return;
+    setSaving(true); setDialogError(null);
+    try { await deleteCoreListing(listing.id, deleteReason.trim()); await onChanged(); }
+    catch (cause) { setDialogError(cause instanceof Error ? cause.message : "Listing deletion failed."); }
+    finally { setSaving(false); }
+  };
   return <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label="Listing database record" onClick={onClose}>
     <div className="max-h-[92dvh] w-full max-w-4xl overflow-y-auto rounded-t-2xl bg-background shadow-2xl sm:rounded-2xl" onClick={(event) => event.stopPropagation()}>
-      <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b bg-background/95 p-4 backdrop-blur sm:p-6"><div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-wide text-primary">Core listing record</p><h2 className="mt-1 break-words text-xl font-semibold">{listing.title ?? listing.externalListingId ?? listing.id}</h2><p className="mt-1 break-all font-mono text-xs text-muted-foreground">{listing.id}</p></div><Button variant="ghost" size="icon" onClick={onClose} aria-label="Close listing record"><X className="size-5" /></Button></div>
+      <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b bg-background/95 p-4 backdrop-blur sm:p-6"><div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-wide text-primary">Core listing record</p><h2 className="mt-1 break-words text-xl font-semibold">{listing.title ?? listing.externalListingId ?? listing.id}</h2><p className="mt-1 break-all font-mono text-xs text-muted-foreground">{listing.id}</p></div><div className="flex shrink-0 gap-1"><Button variant="outline" size="sm" onClick={() => setEditing((value) => !value)}><Pencil className="size-4" />{editing ? "Cancel edit" : "Edit"}</Button><Button variant="ghost" size="icon" onClick={onClose} aria-label="Close listing record"><X className="size-5" /></Button></div></div>
       <div className="space-y-6 p-4 sm:p-6">
+        {dialogError && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{dialogError}</p>}
         {listing.media.length > 0 && <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{listing.media.map((media, index) => media.previewUrl && <a key={media.id} href={media.previewUrl} target="_blank" rel="noreferrer" className="overflow-hidden rounded-xl border bg-muted"><DatabaseImage src={media.previewUrl} alt={`Listing photo ${index + 1}`} className="aspect-[4/3] size-full object-cover" /></a>)}</div>}
         <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[auto_1fr_auto_1fr]"><dt className="font-medium">Publication</dt><dd>{listing.publicationStatus}</dd><dt className="font-medium">Availability</dt><dd>{listing.status ?? "—"}</dd><dt className="font-medium">Rent</dt><dd>{displayRent(listing)}</dd><dt className="font-medium">Available from</dt><dd>{listing.availableFrom ?? "—"}</dd><dt className="font-medium">Type</dt><dd>{listing.listingType.replace("_", " ")}</dd><dt className="font-medium">Bedrooms</dt><dd>{listing.bedrooms ?? "—"}</dd><dt className="font-medium">Area</dt><dd>{listing.areaSqft ? `${listing.areaSqft} sqft` : "—"}</dd><dt className="font-medium">Furnishing</dt><dd>{listing.furnishing ?? "—"}</dd><dt className="font-medium">Source</dt><dd className="break-words sm:col-span-3">{listing.sourceName}{listing.sourcePlatform ? ` · ${listing.sourcePlatform}` : ""}</dd><dt className="font-medium">Address</dt><dd className="break-words sm:col-span-3">{listing.address ?? listing.propertyName ?? "—"}</dd></dl>
         {listing.description && <div><h3 className="font-medium">Description</h3><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-muted-foreground">{listing.description}</p></div>}
+        {(tags.length > 0 || featureCodes.length > 0 || tenantCodes.length > 0) && <div className="space-y-3"><h3 className="font-medium">Source details</h3>{tags.length > 0 && <div className="flex flex-wrap gap-2">{tags.map((tag) => <span key={tag} className="rounded-full border bg-muted px-2.5 py-1 text-xs">{tag}</span>)}</div>}<dl className="grid gap-2 text-sm sm:grid-cols-[auto_1fr]"><dt className="font-medium">Features</dt><dd className="break-words text-muted-foreground">{featureCodes.join(", ") || "—"}</dd><dt className="font-medium">Tenant requirements</dt><dd className="break-words text-muted-foreground">{tenantCodes.join(", ") || "—"}</dd></dl></div>}
+        {editing && <div className="space-y-4 rounded-xl border bg-muted/30 p-4"><div><h3 className="font-semibold">Edit canonical record</h3><p className="mt-1 text-xs text-muted-foreground">Saving appends a new observation and audit entry. Source evidence is unchanged.</p></div><div className="grid gap-3 sm:grid-cols-2">
+          <EditField label="Title" value={form.title} onChange={(value) => setForm({ ...form, title: value })} wide />
+          <EditField label="Property name" value={form.propertyName} onChange={(value) => setForm({ ...form, propertyName: value })} />
+          <EditField label="Postal code" value={form.postalCode} onChange={(value) => setForm({ ...form, postalCode: value })} />
+          <EditField label="Address" value={form.address} onChange={(value) => setForm({ ...form, address: value })} wide />
+          <EditField label="Unit number" value={form.unitNumber} onChange={(value) => setForm({ ...form, unitNumber: value })} />
+          <EditField label="Floor" value={form.floor} onChange={(value) => setForm({ ...form, floor: value })} />
+          <EditField label="Rent" value={form.askingRent} onChange={(value) => setForm({ ...form, askingRent: value })} type="number" />
+          <EditField label="Currency" value={form.currency} onChange={(value) => setForm({ ...form, currency: value })} />
+          <EditField label="Available from" value={form.availableFrom} onChange={(value) => setForm({ ...form, availableFrom: value })} type="date" />
+          <EditField label="Bedrooms" value={form.bedrooms} onChange={(value) => setForm({ ...form, bedrooms: value })} type="number" />
+          <EditField label="Bathrooms" value={form.bathrooms} onChange={(value) => setForm({ ...form, bathrooms: value })} type="number" />
+          <EditField label="Area (sqft)" value={form.areaSqft} onChange={(value) => setForm({ ...form, areaSqft: value })} type="number" />
+          <EditField label="Furnishing" value={form.furnishing} onChange={(value) => setForm({ ...form, furnishing: value })} />
+          <EditField label="Lease term" value={form.leaseTerm} onChange={(value) => setForm({ ...form, leaseTerm: value })} wide />
+          <label className="text-sm font-medium">Listing type<select value={form.listingType} onChange={(event) => setForm({ ...form, listingType: event.target.value as CoreListing["listingType"] })} className="mt-1 w-full rounded-lg border bg-background px-3 py-2 font-normal"><option value="room">Room</option><option value="whole_unit">Whole unit</option></select></label>
+          <label className="text-sm font-medium">Availability<select value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value as "active" | "unavailable" })} className="mt-1 w-full rounded-lg border bg-background px-3 py-2 font-normal"><option value="active">Active</option><option value="unavailable">Unavailable</option></select></label>
+          <label className="text-sm font-medium">Publication<select value={form.publicationStatus} onChange={(event) => setForm({ ...form, publicationStatus: event.target.value as CoreListing["publicationStatus"] })} className="mt-1 w-full rounded-lg border bg-background px-3 py-2 font-normal"><option value="draft">Draft</option><option value="published">Published</option><option value="archived">Archived</option></select></label>
+          <label className="text-sm font-medium sm:col-span-2">Description<textarea value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} rows={7} className="mt-1 w-full rounded-lg border bg-background px-3 py-2 font-normal" /></label>
+          <label className="text-sm font-medium sm:col-span-2">Reason for change<input value={form.reason} onChange={(event) => setForm({ ...form, reason: event.target.value })} placeholder="Required for the audit log" className="mt-1 w-full rounded-lg border bg-background px-3 py-2 font-normal" /></label>
+        </div><Button disabled={saving || form.reason.trim().length < 3} onClick={() => void save()}><Save className="size-4" />Save new version</Button></div>}
+        <div className="space-y-3 rounded-xl border border-destructive/30 p-4"><div><h3 className="font-semibold text-destructive">Permanent database deletion</h3><p className="mt-1 text-xs text-muted-foreground">Removes the canonical listing, observations, media metadata, and shortlist links. Raw acquisition evidence and stored objects remain for audit.</p></div><label className="block text-sm font-medium">Reason<input value={deleteReason} onChange={(event) => setDeleteReason(event.target.value)} className="mt-1 w-full rounded-lg border bg-background px-3 py-2 font-normal" /></label><label className="block text-sm font-medium">Type the listing ID to confirm<input value={deleteConfirmation} onChange={(event) => setDeleteConfirmation(event.target.value)} placeholder={listing.id} className="mt-1 w-full rounded-lg border bg-background px-3 py-2 font-mono text-xs font-normal" /></label><Button variant="destructive" disabled={saving || deleteReason.trim().length < 3 || deleteConfirmation !== listing.id} onClick={() => void remove()}><Trash2 className="size-4" />Delete permanently</Button></div>
         {listing.sourceUrl && <a href={listing.sourceUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 break-all text-sm font-medium text-primary hover:underline">Open original source<ExternalLink className="size-4 shrink-0" aria-hidden="true" /></a>}
       </div>
     </div>
   </div>;
+}
+
+function EditField({ label, value, onChange, type = "text", wide = false }: { label: string; value: string; onChange: (value: string) => void; type?: string; wide?: boolean }) {
+  return <label className={`text-sm font-medium ${wide ? "sm:col-span-2" : ""}`}>{label}<input type={type} value={value} onChange={(event) => onChange(event.target.value)} className="mt-1 w-full rounded-lg border bg-background px-3 py-2 font-normal" /></label>;
 }

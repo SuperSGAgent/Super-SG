@@ -53,9 +53,10 @@ def test_approval_uses_normalization_then_media_then_audit(monkeypatch) -> None:
     observation_id = UUID("00000000-0000-0000-0000-000000000005")
     normalized_requests = []
 
-    def normalize(_session, request, *, evidence):
+    def normalize(_session, request, *, evidence, metadata_extensions):
         normalized_requests.append(request)
         assert evidence["raw_storage_path"] == "raw/evidence.html"
+        assert metadata_extensions == {"source_details": {}, "source_evidence": {}}
         return SimpleNamespace(
             outcome=OverallOutcome.RECORDED,
             identity=SimpleNamespace(listing_id=listing_id),
@@ -101,7 +102,7 @@ def test_approval_does_not_pass_contact_data_to_normalization(monkeypatch) -> No
     repository.review_candidate = lambda *_args: candidate
     captured = []
 
-    def rejected(_session, request, *, evidence):
+    def rejected(_session, request, *, evidence, metadata_extensions):
         captured.append(request.model_dump(mode="json"))
         return SimpleNamespace(
             outcome=OverallOutcome.REJECTED,
