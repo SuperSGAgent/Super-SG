@@ -23,6 +23,36 @@ export interface ReviewDecisionResult { itemId: string; status: ReviewResultStat
 export interface ListingDraft { id: string; externalListingId?: string | null; sourceUrl?: string | null; status?: string | null; publicationStatus: "draft"; manualLockedFields: Record<string, boolean>; title?: string | null; description?: string | null; askingRent?: number | null; currency?: string | null; availableFrom?: string | null; createdAt: string; updatedAt: string }
 export interface PublishedListing { id: string; publicationStatus: "published"; publishedBy: string; publishedAt: string }
 export interface BulkPublishResult { id: string; publicationStatus?: "published"; publishedBy?: string; publishedAt?: string; status?: "conflict" | "failed"; error?: string }
+export interface CoreListingMedia { id: string; sourceUrl?: string | null; bucket: string; objectPath: string; mimeType: string; byteSize: number; position: number; previewUrl?: string | null }
+export interface CoreListing {
+  id: string;
+  externalListingId?: string | null;
+  sourceUrl?: string | null;
+  listingType: "whole_unit" | "room";
+  status?: "active" | "unavailable" | null;
+  publicationStatus: "draft" | "published" | "archived";
+  publishedBy?: string | null;
+  publishedAt?: string | null;
+  sourceName: string;
+  sourcePlatform?: string | null;
+  propertyName?: string | null;
+  address?: string | null;
+  postalCode?: string | null;
+  unitNumber?: string | null;
+  title?: string | null;
+  description?: string | null;
+  askingRent?: number | null;
+  currency?: string | null;
+  availableFrom?: string | null;
+  bedrooms?: number | null;
+  bathrooms?: number | null;
+  areaSqft?: number | null;
+  furnishing?: string | null;
+  observedAt?: string | null;
+  media: CoreListingMedia[];
+  createdAt: string;
+  updatedAt: string;
+}
 
 function camelize(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(camelize);
@@ -74,5 +104,12 @@ export async function decideReviewItems(items: ReviewItem[], decision: "approve"
   return request("/items/bulk-reject", { method: "POST", body: JSON.stringify({ item_ids: items.map((item) => item.id), items: items.map((item) => ({ revision_id: item.latestRevisionId, reason: reason ?? "" })) }) });
 }
 export async function listListingDrafts(): Promise<ListingDraft[]> { return request("/drafts"); }
+export async function listCoreListings(options: { publicationStatus?: CoreListing["publicationStatus"]; listingStatus?: "active" | "unavailable"; limit?: number } = {}): Promise<CoreListing[]> {
+  const query = new URLSearchParams();
+  if (options.publicationStatus) query.set("publication_status", options.publicationStatus);
+  if (options.listingStatus) query.set("listing_status", options.listingStatus);
+  query.set("limit", String(options.limit ?? 200));
+  return request(`/listings?${query.toString()}`);
+}
 export async function publishListingDraft(listingId: string): Promise<PublishedListing> { return request(`/drafts/${encodeURIComponent(listingId)}/publish`, { method: "POST" }); }
 export async function publishListingDrafts(listingIds: string[]): Promise<BulkPublishResult[]> { return request("/drafts/bulk-publish", { method: "POST", body: JSON.stringify({ listing_ids: listingIds }) }); }

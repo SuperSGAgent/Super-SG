@@ -1,4 +1,4 @@
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -260,6 +260,34 @@ def list_drafts(
     _principal: Reviewer, repository: Repo, limit: int = Query(100, ge=1, le=200)
 ) -> list[dict[str, Any]]:
     return repository.list_listing_drafts(limit)
+
+
+@router.get("/listings")
+def list_core_listings(
+    _principal: Reviewer,
+    repository: Repo,
+    publication_status: Literal["draft", "published", "archived"] | None = None,
+    listing_status: Literal["active", "unavailable"] | None = None,
+    limit: int = Query(200, ge=1, le=500),
+) -> list[dict[str, Any]]:
+    listings = repository.list_core_listings(
+        publication_status=publication_status,
+        listing_status=listing_status,
+        limit=limit,
+    )
+    storage = SupabaseObjectStorage(
+        settings.ACQUISITION_STORAGE_URL,
+        settings.ACQUISITION_STORAGE_SERVICE_KEY,
+    )
+    for listing in listings:
+        for media in listing.get("media", []):
+            try:
+                media["preview_url"] = storage.create_signed_url(
+                    bucket=media["bucket"], path=media["object_path"]
+                )
+            except (KeyError, ValueError, RuntimeError):
+                media["preview_url"] = None
+    return listings
 
 
 @router.post("/drafts/{listing_id}/publish")
