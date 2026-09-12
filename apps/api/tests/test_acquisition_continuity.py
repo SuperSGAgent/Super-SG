@@ -1,4 +1,5 @@
 import inspect
+from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
@@ -16,8 +17,10 @@ from api.acquisition.domain import (
 )
 from api.acquisition.matching import listing_similarity, match_resolution
 from api.acquisition.repository import AcquisitionRepository
-from api.acquisition.schemas import SourceScheduleUpdate
+from api.acquisition.routes import bulk_publish_drafts
+from api.acquisition.schemas import BulkPublishCommand, SourceScheduleUpdate
 from api.acquisition.service import AcquisitionRunner, PromotionService
+from api.security.auth import AuthenticatedPrincipal
 
 
 def test_incremental_job_accepts_a_bounded_publication_window() -> None:
@@ -76,6 +79,38 @@ def test_continuous_schedule_has_safe_frequency_bounds() -> None:
             incremental_interval_minutes=5,
             reconciliation_interval_hours=24,
         )
+
+
+def test_bulk_publish_command_is_bounded() -> None:
+    assert BulkPublishCommand(listing_ids=["listing-1"]).listing_ids == ["listing-1"]
+    with pytest.raises(ValueError):
+        BulkPublishCommand(listing_ids=[])
+    with pytest.raises(ValueError):
+        BulkPublishCommand(listing_ids=[str(index) for index in range(101)])
+
+
+def test_bulk_publish_reports_each_listing_without_reversing_siblings() -> None:
+    class Repository:
+        session = SimpleNamespace(begin_nested=lambda: nullcontext())
+
+        @staticmethod
+        def publish_listing(listing_id: str, publisher: str):
+            if listing_id == "missing":
+                return None
+            return {
+                "id": listing_id,
+                "publication_status": "published",
+                "published_by": publisher,
+            }
+
+    results = bulk_publish_drafts(
+        BulkPublishCommand(listing_ids=["listing-1", "missing"]),
+        AuthenticatedPrincipal("reviewer", {}),
+        Repository(),
+    )
+
+    assert results[0]["publication_status"] == "published"
+    assert results[1] == {"id": "missing", "status": "conflict"}
 
 
 def test_adapter_extracts_source_publication_and_update_times() -> None:

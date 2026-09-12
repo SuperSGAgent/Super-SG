@@ -22,6 +22,7 @@ export interface ReviewItem { id: string; sourceId: string; externalId: string; 
 export interface ReviewDecisionResult { itemId: string; status: ReviewResultStatus; promotionListingId?: string | null; error?: string | null }
 export interface ListingDraft { id: string; externalListingId?: string | null; sourceUrl?: string | null; status?: string | null; publicationStatus: "draft"; manualLockedFields: Record<string, boolean>; title?: string | null; description?: string | null; askingRent?: number | null; currency?: string | null; availableFrom?: string | null; createdAt: string; updatedAt: string }
 export interface PublishedListing { id: string; publicationStatus: "published"; publishedBy: string; publishedAt: string }
+export interface BulkPublishResult { id: string; publicationStatus?: "published"; publishedBy?: string; publishedAt?: string; status?: "conflict" | "failed"; error?: string }
 
 function camelize(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(camelize);
@@ -74,3 +75,4 @@ export async function decideReviewItems(items: ReviewItem[], decision: "approve"
 }
 export async function listListingDrafts(): Promise<ListingDraft[]> { return request("/drafts"); }
 export async function publishListingDraft(listingId: string): Promise<PublishedListing> { return request(`/drafts/${encodeURIComponent(listingId)}/publish`, { method: "POST" }); }
+export async function publishListingDrafts(listingIds: string[]): Promise<BulkPublishResult[]> { return request("/drafts/bulk-publish", { method: "POST", body: JSON.stringify({ listing_ids: listingIds }) }); }

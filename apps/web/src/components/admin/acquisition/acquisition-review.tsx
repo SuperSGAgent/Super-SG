@@ -31,6 +31,9 @@ export function AcquisitionReview({ onError, refreshKey = 0, jobId = null, onCle
   }, [load, refreshKey]);
 
   function toggle(id: string) { setSelected((current) => { const next = new Set(current); if (next.has(id)) next.delete(id); else next.add(id); return next; }); }
+  const selectableIds = items.filter((item) => item.reviewStatus === "pending_review").map((item) => item.id);
+  const allSelected = selectableIds.length > 0 && selectableIds.every((id) => selected.has(id));
+  function toggleAll() { setSelected(allSelected ? new Set() : new Set(selectableIds)); }
   function inspect(id: string) { setDetail(items.find((item) => item.id === id) ?? null); }
   async function decide(decision: "approve" | "reject") {
     const selectedItems = items.filter((item) => selected.has(item.id)); if (!selectedItems.length || (decision === "reject" && !reason.trim())) return;
@@ -46,6 +49,7 @@ export function AcquisitionReview({ onError, refreshKey = 0, jobId = null, onCle
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     <div className="flex flex-wrap items-end gap-2 rounded-lg border p-3">
       <label className="flex min-w-64 flex-1 flex-col gap-1 text-sm">Rejection reason<input className="rounded-md border bg-background px-3 py-2" value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Required when rejecting" /></label>
+      <label className="flex min-h-10 items-center gap-2 rounded-md border px-3 text-sm font-medium"><input type="checkbox" checked={allSelected} disabled={selectableIds.length === 0} onChange={toggleAll} />Select all ({selectableIds.length})</label>
       <Button disabled={pending || selected.size === 0} onClick={() => decide("approve")}>Approve selected ({selected.size})</Button>
       <Button variant="destructive" disabled={pending || selected.size === 0 || !reason.trim()} onClick={() => decide("reject")}>Reject selected</Button>
     </div>

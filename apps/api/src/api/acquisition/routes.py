@@ -8,6 +8,7 @@ from api.acquisition.repository import AcquisitionRepository, ReviewConflictErro
 from api.acquisition.schemas import (
     ApproveCommand,
     BulkApproveCommand,
+    BulkPublishCommand,
     BulkRejectCommand,
     JobControl,
     JobCreate,
@@ -271,3 +272,24 @@ def publish_draft(
             status_code=409, detail={"code": "ACQUISITION.DRAFT_PUBLISH_CONFLICT"}
         )
     return published
+
+
+@router.post("/drafts/bulk-publish")
+def bulk_publish_drafts(
+    command: BulkPublishCommand, principal: Reviewer, repository: Repo
+) -> list[dict[str, Any]]:
+    results: list[dict[str, Any]] = []
+    for listing_id in command.listing_ids:
+        try:
+            with repository.session.begin_nested():
+                published = repository.publish_listing(listing_id, principal.subject)
+            results.append(
+                published
+                if published is not None
+                else {"id": listing_id, "status": "conflict"}
+            )
+        except Exception as exc:  # noqa: BLE001
+            results.append(
+                {"id": listing_id, "status": "failed", "error": str(exc)[:1000]}
+            )
+    return results

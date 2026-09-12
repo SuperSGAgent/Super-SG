@@ -9,6 +9,15 @@ set +a
 export DATABASE_URL="${DATABASE_URL%/*}/spec014_review_uat"
 export FRONTEND_ORIGIN="http://localhost:3000,http://127.0.0.1:3000"
 export PYTHONPATH="$project_root/apps/api/src"
+export ACQUISITION_STORAGE_URL="http://127.0.0.1:54321"
+storage_service_key="$(/usr/local/bin/docker inspect supabase_storage_super-sg-agent --format '{{range .Config.Env}}{{println .}}{{end}}' | sed -n 's/^SERVICE_KEY=//p')"
+if [[ -z "$storage_service_key" ]]; then
+  echo "Supabase storage service key is unavailable" >&2
+  exit 1
+fi
+export ACQUISITION_STORAGE_SERVICE_KEY="$storage_service_key"
+export ACQUISITION_STAGING_BUCKET="acquisition-review-uat"
+export LISTING_MEDIA_BUCKET="listing-media"
 
 exec "$project_root/apps/api/.venv/bin/uvicorn" api.main:app \
   --app-dir "$project_root/apps/api/src" \

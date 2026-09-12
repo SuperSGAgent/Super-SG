@@ -43,6 +43,11 @@ test("bulk review uses bounded backend commands and revision identities", () => 
   assert.match(source, /item_ids: items\.map/);
 });
 
+test("draft publication supports one bounded bulk command", () => {
+  assert.match(source, /request\("\/drafts\/bulk-publish"/);
+  assert.match(source, /listing_ids: listingIds/);
+});
+
 test("review DTOs retain evidence, media, duplicate, and material-diff fields", () => {
   for (const field of ["rawBucket", "rawPath", "rawSha256", "rawByteSize", "rawContentType", "parsedPayload", "materialDiff", "duplicateHints", "matchScore", "matchResolution", "matchSignals", "sourcePublishedAt", "lastSeenAt", "byteSize", "kind"]) {
     assert.match(source, new RegExp(field));

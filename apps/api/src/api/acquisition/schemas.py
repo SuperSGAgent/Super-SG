@@ -54,3 +54,7 @@ class BulkRejectCommand(BaseModel):
         ):
             raise ValueError("bulk review must contain 1-100 aligned items")
         return list(zip(self.item_ids, self.items, strict=True))
+
+
+class BulkPublishCommand(BaseModel):
+    listing_ids: list[str] = Field(min_length=1, max_length=100)
