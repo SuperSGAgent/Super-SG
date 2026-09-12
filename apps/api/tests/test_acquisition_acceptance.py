@@ -7,12 +7,14 @@ portal availability, Supabase, and an AI provider are not acceptance dependencie
 from __future__ import annotations
 
 import hashlib
+import io
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import httpx
 import pytest
 from fastapi import HTTPException
+from PIL import Image
 from pydantic import ValidationError
 
 from api.acquisition.adapters.shichengzufang import ShichengzufangAdapter
@@ -111,7 +113,12 @@ class _FixtureExecutor:
             body = (FIXTURES / "shichengzufang_detail.html").read_bytes()
             content_type = "text/html"
         else:
-            body = b"fixture-image"
+            image = Image.new(
+                "RGB", (640, 480), "blue" if url.endswith(".jpg") else "green"
+            )
+            buffer = io.BytesIO()
+            image.save(buffer, format="JPEG")
+            body = buffer.getvalue()
             content_type = "image/jpeg"
         return FetchResponse(url, 200, body, content_type)
 
@@ -197,6 +204,8 @@ def test_offline_fixture_workflow_preserves_evidence_media_and_contact_separatio
     assert "+65 8123 4567" not in str(accepted["parsed_payload"])
     assert len(accepted["media"]) == 2
     assert all(item.bucket == "acquisition-staging" for item in storage.objects)
+    assert repository.checkpoints[-1]["media_kept_count"] == 2
+    assert repository.checkpoints[-1]["media_filtered_count"] == 0
 
 
 def test_worker_resume_skips_checkpointed_urls() -> None:

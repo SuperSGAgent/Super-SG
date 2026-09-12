@@ -13,6 +13,8 @@ dependencies = [
     "pydantic-settings>=2.15.0",
     "sqlalchemy>=2.0.52",
     "uvicorn[standard]>=0.52.4",
+    "pillow>=12.0.0",
+    "zxing-cpp>=3.0.0",
 ]
 
 [project.scripts]
