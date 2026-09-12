@@ -278,6 +278,8 @@ class AcquisitionRepository:
         *,
         status: str | None = None,
         job_id: str | None = None,
+        include_duplicates: bool = False,
+        include_availability_warnings: bool = False,
         limit: int = 100,
     ) -> list[dict[str, Any]]:
         rows = self.session.execute(
@@ -286,6 +288,25 @@ class AcquisitionRepository:
                    i.review_status, i.review_reason, i.consecutive_missing_runs,
                    i.first_seen_at, i.last_seen_at, i.core_listing_id::text,
                    i.match_listing_id::text, i.match_score, i.match_resolution, i.match_signals,
+                   COALESCE(i.core_listing_id, exact_core.id,
+                     CASE WHEN i.match_resolution='auto_update' THEN i.match_listing_id END
+                   )::text AS database_listing_id,
+                   CASE
+                     WHEN COALESCE(i.core_listing_id, exact_core.id,
+                       CASE WHEN i.match_resolution='auto_update' THEN i.match_listing_id END
+                     ) IS NOT NULL THEN 'already_in_database'
+                     WHEN i.review_reason='high_similarity_duplicate' THEN 'duplicate_suppressed'
+                     ELSE 'new'
+                   END AS database_status,
+                   (
+                     i.review_status='pending_review'
+                     AND COALESCE(i.review_reason,'')<>'high_similarity_duplicate'
+                     AND COALESCE(i.core_listing_id, exact_core.id,
+                       CASE WHEN i.match_resolution='auto_update' THEN i.match_listing_id END
+                     ) IS NULL
+                   ) AS review_eligible,
+                   exact_core.status AS database_listing_status,
+                   exact_core.publication_status AS database_publication_status,
                    i.created_at, i.updated_at, r.parsed_payload, r.material_diff, r.observed_at,
                    r.source_published_at, r.source_updated_at,
                    r.raw_bucket, r.raw_path, r.raw_sha256, r.raw_byte_size,
@@ -305,7 +326,24 @@ class AcquisitionRepository:
             FROM acquisition_items i
             JOIN acquisition_sources s ON s.id=i.source_id
             LEFT JOIN acquisition_revisions r ON r.id = i.latest_revision_id
-            WHERE (CAST(:status AS text) IS NULL OR i.review_status = :status)
+            LEFT JOIN LATERAL (
+              SELECT listing.id,listing.status,listing.publication_status
+              FROM listing_sources listing_source
+              JOIN listings listing ON listing.source_id=listing_source.id
+              WHERE listing_source.source_type='property_portal'
+                AND lower(listing_source.platform)=lower(s.allowed_domain)
+                AND listing.external_listing_id=i.external_id
+              ORDER BY listing.updated_at DESC,listing.id
+              LIMIT 1
+            ) exact_core ON true
+            WHERE (
+                CAST(:status AS text) IS NULL
+                OR i.review_status = :status
+                OR (CAST(:include_warnings AS boolean)
+                    AND i.review_reason='suspected_unavailable')
+              )
+              AND (CAST(:include_duplicates AS boolean)
+                   OR COALESCE(i.review_reason,'')<>'high_similarity_duplicate')
               AND (
                 CAST(:job_id AS uuid) IS NULL
                 OR EXISTS (
@@ -321,7 +359,13 @@ class AcquisitionRepository:
               )
             ORDER BY i.updated_at DESC, i.id LIMIT :limit
         """),
-            {"status": status, "job_id": job_id, "limit": limit},
+            {
+                "status": status,
+                "job_id": job_id,
+                "include_duplicates": include_duplicates,
+                "include_warnings": include_availability_warnings,
+                "limit": limit,
+            },
         ).mappings()
         return [dict(row) for row in rows]
 
@@ -424,9 +468,16 @@ class AcquisitionRepository:
         self.add_event(job_id, f"job.{status}", {"code": code, "detail": detail})
 
     def _record_comparable_run_omissions(self, job_id: str) -> None:
-        """Create review work only after two comparable completed-run omissions."""
-        result = self.session.execute(
-            text("""
+        """Soft-downlist after two omissions in comparable publication coverage.
+
+        Only complete inventory reconciliations participate.  The comparison is
+        restricted to the overlap between the source-publication ranges actually
+        observed by both runs, so a source-side history truncation cannot make an
+        older listing disappear.  Raw acquisition evidence remains untouched.
+        """
+        rows = list(
+            self.session.execute(
+                text("""
             WITH current_job AS (
               SELECT id,source_id,source_snapshot,parameters,checkpoint,created_at
               FROM acquisition_jobs WHERE id=CAST(:job AS uuid)
@@ -440,27 +491,113 @@ class AcquisitionRepository:
                 AND prior.checkpoint->>'coverage_complete'='true'
                 AND prior.created_at < current.created_at
               ORDER BY prior.created_at DESC,prior.id DESC LIMIT 1
+            ), current_range AS (
+              SELECT min(revision.source_published_at) AS lower_bound,
+                     max(revision.source_published_at) AS upper_bound
+              FROM current_job current
+              JOIN acquisition_job_events event ON event.job_id=current.id
+              JOIN acquisition_items observed
+                ON observed.source_id=current.source_id
+               AND observed.external_id=event.payload->>'external_id'
+              JOIN acquisition_revisions revision ON revision.id=observed.latest_revision_id
+              WHERE event.event_type IN ('item.accepted','item.unchanged')
+                AND revision.source_published_at IS NOT NULL
+            ), prior_range AS (
+              SELECT min(revision.source_published_at) AS lower_bound,
+                     max(revision.source_published_at) AS upper_bound
+              FROM comparable prior
+              JOIN acquisition_job_events event ON event.job_id=prior.id
+              JOIN acquisition_items observed
+                ON observed.external_id=event.payload->>'external_id'
+              JOIN current_job current ON observed.source_id=current.source_id
+              JOIN acquisition_revisions revision ON revision.id=observed.latest_revision_id
+              WHERE event.event_type IN ('item.accepted','item.unchanged')
+                AND revision.source_published_at IS NOT NULL
+            ), overlap AS (
+              SELECT GREATEST(current_range.lower_bound,prior_range.lower_bound) AS lower_bound,
+                     LEAST(current_range.upper_bound,prior_range.upper_bound) AS upper_bound
+              FROM current_range,prior_range
+              WHERE GREATEST(current_range.lower_bound,prior_range.lower_bound)
+                    <= LEAST(current_range.upper_bound,prior_range.upper_bound)
             )
             UPDATE acquisition_items item SET
               consecutive_missing_runs=item.consecutive_missing_runs+1,
-              review_status=CASE
-                WHEN item.consecutive_missing_runs+1 >= 2
-                  AND item.review_status='approved' THEN 'pending_review'
-                ELSE item.review_status END,
               review_reason=CASE
                 WHEN item.consecutive_missing_runs+1 >= 2
-                  AND item.review_status='approved' THEN 'suspected_unavailable'
-                ELSE item.review_reason END,
+                  THEN 'confirmed_unavailable'
+                ELSE 'suspected_unavailable' END,
               updated_at=now()
-            FROM current_job
+            FROM current_job,overlap,acquisition_revisions latest_revision
             WHERE EXISTS (SELECT 1 FROM comparable)
               AND item.source_id=current_job.source_id
-              AND item.last_seen_job_id<>current_job.id
+              AND item.review_status='approved'
+              AND item.core_listing_id IS NOT NULL
+              AND item.last_seen_job_id IS DISTINCT FROM current_job.id
+              AND latest_revision.id=item.latest_revision_id
+              AND latest_revision.source_published_at>=overlap.lower_bound
+              AND latest_revision.source_published_at<=overlap.upper_bound
+            RETURNING item.core_listing_id::text,
+                      item.consecutive_missing_runs AS missing_runs
         """),
-            {"job": job_id},
+                {"job": job_id},
+            ).mappings()
         )
-        if result.rowcount:
-            self.add_event(job_id, "items.omitted", {"count": result.rowcount})
+        listing_ids = sorted(
+            {
+                row["core_listing_id"]
+                for row in rows
+                if row["core_listing_id"] is not None and row["missing_runs"] >= 2
+            }
+        )
+        downlisted_count = 0
+        if listing_ids:
+            downlisted_count = self.session.execute(
+                text("""
+                    WITH targets AS (
+                      SELECT id FROM listings
+                      WHERE id=ANY(CAST(:listing_ids AS uuid[]))
+                        AND (status IS DISTINCT FROM 'unavailable'
+                             OR publication_status IS DISTINCT FROM 'archived')
+                    ), latest AS (
+                      SELECT DISTINCT ON (observation.listing_id) observation.*
+                      FROM listing_observations observation
+                      JOIN targets ON targets.id=observation.listing_id
+                      ORDER BY observation.listing_id,observation.observed_at DESC,
+                               observation.created_at DESC,observation.id DESC
+                    ), history AS (
+                      INSERT INTO listing_observations(
+                        id,listing_id,observed_at,asking_rent,currency,available_from,
+                        status,bedrooms,bathrooms,area_sqft,floor,unit_number,
+                        furnishing,lease_term,listing_url,title,description,
+                        normalization_rule_set_version,source_provenance,
+                        normalization_metadata
+                      )
+                      SELECT gen_random_uuid(),listing_id,now(),asking_rent,currency,
+                        available_from,'unavailable',bedrooms,bathrooms,area_sqft,
+                        floor,unit_number,furnishing,lease_term,listing_url,title,
+                        description,normalization_rule_set_version,
+                        source_provenance,normalization_metadata
+                      FROM latest RETURNING listing_id
+                    )
+                    UPDATE listings listing SET status='unavailable',
+                      publication_status='archived',updated_at=now()
+                    WHERE listing.id IN (SELECT listing_id FROM history)
+                """),
+                {"listing_ids": listing_ids},
+            ).rowcount
+        if rows:
+            self.add_event(
+                job_id,
+                "items.omitted",
+                {
+                    "count": len(rows),
+                    "first_warning_count": sum(
+                        row["missing_runs"] == 1 for row in rows
+                    ),
+                    "downlisted_count": downlisted_count,
+                    "comparison": "overlapping_source_publication_range",
+                },
+            )
 
     def _advance_source_state(self, job_id: str) -> None:
         """Advance source watermarks only after a fully covered successful run."""
@@ -1025,8 +1162,14 @@ class AcquisitionRepository:
             UPDATE acquisition_items SET
               match_listing_id=CAST(:listing AS uuid),match_score=:score,
               match_resolution=:resolution,match_signals=CAST(:signals AS jsonb),
+              core_listing_id=CASE
+                WHEN :resolution='auto_update' THEN CAST(:listing AS uuid)
+                ELSE core_listing_id END,
+              review_status=CASE
+                WHEN :resolution='auto_update' THEN 'approved'
+                ELSE review_status END,
               review_reason=CASE
-                WHEN :resolution='auto_update' THEN 'high_similarity_update'
+                WHEN :resolution='auto_update' THEN 'already_in_database'
                 WHEN :resolution='review' THEN 'possible_duplicate'
                 ELSE review_reason END,
               updated_at=now()
@@ -1100,6 +1243,12 @@ class AcquisitionRepository:
               ON l.source_id=ls.id AND l.external_listing_id=i.external_id
             WHERE i.id=CAST(:item AS uuid) AND i.review_status='pending_review'
               AND (CAST(:revision AS uuid) IS NULL OR i.latest_revision_id=CAST(:revision AS uuid))
+              AND COALESCE(i.review_reason,'')<>'high_similarity_duplicate'
+              AND COALESCE(
+                i.core_listing_id,
+                l.id,
+                CASE WHEN i.match_resolution='auto_update' THEN i.match_listing_id END
+              ) IS NULL
             FOR UPDATE OF i
         """),
                 {"item": item_id, "revision": revision_id},

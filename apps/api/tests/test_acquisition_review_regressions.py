@@ -186,15 +186,29 @@ class _CapturingSession:
 
 
 def test_two_comparable_omissions_are_recorded_without_core_write() -> None:
-    session = _CapturingSession([_Rows(rowcount=1), _Rows()])
+    session = _CapturingSession(
+        [
+            _Rows([{"core_listing_id": "listing-1", "missing_runs": 2}]),
+            _Rows(rowcount=1),
+            _Rows(),
+        ]
+    )
     AcquisitionRepository(session)._record_comparable_run_omissions("job-1")
     omission_sql = session.statements[0]
     assert "prior.source_snapshot=current.source_snapshot" in omission_sql
     assert "prior.parameters=current.parameters" in omission_sql
+    assert "current_range" in omission_sql
+    assert "prior_range" in omission_sql
+    assert "overlap" in omission_sql
     assert "item.consecutive_missing_runs+1 >= 2" in omission_sql
     assert "suspected_unavailable" in omission_sql
-    assert not any("UPDATE listings" in statement for statement in session.statements)
-    assert session.parameters[1]["type"] == "items.omitted"
+    assert "confirmed_unavailable" in omission_sql
+    assert "UPDATE listings" in session.statements[1]
+    assert "INSERT INTO listing_observations" in session.statements[1]
+    assert "status='unavailable'" in session.statements[1]
+    assert "publication_status='archived'" in session.statements[1]
+    assert session.parameters[2]["type"] == "items.omitted"
+    assert '"downlisted_count": 1' in session.parameters[2]["payload"]
 
 
 def test_review_projection_returns_evidence_media_and_duplicate_hints() -> None:
@@ -215,6 +229,9 @@ def test_review_projection_returns_evidence_media_and_duplicate_hints() -> None:
     assert "acquisition_media" in query
     assert "source_external_id" in query
     assert "CAST(:status AS text) IS NULL" in query
+    assert "already_in_database" in query
+    assert "review_eligible" in query
+    assert "high_similarity_duplicate" in query
 
 
 def test_job_result_projection_includes_accepted_and_unchanged_items() -> None:

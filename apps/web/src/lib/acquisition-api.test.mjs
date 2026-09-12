@@ -56,8 +56,13 @@ test("draft publication supports one bounded bulk command", () => {
   assert.match(source, /listing_ids: listingIds/);
 });
 
-test("review DTOs retain evidence, media, duplicate, and material-diff fields", () => {
-  for (const field of ["rawBucket", "rawPath", "rawSha256", "rawByteSize", "rawContentType", "parsedPayload", "materialDiff", "duplicateHints", "matchScore", "matchResolution", "matchSignals", "sourcePublishedAt", "lastSeenAt", "byteSize", "kind"]) {
+test("review DTOs retain evidence, database eligibility, media, duplicate, and material-diff fields", () => {
+  for (const field of ["rawBucket", "rawPath", "rawSha256", "rawByteSize", "rawContentType", "parsedPayload", "materialDiff", "duplicateHints", "reviewEligible", "databaseStatus", "databaseListingId", "matchScore", "matchResolution", "matchSignals", "sourcePublishedAt", "lastSeenAt", "byteSize", "kind"]) {
     assert.match(source, new RegExp(field));
   }
+});
+
+test("review requests can include read-only first-pass availability warnings", () => {
+  assert.match(source, /includeAvailabilityWarnings/);
+  assert.match(source, /include_availability_warnings/);
 });
