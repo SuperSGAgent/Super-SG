@@ -141,11 +141,15 @@ def list_items(
     repository: Repo,
     review_status: str | None = None,
     job_id: UUID | None = None,
-    limit: int = Query(100, ge=1, le=200),
+    include_duplicates: bool = False,
+    include_availability_warnings: bool = False,
+    limit: int = Query(500, ge=1, le=1000),
 ) -> list[dict[str, Any]]:
     items = repository.list_items(
         status=review_status,
         job_id=str(job_id) if job_id is not None else None,
+        include_duplicates=include_duplicates,
+        include_availability_warnings=include_availability_warnings,
         limit=limit,
     )
     storage = SupabaseObjectStorage(

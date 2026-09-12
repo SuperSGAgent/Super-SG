@@ -19,6 +19,12 @@ class _Rows:
     def __init__(self, *, rowcount: int = 0) -> None:
         self.rowcount = rowcount
 
+    def mappings(self):
+        return self
+
+    def __iter__(self):
+        return iter(())
+
 
 class _CapturingSession:
     def __init__(self) -> None:
@@ -38,8 +44,10 @@ def test_bounded_or_partial_discovery_cannot_record_a_comparable_omission() -> N
     assert "current_job" in omission_sql
     assert "checkpoint->>'coverage_complete'='true'" in omission_sql
     assert "prior.checkpoint->>'coverage_complete'='true'" in omission_sql
+    assert "parameters->>'mode'='inventory_reconciliation'" in omission_sql
+    assert "overlap" in omission_sql
     assert "consecutive_missing_runs=item.consecutive_missing_runs+1" in omission_sql
-    assert "UPDATE listings" not in omission_sql
+    assert not any("UPDATE listings" in statement for statement in session.statements)
 
 
 class _Adapter:

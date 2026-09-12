@@ -23,14 +23,17 @@ def test_worker_claim_and_processing_use_separate_transactions() -> None:
     assert "repository.rollback()" in runner
 
 
-def test_two_comparable_omissions_create_review_without_core_status_write() -> None:
+def test_two_comparable_omissions_use_overlap_and_soft_downlist() -> None:
     repository = _source("src/api/acquisition/repository.py")
     assert "prior.source_snapshot=current.source_snapshot" in repository
     assert "prior.parameters=current.parameters" in repository
     assert "item.consecutive_missing_runs+1 >= 2" in repository
     assert "suspected_unavailable" in repository
     omission_method = repository.split("def _record_comparable_run_omissions", 1)[1].split("\n    def ", 1)[0]
-    assert "UPDATE listings" not in omission_method
+    assert "overlapping_source_publication_range" in omission_method
+    assert "publication_status='archived'" in omission_method
+    assert "status='unavailable'" in omission_method
+    assert "INSERT INTO listing_observations" in omission_method
 
 
 def test_review_projection_contains_evidence_media_and_duplicate_hints() -> None:

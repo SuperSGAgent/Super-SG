@@ -60,7 +60,9 @@ def test_collection_limits_are_optional_but_zero_remains_invalid() -> None:
         JobParameters(item_limit=0, request_interval_ms=1000)
 
 
-def test_staged_duplicate_requires_matching_address_media_description_and_rent() -> None:
+def test_staged_duplicate_requires_matching_address_media_description_and_rent() -> (
+    None
+):
     signals = {
         "address": 1.0,
         "title": 0.8,
@@ -119,6 +121,27 @@ def test_repository_finds_only_a_high_confidence_staged_duplicate() -> None:
     assert duplicate is not None
     assert duplicate["item_id"] == "item-older"
     assert unrelated is None
+
+
+def test_existing_core_listing_is_read_only_before_review() -> None:
+    projection = inspect.getsource(AcquisitionRepository.list_items)
+    matching = inspect.getsource(AcquisitionRepository._record_similarity_match)
+    approval = inspect.getsource(AcquisitionRepository.review_candidate)
+
+    assert "already_in_database" in projection
+    assert "review_eligible" in projection
+    assert "exact_core" in projection
+    assert "WHEN :resolution='auto_update' THEN 'approved'" in matching
+    assert "WHEN :resolution='auto_update' THEN CAST(:listing AS uuid)" in matching
+    assert "COALESCE(i.review_reason,'')<>'high_similarity_duplicate'" in approval
+    assert "CASE WHEN i.match_resolution='auto_update'" in approval
+
+
+def test_review_results_hide_suppressed_duplicates_by_default() -> None:
+    projection = inspect.getsource(AcquisitionRepository.list_items)
+
+    assert "include_duplicates: bool = False" in projection
+    assert "COALESCE(i.review_reason,'')<>'high_similarity_duplicate'" in projection
 
 
 def test_admin_listing_update_is_versioned_and_attributed() -> None:
@@ -499,7 +522,9 @@ def test_incremental_runner_repeats_an_exact_window_until_it_converges() -> None
     assert checkpoints[-1]["stable_passes"] == 2
     assert checkpoints[-1]["coverage_complete"] is True
     assert checkpoints[-1]["coverage_termination"] == "publication_window_converged"
-    assert [payload["new_eligible"] for kind, payload in events if kind == "pass.completed"] == [1, 0]
+    assert [
+        payload["new_eligible"] for kind, payload in events if kind == "pass.completed"
+    ] == [1, 0]
 
 
 def test_strict_window_excludes_a_pinned_listing_without_time_evidence() -> None:
@@ -529,7 +554,9 @@ def test_strict_window_excludes_a_pinned_listing_without_time_evidence() -> None
 
     class Repository:
         def accept_revision(self, **_kwargs):
-            raise AssertionError("a timestamp-less listing must not enter a strict window")
+            raise AssertionError(
+                "a timestamp-less listing must not enter a strict window"
+            )
 
         def heartbeat(self, _job, _worker, _lease, checkpoint):
             checkpoints.append(dict(checkpoint))
