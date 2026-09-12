@@ -304,11 +304,16 @@ class ShichengzufangAdapter:
             image
             for image in document.images
             if "node-lightgallery" in image.get("_ancestor_classes", "")
+            or urlparse(
+                urljoin(
+                    page_url,
+                    image.get("data-src") or image.get("src", ""),
+                )
+            ).path.startswith("/images/")
         ]
-        page_images = gallery or document.images
         candidates.extend(
             image.get("data-src") or image.get("src", "")
-            for image in page_images
+            for image in gallery
             if image.get("data-src") or image.get("src")
         )
         result: list[ImageReference] = []

@@ -35,6 +35,8 @@ test("jobs and review results refresh without losing tasks after navigation", ()
   assert.match(jobs, /View results/);
   assert.match(review, /jobId \? \{ jobId \}/);
   assert.match(review, /including unchanged or already approved records/);
+  assert.match(jobs, /Media removed/);
+  assert.match(jobs, /mediaFilterReasons/);
 });
 
 test("administrators can switch server-side LLM profiles without browser secrets", () => {

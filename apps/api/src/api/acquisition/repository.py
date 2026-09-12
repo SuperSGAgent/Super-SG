@@ -285,7 +285,7 @@ class AcquisitionRepository:
                      'bucket',m.bucket,'object_path',m.object_path,'sha256',m.sha256,
                      'byte_size',m.byte_size,'mime_type',m.mime_type,'status',m.status)
                      ORDER BY m.position,m.id) FROM acquisition_media m
-                     WHERE m.revision_id=r.id), '[]'::jsonb) AS media,
+                     WHERE m.revision_id=r.id AND m.status<>'filtered'), '[]'::jsonb) AS media,
                    COALESCE((SELECT jsonb_agg(jsonb_build_object(
                      'listing_id',l.id::text,'kind','source_external_id'))
                      FROM listing_sources ls JOIN listings l ON l.source_id=ls.id
@@ -792,6 +792,7 @@ class AcquisitionRepository:
             SELECT id::text, source_url, position, bucket, object_path, sha256,
                    byte_size, mime_type, status
             FROM acquisition_media WHERE revision_id=CAST(:revision AS uuid)
+              AND status<>'filtered'
             ORDER BY position, id
         """),
                 {"revision": result["revision_id"]},

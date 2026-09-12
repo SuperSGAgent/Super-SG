@@ -1,12 +1,14 @@
 import hashlib
 import re
 import time
+from collections import Counter
 from collections.abc import Callable
 from datetime import UTC, datetime
 
 from api.acquisition.adapters.base import SiteAdapter
 from api.acquisition.domain import AcquisitionError, ClaimedJob, JobMode, material_diff
 from api.acquisition.executors import Executor
+from api.acquisition.media_filter import ListingImageFilter
 from api.acquisition.repository import AcquisitionRepository
 from api.acquisition.storage import ObjectStorage
 from api.domain.normalization import (
@@ -46,6 +48,7 @@ class AcquisitionRunner:
         bucket: str,
         lease_seconds: int,
         sleep: Callable[[float], None] = time.sleep,
+        image_filter: ListingImageFilter | None = None,
     ) -> None:
         self.repository = repository
         self.adapter = adapter
@@ -54,6 +57,7 @@ class AcquisitionRunner:
         self.bucket = bucket
         self.lease_seconds = lease_seconds
         self.sleep = sleep
+        self.image_filter = image_filter or ListingImageFilter()
 
     def execute(self, job: ClaimedJob) -> None:
         self.adapter.validate_snapshot(job.snapshot)
@@ -66,6 +70,9 @@ class AcquisitionRunner:
         missing_published_at_count = int(
             checkpoint.get("missing_published_at_count", 0)
         )
+        media_kept_count = int(checkpoint.get("media_kept_count", 0))
+        media_filtered_count = int(checkpoint.get("media_filtered_count", 0))
+        media_filter_reasons = Counter(checkpoint.get("media_filter_reasons") or {})
         page_fully_processed = False
         visited_pages = set(checkpoint.get("visited_pages", []))
         while (
@@ -125,6 +132,9 @@ class AcquisitionRunner:
                         "item_count": item_count,
                         "filtered_out_count": filtered_out_count,
                         "missing_published_at_count": missing_published_at_count,
+                        "media_kept_count": media_kept_count,
+                        "media_filtered_count": media_filtered_count,
+                        "media_filter_reasons": dict(media_filter_reasons),
                         "next_page_url": page_url,
                     }
                     if not self.repository.heartbeat(
@@ -151,14 +161,45 @@ class AcquisitionRunner:
                     payload,
                 )
                 stored_media = []
+                filtered_media: list[dict[str, object]] = []
+                stored_hashes: set[str] = set()
                 for image in detail.images:
+                    preflight = self.image_filter.preflight(image.url)
+                    if not preflight.accepted:
+                        media_filtered_count += 1
+                        media_filter_reasons[preflight.reason or "unknown"] += 1
+                        filtered_media.append(
+                            {"source_url": image.url, "reason": preflight.reason}
+                        )
+                        continue
                     self.sleep(job.parameters.request_interval_ms / 1000)
                     fetched = self.executor.fetch(self.adapter.validate_url(image.url))
                     if not fetched.content_type.startswith("image/"):
                         raise AcquisitionError(
                             "MEDIA.INVALID_TYPE", f"non-image response for {image.url}"
                         )
+                    assessment = self.image_filter.inspect(fetched.content)
+                    if not assessment.accepted:
+                        media_filtered_count += 1
+                        media_filter_reasons[assessment.reason or "unknown"] += 1
+                        filtered_media.append(
+                            {
+                                "source_url": image.url,
+                                "reason": assessment.reason,
+                                "width": assessment.width,
+                                "height": assessment.height,
+                            }
+                        )
+                        continue
                     digest = hashlib.sha256(fetched.content).hexdigest()
+                    if digest in stored_hashes:
+                        media_filtered_count += 1
+                        media_filter_reasons["duplicate"] += 1
+                        filtered_media.append(
+                            {"source_url": image.url, "reason": "duplicate"}
+                        )
+                        continue
+                    stored_hashes.add(digest)
                     extension = {
                         "image/jpeg": "jpg",
                         "image/png": "png",
@@ -172,6 +213,17 @@ class AcquisitionRunner:
                         content_type=fetched.content_type,
                     )
                     stored_media.append((image.url, image.position, stored))
+                    media_kept_count += 1
+                if filtered_media:
+                    self.repository.add_event(
+                        job.id,
+                        "media.filtered",
+                        {
+                            "external_id": detail.external_id,
+                            "count": len(filtered_media),
+                            "items": filtered_media,
+                        },
+                    )
                 _, created = self.repository.accept_revision(
                     job_id=job.id,
                     source_id=job.source_id,
@@ -194,6 +246,9 @@ class AcquisitionRunner:
                     "item_count": item_count,
                     "filtered_out_count": filtered_out_count,
                     "missing_published_at_count": missing_published_at_count,
+                    "media_kept_count": media_kept_count,
+                    "media_filtered_count": media_filtered_count,
+                    "media_filter_reasons": dict(media_filter_reasons),
                     "next_page_url": page_url,
                 }
                 if not self.repository.heartbeat(
@@ -220,6 +275,9 @@ class AcquisitionRunner:
                 "item_count": item_count,
                 "filtered_out_count": filtered_out_count,
                 "missing_published_at_count": missing_published_at_count,
+                "media_kept_count": media_kept_count,
+                "media_filtered_count": media_filtered_count,
+                "media_filter_reasons": dict(media_filter_reasons),
                 "next_page_url": page_url,
                 "coverage_complete": coverage_complete,
                 "coverage_termination": (
