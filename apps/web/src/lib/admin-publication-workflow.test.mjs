@@ -26,9 +26,13 @@ test("approval and publication are two confirmed UI actions", () => {
   assert.match(drafts, /publishListingDraft/);
   assert.match(drafts, /publishListingDrafts/);
   assert.match(drafts, /Select all drafts/);
-  assert.match(review, /Select all/);
+  assert.match(review, /Select approvable only/);
   assert.match(review, /item\.reviewEligible/);
-  assert.match(review, /Already in database/);
+  assert.match(review, /Approved in database · read only/);
+  assert.match(review, /Captured before this job · awaiting approval/);
+  assert.match(review, /first seen in this job/i);
+  assert.match(review, /Approved in database:/);
+  assert.match(review, /item\.reviewEligible && selected\.has/);
   assert.match(review, /Possibly unavailable · check 1\/2/);
   assert.match(drafts, /window\.confirm/);
 });

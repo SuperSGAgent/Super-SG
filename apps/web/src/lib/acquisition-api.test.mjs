@@ -57,7 +57,7 @@ test("draft publication supports one bounded bulk command", () => {
 });
 
 test("review DTOs retain evidence, database eligibility, media, duplicate, and material-diff fields", () => {
-  for (const field of ["rawBucket", "rawPath", "rawSha256", "rawByteSize", "rawContentType", "parsedPayload", "materialDiff", "duplicateHints", "reviewEligible", "databaseStatus", "databaseListingId", "matchScore", "matchResolution", "matchSignals", "sourcePublishedAt", "lastSeenAt", "byteSize", "kind"]) {
+  for (const field of ["rawBucket", "rawPath", "rawSha256", "rawByteSize", "rawContentType", "parsedPayload", "materialDiff", "duplicateHints", "reviewEligible", "databaseStatus", "captureStatus", "databaseListingId", "matchScore", "matchResolution", "matchSignals", "sourcePublishedAt", "lastSeenAt", "byteSize", "kind"]) {
     assert.match(source, new RegExp(field));
   }
 });
