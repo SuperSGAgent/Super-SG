@@ -78,6 +78,8 @@ class JobParameters(BaseModel):
     published_from: datetime | None = None
     published_to: datetime | None = None
     overlap_hours: int = Field(default=24, ge=0, le=168)
+    strict_publication_window: bool = True
+    stability_passes: int = Field(default=2, ge=2, le=3)
 
     @field_validator("published_from", "published_to")
     @classmethod
@@ -108,6 +110,7 @@ class JobParameters(BaseModel):
 class DiscoveryPage(BaseModel):
     listing_urls: tuple[str, ...]
     next_page_url: str | None = None
+    pagination_anomaly: bool = False
 
 
 @dataclass(frozen=True)

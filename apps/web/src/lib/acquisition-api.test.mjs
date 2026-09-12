@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 
 const source = readFileSync(new URL("./acquisition-api.ts", import.meta.url), "utf8");
+const jobs = readFileSync(new URL("../components/admin/acquisition/acquisition-jobs.tsx", import.meta.url), "utf8");
 
 test("acquisition requests are authenticated and isolated under the admin API", () => {
   assert.match(source, /Authorization: `Bearer \$\{API_TOKEN\}`/);
@@ -11,9 +12,16 @@ test("acquisition requests are authenticated and isolated under the admin API", 
 });
 
 test("job creation serializes a bounded immutable run request", () => {
-  for (const field of ["source_id", "snapshot", "parameters", "adapter_key", "adapter_version", "parser_version", "allowed_domain", "start_url", "item_limit", "page_limit", "request_interval_ms", "executor_mode", "mode", "published_from", "published_to", "overlap_hours"]) {
+  for (const field of ["source_id", "snapshot", "parameters", "adapter_key", "adapter_version", "parser_version", "allowed_domain", "start_url", "item_limit", "page_limit", "request_interval_ms", "executor_mode", "mode", "published_from", "published_to", "overlap_hours", "strict_publication_window", "stability_passes"]) {
     assert.match(source, new RegExp(`${field}:`));
   }
+});
+
+test("a completed job can repeat the exact immutable publication window", () => {
+  assert.match(jobs, /Repeat exact window/);
+  assert.match(jobs, /sourceId: job\.sourceId/);
+  assert.match(jobs, /snapshot: job\.sourceSnapshot/);
+  assert.match(jobs, /parameters: job\.parameters/);
 });
 
 test("source automation persists both collection cadences", () => {

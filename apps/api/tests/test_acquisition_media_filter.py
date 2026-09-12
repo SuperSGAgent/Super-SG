@@ -199,7 +199,7 @@ def test_runner_records_filtered_media_without_staging_it() -> None:
             id="job-1",
             source_id="source-1",
             snapshot=SourceSnapshot(
-                adapter_version="1.0.0",
+                adapter_version="1.1.0",
                 parser_version="parser-v1",
                 start_url="https://www.shichengzufang.com/",
             ),

@@ -15,7 +15,7 @@ FIXTURES = Path(__file__).parent / "fixtures" / "acquisition"
 
 
 def snapshot(**changes):
-    values = {"adapter_version": "1.0.0", "parser_version": "shichengzufang-html-v2", "start_url": "https://www.shichengzufang.com/rentals", "executor_mode": ExecutorMode.HTTP}
+    values = {"adapter_version": "1.1.0", "parser_version": "shichengzufang-html-v2", "start_url": "https://www.shichengzufang.com/rentals", "executor_mode": ExecutorMode.HTTP}
     values.update(changes)
     return SourceSnapshot(**values)
 
@@ -43,6 +43,26 @@ def test_current_site_shape_skips_external_links_and_supports_numeric_listings()
     )
     assert page.listing_urls == ("https://www.shichengzufang.com/192066",)
     assert page.next_page_url == "https://www.shichengzufang.com/?page=2"
+
+
+def test_pagination_rejects_a_regressive_active_next_link() -> None:
+    page = ShichengzufangAdapter().discover(
+        '<a class="page-item next" href="/?page=1">Next</a>',
+        "https://www.shichengzufang.com/?page=2",
+    )
+
+    assert page.next_page_url is None
+    assert page.pagination_anomaly is True
+
+
+def test_pagination_treats_a_disabled_next_link_as_exhausted() -> None:
+    page = ShichengzufangAdapter().discover(
+        '<a class="page-item next disabled" href="/?page=2">Next</a>',
+        "https://www.shichengzufang.com/?page=2",
+    )
+
+    assert page.next_page_url is None
+    assert page.pagination_anomaly is False
 
 
 def test_current_detail_shape_extracts_location_contacts_and_gallery() -> None:
