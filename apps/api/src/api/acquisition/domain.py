@@ -155,6 +155,17 @@ class ImageReference(BaseModel):
     position: int = Field(ge=0)
 
 
+class ListingSourceDetails(BaseModel):
+    """Source-native facts preserved alongside canonical matching fields."""
+
+    category: str | None = None
+    mrt: str | None = None
+    tags: tuple[str, ...] = ()
+    feature_codes: tuple[str, ...] = ()
+    tenant_requirement_codes: tuple[str, ...] = ()
+    labeled_fields: dict[str, str] = Field(default_factory=dict)
+
+
 class ListingDetail(BaseModel):
     external_id: str
     source_url: str
@@ -170,6 +181,7 @@ class ListingDetail(BaseModel):
     source_published_at: datetime | None = None
     source_updated_at: datetime | None = None
     description: str | None = None
+    source_details: ListingSourceDetails = Field(default_factory=ListingSourceDetails)
     images: tuple[ImageReference, ...] = ()
     contact: ContactData = Field(default_factory=ContactData)
     evidence: dict[str, str] = Field(default_factory=dict)
@@ -197,6 +209,7 @@ MATERIAL_FIELDS = frozenset(
         "area_sqft",
         "description",
         "title",
+        "source_details",
     }
 )
 

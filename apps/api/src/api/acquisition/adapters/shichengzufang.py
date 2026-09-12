@@ -11,6 +11,7 @@ from api.acquisition.domain import (
     DiscoveryPage,
     ImageReference,
     ListingDetail,
+    ListingSourceDetails,
     SourceSnapshot,
 )
 
@@ -83,7 +84,7 @@ class _Document(HTMLParser):
 class ShichengzufangAdapter:
     key = "shichengzufang"
     adapter_version = "1.0.0"
-    parser_version = "shichengzufang-html-v1"
+    parser_version = "shichengzufang-html-v2"
     allowed_domain = "www.shichengzufang.com"
     _listing_path = re.compile(
         r"/(?:((?:house|room|listing|zufang)/(?:detail/)?)([A-Za-z0-9_-]+)(?:\.html)?|([0-9]+))/?$"
@@ -177,7 +178,7 @@ class ShichengzufangAdapter:
         description = self._first(
             document,
             structured,
-            ("listing-description", "description", "house-description"),
+            ("listing-description", "description", "house-description", "node-content-body"),
             ("description",),
             required=False,
         )
@@ -207,6 +208,15 @@ class ShichengzufangAdapter:
             required=False,
         )
         wechat = self._contact_attribute(document, "wechat")
+        category = self._labeled(document, "分类")
+        mrt = self._labeled(document, "地铁")
+        tags = tuple(dict.fromkeys(document.texts("node-tag")))
+        feature_codes, tenant_codes = self._classify_tags(tags, description)
+        labeled_fields = {
+            label: value
+            for label in ("日期", "分类", "地铁", "价格")
+            if (value := self._labeled(document, label))
+        }
         return ListingDetail(
             external_id=external_id,
             source_url=detail_url,
@@ -217,6 +227,15 @@ class ShichengzufangAdapter:
             if self._number(bedrooms_text) is not None
             else None,
             description=description,
+            room_type=category,
+            source_details=ListingSourceDetails(
+                category=category,
+                mrt=mrt,
+                tags=tags,
+                feature_codes=feature_codes,
+                tenant_requirement_codes=tenant_codes,
+                labeled_fields=labeled_fields,
+            ),
             source_published_at=self._timestamp(
                 document,
                 structured,
@@ -235,8 +254,49 @@ class ShichengzufangAdapter:
                 "title": title,
                 "address": address,
                 **({"asking_rent": price_text} if price_text else {}),
+                **({"category": category} if category else {}),
+                **({"tags": " | ".join(tags)} if tags else {}),
             },
         )
+
+    @staticmethod
+    def _classify_tags(
+        tags: tuple[str, ...], description: str | None
+    ) -> tuple[tuple[str, ...], tuple[str, ...]]:
+        text = " ".join((*tags, description or ""))
+        feature_map = {
+            "near_mrt": ("近地铁", "靠近地铁", "地铁站"),
+            "utilities_included": ("包水电", "水电全包", "水电网全包"),
+            "internet_included": ("包网", "网络全包", "水电网"),
+            "cooking_allowed": ("可煮", "可以煮", "允许煮"),
+            "no_agent_fee": ("无中介费", "免中介费"),
+            "immediate_move_in": ("马上入住", "即可入住", "随时入住"),
+            "air_conditioning": ("空调房", "有空调"),
+            "furnished": ("带家具", "家具齐全"),
+            "private_bathroom": ("独立卫生间", "独卫"),
+            "address_registration": ("可报地址", "可注册地址"),
+            "short_term_allowed": ("可短租", "接受短租"),
+            "pets_allowed": ("可养宠物", "允许宠物"),
+        }
+        requirement_map = {
+            "no_night_shift": ("不要夜班", "不接受夜班", "非夜班"),
+            "no_smoking": ("不可抽烟", "禁止吸烟", "不抽烟"),
+            "no_pets": ("不可养宠物", "禁止宠物", "无宠物"),
+            "couples_allowed": ("可情侣", "欢迎情侣", "情侣可"),
+            "students_allowed": ("学生可", "欢迎学生"),
+            "professionals_only": ("专业人士", "工作人士"),
+        }
+        features = tuple(code for code, markers in feature_map.items() if any(marker in text for marker in markers))
+        requirements = tuple(code for code, markers in requirement_map.items() if any(marker in text for marker in markers))
+        has_female = any(marker in text for marker in ("限女生", "只限女生", "仅限女生"))
+        has_male = any(marker in text for marker in ("限男生", "只限男生", "仅限男生"))
+        if has_female and has_male:
+            requirements = ("gender_flexible", *requirements)
+        elif has_female:
+            requirements = ("female_only", *requirements)
+        elif has_male:
+            requirements = ("male_only", *requirements)
+        return features, requirements
 
     @staticmethod
     def _json_ld(document: _Document) -> dict[str, object]:

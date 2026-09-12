@@ -39,6 +39,7 @@ export interface CoreListing {
   address?: string | null;
   postalCode?: string | null;
   unitNumber?: string | null;
+  floor?: string | null;
   title?: string | null;
   description?: string | null;
   askingRent?: number | null;
@@ -48,10 +49,22 @@ export interface CoreListing {
   bathrooms?: number | null;
   areaSqft?: number | null;
   furnishing?: string | null;
+  leaseTerm?: string | null;
+  normalizationMetadata?: Record<string, unknown> | null;
   observedAt?: string | null;
   media: CoreListingMedia[];
   createdAt: string;
   updatedAt: string;
+}
+export interface ListingAdminAudit {
+  id: string;
+  listingId: string;
+  action: "updated" | "deleted";
+  actorSubject: string;
+  reason: string;
+  beforeSnapshot: Record<string, unknown>;
+  afterSnapshot?: Record<string, unknown> | null;
+  createdAt: string;
 }
 
 function camelize(value: unknown): unknown {
@@ -81,7 +94,7 @@ export function sourceJobDefaults(source: AcquisitionSource): CreateJobInput {
   const watermark = source.discoveryWatermark ? new Date(source.discoveryWatermark) : null;
   const publishedFrom = new Date((watermark ?? now).getTime() - 24 * 60 * 60 * 1000).toISOString();
   const publishedTo = now.toISOString();
-  return { sourceId: source.id, snapshot: { adapterKey: source.adapterKey, adapterVersion: configuration.adapterVersion ?? "1.0.0", parserVersion: configuration.parserVersion ?? "shichengzufang-html-v1", allowedDomain: source.allowedDomain, startUrl: configuration.startUrl ?? `https://${source.allowedDomain}/`, executorMode: configuration.executorMode ?? "http" }, parameters: { itemLimit: configuration.itemLimit ?? null, pageLimit: configuration.pageLimit ?? null, requestIntervalMs: configuration.requestIntervalMs ?? 1000, mode: "incremental", publishedFrom, publishedTo, overlapHours: 24 } };
+  return { sourceId: source.id, snapshot: { adapterKey: source.adapterKey, adapterVersion: configuration.adapterVersion ?? "1.0.0", parserVersion: configuration.parserVersion ?? "shichengzufang-html-v2", allowedDomain: source.allowedDomain, startUrl: configuration.startUrl ?? `https://${source.allowedDomain}/`, executorMode: configuration.executorMode ?? "http" }, parameters: { itemLimit: configuration.itemLimit ?? null, pageLimit: configuration.pageLimit ?? null, requestIntervalMs: configuration.requestIntervalMs ?? 1000, mode: "incremental", publishedFrom, publishedTo, overlapHours: 24 } };
 }
 export async function listAcquisitionSources(): Promise<AcquisitionSource[]> { return request("/sources"); }
 export async function updateAcquisitionSourceSchedule(sourceId: string, input: SourceScheduleInput): Promise<AcquisitionSource> { return request(`/sources/${encodeURIComponent(sourceId)}/schedule`, { method: "PUT", body: JSON.stringify({ enabled: input.enabled, incremental_interval_minutes: input.incrementalIntervalMinutes, reconciliation_interval_hours: input.reconciliationIntervalHours }) }); }
@@ -111,5 +124,34 @@ export async function listCoreListings(options: { publicationStatus?: CoreListin
   query.set("limit", String(options.limit ?? 200));
   return request(`/listings?${query.toString()}`);
 }
+export interface CoreListingUpdateInput {
+  propertyName?: string | null;
+  address?: string | null;
+  postalCode?: string | null;
+  unitNumber?: string | null;
+  floor?: string | null;
+  title?: string | null;
+  description?: string | null;
+  askingRent?: number | null;
+  currency?: string | null;
+  availableFrom?: string | null;
+  bedrooms?: number | null;
+  bathrooms?: number | null;
+  areaSqft?: number | null;
+  furnishing?: string | null;
+  leaseTerm?: string | null;
+  listingType?: CoreListing["listingType"];
+  status?: "active" | "unavailable";
+  publicationStatus?: CoreListing["publicationStatus"];
+  reason: string;
+}
+export async function updateCoreListing(listingId: string, input: CoreListingUpdateInput): Promise<void> {
+  const body = Object.fromEntries(Object.entries(input).map(([key, value]) => [key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`), value]));
+  await request(`/listings/${encodeURIComponent(listingId)}`, { method: "PATCH", body: JSON.stringify(body) });
+}
+export async function deleteCoreListing(listingId: string, reason: string): Promise<void> {
+  await request(`/listings/${encodeURIComponent(listingId)}`, { method: "DELETE", body: JSON.stringify({ confirmation: listingId, reason }) });
+}
+export async function listListingAdminAudit(limit = 100): Promise<ListingAdminAudit[]> { return request(`/listing-audit?limit=${limit}`); }
 export async function publishListingDraft(listingId: string): Promise<PublishedListing> { return request(`/drafts/${encodeURIComponent(listingId)}/publish`, { method: "POST" }); }
 export async function publishListingDrafts(listingIds: string[]): Promise<BulkPublishResult[]> { return request("/drafts/bulk-publish", { method: "POST", body: JSON.stringify({ listing_ids: listingIds }) }); }

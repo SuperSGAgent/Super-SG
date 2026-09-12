@@ -82,7 +82,7 @@ def _claimed_job() -> ClaimedJob:
         source_id="source-1",
         snapshot=SourceSnapshot(
             adapter_version="1.0.0",
-            parser_version="shichengzufang-html-v1",
+            parser_version="shichengzufang-html-v2",
             start_url="https://www.shichengzufang.com/rentals",
         ),
         parameters=JobParameters(item_limit=1, page_limit=1, request_interval_ms=250),
@@ -202,7 +202,7 @@ def test_review_projection_returns_evidence_media_and_duplicate_hints() -> None:
         "raw_bucket": "acquisition-staging",
         "raw_path": "raw/evidence.html",
         "raw_sha256": "a" * 64,
-        "parser_version": "shichengzufang-html-v1",
+        "parser_version": "shichengzufang-html-v2",
         "material_diff": {"asking_rent": {"before": 4000, "after": 4200}},
         "media": [{"position": 0, "status": "staged"}],
         "duplicate_hints": [{"listing_id": "listing-1", "kind": "source_external_id"}],
@@ -359,8 +359,9 @@ def test_promotion_passes_raw_evidence_before_media_and_audit(monkeypatch) -> No
         def record_promotion(self, **values):
             calls.append(("audit", values))
 
-    def normalize(_session, _request, *, evidence):
+    def normalize(_session, _request, *, evidence, metadata_extensions):
         calls.append(("normalize", evidence))
+        assert metadata_extensions == {"source_details": {}, "source_evidence": {}}
         return SimpleNamespace(
             outcome=OverallOutcome.RECORDED,
             identity=SimpleNamespace(listing_id=listing_id),

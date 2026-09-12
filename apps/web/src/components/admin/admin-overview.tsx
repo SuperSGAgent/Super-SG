@@ -12,7 +12,7 @@ const areas = [
   },
   {
     title: "Listing database",
-    description: "Inspect draft, published, unavailable, and archived core listings from one inventory view.",
+    description: "Inspect, edit with version history, manage lifecycle states, or safely delete core listings from one inventory view.",
     href: "/admin/listings",
     label: "Open listing database",
     icon: Database,

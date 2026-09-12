@@ -10,6 +10,8 @@ from api.acquisition.schemas import (
     BulkApproveCommand,
     BulkPublishCommand,
     BulkRejectCommand,
+    CoreListingDelete,
+    CoreListingUpdate,
     JobControl,
     JobCreate,
     RejectCommand,
@@ -288,6 +290,62 @@ def list_core_listings(
             except (KeyError, ValueError, RuntimeError):
                 media["preview_url"] = None
     return listings
+
+
+@router.patch("/listings/{listing_id}")
+def update_core_listing(
+    listing_id: UUID,
+    command: CoreListingUpdate,
+    principal: Reviewer,
+    repository: Repo,
+) -> dict[str, Any]:
+    values = command.model_dump(exclude_unset=True, exclude={"reason"})
+    if not values:
+        raise HTTPException(
+            status_code=422, detail={"code": "ACQUISITION.LISTING_UPDATE_EMPTY"}
+        )
+    result = repository.update_core_listing(
+        str(listing_id),
+        actor=principal.subject,
+        reason=command.reason,
+        changes=values,
+    )
+    if result is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "ACQUISITION.LISTING_NOT_FOUND"}
+        )
+    return result
+
+
+@router.delete("/listings/{listing_id}")
+def delete_core_listing(
+    listing_id: UUID,
+    command: CoreListingDelete,
+    principal: Reviewer,
+    repository: Repo,
+) -> dict[str, Any]:
+    if command.confirmation != str(listing_id):
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "ACQUISITION.LISTING_DELETE_CONFIRMATION_MISMATCH"},
+        )
+    deleted = repository.delete_core_listing(
+        str(listing_id), actor=principal.subject, reason=command.reason
+    )
+    if deleted is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "ACQUISITION.LISTING_NOT_FOUND"}
+        )
+    return {"id": str(listing_id), "status": "deleted"}
+
+
+@router.get("/listing-audit")
+def list_listing_admin_audit(
+    _principal: Reviewer,
+    repository: Repo,
+    limit: int = Query(100, ge=1, le=500),
+) -> list[dict[str, Any]]:
+    return repository.list_listing_admin_audit(limit)
 
 
 @router.post("/drafts/{listing_id}/publish")

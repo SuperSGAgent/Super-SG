@@ -113,7 +113,7 @@ class AcquisitionRepository:
                 adapter_key=row["adapter_key"],
                 adapter_version=configuration.get("adapterVersion", "1.0.0"),
                 parser_version=configuration.get(
-                    "parserVersion", "shichengzufang-html-v1"
+                    "parserVersion", "shichengzufang-html-v2"
                 ),
                 allowed_domain=row["allowed_domain"],
                 start_url=configuration.get(
@@ -950,12 +950,13 @@ class AcquisitionRepository:
                    l.created_at, l.updated_at,
                    source.name AS source_name, source.platform AS source_platform,
                    property.name AS property_name, property.address,
-                   property.postal_code, unit.unit_number,
+                   property.postal_code, unit.unit_number, unit.floor,
                    observation.title, observation.description,
                    observation.asking_rent, observation.currency,
                    observation.available_from, observation.bedrooms,
                    observation.bathrooms, observation.area_sqft,
-                   observation.furnishing, observation.observed_at,
+                   observation.furnishing, observation.lease_term,
+                   observation.normalization_metadata, observation.observed_at,
                    COALESCE((
                      SELECT jsonb_agg(jsonb_build_object(
                        'id', media.id::text, 'source_url', media.source_url,
@@ -971,7 +972,8 @@ class AcquisitionRepository:
             LEFT JOIN properties property ON property.id=unit.property_id
             LEFT JOIN LATERAL (
               SELECT title, description, asking_rent, currency, available_from,
-                     bedrooms, bathrooms, area_sqft, furnishing, observed_at
+                     bedrooms, bathrooms, area_sqft, furnishing, lease_term,
+                     normalization_metadata, observed_at
               FROM listing_observations WHERE listing_id=l.id
               ORDER BY observed_at DESC, created_at DESC, id DESC LIMIT 1
             ) observation ON true
@@ -990,6 +992,328 @@ class AcquisitionRepository:
             ).mappings()
         ]
 
+    def update_core_listing(
+        self,
+        listing_id: str,
+        *,
+        actor: str,
+        reason: str,
+        changes: dict[str, Any],
+    ) -> dict[str, Any] | None:
+        """Append an administrator observation and update canonical lifecycle fields."""
+        import json
+
+        before = self._core_listing_snapshot(listing_id, for_update=True)
+        if before is None:
+            return None
+        observation_fields = {
+            "title",
+            "description",
+            "asking_rent",
+            "currency",
+            "available_from",
+            "bedrooms",
+            "bathrooms",
+            "area_sqft",
+            "furnishing",
+            "lease_term",
+            "status",
+            "unit_number",
+            "floor",
+        }
+        latest = self.session.execute(
+            text("""
+                SELECT asking_rent,currency,available_from,status,bedrooms,bathrooms,
+                       area_sqft,floor,unit_number,furnishing,lease_term,listing_url,
+                       title,description,normalization_rule_set_version,
+                       source_provenance,normalization_metadata
+                FROM listing_observations
+                WHERE listing_id=CAST(:listing AS uuid)
+                ORDER BY observed_at DESC,created_at DESC,id DESC LIMIT 1
+            """),
+            {"listing": listing_id},
+        ).mappings().one_or_none()
+        values = dict(latest or {})
+        for field in observation_fields & changes.keys():
+            values[field] = changes[field]
+        metadata = dict(values.get("normalization_metadata") or {})
+        metadata["administrator_override"] = {
+            "actor": actor,
+            "reason": reason,
+            "fields": sorted(changes),
+        }
+        values["normalization_metadata"] = json.dumps(metadata, default=str)
+        values["normalization_rule_set_version"] = (
+            values.get("normalization_rule_set_version") or "admin-v1"
+        )
+        values["source_provenance"] = values.get("source_provenance") or "approved"
+        self.session.execute(
+            text("""
+                INSERT INTO listing_observations
+                  (id,listing_id,observed_at,asking_rent,currency,available_from,status,
+                   bedrooms,bathrooms,area_sqft,floor,unit_number,furnishing,lease_term,
+                   listing_url,title,description,normalization_rule_set_version,
+                   source_provenance,normalization_metadata)
+                VALUES
+                  (gen_random_uuid(),CAST(:listing AS uuid),now(),:asking_rent,:currency,
+                   :available_from,:status,:bedrooms,:bathrooms,:area_sqft,:floor,
+                   :unit_number,:furnishing,:lease_term,:listing_url,:title,:description,
+                   :rule_set,:provenance,CAST(:metadata AS jsonb))
+            """),
+            {
+                "listing": listing_id,
+                "asking_rent": values.get("asking_rent"),
+                "currency": values.get("currency"),
+                "available_from": values.get("available_from"),
+                "status": values.get("status"),
+                "bedrooms": values.get("bedrooms"),
+                "bathrooms": values.get("bathrooms"),
+                "area_sqft": values.get("area_sqft"),
+                "floor": values.get("floor"),
+                "unit_number": values.get("unit_number"),
+                "furnishing": values.get("furnishing"),
+                "lease_term": values.get("lease_term"),
+                "listing_url": values.get("listing_url"),
+                "title": values.get("title"),
+                "description": values.get("description"),
+                "rule_set": values.get("normalization_rule_set_version"),
+                "provenance": values.get("source_provenance"),
+                "metadata": values["normalization_metadata"],
+            },
+        )
+        listing_values = {
+            key: changes[key]
+            for key in (
+                "listing_type",
+                "status",
+                "publication_status",
+                "asking_rent",
+                "currency",
+                "available_from",
+            )
+            if key in changes
+        }
+        if listing_values:
+            assignments = ",".join(f"{key}=:{key}" for key in listing_values)
+            self.session.execute(
+                text(
+                    f"UPDATE listings SET {assignments},updated_at=now() "
+                    "WHERE id=CAST(:listing AS uuid)"
+                ),
+                {"listing": listing_id, **listing_values},
+            )
+        identity_fields = {"property_name", "address", "postal_code", "unit_number", "floor"}
+        if identity_fields & changes.keys():
+            identity = self.session.execute(
+                text("""
+                    SELECT p.id::text AS property_id,p.name AS property_name,p.address,
+                           p.postal_code,p.property_type,p.latitude,p.longitude,
+                           u.id::text AS unit_id,u.unit_number,u.floor,u.bedrooms,
+                           u.bathrooms,u.area_sqft
+                    FROM listings l JOIN units u ON u.id=l.unit_id
+                    JOIN properties p ON p.id=u.property_id
+                    WHERE l.id=CAST(:listing AS uuid)
+                """),
+                {"listing": listing_id},
+            ).mappings().one_or_none()
+            if identity is not None:
+                old_unit_id = identity["unit_id"]
+                old_property_id = identity["property_id"]
+                new_property_id = self.session.execute(
+                    text("""
+                        INSERT INTO properties
+                          (id,name,address,postal_code,property_type,latitude,longitude)
+                        VALUES
+                          (gen_random_uuid(),:name,:address,:postal_code,:property_type,
+                           :latitude,:longitude) RETURNING id::text
+                    """),
+                    {
+                        "name": changes.get("property_name", identity["property_name"]),
+                        "address": changes.get("address", identity["address"]),
+                        "postal_code": changes.get("postal_code", identity["postal_code"]),
+                        "property_type": identity["property_type"],
+                        "latitude": identity["latitude"],
+                        "longitude": identity["longitude"],
+                    },
+                ).scalar_one()
+                new_unit_id = self.session.execute(
+                    text("""
+                        INSERT INTO units
+                          (id,property_id,unit_number,floor,bedrooms,bathrooms,area_sqft)
+                        VALUES
+                          (gen_random_uuid(),CAST(:property AS uuid),:unit_number,:floor,
+                           :bedrooms,:bathrooms,:area_sqft) RETURNING id::text
+                    """),
+                    {
+                        "property": new_property_id,
+                        "unit_number": changes.get("unit_number", identity["unit_number"]),
+                        "floor": changes.get("floor", identity["floor"]),
+                        "bedrooms": changes.get("bedrooms", identity["bedrooms"]),
+                        "bathrooms": changes.get("bathrooms", identity["bathrooms"]),
+                        "area_sqft": changes.get("area_sqft", identity["area_sqft"]),
+                    },
+                ).scalar_one()
+                self.session.execute(
+                    text("UPDATE listings SET unit_id=CAST(:unit AS uuid),updated_at=now() WHERE id=CAST(:listing AS uuid)"),
+                    {"unit": new_unit_id, "listing": listing_id},
+                )
+                self.session.execute(
+                    text("DELETE FROM units WHERE id=CAST(:unit AS uuid) AND NOT EXISTS (SELECT 1 FROM listings WHERE unit_id=CAST(:unit AS uuid))"),
+                    {"unit": old_unit_id},
+                )
+                self.session.execute(
+                    text("DELETE FROM properties WHERE id=CAST(:property AS uuid) AND NOT EXISTS (SELECT 1 FROM units WHERE property_id=CAST(:property AS uuid))"),
+                    {"property": old_property_id},
+                )
+        after = self._core_listing_snapshot(listing_id)
+        self._record_listing_admin_audit(
+            listing_id=listing_id,
+            action="updated",
+            actor=actor,
+            reason=reason,
+            before=before,
+            after=after,
+        )
+        return after
+
+    def delete_core_listing(
+        self, listing_id: str, *, actor: str, reason: str
+    ) -> dict[str, Any] | None:
+        """Permanently remove canonical rows while retaining acquisition evidence/audit."""
+        before = self._core_listing_snapshot(listing_id, for_update=True)
+        if before is None:
+            return None
+        identity = self.session.execute(
+            text("SELECT unit_id::text FROM listings WHERE id=CAST(:listing AS uuid)"),
+            {"listing": listing_id},
+        ).mappings().one()
+        unit_id = identity["unit_id"]
+        property_id = None
+        if unit_id:
+            property_id = self.session.execute(
+                text("SELECT property_id::text FROM units WHERE id=CAST(:unit AS uuid)"),
+                {"unit": unit_id},
+            ).scalar_one_or_none()
+        self._record_listing_admin_audit(
+            listing_id=listing_id,
+            action="deleted",
+            actor=actor,
+            reason=reason,
+            before=before,
+            after=None,
+        )
+        self.session.execute(
+            text("""
+                UPDATE acquisition_items SET
+                  core_listing_id=NULL,
+                  match_listing_id=CASE WHEN match_listing_id=CAST(:listing AS uuid)
+                                        THEN NULL ELSE match_listing_id END,
+                  match_resolution=CASE WHEN match_listing_id=CAST(:listing AS uuid)
+                                        THEN NULL ELSE match_resolution END,
+                  match_score=CASE WHEN match_listing_id=CAST(:listing AS uuid)
+                                   THEN NULL ELSE match_score END,
+                  match_signals=CASE WHEN match_listing_id=CAST(:listing AS uuid)
+                                     THEN NULL ELSE match_signals END,
+                  updated_at=now()
+                WHERE core_listing_id=CAST(:listing AS uuid)
+                   OR match_listing_id=CAST(:listing AS uuid)
+            """),
+            {"listing": listing_id},
+        )
+        self.session.execute(
+            text("DELETE FROM shortlists WHERE listing_id=CAST(:listing AS uuid)"),
+            {"listing": listing_id},
+        )
+        self.session.execute(
+            text("DELETE FROM listing_media WHERE listing_id=CAST(:listing AS uuid)"),
+            {"listing": listing_id},
+        )
+        self.session.execute(text("SET LOCAL app.admin_hard_delete = 'on'"))
+        self.session.execute(
+            text("DELETE FROM listing_observations WHERE listing_id=CAST(:listing AS uuid)"),
+            {"listing": listing_id},
+        )
+        self.session.execute(
+            text("DELETE FROM listings WHERE id=CAST(:listing AS uuid)"),
+            {"listing": listing_id},
+        )
+        if unit_id:
+            self.session.execute(
+                text("""
+                    DELETE FROM units WHERE id=CAST(:unit AS uuid)
+                    AND NOT EXISTS (SELECT 1 FROM listings WHERE unit_id=CAST(:unit AS uuid))
+                """),
+                {"unit": unit_id},
+            )
+        if property_id:
+            self.session.execute(
+                text("""
+                    DELETE FROM properties WHERE id=CAST(:property AS uuid)
+                    AND NOT EXISTS (SELECT 1 FROM units WHERE property_id=CAST(:property AS uuid))
+                """),
+                {"property": property_id},
+            )
+        return before
+
+    def _core_listing_snapshot(
+        self, listing_id: str, *, for_update: bool = False
+    ) -> dict[str, Any] | None:
+        suffix = " FOR UPDATE OF l" if for_update else ""
+        row = self.session.execute(
+            text("""
+                SELECT jsonb_build_object(
+                  'id',l.id::text,'external_listing_id',l.external_listing_id,
+                  'source_url',l.source_url,'listing_type',l.listing_type,
+                  'status',l.status,'publication_status',l.publication_status,
+                  'asking_rent',l.asking_rent,'currency',l.currency,
+                  'available_from',l.available_from,'unit_id',l.unit_id::text,
+                  'property',(
+                    SELECT jsonb_build_object('name',p.name,'address',p.address,
+                      'postal_code',p.postal_code,'unit_number',u.unit_number,'floor',u.floor)
+                    FROM units u JOIN properties p ON p.id=u.property_id WHERE u.id=l.unit_id
+                  ),
+                  'observation',(
+                    SELECT to_jsonb(o) - 'raw_inline_payload'
+                    FROM listing_observations o WHERE o.listing_id=l.id
+                    ORDER BY o.observed_at DESC,o.created_at DESC,o.id DESC LIMIT 1
+                  )
+                ) AS snapshot
+                FROM listings l WHERE l.id=CAST(:listing AS uuid)
+            """ + suffix),
+            {"listing": listing_id},
+        ).scalar_one_or_none()
+        return dict(row) if row is not None else None
+
+    def _record_listing_admin_audit(
+        self,
+        *,
+        listing_id: str,
+        action: str,
+        actor: str,
+        reason: str,
+        before: dict[str, Any],
+        after: dict[str, Any] | None,
+    ) -> None:
+        import json
+
+        self.session.execute(
+            text("""
+                INSERT INTO listing_admin_audit
+                  (id,listing_id,action,actor_subject,reason,before_snapshot,after_snapshot)
+                VALUES
+                  (gen_random_uuid(),CAST(:listing AS uuid),:action,:actor,:reason,
+                   CAST(:before AS jsonb),CAST(:after AS jsonb))
+            """),
+            {
+                "listing": listing_id,
+                "action": action,
+                "actor": actor,
+                "reason": reason,
+                "before": json.dumps(before, default=str),
+                "after": json.dumps(after, default=str) if after is not None else None,
+            },
+        )
+
     def publish_listing(self, listing_id: str, publisher: str) -> dict[str, Any] | None:
         listing = self.session.scalar(
             select(Listing).where(Listing.id == listing_id).with_for_update()
@@ -1006,6 +1330,20 @@ class AcquisitionRepository:
             "published_by": listing.published_by,
             "published_at": listing.published_at,
         }
+
+    def list_listing_admin_audit(self, limit: int = 100) -> list[dict[str, Any]]:
+        return [
+            dict(row)
+            for row in self.session.execute(
+                text("""
+                    SELECT id::text,listing_id::text,action,actor_subject,reason,
+                           before_snapshot,after_snapshot,created_at
+                    FROM listing_admin_audit
+                    ORDER BY created_at DESC,id DESC LIMIT :limit
+                """),
+                {"limit": limit},
+            ).mappings()
+        ]
 
     def record_import_failure(self, item_id: str, reviewer: str, detail: str) -> bool:
         import json

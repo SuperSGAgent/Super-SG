@@ -394,6 +394,10 @@ class PromotionService:
                 "raw_content_type": candidate["raw_content_type"],
                 "raw_byte_size": candidate["raw_byte_size"],
             },
+            metadata_extensions={
+                "source_details": payload.get("source_details") or {},
+                "source_evidence": payload.get("evidence") or {},
+            },
         )
         if (
             normalized.outcome != OverallOutcome.RECORDED

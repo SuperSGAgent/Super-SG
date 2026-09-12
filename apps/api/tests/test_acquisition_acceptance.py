@@ -82,7 +82,7 @@ def _source(relative: str) -> str:
 def _snapshot() -> SourceSnapshot:
     return SourceSnapshot(
         adapter_version="1.0.0",
-        parser_version="shichengzufang-html-v1",
+        parser_version="shichengzufang-html-v2",
         start_url="https://www.shichengzufang.com/rentals",
     )
 
@@ -182,7 +182,7 @@ def test_job_snapshot_is_immutable_allowlisted_and_bounded() -> None:
     with pytest.raises(ValidationError):
         SourceSnapshot(
             adapter_version="1.0.0",
-            parser_version="shichengzufang-html-v1",
+            parser_version="shichengzufang-html-v2",
             start_url="https://evil.example/rentals",
         )
     for values in ((0, 1, 250), (501, 1, 250), (1, 51, 250), (1, 1, 249)):
@@ -199,7 +199,7 @@ def test_offline_fixture_workflow_preserves_evidence_media_and_contact_separatio
     accepted = repository.accepted[0]
     assert accepted["external_id"] == "SG-1001"
     assert accepted["raw"].path.startswith("raw/")
-    assert accepted["parser_version"] == "shichengzufang-html-v1"
+    assert accepted["parser_version"] == "shichengzufang-html-v2"
     assert accepted["contact_payload"]["phone"] == "+65 8123 4567"
     assert "+65 8123 4567" not in str(accepted["parsed_payload"])
     assert len(accepted["media"]) == 2
