@@ -10,7 +10,12 @@ test("admin navigation is permission-aware and backend-protected workflow is vis
   assert.match(auth, /listing:acquire/);
   assert.match(auth, /listing:review/);
   assert.match(shell, /\/admin\/acquisition/);
+  assert.match(shell, /\/admin\/listings/);
+  assert.match(shell, /\/admin\/models/);
+  assert.match(shell, /Administrator navigation/);
   assert.match(read("../app/admin/acquisition/page.tsx"), /AdminBoundary/);
+  assert.match(read("../app/admin/listings/page.tsx"), /AdminBoundary/);
+  assert.match(read("../app/admin/page.tsx"), /AdminBoundary/);
 });
 
 test("approval and publication are two confirmed UI actions", () => {
@@ -40,11 +45,25 @@ test("jobs and review results refresh without losing tasks after navigation", ()
 });
 
 test("administrators can switch server-side LLM profiles without browser secrets", () => {
-  const workspace = read("../components/admin/acquisition/acquisition-workspace.tsx");
+  const page = read("../app/admin/models/page.tsx");
+  const models = read("../components/admin/admin-models.tsx");
   const profiles = read("../components/admin/acquisition/admin-llm-profiles.tsx");
   const api = read("admin-llm-api.ts");
-  assert.match(workspace, /AI models/);
+  assert.match(page, /AdminModels/);
+  assert.match(models, /AdminLLMProfiles/);
   assert.match(profiles, /OpenAI, Grok, compatible APIs, or a local model/);
   assert.match(api, /api_key_env/);
   assert.doesNotMatch(api, /api_key:/);
+});
+
+test("core listing database unifies inventory and draft publication", () => {
+  const page = read("../app/admin/listings/page.tsx");
+  const listings = read("../components/admin/admin-listings.tsx");
+  const api = read("acquisition-api.ts");
+  assert.match(page, /Listing database/);
+  assert.match(listings, /Draft publication/);
+  assert.match(listings, /listCoreListings/);
+  assert.match(listings, /published/);
+  assert.match(listings, /unavailable/);
+  assert.match(api, /\/listings\?/);
 });

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowLeft, Bot, ClipboardList, Database, Heart, Menu, Search } from "lucide-react";
+import { ArrowLeft, Bot, ClipboardList, Cpu, Database, Heart, LayoutDashboard, Menu, Search, Waypoints } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { hasAcquisitionPermission } from "@/lib/admin-auth";
 
@@ -27,17 +27,38 @@ function AdminLink() {
   if (!hasAcquisitionPermission()) return null;
   return <div className="mt-5 border-t pt-5">
     <p className="mb-2 px-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Administrator</p>
-    <Link href="/admin/acquisition" className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2"><Database className="size-4" aria-hidden="true" />Acquisition console</Link>
+    <Link href="/admin" className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-sidebar-foreground/70 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-2"><Database className="size-4" aria-hidden="true" />Admin console</Link>
   </div>;
+}
+
+const adminNavigation = [
+  { label: "Overview", href: "/admin", icon: LayoutDashboard },
+  { label: "Acquisition", href: "/admin/acquisition", icon: Waypoints },
+  { label: "Listing database", href: "/admin/listings", icon: Database },
+  { label: "AI models", href: "/admin/models", icon: Cpu },
+] as const;
+
+function AdminNav({ mobile = false }: { mobile?: boolean }) {
+  const pathname = usePathname();
+  return <nav aria-label="Administrator navigation" className={cn("flex gap-1", mobile ? "overflow-x-auto px-4 pb-3" : "flex-col")}>
+    {adminNavigation.map(({ label, href, icon: Icon }) => {
+      const active = pathname === href || (href !== "/admin" && pathname.startsWith(`${href}/`));
+      return <Link key={href} href={href} aria-current={active ? "page" : undefined} className={cn("flex shrink-0 items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors focus-visible:outline-2", active ? "bg-sidebar-primary text-sidebar-primary-foreground" : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground")}><Icon className="size-4" aria-hidden="true" />{label}</Link>;
+    })}
+  </nav>;
 }
 
 function AdminShell({ children }: { children: React.ReactNode }) {
   return <div className="min-h-dvh bg-muted/20">
-    <header className="flex h-16 items-center justify-between border-b bg-card px-4 sm:px-6">
+    <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b bg-card/95 px-4 backdrop-blur sm:px-6">
       <div className="flex items-center gap-3"><span className="grid size-9 place-items-center rounded-xl bg-foreground text-sm font-bold text-background">A</span><span><span className="block text-sm font-semibold leading-tight">Super Agent Admin</span><span className="block text-xs text-muted-foreground">Internal operations</span></span></div>
-      <Link href="/" className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium hover:bg-muted focus-visible:outline-2"><ArrowLeft className="size-4" aria-hidden="true" />Return to user workspace</Link>
+      <Link href="/rentals" className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium hover:bg-muted focus-visible:outline-2"><ArrowLeft className="size-4" aria-hidden="true" /><span className="hidden sm:inline">Return to user workspace</span><span className="sm:hidden">Rentals</span></Link>
     </header>
-    <main id="main-content" className="px-4 py-6 sm:px-6 md:px-8 md:py-8">{children}</main>
+    <div className="mx-auto flex max-w-[1600px]">
+      <aside className="sticky top-16 hidden h-[calc(100dvh-4rem)] w-64 shrink-0 border-r bg-sidebar p-4 md:block"><p className="mb-3 px-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Management</p><AdminNav /></aside>
+      <main id="main-content" className="min-w-0 flex-1 px-4 py-6 sm:px-6 md:px-8 md:py-8">{children}</main>
+    </div>
+    <div className="sticky bottom-0 z-20 border-t bg-card/95 pt-3 backdrop-blur md:hidden"><AdminNav mobile /></div>
   </div>;
 }
 

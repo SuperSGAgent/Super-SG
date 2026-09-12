@@ -933,6 +933,63 @@ class AcquisitionRepository:
             ).mappings()
         ]
 
+    def list_core_listings(
+        self,
+        *,
+        publication_status: str | None = None,
+        listing_status: str | None = None,
+        limit: int = 200,
+    ) -> list[dict[str, Any]]:
+        return [
+            dict(row)
+            for row in self.session.execute(
+                text("""
+            SELECT l.id::text, l.external_listing_id, l.source_url,
+                   l.listing_type, l.status, l.publication_status,
+                   l.published_by, l.published_at, l.manual_locked_fields,
+                   l.created_at, l.updated_at,
+                   source.name AS source_name, source.platform AS source_platform,
+                   property.name AS property_name, property.address,
+                   property.postal_code, unit.unit_number,
+                   observation.title, observation.description,
+                   observation.asking_rent, observation.currency,
+                   observation.available_from, observation.bedrooms,
+                   observation.bathrooms, observation.area_sqft,
+                   observation.furnishing, observation.observed_at,
+                   COALESCE((
+                     SELECT jsonb_agg(jsonb_build_object(
+                       'id', media.id::text, 'source_url', media.source_url,
+                       'bucket', media.bucket, 'object_path', media.object_path,
+                       'byte_size', media.byte_size, 'mime_type', media.mime_type,
+                       'position', media.position
+                     ) ORDER BY media.position, media.id)
+                     FROM listing_media media WHERE media.listing_id=l.id
+                   ), '[]'::jsonb) AS media
+            FROM listings l
+            JOIN listing_sources source ON source.id=l.source_id
+            LEFT JOIN units unit ON unit.id=l.unit_id
+            LEFT JOIN properties property ON property.id=unit.property_id
+            LEFT JOIN LATERAL (
+              SELECT title, description, asking_rent, currency, available_from,
+                     bedrooms, bathrooms, area_sqft, furnishing, observed_at
+              FROM listing_observations WHERE listing_id=l.id
+              ORDER BY observed_at DESC, created_at DESC, id DESC LIMIT 1
+            ) observation ON true
+            WHERE (CAST(:publication_status AS text) IS NULL
+                   OR l.publication_status=CAST(:publication_status AS text))
+              AND (CAST(:listing_status AS text) IS NULL
+                   OR l.status=CAST(:listing_status AS text))
+            ORDER BY l.updated_at DESC, l.id
+            LIMIT :limit
+        """),
+                {
+                    "publication_status": publication_status,
+                    "listing_status": listing_status,
+                    "limit": limit,
+                },
+            ).mappings()
+        ]
+
     def publish_listing(self, listing_id: str, publisher: str) -> dict[str, Any] | None:
         listing = self.session.scalar(
             select(Listing).where(Listing.id == listing_id).with_for_update()
