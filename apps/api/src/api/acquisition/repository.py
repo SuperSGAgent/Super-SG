@@ -121,15 +121,20 @@ class AcquisitionRepository:
                 ),
                 executor_mode=configuration.get("executorMode", "http"),
             )
-            item_limit = int(configuration.get("itemLimit", 500))
-            page_limit = int(configuration.get("pageLimit", 50))
+            item_limit = configuration.get("itemLimit")
+            page_limit = configuration.get("pageLimit")
+            item_limit = int(item_limit) if item_limit is not None else None
+            page_limit = int(page_limit) if page_limit is not None else None
             request_interval = int(configuration.get("requestIntervalMs", 1000))
             next_incremental = row["next_incremental_at"]
             next_reconciliation = row["next_reconciliation_at"]
             if next_incremental is None or next_incremental <= now:
                 overlap = 24
-                start = row["discovery_watermark"] or (
-                    now - timedelta(minutes=row["incremental_interval_minutes"])
+                watermark = row["discovery_watermark"]
+                published_from = (
+                    watermark - timedelta(hours=overlap)
+                    if watermark is not None
+                    else now - timedelta(hours=24)
                 )
                 if not self._has_active_job(row["id"], JobMode.INCREMENTAL):
                     self.create_job(
@@ -141,7 +146,7 @@ class AcquisitionRepository:
                             page_limit=page_limit,
                             request_interval_ms=request_interval,
                             mode=JobMode.INCREMENTAL,
-                            published_from=start - timedelta(hours=overlap),
+                            published_from=published_from,
                             published_to=now,
                             overlap_hours=overlap,
                         ),

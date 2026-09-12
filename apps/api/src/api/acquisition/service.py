@@ -67,11 +67,20 @@ class AcquisitionRunner:
             checkpoint.get("missing_published_at_count", 0)
         )
         page_fully_processed = False
+        visited_pages = set(checkpoint.get("visited_pages", []))
         while (
             page_url
-            and page_count < job.parameters.page_limit
-            and item_count < job.parameters.item_limit
+            and page_url not in visited_pages
+            and (
+                job.parameters.page_limit is None
+                or page_count < job.parameters.page_limit
+            )
+            and (
+                job.parameters.item_limit is None
+                or item_count < job.parameters.item_limit
+            )
         ):
+            visited_pages.add(page_url)
             page = self.executor.fetch(self.adapter.validate_url(page_url))
             discovery = self.adapter.discover(page.text, page_url)
             page_count += 1
@@ -79,66 +88,152 @@ class AcquisitionRunner:
             for detail_url in discovery.listing_urls:
                 if detail_url in processed:
                     continue
-                if item_count >= job.parameters.item_limit:
+                if (
+                    job.parameters.item_limit is not None
+                    and item_count >= job.parameters.item_limit
+                ):
                     page_fully_processed = False
                     continue
                 self.sleep(job.parameters.request_interval_ms / 1000)
                 response = self.executor.fetch(self.adapter.validate_url(detail_url))
                 raw_hash = hashlib.sha256(response.content).hexdigest()
-                raw = self.storage.put(bucket=self.bucket, path=f"raw/{raw_hash}.html", content=response.content, content_type="text/html")
+                raw = self.storage.put(
+                    bucket=self.bucket,
+                    path=f"raw/{raw_hash}.html",
+                    content=response.content,
+                    content_type="text/html",
+                )
                 detail = self.adapter.extract(response.text, detail_url)
                 if detail.source_published_at is None:
                     missing_published_at_count += 1
                 elif job.parameters.mode == JobMode.INCREMENTAL and (
-                    (job.parameters.published_from is not None and detail.source_published_at < job.parameters.published_from)
-                    or (job.parameters.published_to is not None and detail.source_published_at >= job.parameters.published_to)
+                    (
+                        job.parameters.published_from is not None
+                        and detail.source_published_at < job.parameters.published_from
+                    )
+                    or (
+                        job.parameters.published_to is not None
+                        and detail.source_published_at >= job.parameters.published_to
+                    )
                 ):
                     processed.add(detail_url)
                     filtered_out_count += 1
-                    checkpoint = {"processed_urls": sorted(processed), "page_count": page_count, "item_count": item_count, "filtered_out_count": filtered_out_count, "missing_published_at_count": missing_published_at_count, "next_page_url": page_url}
-                    if not self.repository.heartbeat(job.id, job.lease_owner, self.lease_seconds, checkpoint):
+                    checkpoint = {
+                        "processed_urls": sorted(processed),
+                        "visited_pages": sorted(visited_pages),
+                        "page_count": page_count,
+                        "item_count": item_count,
+                        "filtered_out_count": filtered_out_count,
+                        "missing_published_at_count": missing_published_at_count,
+                        "next_page_url": page_url,
+                    }
+                    if not self.repository.heartbeat(
+                        job.id, job.lease_owner, self.lease_seconds, checkpoint
+                    ):
                         self.repository.rollback()
-                        raise AcquisitionError("WORKER.LEASE_EXPIRED", "job lease expired")
-                    self.repository.add_event(job.id, "item.outside_publication_window", {"external_id": detail.external_id, "source_url": detail_url, "source_published_at": detail.source_published_at.isoformat()})
+                        raise AcquisitionError(
+                            "WORKER.LEASE_EXPIRED", "job lease expired"
+                        )
+                    self.repository.add_event(
+                        job.id,
+                        "item.outside_publication_window",
+                        {
+                            "external_id": detail.external_id,
+                            "source_url": detail_url,
+                            "source_published_at": detail.source_published_at.isoformat(),
+                        },
+                    )
                     self.repository.commit()
                     continue
                 payload = detail.model_dump(mode="json", exclude={"contact", "images"})
-                diff = material_diff(self.repository.latest_payload(job.source_id, detail.external_id), payload)
+                diff = material_diff(
+                    self.repository.latest_payload(job.source_id, detail.external_id),
+                    payload,
+                )
                 stored_media = []
                 for image in detail.images:
                     self.sleep(job.parameters.request_interval_ms / 1000)
                     fetched = self.executor.fetch(self.adapter.validate_url(image.url))
                     if not fetched.content_type.startswith("image/"):
-                        raise AcquisitionError("MEDIA.INVALID_TYPE", f"non-image response for {image.url}")
+                        raise AcquisitionError(
+                            "MEDIA.INVALID_TYPE", f"non-image response for {image.url}"
+                        )
                     digest = hashlib.sha256(fetched.content).hexdigest()
-                    extension = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/avif": "avif"}.get(fetched.content_type, "bin")
-                    stored = self.storage.put(bucket=self.bucket, path=f"media/{digest}.{extension}", content=fetched.content, content_type=fetched.content_type)
+                    extension = {
+                        "image/jpeg": "jpg",
+                        "image/png": "png",
+                        "image/webp": "webp",
+                        "image/avif": "avif",
+                    }.get(fetched.content_type, "bin")
+                    stored = self.storage.put(
+                        bucket=self.bucket,
+                        path=f"media/{digest}.{extension}",
+                        content=fetched.content,
+                        content_type=fetched.content_type,
+                    )
                     stored_media.append((image.url, image.position, stored))
-                _, created = self.repository.accept_revision(job_id=job.id, source_id=job.source_id, external_id=detail.external_id, source_url=detail_url, observed_at=datetime.now(UTC), raw=raw, parser_version=self.adapter.parser_version, parsed_payload=payload, diff=diff, media=stored_media, contact_payload=detail.contact.model_dump(mode="json"))
+                _, created = self.repository.accept_revision(
+                    job_id=job.id,
+                    source_id=job.source_id,
+                    external_id=detail.external_id,
+                    source_url=detail_url,
+                    observed_at=datetime.now(UTC),
+                    raw=raw,
+                    parser_version=self.adapter.parser_version,
+                    parsed_payload=payload,
+                    diff=diff,
+                    media=stored_media,
+                    contact_payload=detail.contact.model_dump(mode="json"),
+                )
                 processed.add(detail_url)
                 item_count += 1
-                checkpoint = {"processed_urls": sorted(processed), "page_count": page_count, "item_count": item_count, "filtered_out_count": filtered_out_count, "missing_published_at_count": missing_published_at_count, "next_page_url": page_url}
-                if not self.repository.heartbeat(job.id, job.lease_owner, self.lease_seconds, checkpoint):
+                checkpoint = {
+                    "processed_urls": sorted(processed),
+                    "visited_pages": sorted(visited_pages),
+                    "page_count": page_count,
+                    "item_count": item_count,
+                    "filtered_out_count": filtered_out_count,
+                    "missing_published_at_count": missing_published_at_count,
+                    "next_page_url": page_url,
+                }
+                if not self.repository.heartbeat(
+                    job.id, job.lease_owner, self.lease_seconds, checkpoint
+                ):
                     self.repository.rollback()
                     raise AcquisitionError("WORKER.LEASE_EXPIRED", "job lease expired")
-                self.repository.add_event(job.id, "item.accepted" if created else "item.unchanged", {"external_id": detail.external_id, "source_url": detail_url})
+                self.repository.add_event(
+                    job.id,
+                    "item.accepted" if created else "item.unchanged",
+                    {"external_id": detail.external_id, "source_url": detail_url},
+                )
                 self.repository.commit()
             page_url = discovery.next_page_url
             checkpoint["next_page_url"] = page_url
             if page_url:
                 self.sleep(job.parameters.request_interval_ms / 1000)
         coverage_complete = page_url is None and page_fully_processed
-        checkpoint.update({
-            "processed_urls": sorted(processed),
-            "page_count": page_count,
-            "item_count": item_count,
-            "filtered_out_count": filtered_out_count,
-            "missing_published_at_count": missing_published_at_count,
-            "next_page_url": page_url,
-            "coverage_complete": coverage_complete,
-            "coverage_termination": "source_exhausted" if coverage_complete else "bounded_or_partial",
-        })
-        if not self.repository.heartbeat(job.id, job.lease_owner, self.lease_seconds, checkpoint):
+        checkpoint.update(
+            {
+                "processed_urls": sorted(processed),
+                "visited_pages": sorted(visited_pages),
+                "page_count": page_count,
+                "item_count": item_count,
+                "filtered_out_count": filtered_out_count,
+                "missing_published_at_count": missing_published_at_count,
+                "next_page_url": page_url,
+                "coverage_complete": coverage_complete,
+                "coverage_termination": (
+                    "source_exhausted"
+                    if coverage_complete
+                    else "pagination_cycle"
+                    if page_url in visited_pages
+                    else "bounded_or_partial"
+                ),
+            }
+        )
+        if not self.repository.heartbeat(
+            job.id, job.lease_owner, self.lease_seconds, checkpoint
+        ):
             self.repository.rollback()
             raise AcquisitionError("WORKER.LEASE_EXPIRED", "job lease expired")
         self.repository.transition(job.id, job.lease_owner, "completed")

@@ -8,11 +8,11 @@ export type ReviewResultStatus = ReviewStatus | "conflict" | "failed";
 export type JobControlAction = "pause" | "resume" | "cancel";
 export type JobMode = "incremental" | "inventory_reconciliation";
 
-export interface AcquisitionSourceConfiguration { adapterVersion?: string; parserVersion?: string; startUrl?: string; executorMode?: ExecutorMode; itemLimit?: number; pageLimit?: number; requestIntervalMs?: number }
+export interface AcquisitionSourceConfiguration { adapterVersion?: string; parserVersion?: string; startUrl?: string; executorMode?: ExecutorMode; itemLimit?: number | null; pageLimit?: number | null; requestIntervalMs?: number }
 export interface AcquisitionSource { id: string; name: string; adapterKey: "shichengzufang"; enabled: boolean; allowedDomain: "www.shichengzufang.com"; configuration: AcquisitionSourceConfiguration; discoveryWatermark?: string | null; lastCompleteReconciliationAt?: string | null; scheduleEnabled?: boolean; incrementalIntervalMinutes?: number; reconciliationIntervalHours?: number; nextIncrementalAt?: string | null; nextReconciliationAt?: string | null; createdAt: string }
 export interface SourceScheduleInput { enabled: boolean; incrementalIntervalMinutes: number; reconciliationIntervalHours: number }
 export interface SourceSnapshot { adapterKey: "shichengzufang"; adapterVersion: string; parserVersion: string; allowedDomain: "www.shichengzufang.com"; startUrl: string; executorMode: ExecutorMode }
-export interface JobParameters { itemLimit: number; pageLimit: number; requestIntervalMs: number; mode: JobMode; publishedFrom?: string | null; publishedTo?: string | null; overlapHours: number }
+export interface JobParameters { itemLimit: number | null; pageLimit: number | null; requestIntervalMs: number; mode: JobMode; publishedFrom?: string | null; publishedTo?: string | null; overlapHours: number }
 export interface CreateJobInput { sourceId: string; snapshot: SourceSnapshot; parameters: JobParameters }
 export interface AcquisitionJob { id: string; sourceId: string; requestedBy: string; status: JobStatus; sourceSnapshot: SourceSnapshot; parameters: JobParameters; checkpoint: Record<string, unknown>; leaseOwner?: string | null; leaseExpiresAt?: string | null; heartbeatAt?: string | null; attemptCount?: number; lastErrorCode?: string | null; lastErrorDetail?: string | null; createdAt: string; updatedAt?: string }
 export interface AcquisitionMedia { id: string; sourceUrl: string; bucket: string; objectPath: string; mimeType: string; byteSize: number; sha256: string; position: number; status: string; previewUrl?: string | null }
@@ -47,14 +47,10 @@ function normalizeReviewItem(item: ReviewItem): ReviewItem { return { ...item, m
 export function sourceJobDefaults(source: AcquisitionSource): CreateJobInput {
   const configuration = source.configuration ?? {};
   const now = new Date();
-  const singapore = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Singapore" }));
-  const start = new Date(singapore); start.setHours(0, 0, 0, 0);
-  const offset = now.getTime() - singapore.getTime();
-  const todayStart = new Date(start.getTime() + offset);
   const watermark = source.discoveryWatermark ? new Date(source.discoveryWatermark) : null;
-  const publishedFrom = new Date((watermark ?? todayStart).getTime() - (watermark ? 24 * 60 * 60 * 1000 : 0)).toISOString();
+  const publishedFrom = new Date((watermark ?? now).getTime() - 24 * 60 * 60 * 1000).toISOString();
   const publishedTo = now.toISOString();
-  return { sourceId: source.id, snapshot: { adapterKey: source.adapterKey, adapterVersion: configuration.adapterVersion ?? "1.0.0", parserVersion: configuration.parserVersion ?? "shichengzufang-html-v1", allowedDomain: source.allowedDomain, startUrl: configuration.startUrl ?? `https://${source.allowedDomain}/`, executorMode: configuration.executorMode ?? "http" }, parameters: { itemLimit: configuration.itemLimit ?? 100, pageLimit: configuration.pageLimit ?? 10, requestIntervalMs: configuration.requestIntervalMs ?? 1000, mode: "incremental", publishedFrom, publishedTo, overlapHours: 24 } };
+  return { sourceId: source.id, snapshot: { adapterKey: source.adapterKey, adapterVersion: configuration.adapterVersion ?? "1.0.0", parserVersion: configuration.parserVersion ?? "shichengzufang-html-v1", allowedDomain: source.allowedDomain, startUrl: configuration.startUrl ?? `https://${source.allowedDomain}/`, executorMode: configuration.executorMode ?? "http" }, parameters: { itemLimit: configuration.itemLimit ?? null, pageLimit: configuration.pageLimit ?? null, requestIntervalMs: configuration.requestIntervalMs ?? 1000, mode: "incremental", publishedFrom, publishedTo, overlapHours: 24 } };
 }
 export async function listAcquisitionSources(): Promise<AcquisitionSource[]> { return request("/sources"); }
 export async function updateAcquisitionSourceSchedule(sourceId: string, input: SourceScheduleInput): Promise<AcquisitionSource> { return request(`/sources/${encodeURIComponent(sourceId)}/schedule`, { method: "PUT", body: JSON.stringify({ enabled: input.enabled, incremental_interval_minutes: input.incrementalIntervalMinutes, reconciliation_interval_hours: input.reconciliationIntervalHours }) }); }

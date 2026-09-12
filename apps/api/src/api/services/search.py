@@ -129,6 +129,7 @@ def search_listings(
                 is_active=listing.status in (None, "active"),
                 is_latest_observation=True,
                 title=observation.title,
+                description=observation.description,
                 source_name=listing.source.name,
                 source_url=observation.listing_url or listing.source_url,
                 address=listing.unit.property.address if listing.unit else None,

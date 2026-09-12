@@ -22,6 +22,12 @@ test("source automation persists both collection cadences", () => {
   assert.match(source, /reconciliation_interval_hours/);
 });
 
+test("manual collection defaults to a rolling day with no page or item cap", () => {
+  assert.match(source, /getTime\(\) - 24 \* 60 \* 60 \* 1000/);
+  assert.match(source, /itemLimit: configuration\.itemLimit \?\? null/);
+  assert.match(source, /pageLimit: configuration\.pageLimit \?\? null/);
+});
+
 test("job reads and controls use the implemented protected routes", () => {
   assert.match(source, /request\(`\/jobs\?limit=\$\{limit\}`\)/);
   assert.match(source, /request\(`\/jobs\/\$\{encodeURIComponent\(jobId\)\}`\)/);

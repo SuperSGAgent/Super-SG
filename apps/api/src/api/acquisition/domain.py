@@ -69,8 +69,10 @@ class SourceSnapshot(BaseModel):
 class JobParameters(BaseModel):
     model_config = ConfigDict(frozen=True)
 
-    item_limit: int = Field(ge=1, le=500)
-    page_limit: int = Field(ge=1, le=50)
+    # None means crawl until the approved source is exhausted. Zero remains
+    # invalid so immutable job parameters never contain an ambiguous limit.
+    item_limit: int | None = Field(default=None, ge=1, le=500)
+    page_limit: int | None = Field(default=None, ge=1, le=50)
     request_interval_ms: int = Field(ge=250, le=60_000)
     mode: JobMode = JobMode.INCREMENTAL
     published_from: datetime | None = None

@@ -1,3 +1,4 @@
+import inspect
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
@@ -14,6 +15,7 @@ from api.acquisition.domain import (
     SourceSnapshot,
 )
 from api.acquisition.matching import listing_similarity, match_resolution
+from api.acquisition.repository import AcquisitionRepository
 from api.acquisition.schemas import SourceScheduleUpdate
 from api.acquisition.service import AcquisitionRunner, PromotionService
 
@@ -31,6 +33,23 @@ def test_incremental_job_accepts_a_bounded_publication_window() -> None:
 
     assert parameters.published_from == datetime(2026, 9, 10, 16, tzinfo=UTC)
     assert parameters.published_to == datetime(2026, 9, 11, 16, tzinfo=UTC)
+
+
+def test_collection_limits_are_optional_but_zero_remains_invalid() -> None:
+    parameters = JobParameters(request_interval_ms=1000)
+
+    assert parameters.item_limit is None
+    assert parameters.page_limit is None
+    with pytest.raises(ValueError):
+        JobParameters(item_limit=0, request_interval_ms=1000)
+
+
+def test_scheduler_uses_a_rolling_day_when_no_watermark_exists() -> None:
+    repository_source = inspect.getsource(
+        AcquisitionRepository.enqueue_due_scheduled_jobs
+    )
+
+    assert "else now - timedelta(hours=24)" in repository_source
 
 
 def test_reconciliation_rejects_a_partial_date_window() -> None:
