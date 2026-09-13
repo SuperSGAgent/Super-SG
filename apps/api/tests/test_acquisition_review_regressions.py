@@ -236,6 +236,8 @@ def test_review_projection_returns_evidence_media_and_duplicate_hints() -> None:
     assert "capture_status" in query
     assert "review_eligible" in query
     assert "high_similarity_duplicate" in query
+    assert "r.source_published_at ASC NULLS LAST" in query
+    assert "r.observed_at ASC" in query
 
 
 def test_job_result_projection_includes_accepted_and_unchanged_items() -> None:

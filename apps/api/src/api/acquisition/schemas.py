@@ -41,7 +41,7 @@ class ApproveCommand(BaseModel):
 
 
 class BulkApproveCommand(BaseModel):
-    item_ids: list[str] = Field(min_length=1, max_length=100)
+    item_ids: list[str] = Field(min_length=1, max_length=500)
 
 
 class BulkRejectCommand(BaseModel):
