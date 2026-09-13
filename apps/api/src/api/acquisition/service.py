@@ -37,6 +37,30 @@ def acquisition_listing_type(payload: dict[str, object]) -> str:
     return "whole_unit"
 
 
+def visual_furnishing_evidence(
+    detections: dict[str, float],
+) -> dict[str, object] | None:
+    strong = {"bed", "couch", "dining_table"} & detections.keys()
+    supportive = {
+        "chair",
+        "tv",
+        "microwave",
+        "oven",
+        "sink",
+        "refrigerator",
+    } & detections.keys()
+    if not strong and len(supportive) < 2:
+        return None
+    labels = sorted(strong | supportive)
+    confidence = max(detections[label] for label in labels)
+    return {
+        "source": "listing_photos:yolox_tiny_coco",
+        "confidence": round(confidence, 4),
+        "value": "furnished",
+        "detected_objects": labels,
+    }
+
+
 class AcquisitionRunner:
     def __init__(
         self,
@@ -261,11 +285,39 @@ class AcquisitionRunner:
                     content=response.content,
                     content_type="text/html",
                 )
-                payload = detail.model_dump(mode="json", exclude={"contact", "images"})
-                diff = material_diff(
-                    self.repository.latest_payload(job.source_id, detail.external_id),
-                    payload,
+                previous_payload = self.repository.latest_payload(
+                    job.source_id, detail.external_id
                 )
+                previous_evidence = (
+                    ((previous_payload or {}).get("source_details") or {}).get(
+                        "fact_evidence", {}
+                    )
+                    if isinstance((previous_payload or {}).get("source_details"), dict)
+                    else {}
+                )
+                if (
+                    detail.furnishing is None
+                    and (previous_payload or {}).get("furnishing") == "furnished"
+                    and isinstance(previous_evidence.get("furnishing"), dict)
+                    and str(previous_evidence["furnishing"].get("source", "")).startswith(
+                        "listing_photos:"
+                    )
+                ):
+                    evidence = dict(detail.source_details.fact_evidence)
+                    evidence["furnishing"] = previous_evidence["furnishing"]
+                    detail = detail.model_copy(
+                        update={
+                            "furnishing": "furnished",
+                            "source_details": detail.source_details.model_copy(
+                                update={
+                                    "furnishing": "furnished",
+                                    "fact_evidence": evidence,
+                                }
+                            ),
+                        }
+                    )
+                payload = detail.model_dump(mode="json", exclude={"contact", "images"})
+                diff = material_diff(previous_payload, payload)
                 latest_media = getattr(
                     self.repository, "latest_media_objects", lambda *_args: None
                 )(job.source_id, detail.external_id)
@@ -333,6 +385,7 @@ class AcquisitionRunner:
                 stored_media = []
                 filtered_media: list[dict[str, object]] = []
                 stored_hashes: set[str] = set()
+                furnishing_detections: dict[str, float] = {}
                 for image in detail.images:
                     preflight = self.image_filter.preflight(image.url)
                     if not preflight.accepted:
@@ -361,6 +414,10 @@ class AcquisitionRunner:
                             }
                         )
                         continue
+                    for label, score in assessment.furnishing_objects:
+                        furnishing_detections[label] = max(
+                            furnishing_detections.get(label, 0.0), score
+                        )
                     digest = hashlib.sha256(fetched.content).hexdigest()
                     if digest in stored_hashes:
                         media_filtered_count += 1
@@ -386,6 +443,41 @@ class AcquisitionRunner:
                     )
                     stored_media.append((image.url, image.position, stored))
                     media_kept_count += 1
+                if detail.furnishing is None and (
+                    furnishing_evidence := visual_furnishing_evidence(
+                        furnishing_detections
+                    )
+                ):
+                    evidence = dict(detail.source_details.fact_evidence)
+                    evidence["furnishing"] = furnishing_evidence
+                    detail = detail.model_copy(
+                        update={
+                            "furnishing": "furnished",
+                            "source_details": detail.source_details.model_copy(
+                                update={
+                                    "furnishing": "furnished",
+                                    "fact_evidence": evidence,
+                                }
+                            ),
+                            "evidence": {
+                                **detail.evidence,
+                                "furnishing": "furnished (photo evidence)",
+                            },
+                        }
+                    )
+                    payload = detail.model_dump(
+                        mode="json", exclude={"contact", "images"}
+                    )
+                    diff = material_diff(previous_payload, payload)
+                    self.repository.add_event(
+                        job.id,
+                        "listing.fact_inferred",
+                        {
+                            "external_id": detail.external_id,
+                            "field": "furnishing",
+                            "evidence": furnishing_evidence,
+                        },
+                    )
                 if filtered_media:
                     self.repository.add_event(
                         job.id,

@@ -1,3 +1,4 @@
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -10,12 +11,13 @@ from api.acquisition.domain import (
     SourceSnapshot,
     material_diff,
 )
+from api.acquisition.property_type import PropertyTypeResolution
 
 FIXTURES = Path(__file__).parent / "fixtures" / "acquisition"
 
 
 def snapshot(**changes):
-    values = {"adapter_version": "1.1.0", "parser_version": "shichengzufang-html-v3", "start_url": "https://www.shichengzufang.com/rentals", "executor_mode": ExecutorMode.HTTP}
+    values = {"adapter_version": "1.1.0", "parser_version": "shichengzufang-html-v4", "start_url": "https://www.shichengzufang.com/rentals", "executor_mode": ExecutorMode.HTTP}
     values.update(changes)
     return SourceSnapshot(**values)
 
@@ -112,11 +114,81 @@ def test_detail_extracts_matching_facts_from_explicit_text() -> None:
         "https://www.shichengzufang.com/123456",
     )
 
-    assert detail.availability_text == "End of month"
+    assert detail.availability_text.startswith("End of ")
     assert detail.max_occupants == 2
     assert detail.property_type == "hdb_block"
     assert detail.furnishing == "furnished"
     assert detail.source_details.max_occupants == 2
+
+
+def test_availability_normalizes_common_chinese_timing_against_publication_date() -> None:
+    adapter = ShichengzufangAdapter()
+
+    ready = adapter._availability_fact("普通房，随时入住", date(2026, 9, 13))
+    month_end = adapter._availability_fact("这个月底入住", date(2026, 9, 13))
+    next_month = adapter._availability_fact("下月初入住", date(2026, 12, 20))
+    explicit = adapter._availability_fact("9月25号后可以入住", date(2026, 9, 13))
+    explicit_month_end = adapter._availability_fact(
+        "10月底入住", date(2026, 9, 13)
+    )
+
+    assert (ready.text, ready.available_from) == ("Ready to move", date(2026, 9, 13))
+    assert (month_end.text, month_end.available_from) == (
+        "End of Sep 2026",
+        date(2026, 9, 30),
+    )
+    assert (next_month.text, next_month.available_from) == (
+        "Early Jan 2027",
+        date(2027, 1, 1),
+    )
+    assert (explicit.text, explicit.available_from) == (
+        "From 25 Sep 2026",
+        date(2026, 9, 25),
+    )
+    assert (explicit_month_end.text, explicit_month_end.available_from) == (
+        "End of Oct 2026",
+        date(2026, 10, 31),
+    )
+
+
+def test_matching_facts_cover_real_listing_language() -> None:
+    adapter = ShichengzufangAdapter()
+
+    assert adapter._availability("随时可以入住") == "Ready to move"
+    assert adapter._max_occupants("只能租1人") == 1
+    assert adapter._max_occupants("可一人可两人") == 2
+    assert adapter._max_occupants("两个人住 1200 一个月") == 2
+    assert adapter._furnishing("提供双人床，衣柜，书桌和椅子") == "furnished"
+    assert adapter._furnishing("明确说明不带家具") == "unfurnished"
+
+
+def test_property_type_can_use_an_official_address_resolution() -> None:
+    class Resolver:
+        def resolve(self, text: str):
+            assert "宏茂桥大牌574" in text
+            return PropertyTypeResolution(
+                property_type="hdb_block",
+                source="data.gov.sg:hdb_property_information",
+                matched_address="BLK 574 ANG MO KIO AVE 10",
+                confidence=0.99,
+            )
+
+    detail = ShichengzufangAdapter(property_type_resolver=Resolver()).extract(
+        """
+        <div class="node-view-title">宏茂桥大牌574普通房</div>
+        <div>地址 宏茂桥大牌574</div>
+        <div class="node-content-body">安静房间，随时入住</div>
+        """,
+        "https://www.shichengzufang.com/574001",
+    )
+
+    assert detail.property_type == "hdb_block"
+    assert detail.source_details.fact_evidence["property_type"] == {
+        "source": "data.gov.sg:hdb_property_information",
+        "matched_address": "BLK 574 ANG MO KIO AVE 10",
+        "confidence": 0.99,
+        "value": "hdb_block",
+    }
 
 
 def test_required_selector_failure_is_honest() -> None:

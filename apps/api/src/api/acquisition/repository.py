@@ -144,7 +144,7 @@ class AcquisitionRepository:
                 adapter_key=row["adapter_key"],
                 adapter_version=configuration.get("adapterVersion", "1.1.0"),
                 parser_version=configuration.get(
-                    "parserVersion", "shichengzufang-html-v3"
+                    "parserVersion", "shichengzufang-html-v4"
                 ),
                 allowed_domain=row["allowed_domain"],
                 start_url=configuration.get(
