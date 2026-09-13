@@ -82,7 +82,7 @@ def _claimed_job() -> ClaimedJob:
         source_id="source-1",
         snapshot=SourceSnapshot(
             adapter_version="1.1.0",
-            parser_version="shichengzufang-html-v4",
+            parser_version="shichengzufang-html-v5",
             start_url="https://www.shichengzufang.com/rentals",
         ),
         parameters=JobParameters(item_limit=1, page_limit=1, request_interval_ms=250),
@@ -216,7 +216,7 @@ def test_review_projection_returns_evidence_media_and_duplicate_hints() -> None:
         "raw_bucket": "acquisition-staging",
         "raw_path": "raw/evidence.html",
         "raw_sha256": "a" * 64,
-        "parser_version": "shichengzufang-html-v4",
+        "parser_version": "shichengzufang-html-v5",
         "material_diff": {"asking_rent": {"before": 4000, "after": 4200}},
         "media": [{"position": 0, "status": "staged"}],
         "duplicate_hints": [{"listing_id": "listing-1", "kind": "source_external_id"}],
@@ -238,6 +238,79 @@ def test_review_projection_returns_evidence_media_and_duplicate_hints() -> None:
     assert "high_similarity_duplicate" in query
     assert "r.source_published_at ASC NULLS LAST" in query
     assert "r.observed_at ASC" in query
+
+
+def test_existing_listing_material_change_remains_reviewable() -> None:
+    session = _CapturingSession([_Rows([])])
+    AcquisitionRepository(session).list_items(status="pending_review")
+    query = session.statements[0]
+
+    assert "THEN 'update_pending'" in query
+    assert "THEN 'database_update_pending'" in query
+    assert "OR i.review_reason='material_change'" in query
+
+
+def test_exact_existing_listing_is_not_silently_approved_when_material() -> None:
+    candidates = _Rows(
+        [
+            {
+                "listing_id": "00000000-0000-0000-0000-000000000001",
+                "external_listing_id": "192680",
+                "address": "483 Choa Chu Kang Avenue 5",
+                "title": "Room",
+                "description": "Description",
+                "asking_rent": 500,
+                "bedrooms": None,
+                "image_hashes": [],
+            }
+        ]
+    )
+    session = _CapturingSession([candidates, _Rows()])
+    AcquisitionRepository(session)._record_similarity_match(
+        item_id="00000000-0000-0000-0000-000000000002",
+        revision_id="00000000-0000-0000-0000-000000000003",
+        source_id="00000000-0000-0000-0000-000000000004",
+        external_id="192680",
+        payload={},
+        image_hashes=set(),
+        material_change=True,
+    )
+
+    update_sql = session.statements[1]
+    assert "WHEN :resolution='auto_update' AND CAST(:material AS boolean)" in update_sql
+    assert "THEN 'pending_review'" in update_sql
+    assert "THEN 'material_change'" in update_sql
+    assert session.parameters[1]["material"] is True
+
+
+def test_unchanged_exact_existing_listing_stays_read_only() -> None:
+    candidates = _Rows(
+        [
+            {
+                "listing_id": "00000000-0000-0000-0000-000000000001",
+                "external_listing_id": "192680",
+                "address": None,
+                "title": None,
+                "description": None,
+                "asking_rent": None,
+                "bedrooms": None,
+                "image_hashes": [],
+            }
+        ]
+    )
+    session = _CapturingSession([candidates, _Rows()])
+    AcquisitionRepository(session)._record_similarity_match(
+        item_id="00000000-0000-0000-0000-000000000002",
+        revision_id="00000000-0000-0000-0000-000000000003",
+        source_id="00000000-0000-0000-0000-000000000004",
+        external_id="192680",
+        payload={},
+        image_hashes=set(),
+        material_change=False,
+    )
+
+    assert session.parameters[1]["material"] is False
+    assert "WHEN :resolution='auto_update' THEN 'approved'" in session.statements[1]
 
 
 def test_job_result_projection_includes_accepted_and_unchanged_items() -> None:

@@ -17,7 +17,7 @@ FIXTURES = Path(__file__).parent / "fixtures" / "acquisition"
 
 
 def snapshot(**changes):
-    values = {"adapter_version": "1.1.0", "parser_version": "shichengzufang-html-v4", "start_url": "https://www.shichengzufang.com/rentals", "executor_mode": ExecutorMode.HTTP}
+    values = {"adapter_version": "1.1.0", "parser_version": "shichengzufang-html-v5", "start_url": "https://www.shichengzufang.com/rentals", "executor_mode": ExecutorMode.HTTP}
     values.update(changes)
     return SourceSnapshot(**values)
 
@@ -91,6 +91,58 @@ def test_current_detail_shape_extracts_location_contacts_and_gallery() -> None:
     assert [image.url for image in detail.images] == [
         "https://www.shichengzufang.com/images/image/1/100.avif"
     ]
+
+
+def test_detail_tags_are_scoped_to_current_listing_not_recommendations() -> None:
+    detail = ShichengzufangAdapter().extract(
+        (
+            FIXTURES / "shichengzufang_detail_with_recommendations.html"
+        ).read_text(),
+        "https://www.shichengzufang.com/SAFE-1001",
+    )
+
+    assert detail.source_details.tags == ("包水电", "限女生")
+    assert detail.source_details.feature_codes == ("utilities_included",)
+    assert detail.source_details.tenant_requirement_codes == ("female_only",)
+    assert detail.availability_text is None
+    assert detail.furnishing is None
+    assert "cooking_allowed" not in detail.source_details.policy_evidence
+    assert "pets_allowed" not in detail.source_details.policy_evidence
+    assert detail.source_details.evidence_conflicts == ()
+
+
+def test_fact_evidence_identifies_title_description_and_source_tag() -> None:
+    detail = ShichengzufangAdapter().extract(
+        """
+        <h1 class="node-view-title">HDB room for 2 pax</h1>
+        <div class="node-details-card">
+          <div><label>地址</label>10 Example Road</div>
+          <div class="node-tag-row"><a class="node-tag">马上入住</a></div>
+        </div>
+        <div class="node-content-body">家具齐全，可煮</div>
+        """,
+        "https://www.shichengzufang.com/100200",
+    )
+
+    assert detail.source_details.fact_evidence["property_type"]["source"] == "listing_title"
+    assert detail.source_details.fact_evidence["max_occupants"]["source"] == "listing_title"
+    assert detail.source_details.fact_evidence["furnishing"]["source"] == "listing_description"
+    availability = detail.source_details.fact_evidence["availability"]
+    assert availability["source"] == "source_tag"
+    assert availability["granularity"] == "immediate"
+    assert availability["reference_basis"] == "parser_observed_at"
+    assert detail.source_details.policy_evidence["cooking_allowed"][0]["source"] == "listing_description"
+
+
+def test_conflicting_gender_evidence_requires_review_not_flexible_inference() -> None:
+    features, requirements, evidence, conflicts = ShichengzufangAdapter()._classify_policies(
+        (("source_tag", "限女生"), ("listing_description", "限男生"))
+    )
+
+    assert features == ()
+    assert requirements == ("gender_conflict",)
+    assert set(evidence) == {"female_only", "male_only"}
+    assert conflicts[0]["resolution"] == "needs_review"
 
 
 def test_detail_separates_contacts_and_preserves_evidence() -> None:
@@ -184,7 +236,8 @@ def test_property_type_can_use_an_official_address_resolution() -> None:
 
     assert detail.property_type == "hdb_block"
     assert detail.source_details.fact_evidence["property_type"] == {
-        "source": "data.gov.sg:hdb_property_information",
+        "source": "official_lookup",
+        "provider": "data.gov.sg:hdb_property_information",
         "matched_address": "BLK 574 ANG MO KIO AVE 10",
         "confidence": 0.99,
         "value": "hdb_block",

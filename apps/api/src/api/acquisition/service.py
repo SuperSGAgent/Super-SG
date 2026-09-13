@@ -54,7 +54,10 @@ def visual_furnishing_evidence(
     labels = sorted(strong | supportive)
     confidence = max(detections[label] for label in labels)
     return {
-        "source": "listing_photos:yolox_tiny_coco",
+        "source": "photo_inference",
+        "provider": "local_yolox",
+        "model": "yolox_tiny_coco",
+        "inference_kind": "furnishing_support",
         "confidence": round(confidence, 4),
         "value": "furnished",
         "detected_objects": labels,
@@ -299,8 +302,12 @@ class AcquisitionRunner:
                     detail.furnishing is None
                     and (previous_payload or {}).get("furnishing") == "furnished"
                     and isinstance(previous_evidence.get("furnishing"), dict)
-                    and str(previous_evidence["furnishing"].get("source", "")).startswith(
-                        "listing_photos:"
+                    and (
+                        previous_evidence["furnishing"].get("source")
+                        == "photo_inference"
+                        or str(
+                            previous_evidence["furnishing"].get("source", "")
+                        ).startswith("listing_photos:")
                     )
                 ):
                     evidence = dict(detail.source_details.fact_evidence)

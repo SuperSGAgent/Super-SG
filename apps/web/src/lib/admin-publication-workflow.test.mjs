@@ -26,9 +26,11 @@ test("approval and publication are two confirmed UI actions", () => {
   assert.match(drafts, /publishListingDraft/);
   assert.match(drafts, /publishListingDrafts/);
   assert.match(drafts, /Select all drafts/);
-  assert.match(review, /Select approvable only/);
+  assert.match(review, /Select reviewable/);
   assert.match(review, /item\.reviewEligible/);
   assert.match(review, /Approved in database · read only/);
+  assert.match(review, /Existing listing · update requires approval/);
+  assert.match(review, /database_update_pending/);
   assert.match(review, /Captured before this job · awaiting approval/);
   assert.match(review, /first seen in this job/i);
   assert.match(review, /Approved in database:/);
@@ -47,7 +49,8 @@ test("jobs and review results refresh without losing tasks after navigation", ()
   assert.match(jobs, /View results/);
   assert.match(review, /jobId \? \{ jobId \}/);
   assert.match(review, /unique representative listings/);
-  assert.match(review, /Existing database records are read-only/);
+  assert.match(review, /Unchanged database records are read-only/);
+  assert.match(review, /material parser changes require explicit approval/);
   assert.match(jobs, /Media removed/);
   assert.match(jobs, /mediaFilterReasons/);
 });
