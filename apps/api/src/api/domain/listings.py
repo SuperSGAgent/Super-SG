@@ -105,6 +105,8 @@ class ObservationCreate(ProvenanceEvidence):
     asking_rent: Decimal | None = Field(default=None, ge=0)
     currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
     available_from: date | None = None
+    availability_text: str | None = None
+    max_occupants: int | None = Field(default=None, ge=1, le=99)
     status: ListingStatus | None = None
     bedrooms: int | None = Field(default=None, ge=0)
     bathrooms: Decimal | None = Field(default=None, ge=0)

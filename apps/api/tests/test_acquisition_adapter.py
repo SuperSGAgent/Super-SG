@@ -15,7 +15,7 @@ FIXTURES = Path(__file__).parent / "fixtures" / "acquisition"
 
 
 def snapshot(**changes):
-    values = {"adapter_version": "1.1.0", "parser_version": "shichengzufang-html-v2", "start_url": "https://www.shichengzufang.com/rentals", "executor_mode": ExecutorMode.HTTP}
+    values = {"adapter_version": "1.1.0", "parser_version": "shichengzufang-html-v3", "start_url": "https://www.shichengzufang.com/rentals", "executor_mode": ExecutorMode.HTTP}
     values.update(changes)
     return SourceSnapshot(**values)
 
@@ -100,6 +100,23 @@ def test_detail_separates_contacts_and_preserves_evidence() -> None:
     public = detail.model_dump(exclude={"contact", "images"})
     assert "+65 8123 4567" not in str(public)
     assert [image.position for image in detail.images] == [0, 1]
+
+
+def test_detail_extracts_matching_facts_from_explicit_text() -> None:
+    detail = ShichengzufangAdapter().extract(
+        """
+        <div class="node-view-title">HDB 普通房 2 pax 月底入住</div>
+        <div>地址 10 Example Road</div>
+        <div class="node-content-body">家具齐全，月底入住，最多2人</div>
+        """,
+        "https://www.shichengzufang.com/123456",
+    )
+
+    assert detail.availability_text == "End of month"
+    assert detail.max_occupants == 2
+    assert detail.property_type == "hdb_block"
+    assert detail.furnishing == "furnished"
+    assert detail.source_details.max_occupants == 2
 
 
 def test_required_selector_failure_is_honest() -> None:

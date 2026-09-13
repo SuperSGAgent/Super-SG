@@ -20,12 +20,13 @@ export interface FieldDiff { field: string; before: unknown; after: unknown }
 export interface DuplicateHint { listingId: string; kind: string }
 export interface ReviewItem { id: string; sourceId: string; externalId: string; sourceUrl: string; latestRevisionId: string; reviewStatus: ReviewStatus; reviewReason?: string | null; reviewEligible: boolean; databaseStatus: "new" | "already_in_database" | "duplicate_suppressed"; captureStatus: "approved_database" | "awaiting_approval" | "previously_captured" | "first_seen_in_job" | "duplicate_suppressed"; databaseListingId?: string | null; databaseListingStatus?: "active" | "unavailable" | null; databasePublicationStatus?: "draft" | "published" | "archived" | null; consecutiveMissingRuns: number; firstSeenAt?: string; lastSeenAt?: string; sourcePublishedAt?: string | null; sourceUpdatedAt?: string | null; coreListingId?: string | null; matchListingId?: string | null; matchScore?: number | null; matchResolution?: "new" | "review" | "auto_update" | null; matchSignals?: Record<string, unknown> | null; observedAt: string; parserVersion: string; parsedPayload: Record<string, unknown>; materialDiff: FieldDiff[]; duplicateHints: DuplicateHint[]; media: AcquisitionMedia[]; rawBucket: string; rawPath: string; rawSha256: string; rawByteSize: number; rawContentType: string; aiPayload?: Record<string, unknown> | null; createdAt: string; updatedAt: string }
 export interface ReviewDecisionResult { itemId: string; status: ReviewResultStatus; promotionListingId?: string | null; error?: string | null }
-export interface ListingDraft { id: string; externalListingId?: string | null; sourceUrl?: string | null; status?: string | null; publicationStatus: "draft"; manualLockedFields: Record<string, boolean>; title?: string | null; description?: string | null; askingRent?: number | null; currency?: string | null; availableFrom?: string | null; createdAt: string; updatedAt: string }
+export interface ListingDraft { id: string; externalListingId?: string | null; sourceUrl?: string | null; status?: string | null; publicationStatus: "draft"; manualLockedFields: Record<string, boolean>; title?: string | null; description?: string | null; askingRent?: number | null; currency?: string | null; availableFrom?: string | null; availabilityText?: string | null; maxOccupants?: number | null; createdAt: string; updatedAt: string }
 export interface PublishedListing { id: string; publicationStatus: "published"; publishedBy: string; publishedAt: string }
 export interface BulkPublishResult { id: string; publicationStatus?: "published"; publishedBy?: string; publishedAt?: string; status?: "conflict" | "failed"; error?: string }
 export interface CoreListingMedia { id: string; sourceUrl?: string | null; bucket: string; objectPath: string; mimeType: string; byteSize: number; position: number; previewUrl?: string | null }
 export interface CoreListing {
   id: string;
+  sourceId: string;
   externalListingId?: string | null;
   sourceUrl?: string | null;
   listingType: "whole_unit" | "room";
@@ -38,6 +39,7 @@ export interface CoreListing {
   propertyName?: string | null;
   address?: string | null;
   postalCode?: string | null;
+  propertyType?: "condominium" | "apartment" | "hdb_block" | "landed" | "other" | null;
   unitNumber?: string | null;
   floor?: string | null;
   title?: string | null;
@@ -45,6 +47,8 @@ export interface CoreListing {
   askingRent?: number | null;
   currency?: string | null;
   availableFrom?: string | null;
+  availabilityText?: string | null;
+  maxOccupants?: number | null;
   bedrooms?: number | null;
   bathrooms?: number | null;
   areaSqft?: number | null;
@@ -56,6 +60,7 @@ export interface CoreListing {
   createdAt: string;
   updatedAt: string;
 }
+export interface ListingSourceSummary { id: string; name: string; platform?: string | null; sourceType: string; listingCount: number }
 export interface ListingAdminAudit {
   id: string;
   listingId: string;
@@ -94,7 +99,7 @@ export function sourceJobDefaults(source: AcquisitionSource): CreateJobInput {
   const watermark = source.discoveryWatermark ? new Date(source.discoveryWatermark) : null;
   const publishedFrom = new Date((watermark ?? now).getTime() - 24 * 60 * 60 * 1000).toISOString();
   const publishedTo = now.toISOString();
-  return { sourceId: source.id, snapshot: { adapterKey: source.adapterKey, adapterVersion: configuration.adapterVersion ?? "1.1.0", parserVersion: configuration.parserVersion ?? "shichengzufang-html-v2", allowedDomain: source.allowedDomain, startUrl: configuration.startUrl ?? `https://${source.allowedDomain}/`, executorMode: configuration.executorMode ?? "http" }, parameters: { itemLimit: configuration.itemLimit ?? null, pageLimit: configuration.pageLimit ?? null, requestIntervalMs: configuration.requestIntervalMs ?? 1000, mode: "incremental", publishedFrom, publishedTo, overlapHours: 24, strictPublicationWindow: true, stabilityPasses: 2 } };
+  return { sourceId: source.id, snapshot: { adapterKey: source.adapterKey, adapterVersion: configuration.adapterVersion ?? "1.1.0", parserVersion: configuration.parserVersion ?? "shichengzufang-html-v3", allowedDomain: source.allowedDomain, startUrl: configuration.startUrl ?? `https://${source.allowedDomain}/`, executorMode: configuration.executorMode ?? "http" }, parameters: { itemLimit: configuration.itemLimit ?? null, pageLimit: configuration.pageLimit ?? null, requestIntervalMs: configuration.requestIntervalMs ?? 1000, mode: "incremental", publishedFrom, publishedTo, overlapHours: 24, strictPublicationWindow: true, stabilityPasses: 2 } };
 }
 export async function listAcquisitionSources(): Promise<AcquisitionSource[]> { return request("/sources"); }
 export async function updateAcquisitionSourceSchedule(sourceId: string, input: SourceScheduleInput): Promise<AcquisitionSource> { return request(`/sources/${encodeURIComponent(sourceId)}/schedule`, { method: "PUT", body: JSON.stringify({ enabled: input.enabled, incremental_interval_minutes: input.incrementalIntervalMinutes, reconciliation_interval_hours: input.reconciliationIntervalHours }) }); }
@@ -126,10 +131,12 @@ export async function decideReviewItems(items: ReviewItem[], decision: "approve"
   return results;
 }
 export async function listListingDrafts(): Promise<ListingDraft[]> { return request("/drafts"); }
-export async function listCoreListings(options: { publicationStatus?: CoreListing["publicationStatus"]; listingStatus?: "active" | "unavailable"; limit?: number } = {}): Promise<CoreListing[]> {
+export async function listListingSources(): Promise<ListingSourceSummary[]> { return request("/listing-sources"); }
+export async function listCoreListings(options: { publicationStatus?: CoreListing["publicationStatus"]; listingStatus?: "active" | "unavailable"; sourceId?: string; limit?: number } = {}): Promise<CoreListing[]> {
   const query = new URLSearchParams();
   if (options.publicationStatus) query.set("publication_status", options.publicationStatus);
   if (options.listingStatus) query.set("listing_status", options.listingStatus);
+  if (options.sourceId) query.set("source_id", options.sourceId);
   query.set("limit", String(options.limit ?? 200));
   return request(`/listings?${query.toString()}`);
 }
@@ -144,6 +151,9 @@ export interface CoreListingUpdateInput {
   askingRent?: number | null;
   currency?: string | null;
   availableFrom?: string | null;
+  availabilityText?: string | null;
+  maxOccupants?: number | null;
+  propertyType?: CoreListing["propertyType"];
   bedrooms?: number | null;
   bathrooms?: number | null;
   areaSqft?: number | null;

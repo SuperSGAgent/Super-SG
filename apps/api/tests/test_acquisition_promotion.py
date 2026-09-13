@@ -36,6 +36,10 @@ class FakeRepository:
                 "bedrooms": 2,
                 "area_sqft": "850",
                 "description": "Near transit",
+                "availability_text": "Immediate",
+                "max_occupants": 2,
+                "property_type": "hdb_block",
+                "furnishing": "furnished",
             },
             "media": [{"position": 0, "status": "staged"}],
         }
@@ -79,6 +83,10 @@ def test_approval_uses_normalization_then_media_then_audit(monkeypatch) -> None:
     assert request.external_listing_id == "SG-1001"
     assert request.fields.property_address == "1 Example Road"
     assert request.fields.monthly_rent_sgd.amount == "4500"
+    assert request.fields.availability_text == "Immediate"
+    assert request.fields.max_occupants == 2
+    assert request.fields.property_type == "hdb_block"
+    assert request.fields.furnished_status == "furnished"
     assert result == {
         "item_id": "00000000-0000-0000-0000-000000000001",
         "status": "approved",

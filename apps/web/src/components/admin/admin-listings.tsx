@@ -5,7 +5,7 @@ import { ExternalLink, ImageIcon, Pencil, RefreshCw, Save, Trash2, X } from "luc
 import { AcquisitionDrafts } from "@/components/admin/acquisition/acquisition-drafts";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { deleteCoreListing, listCoreListings, listListingAdminAudit, updateCoreListing, type CoreListing, type CoreListingUpdateInput, type ListingAdminAudit } from "@/lib/acquisition-api";
+import { deleteCoreListing, listCoreListings, listListingAdminAudit, listListingSources, updateCoreListing, type CoreListing, type CoreListingUpdateInput, type ListingAdminAudit, type ListingSourceSummary } from "@/lib/acquisition-api";
 
 type PublicationFilter = "all" | CoreListing["publicationStatus"];
 type DatabaseView = "inventory" | "drafts" | "activity";
@@ -30,6 +30,8 @@ export function AdminListings() {
   const [view, setView] = useState<DatabaseView>("inventory");
   const [listings, setListings] = useState<CoreListing[]>([]);
   const [activity, setActivity] = useState<ListingAdminAudit[]>([]);
+  const [sources, setSources] = useState<ListingSourceSummary[]>([]);
+  const [sourceId, setSourceId] = useState("all");
   const [publication, setPublication] = useState<PublicationFilter>("all");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<CoreListing | null>(null);
@@ -38,7 +40,7 @@ export function AdminListings() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    try { const [inventory, history] = await Promise.all([listCoreListings({ limit: 500 }), listListingAdminAudit(100)]); setListings(inventory); setActivity(history); setError(null); }
+    try { const [inventory, history, listingSources] = await Promise.all([listCoreListings({ limit: 500 }), listListingAdminAudit(100), listListingSources()]); setListings(inventory); setActivity(history); setSources(listingSources); setError(null); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Listing database could not be loaded."); }
     finally { setLoading(false); }
   }, []);
@@ -54,12 +56,13 @@ export function AdminListings() {
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return listings.filter((item) => {
+      if (sourceId !== "all" && item.sourceId !== sourceId) return false;
       if (publication !== "all" && item.publicationStatus !== publication) return false;
       if (!needle) return true;
       return [item.title, item.address, item.propertyName, item.externalListingId, item.sourceName]
         .some((value) => value?.toLowerCase().includes(needle));
     });
-  }, [listings, publication, query]);
+  }, [listings, publication, query, sourceId]);
 
   return <section className="space-y-5" aria-label="Core listing database">
     <nav className="flex max-w-full gap-2 overflow-x-auto border-b pb-3" aria-label="Listing database sections">
@@ -70,6 +73,10 @@ export function AdminListings() {
     {view === "drafts" && <AcquisitionDrafts onError={setError} />}
     {view === "activity" && <AdminActivity entries={activity} />}
     {view === "inventory" && <>
+      <nav className="flex max-w-full gap-2 overflow-x-auto rounded-xl border bg-card p-2" aria-label="Listing sources">
+        <Button className="shrink-0" variant={sourceId === "all" ? "default" : "ghost"} onClick={() => setSourceId("all")}>All sources <span className="ml-1 opacity-70">{listings.length}</span></Button>
+        {sources.map((source) => <Button key={source.id} className="shrink-0" variant={sourceId === source.id ? "default" : "ghost"} onClick={() => setSourceId(source.id)}>{source.name} <span className="ml-1 opacity-70">{source.listingCount}</span></Button>)}
+      </nav>
       <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
         {(["all", "draft", "published", "archived", "unavailable"] as const).map((key) => <div key={key} className="min-w-0 rounded-xl border bg-card p-4"><dt className="truncate text-xs font-medium uppercase tracking-wide text-muted-foreground">{key}</dt><dd className="mt-1 text-2xl font-semibold">{counts[key]}</dd></div>)}
       </dl>
@@ -110,7 +117,8 @@ function ListingRecordDialog({ listing, onClose, onChanged }: { listing: CoreLis
     postalCode: listing.postalCode ?? "", unitNumber: listing.unitNumber ?? "", floor: listing.floor ?? "",
     title: listing.title ?? "", description: listing.description ?? "",
     askingRent: listing.askingRent?.toString() ?? "", currency: listing.currency ?? "SGD",
-    availableFrom: listing.availableFrom ?? "", bedrooms: listing.bedrooms?.toString() ?? "",
+    availabilityText: listing.availabilityText ?? "", maxOccupants: listing.maxOccupants?.toString() ?? "",
+    propertyType: listing.propertyType ?? "", bedrooms: listing.bedrooms?.toString() ?? "",
     bathrooms: listing.bathrooms?.toString() ?? "", areaSqft: listing.areaSqft?.toString() ?? "",
     furnishing: listing.furnishing ?? "", leaseTerm: listing.leaseTerm ?? "",
     listingType: listing.listingType, status: listing.status ?? "active",
@@ -134,7 +142,9 @@ function ListingRecordDialog({ listing, onClose, onChanged }: { listing: CoreLis
     if (changedText(form.description, listing.description)) input.description = form.description.trim() || null;
     if (form.askingRent !== (listing.askingRent?.toString() ?? "")) input.askingRent = numeric(form.askingRent);
     if (form.currency !== (listing.currency ?? "SGD")) input.currency = form.currency.trim().toUpperCase() || null;
-    if (form.availableFrom !== (listing.availableFrom ?? "")) input.availableFrom = form.availableFrom || null;
+    if (changedText(form.availabilityText, listing.availabilityText)) input.availabilityText = form.availabilityText.trim() || null;
+    if (form.maxOccupants !== (listing.maxOccupants?.toString() ?? "")) input.maxOccupants = numeric(form.maxOccupants);
+    if (form.propertyType !== (listing.propertyType ?? "")) input.propertyType = form.propertyType ? form.propertyType as CoreListing["propertyType"] : null;
     if (form.bedrooms !== (listing.bedrooms?.toString() ?? "")) input.bedrooms = numeric(form.bedrooms);
     if (form.bathrooms !== (listing.bathrooms?.toString() ?? "")) input.bathrooms = numeric(form.bathrooms);
     if (form.areaSqft !== (listing.areaSqft?.toString() ?? "")) input.areaSqft = numeric(form.areaSqft);
@@ -160,7 +170,7 @@ function ListingRecordDialog({ listing, onClose, onChanged }: { listing: CoreLis
       <div className="space-y-6 p-4 sm:p-6">
         {dialogError && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{dialogError}</p>}
         {listing.media.length > 0 && <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{listing.media.map((media, index) => media.previewUrl && <a key={media.id} href={media.previewUrl} target="_blank" rel="noreferrer" className="overflow-hidden rounded-xl border bg-muted"><DatabaseImage src={media.previewUrl} alt={`Listing photo ${index + 1}`} className="aspect-[4/3] size-full object-cover" /></a>)}</div>}
-        <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[auto_1fr_auto_1fr]"><dt className="font-medium">Publication</dt><dd>{listing.publicationStatus}</dd><dt className="font-medium">Availability</dt><dd>{listing.status ?? "—"}</dd><dt className="font-medium">Rent</dt><dd>{displayRent(listing)}</dd><dt className="font-medium">Available from</dt><dd>{listing.availableFrom ?? "—"}</dd><dt className="font-medium">Type</dt><dd>{listing.listingType.replace("_", " ")}</dd><dt className="font-medium">Bedrooms</dt><dd>{listing.bedrooms ?? "—"}</dd><dt className="font-medium">Area</dt><dd>{listing.areaSqft ? `${listing.areaSqft} sqft` : "—"}</dd><dt className="font-medium">Furnishing</dt><dd>{listing.furnishing ?? "—"}</dd><dt className="font-medium">Source</dt><dd className="break-words sm:col-span-3">{listing.sourceName}{listing.sourcePlatform ? ` · ${listing.sourcePlatform}` : ""}</dd><dt className="font-medium">Address</dt><dd className="break-words sm:col-span-3">{listing.address ?? listing.propertyName ?? "—"}</dd></dl>
+        <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[auto_1fr_auto_1fr]"><dt className="font-medium">Publication</dt><dd>{listing.publicationStatus}</dd><dt className="font-medium">Lifecycle</dt><dd>{listing.status ?? "NA"}</dd><dt className="font-medium">Rent</dt><dd>{displayRent(listing)}</dd><dt className="font-medium">Availability</dt><dd>{listing.availabilityText ?? "NA"}</dd><dt className="font-medium">Max occupants</dt><dd>{listing.maxOccupants == null ? "NA" : `${listing.maxOccupants} pax`}</dd><dt className="font-medium">Property type</dt><dd>{listing.propertyType?.replace("_", " ") ?? "NA"}</dd><dt className="font-medium">Rental mode</dt><dd>{listing.listingType.replace("_", " ")}</dd><dt className="font-medium">Bedrooms</dt><dd>{listing.bedrooms ?? "NA"}</dd><dt className="font-medium">Area</dt><dd>{listing.areaSqft ? `${listing.areaSqft} sqft` : "NA"}</dd><dt className="font-medium">Furnishing</dt><dd>{listing.furnishing?.replace("_", " ") ?? "NA"}</dd><dt className="font-medium">Source</dt><dd className="break-words sm:col-span-3">{listing.sourceName}{listing.sourcePlatform ? ` · ${listing.sourcePlatform}` : ""}</dd><dt className="font-medium">Address</dt><dd className="break-words sm:col-span-3">{listing.address ?? listing.propertyName ?? "NA"}</dd></dl>
         {listing.description && <div><h3 className="font-medium">Description</h3><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-muted-foreground">{listing.description}</p></div>}
         {(tags.length > 0 || featureCodes.length > 0 || tenantCodes.length > 0) && <div className="space-y-3"><h3 className="font-medium">Source details</h3>{tags.length > 0 && <div className="flex flex-wrap gap-2">{tags.map((tag) => <span key={tag} className="rounded-full border bg-muted px-2.5 py-1 text-xs">{tag}</span>)}</div>}<dl className="grid gap-2 text-sm sm:grid-cols-[auto_1fr]"><dt className="font-medium">Features</dt><dd className="break-words text-muted-foreground">{featureCodes.join(", ") || "—"}</dd><dt className="font-medium">Tenant requirements</dt><dd className="break-words text-muted-foreground">{tenantCodes.join(", ") || "—"}</dd></dl></div>}
         {editing && <div className="space-y-4 rounded-xl border bg-muted/30 p-4"><div><h3 className="font-semibold">Edit canonical record</h3><p className="mt-1 text-xs text-muted-foreground">Saving appends a new observation and audit entry. Source evidence is unchanged.</p></div><div className="grid gap-3 sm:grid-cols-2">
@@ -172,7 +182,9 @@ function ListingRecordDialog({ listing, onClose, onChanged }: { listing: CoreLis
           <EditField label="Floor" value={form.floor} onChange={(value) => setForm({ ...form, floor: value })} />
           <EditField label="Rent" value={form.askingRent} onChange={(value) => setForm({ ...form, askingRent: value })} type="number" />
           <EditField label="Currency" value={form.currency} onChange={(value) => setForm({ ...form, currency: value })} />
-          <EditField label="Available from" value={form.availableFrom} onChange={(value) => setForm({ ...form, availableFrom: value })} type="date" />
+          <EditField label="Availability" value={form.availabilityText} onChange={(value) => setForm({ ...form, availabilityText: value })} placeholder="Immediate, end of month, or NA" />
+          <EditField label="Max occupants" value={form.maxOccupants} onChange={(value) => setForm({ ...form, maxOccupants: value })} type="number" />
+          <label className="text-sm font-medium">Property type<select value={form.propertyType} onChange={(event) => setForm({ ...form, propertyType: event.target.value as typeof form.propertyType })} className="mt-1 w-full rounded-lg border bg-background px-3 py-2 font-normal"><option value="">NA</option><option value="hdb_block">HDB</option><option value="condominium">Condo</option><option value="apartment">Apartment</option><option value="landed">Landed</option><option value="other">Other</option></select></label>
           <EditField label="Bedrooms" value={form.bedrooms} onChange={(value) => setForm({ ...form, bedrooms: value })} type="number" />
           <EditField label="Bathrooms" value={form.bathrooms} onChange={(value) => setForm({ ...form, bathrooms: value })} type="number" />
           <EditField label="Area (sqft)" value={form.areaSqft} onChange={(value) => setForm({ ...form, areaSqft: value })} type="number" />
@@ -191,6 +203,6 @@ function ListingRecordDialog({ listing, onClose, onChanged }: { listing: CoreLis
   </div>;
 }
 
-function EditField({ label, value, onChange, type = "text", wide = false }: { label: string; value: string; onChange: (value: string) => void; type?: string; wide?: boolean }) {
-  return <label className={`text-sm font-medium ${wide ? "sm:col-span-2" : ""}`}>{label}<input type={type} value={value} onChange={(event) => onChange(event.target.value)} className="mt-1 w-full rounded-lg border bg-background px-3 py-2 font-normal" /></label>;
+function EditField({ label, value, onChange, type = "text", wide = false, placeholder }: { label: string; value: string; onChange: (value: string) => void; type?: string; wide?: boolean; placeholder?: string }) {
+  return <label className={`text-sm font-medium ${wide ? "sm:col-span-2" : ""}`}>{label}<input type={type} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} className="mt-1 w-full rounded-lg border bg-background px-3 py-2 font-normal" /></label>;
 }

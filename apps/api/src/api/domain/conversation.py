@@ -8,7 +8,8 @@ from api.domain.normalization import FieldStatus, NormalizeListingResult
 CONVERSATION_FIELDS = (
     "property_address", "unit_text", "monthly_rent_sgd", "bedrooms", "bathrooms",
     "floor_area_sqft", "furnished_status", "availability_date", "listing_url",
-    "title", "description", "source", "external_listing_id",
+    "availability_text", "max_occupants", "property_type", "title", "description",
+    "source", "external_listing_id",
 )
 NORMALIZATION_FIELDS = tuple(field for field in CONVERSATION_FIELDS if field not in {"source", "external_listing_id"})
 

@@ -65,6 +65,13 @@ def list_sources(_principal: Acquirer, repository: Repo) -> list[dict[str, Any]]
     return repository.list_sources()
 
 
+@router.get("/listing-sources")
+def list_listing_sources(
+    _principal: Reader, repository: Repo
+) -> list[dict[str, Any]]:
+    return repository.list_listing_sources()
+
+
 @router.post("/sources", status_code=status.HTTP_201_CREATED)
 def create_source(
     command: SourceCreate, _principal: Acquirer, repository: Repo
@@ -274,11 +281,13 @@ def list_core_listings(
     repository: Repo,
     publication_status: Literal["draft", "published", "archived"] | None = None,
     listing_status: Literal["active", "unavailable"] | None = None,
+    source_id: UUID | None = None,
     limit: int = Query(200, ge=1, le=500),
 ) -> list[dict[str, Any]]:
     listings = repository.list_core_listings(
         publication_status=publication_status,
         listing_status=listing_status,
+        source_id=str(source_id) if source_id is not None else None,
         limit=limit,
     )
     storage = SupabaseObjectStorage(

@@ -36,6 +36,7 @@ def _load_migrations():
         "20260822_0001_listing_foundation.py",
         "20260823_0002_listing_normalization.py",
         "20260909_0006_admin_publication_workflow.py",
+        "20260913_0018_listing_matching_facts.py",
     ):
         spec = importlib.util.spec_from_file_location(name, versions / name)
         assert spec is not None and spec.loader is not None
@@ -289,6 +290,10 @@ def test_single_listing_normalization_records_independent_identities(
             property_address="1 Example Road",
             monthly_rent_sgd=RawRent(amount="4500"),
             bedrooms=2,
+            availability_text="Immediate",
+            max_occupants=2,
+            property_type="HDB",
+            furnished_status="furnished",
         ),
     )
 
@@ -308,10 +313,15 @@ def test_single_listing_normalization_records_independent_identities(
     with Session(postgres_engine) as session:
         observation = session.get_one(ListingObservation, result.observation_id)
         listing = session.get_one(Listing, result.identity.listing_id)
+        property_entity = session.get_one(Property, result.identity.property_id)
         assert observation.raw_inline_payload is None
         assert observation.normalization_rule_set_version == "spec-002-v1"
         assert observation.source_provenance == "approved"
         assert listing.asking_rent == Decimal(4500)
+        assert observation.availability_text == "Immediate"
+        assert observation.max_occupants == 2
+        assert observation.furnishing == "furnished"
+        assert property_entity.property_type == "hdb_block"
 
 
 def test_normalization_rejection_has_no_side_effects(postgres_engine: Engine) -> None:
