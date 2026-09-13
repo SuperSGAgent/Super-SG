@@ -3,6 +3,7 @@ import time
 from api.acquisition.adapters.shichengzufang import ShichengzufangAdapter
 from api.acquisition.domain import AcquisitionError
 from api.acquisition.executors import HttpExecutor
+from api.acquisition.property_type import HdbPropertyResolver
 from api.acquisition.repository import AcquisitionRepository
 from api.acquisition.service import AcquisitionRunner, failure_status
 from api.acquisition.storage import SupabaseObjectStorage
@@ -26,7 +27,7 @@ def run_once() -> bool:
         repository = AcquisitionRepository(session)
         runner = AcquisitionRunner(
             repository,
-            ShichengzufangAdapter(),
+            ShichengzufangAdapter(property_type_resolver=HdbPropertyResolver()),
             HttpExecutor(),
             SupabaseObjectStorage(
                 settings.ACQUISITION_STORAGE_URL,

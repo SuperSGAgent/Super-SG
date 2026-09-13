@@ -1,6 +1,8 @@
 import json
 import re
-from datetime import UTC, datetime, timedelta
+from calendar import monthrange
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
 from html.parser import HTMLParser
 from urllib.parse import parse_qs, urljoin, urlparse
 from zoneinfo import ZoneInfo
@@ -14,6 +16,15 @@ from api.acquisition.domain import (
     ListingSourceDetails,
     SourceSnapshot,
 )
+from api.acquisition.property_type import PropertyTypeResolver
+
+
+@dataclass(frozen=True)
+class _AvailabilityFact:
+    text: str | None = None
+    available_from: date | None = None
+    matched_text: str | None = None
+    confidence: float = 0.0
 
 
 class _Document(HTMLParser):
@@ -84,11 +95,16 @@ class _Document(HTMLParser):
 class ShichengzufangAdapter:
     key = "shichengzufang"
     adapter_version = "1.1.0"
-    parser_version = "shichengzufang-html-v3"
+    parser_version = "shichengzufang-html-v4"
     allowed_domain = "www.shichengzufang.com"
     _listing_path = re.compile(
         r"/(?:((?:house|room|listing|zufang)/(?:detail/)?)([A-Za-z0-9_-]+)(?:\.html)?|([0-9]+))/?$"
     )
+
+    def __init__(
+        self, *, property_type_resolver: PropertyTypeResolver | None = None
+    ) -> None:
+        self.property_type_resolver = property_type_resolver
 
     def validate_snapshot(self, snapshot: SourceSnapshot) -> None:
         if (
@@ -238,11 +254,58 @@ class ShichengzufangAdapter:
         mrt = self._labeled(document, "地铁")
         tags = tuple(dict.fromkeys(document.texts("node-tag")))
         feature_codes, tenant_codes = self._classify_tags(tags, description)
-        fact_text = " ".join((title, description or "", category or "", *tags))
-        availability_text = self._availability(fact_text)
+        source_published_at = self._timestamp(
+            document,
+            structured,
+            ("datePublished", "uploadDate"),
+            ("published-at", "publish-time", "created"),
+        )
+        fact_text = " ".join((title, description or "", address, category or "", *tags))
+        reference_date = (
+            source_published_at.astimezone(ZoneInfo("Asia/Singapore")).date()
+            if source_published_at is not None
+            else datetime.now(ZoneInfo("Asia/Singapore")).date()
+        )
+        availability = self._availability_fact(fact_text, reference_date)
+        availability_text = availability.text
         max_occupants = self._max_occupants(fact_text)
         property_type = self._property_type(fact_text)
         furnishing = self._furnishing(fact_text)
+        fact_evidence: dict[str, dict[str, object]] = {}
+        if availability.text:
+            fact_evidence["availability"] = {
+                "source": "listing_text",
+                "matched_text": availability.matched_text,
+                "confidence": availability.confidence,
+                "value": availability.text,
+                "available_from": (
+                    availability.available_from.isoformat()
+                    if availability.available_from
+                    else None
+                ),
+            }
+        if property_type:
+            fact_evidence["property_type"] = {
+                "source": "listing_text",
+                "confidence": 0.96,
+                "value": property_type,
+            }
+        elif self.property_type_resolver is not None:
+            resolution = self.property_type_resolver.resolve(fact_text)
+            if resolution is not None:
+                property_type = resolution.property_type
+                fact_evidence["property_type"] = {
+                    "source": resolution.source,
+                    "matched_address": resolution.matched_address,
+                    "confidence": resolution.confidence,
+                    "value": resolution.property_type,
+                }
+        if furnishing:
+            fact_evidence["furnishing"] = {
+                "source": "listing_text",
+                "confidence": 0.98,
+                "value": furnishing,
+            }
         labeled_fields = {
             label: value
             for label in ("日期", "分类", "地铁", "价格")
@@ -259,6 +322,7 @@ class ShichengzufangAdapter:
             else None,
             description=description,
             room_type=category,
+            available_from=availability.available_from,
             property_type=property_type,
             availability_text=availability_text,
             max_occupants=max_occupants,
@@ -274,13 +338,9 @@ class ShichengzufangAdapter:
                 availability_text=availability_text,
                 max_occupants=max_occupants,
                 furnishing=furnishing,
+                fact_evidence=fact_evidence,
             ),
-            source_published_at=self._timestamp(
-                document,
-                structured,
-                ("datePublished", "uploadDate"),
-                ("published-at", "publish-time", "created"),
-            ),
+            source_published_at=source_published_at,
             source_updated_at=self._timestamp(
                 document,
                 structured,
@@ -303,37 +363,215 @@ class ShichengzufangAdapter:
         )
 
     @staticmethod
-    def _availability(text: str) -> str | None:
+    def _availability_fact(text: str, reference_date: date) -> _AvailabilityFact:
         compact = " ".join(text.split())
-        markers = (
-            ("Immediate", ("立即入住", "马上入住", "即可入住", "随时入住", "immediate move", "available now")),
-            ("End of month", ("月底入住", "月末入住", "end of month")),
-            ("Next month", ("下月入住", "下个月入住", "next month")),
+        signal = re.search(
+            r"随时(?:可以|可)?入住|立即(?:可以|可)?入住|马上(?:可以|可)?入住|"
+            r"即刻(?:可以|可)?入住|即日起(?:可以|可)?入住|即可入住|拎包入住|"
+            r"下个月月底入住|下月底入住|下个月月初入住|下月初入住|"
+            r"(?:(?:\d{4})年)?\s*\d{1,2}\s*月\s*(?:底|末|\d{1,2}[日号](?:后|起)?)?\s*(?:可以|可)?\s*入住|"
+            r"(?:available\s+(?:from\s+)?(?:immediately|now)|move\s+in\s+immediately|"
+            r"ready\s+to\s+move|end\s+of\s+(?:next\s+)?month|next\s+month)",
+            compact,
+            re.IGNORECASE,
         )
+        if signal is not None:
+            compact = signal.group(0)
         lowered = compact.lower()
-        for value, candidates in markers:
-            if any(candidate.lower() in lowered for candidate in candidates):
-                return value
+        immediate_patterns = (
+            r"随时(?:可以|可)?入住",
+            r"立即(?:可以|可)?入住",
+            r"马上(?:可以|可)?入住",
+            r"即刻(?:可以|可)?入住",
+            r"即日起(?:可以|可)?入住",
+            r"即可入住",
+            r"拎包入住",
+            r"ready\s+to\s+move",
+            r"move\s+in\s+immediately",
+            r"available\s+(?:immediately|now)",
+        )
+        for pattern in immediate_patterns:
+            match = re.search(pattern, lowered)
+            if match and not re.search(
+                rf"(?:不|非|不能|不可|not\s+)\s*{pattern}", lowered
+            ):
+                return _AvailabilityFact(
+                    "Ready to move", reference_date, match.group(0), 0.99
+                )
+        if marker := next(
+            (
+                value
+                for value in ("下月底入住", "下个月月底入住", "end of next month")
+                if value in lowered
+            ),
+            None,
+        ):
+            month = 1 if reference_date.month == 12 else reference_date.month + 1
+            year = reference_date.year + (reference_date.month == 12)
+            target = date(year, month, monthrange(year, month)[1])
+            return _AvailabilityFact(target.strftime("End of %b %Y"), target, marker, 0.98)
+        explicit_month_end = re.search(
+            r"(?:(\d{4})年)?\s*(\d{1,2})\s*月\s*(?:底|末)\s*(?:可以|可)?\s*入住",
+            compact,
+        )
+        if explicit_month_end:
+            year = int(explicit_month_end.group(1) or reference_date.year)
+            month = int(explicit_month_end.group(2))
+            if explicit_month_end.group(1) is None and month < reference_date.month:
+                year += 1
+            try:
+                target = date(year, month, monthrange(year, month)[1])
+            except ValueError:
+                target = None
+            if target:
+                return _AvailabilityFact(
+                    target.strftime("End of %b %Y"),
+                    target,
+                    explicit_month_end.group(0),
+                    0.99,
+                )
+        if marker := next(
+            (
+                value
+                for value in ("本月底入住", "这个月底入住", "月底入住", "月末入住", "end of month")
+                if value in lowered
+            ),
+            None,
+        ):
+            target = date(
+                reference_date.year,
+                reference_date.month,
+                monthrange(reference_date.year, reference_date.month)[1],
+            )
+            return _AvailabilityFact(target.strftime("End of %b %Y"), target, marker, 0.98)
+        if marker := next(
+            (
+                value
+                for value in ("下月初入住", "下个月月初入住", "early next month")
+                if value in lowered
+            ),
+            None,
+        ):
+            month = 1 if reference_date.month == 12 else reference_date.month + 1
+            year = reference_date.year + (reference_date.month == 12)
+            target = date(year, month, 1)
+            return _AvailabilityFact(target.strftime("Early %b %Y"), target, marker, 0.94)
+        if marker := next(
+            (
+                value
+                for value in ("下月入住", "下个月入住", "next month")
+                if value in lowered
+            ),
+            None,
+        ):
+            month = 1 if reference_date.month == 12 else reference_date.month + 1
+            year = reference_date.year + (reference_date.month == 12)
+            target = date(year, month, 1)
+            return _AvailabilityFact(target.strftime("%b %Y"), target, marker, 0.92)
+        chinese_date = re.search(
+            r"(?:(\d{4})年)?(\d{1,2})月(\d{1,2})[日号](?:后|起)?(?:可|可以)?入住?",
+            compact,
+        )
+        if chinese_date:
+            year = int(chinese_date.group(1) or reference_date.year)
+            month = int(chinese_date.group(2))
+            day = int(chinese_date.group(3))
+            if chinese_date.group(1) is None and (month, day) < (
+                reference_date.month,
+                reference_date.day,
+            ):
+                year += 1
+            try:
+                target = date(year, month, day)
+            except ValueError:
+                target = None
+            if target:
+                return _AvailabilityFact(
+                    target.strftime("From %d %b %Y"),
+                    target,
+                    chinese_date.group(0),
+                    0.99,
+                )
+        chinese_month = re.search(
+            r"(?:(\d{4})年)?\s*(\d{1,2})\s*月\s*(?:可以|可)?\s*入住",
+            compact,
+        )
+        if chinese_month:
+            year = int(chinese_month.group(1) or reference_date.year)
+            month = int(chinese_month.group(2))
+            if chinese_month.group(1) is None and month < reference_date.month:
+                year += 1
+            try:
+                target = date(year, month, 1)
+            except ValueError:
+                target = None
+            if target:
+                return _AvailabilityFact(
+                    target.strftime("%b %Y"),
+                    target,
+                    chinese_month.group(0),
+                    0.9,
+                )
         match = re.search(
             r"(?:可|可以|available\s*(?:from)?|入住(?:日期)?[:：]?)\s*"
             r"(\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|\d{4}[/-]\d{1,2}[/-]\d{1,2})",
             compact,
             re.IGNORECASE,
         )
-        return f"From {match.group(1)}" if match else None
+        return (
+            _AvailabilityFact(f"From {match.group(1)}", None, match.group(0), 0.9)
+            if match
+            else _AvailabilityFact()
+        )
+
+    @classmethod
+    def _availability(cls, text: str) -> str | None:
+        return cls._availability_fact(
+            text, datetime.now(ZoneInfo("Asia/Singapore")).date()
+        ).text
 
     @staticmethod
     def _max_occupants(text: str) -> int | None:
         compact = " ".join(text.split()).lower()
+        for chinese, arabic in {
+            "一个人": "1人",
+            "一人": "1人",
+            "两个人": "2人",
+            "两人": "2人",
+            "二人": "2人",
+            "三个人": "3人",
+            "三人": "3人",
+            "四个人": "4人",
+            "四人": "4人",
+            "五个人": "5人",
+            "五人": "5人",
+            "六个人": "6人",
+            "六人": "6人",
+        }.items():
+            compact = compact.replace(chinese, arabic)
         patterns = (
             r"(?:最多|限住|限|可住|适合)\s*(\d{1,2})\s*(?:人|位|pax)",
+            r"(?:只能|只可|仅限|只限)\s*(?:租|住)?\s*(\d{1,2})\s*(?:人|位|pax)",
             r"(\d{1,2})\s*pax\b",
-            r"(?:single|one)\s+(?:pax|person|tenant)\b",
+            r"(\d{1,2})\s*人(?:间|一间)",
+            r"(\d{1,2})\s*人\s*(?:住|入住|居住)",
         )
-        for index, pattern in enumerate(patterns):
-            match = re.search(pattern, compact, re.IGNORECASE)
-            if match:
-                return 1 if index == 2 else int(match.group(1))
+        candidates = [
+            int(match.group(1))
+            for pattern in patterns
+            for match in re.finditer(pattern, compact, re.IGNORECASE)
+            if 1 <= int(match.group(1)) <= 20
+        ]
+        if re.search(
+            r"(?:(?:仅限|只限|只招)\s*(?:单人|一人)|严禁合住)|(?:single|one)\s+(?:pax|person|tenant)\b",
+            compact,
+            re.IGNORECASE,
+        ):
+            candidates.append(1)
+        if re.search(r"可\s*1\s*人\s*可\s*2\s*人|1\s*(?:或|/|-)\s*2\s*(?:人|pax)", compact):
+            candidates.append(2)
+        if candidates:
+            return max(candidates)
         return None
 
     @staticmethod
@@ -348,19 +586,52 @@ class ShichengzufangAdapter:
         for value, candidates in markers:
             if any(candidate in lowered for candidate in candidates):
                 return value
+        if "公寓" in lowered and not any(
+            marker in lowered for marker in ("酒店公寓", "学生公寓", "服务式公寓")
+        ):
+            return "condominium"
         return None
 
     @staticmethod
     def _furnishing(text: str) -> str | None:
         lowered = text.lower()
         markers = (
-            ("unfurnished", ("无家具", "不带家具", "unfurnished")),
-            ("partially_furnished", ("部分家具", "partial furnished", "partially furnished")),
-            ("furnished", ("带家具", "家具齐全", "全家具", "fully furnished", "furnished")),
+            ("unfurnished", ("无家具", "不带家具", "空房出租", "unfurnished")),
+            ("partially_furnished", ("部分家具", "基本家具", "partial furnished", "partially furnished")),
+            (
+                "furnished",
+                (
+                    "带家具",
+                    "家具齐全",
+                    "家具家电齐全",
+                    "家私齐全",
+                    "全套家具",
+                    "全家具",
+                    "拎包入住",
+                    "fully furnished",
+                    "well furnished",
+                    "furnished well",
+                    "furnished",
+                ),
+            ),
         )
         for value, candidates in markers:
             if any(candidate in lowered for candidate in candidates):
                 return value
+        furniture_groups = (
+            ("bed", ("双人床", "单人床", "双层床", "床垫", " bed ")),
+            ("wardrobe", ("衣柜", "衣橱", "wardrobe")),
+            ("desk", ("书桌", "写字台", "desk")),
+            ("chair", ("椅子", "chair")),
+            ("appliance", ("洗衣机", "冰箱", "电视", "washer", "refrigerator")),
+        )
+        detected = {
+            label
+            for label, candidates in furniture_groups
+            if any(candidate in f" {lowered} " for candidate in candidates)
+        }
+        if "bed" in detected and len(detected) >= 2:
+            return "furnished"
         return None
 
     @staticmethod

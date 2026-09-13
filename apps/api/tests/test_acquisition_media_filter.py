@@ -21,7 +21,7 @@ from api.acquisition.domain import (
 )
 from api.acquisition.media_filter import ListingImageFilter
 from api.acquisition.repository import AcquisitionRepository
-from api.acquisition.service import AcquisitionRunner
+from api.acquisition.service import AcquisitionRunner, visual_furnishing_evidence
 
 
 def _image_bytes(width: int, height: int) -> bytes:
@@ -97,6 +97,37 @@ def test_filter_ignores_tiny_face_detections_in_screenshot_chrome() -> None:
     )
 
     assert result.accepted is True
+
+
+def test_filter_returns_furniture_objects_as_supporting_evidence() -> None:
+    class FaceDetector:
+        def setInputSize(self, _input_size):
+            return None
+
+        def detect(self, _image):
+            return 1, None
+
+    class FurnitureDetector:
+        def detect(self, _image):
+            return (("bed", 0.87), ("chair", 0.61))
+
+    result = ListingImageFilter(
+        face_detector=FaceDetector(), furniture_detector=FurnitureDetector()
+    ).inspect(_image_bytes(1000, 750))
+
+    assert result.accepted is True
+    assert result.furnishing_objects == (("bed", 0.87), ("chair", 0.61))
+    assert visual_furnishing_evidence(dict(result.furnishing_objects)) == {
+        "source": "listing_photos:yolox_tiny_coco",
+        "confidence": 0.87,
+        "value": "furnished",
+        "detected_objects": ["bed", "chair"],
+    }
+
+
+def test_visual_furnishing_needs_strong_or_multiple_supporting_objects() -> None:
+    assert visual_furnishing_evidence({"chair": 0.91}) is None
+    assert visual_furnishing_evidence({"chair": 0.7, "tv": 0.6}) is not None
 
 
 def test_adapter_only_extracts_listing_media_from_page_chrome() -> None:

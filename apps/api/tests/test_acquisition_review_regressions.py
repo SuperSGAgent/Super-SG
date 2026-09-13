@@ -82,7 +82,7 @@ def _claimed_job() -> ClaimedJob:
         source_id="source-1",
         snapshot=SourceSnapshot(
             adapter_version="1.1.0",
-            parser_version="shichengzufang-html-v3",
+            parser_version="shichengzufang-html-v4",
             start_url="https://www.shichengzufang.com/rentals",
         ),
         parameters=JobParameters(item_limit=1, page_limit=1, request_interval_ms=250),
@@ -135,7 +135,7 @@ def test_claim_transaction_closes_before_processing_transaction(monkeypatch) -> 
     monkeypatch.setattr(worker, "SessionFactory", Sessions())
     monkeypatch.setattr(worker, "AcquisitionRepository", Repository)
     monkeypatch.setattr(worker, "AcquisitionRunner", Runner)
-    monkeypatch.setattr(worker, "ShichengzufangAdapter", lambda: object())
+    monkeypatch.setattr(worker, "ShichengzufangAdapter", lambda **_kwargs: object())
     monkeypatch.setattr(worker, "HttpExecutor", lambda: object())
     monkeypatch.setattr(worker, "SupabaseObjectStorage", lambda *_args: object())
 
@@ -216,7 +216,7 @@ def test_review_projection_returns_evidence_media_and_duplicate_hints() -> None:
         "raw_bucket": "acquisition-staging",
         "raw_path": "raw/evidence.html",
         "raw_sha256": "a" * 64,
-        "parser_version": "shichengzufang-html-v3",
+        "parser_version": "shichengzufang-html-v4",
         "material_diff": {"asking_rent": {"before": 4000, "after": 4200}},
         "media": [{"position": 0, "status": "staged"}],
         "duplicate_hints": [{"listing_id": "listing-1", "kind": "source_external_id"}],
