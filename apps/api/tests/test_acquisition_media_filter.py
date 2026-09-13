@@ -118,7 +118,10 @@ def test_filter_returns_furniture_objects_as_supporting_evidence() -> None:
     assert result.accepted is True
     assert result.furnishing_objects == (("bed", 0.87), ("chair", 0.61))
     assert visual_furnishing_evidence(dict(result.furnishing_objects)) == {
-        "source": "listing_photos:yolox_tiny_coco",
+        "source": "photo_inference",
+        "provider": "local_yolox",
+        "model": "yolox_tiny_coco",
+        "inference_kind": "furnishing_support",
         "confidence": 0.87,
         "value": "furnished",
         "detected_objects": ["bed", "chair"],

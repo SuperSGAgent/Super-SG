@@ -442,7 +442,7 @@ npm run framework:qualify
 | 模块 | 状态 |
 |---|---|
 | M00 契约与基线 | 已完成 |
-| M01 数据证据质量 | 未开始 |
+| M01 数据证据质量 | 已完成 |
 | M02 模型适配与 Release | 未开始 |
 | M03 权威需求状态 | 未开始 |
 | M04 工作流与工具 | 未开始 |
@@ -458,7 +458,7 @@ npm run framework:qualify
 ### M00 完成记录（2026-09-13）
 
 - 模块：M00 契约与基线
-- 状态：已完成；等待受保护 PR 的远端 CI 与合并记录
+- 状态：已完成；PR #88 已合并到 `main`（merge commit `a01346a`）
 - 关联 SPEC / ADR：`SPEC-016`、`ADR-0002`
 - 实现：架构权威边界、模型 release 边界、推荐默认值与决策 gate、运行/数据库基线、指标口径、10 个脱敏 Golden scenarios
 - 数据与迁移：没有迁移、清库、回填或运行配置变更；UAT 仍为 `20260913_0019`
@@ -468,6 +468,21 @@ npm run framework:qualify
 - 外部调用：未调用真实 LLM、地理、POI 或路线 provider
 - 回滚：删除 M00 文档、fixture 与契约测试即可；无业务数据或 schema 回滚
 - 下一模块：M01 数据证据质量与存量修复方案
+
+### M01 完成记录（2026-09-13）
+
+- 模块：M01 数据证据质量与存量修复方案
+- 状态：实现与本地验收完成
+- 关联 SPEC：`SPEC-017`
+- 实现：Parser v5 严格限制当前房源 DOM；拆分文字/标签/官方查询/照片推断证据；保存日期粒度与政策冲突；实质变更的已入库房源必须进入版本化 Review
+- 数据与迁移：本地 UAT 已升至 `20260913_0020`；升级、降级、再升级均验证；未执行回填或自动审批
+- 存量 dry-run：只读扫描 244 条、0 失败；148 条有业务字段差异，完整结果见 `SPEC-017/dry-run.md`
+- 事务验收：Reject 后核心 Observation 数量不变；Approve 后追加 1 条 Observation；两条路径均在事务内回滚
+- 全量验证：Backend 275/275、Web 59/59、Framework 89/89、qualification 42/42、Web lint 0 error、生产构建通过
+- 运行态：API、Web、Worker 从同一 checkout 重启；API/Admin/Rentals 为 200；来源 API 返回 Parser v5
+- 外部调用：未调用真实 LLM、地理、POI 或路线 provider
+- 回滚：停止 Worker，迁移降至 `20260913_0019`，部署前一应用版本；保留所有 v5 revision/raw evidence
+- 下一模块：M02 模型适配与 Agent Release
 
 ## 9. 参考资料与选型边界
 

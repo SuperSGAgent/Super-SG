@@ -25,6 +25,9 @@ class _AvailabilityFact:
     available_from: date | None = None
     matched_text: str | None = None
     confidence: float = 0.0
+    granularity: str | None = None
+    earliest_date: date | None = None
+    latest_date: date | None = None
 
 
 class _Document(HTMLParser):
@@ -40,10 +43,13 @@ class _Document(HTMLParser):
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         values = {key: value or "" for key, value in attrs}
+        values["_ancestor_classes"] = " ".join(
+            item.get("class", "") for _, item, _ in self._stack
+        )
+        values["_ancestor_ids"] = " ".join(
+            item.get("id", "") for _, item, _ in self._stack
+        )
         if tag == "img":
-            values["_ancestor_classes"] = " ".join(
-                item.get("class", "") for _, item, _ in self._stack
-            )
             self.images.append(values)
         elif tag == "meta":
             self.meta.append(values)
@@ -91,11 +97,36 @@ class _Document(HTMLParser):
             )
         ]
 
+    def has_marker(self, marker: str) -> bool:
+        return any(
+            marker in set(attrs.get("class", "").split())
+            or attrs.get("id") == marker
+            for attrs, _ in self.text_by_attr
+        )
+
+    def texts_within(self, marker: str, *targets: str) -> list[str]:
+        wanted = set(targets)
+        return [
+            value
+            for attrs, value in self.text_by_attr
+            if value
+            and any(
+                target in set(attrs.get("class", "").split())
+                or attrs.get("id") == target
+                or attrs.get("data-field") == target
+                for target in wanted
+            )
+            and (
+                marker in set(attrs.get("_ancestor_classes", "").split())
+                or marker in set(attrs.get("_ancestor_ids", "").split())
+            )
+        ]
+
 
 class ShichengzufangAdapter:
     key = "shichengzufang"
     adapter_version = "1.1.0"
-    parser_version = "shichengzufang-html-v4"
+    parser_version = "shichengzufang-html-v5"
     allowed_domain = "www.shichengzufang.com"
     _listing_path = re.compile(
         r"/(?:((?:house|room|listing|zufang)/(?:detail/)?)([A-Za-z0-9_-]+)(?:\.html)?|([0-9]+))/?$"
@@ -252,15 +283,27 @@ class ShichengzufangAdapter:
         wechat = self._contact_attribute(document, "wechat")
         category = self._labeled(document, "分类")
         mrt = self._labeled(document, "地铁")
-        tags = tuple(dict.fromkeys(document.texts("node-tag")))
-        feature_codes, tenant_codes = self._classify_tags(tags, description)
+        tags = self._listing_tags(document)
         source_published_at = self._timestamp(
             document,
             structured,
             ("datePublished", "uploadDate"),
             ("published-at", "publish-time", "created"),
         )
-        fact_text = " ".join((title, description or "", address, category or "", *tags))
+        fact_segments = (
+            ("listing_title", title),
+            ("listing_description", description or ""),
+            ("listing_address", address),
+            ("source_category", category or ""),
+            *(("source_tag", tag) for tag in tags),
+        )
+        fact_text = " ".join(value for _, value in fact_segments if value)
+        (
+            feature_codes,
+            tenant_codes,
+            policy_evidence,
+            evidence_conflicts,
+        ) = self._classify_policies(fact_segments)
         reference_date = (
             source_published_at.astimezone(ZoneInfo("Asia/Singapore")).date()
             if source_published_at is not None
@@ -268,26 +311,49 @@ class ShichengzufangAdapter:
         )
         availability = self._availability_fact(fact_text, reference_date)
         availability_text = availability.text
-        max_occupants = self._max_occupants(fact_text)
-        property_type = self._property_type(fact_text)
-        furnishing = self._furnishing(fact_text)
+        max_occupants, max_occupants_match = self._max_occupants_fact(fact_text)
+        property_type, property_type_match = self._property_type_fact(fact_text)
+        furnishing, furnishing_match = self._furnishing_fact(fact_text)
         fact_evidence: dict[str, dict[str, object]] = {}
         if availability.text:
+            source = self._evidence_source(availability.matched_text, fact_segments)
             fact_evidence["availability"] = {
-                "source": "listing_text",
+                "source": source,
                 "matched_text": availability.matched_text,
-                "confidence": availability.confidence,
+                "confidence": self._source_confidence(
+                    source, availability.confidence
+                ),
                 "value": availability.text,
                 "available_from": (
                     availability.available_from.isoformat()
                     if availability.available_from
                     else None
                 ),
+                "granularity": availability.granularity,
+                "earliest_date": (
+                    availability.earliest_date.isoformat()
+                    if availability.earliest_date
+                    else None
+                ),
+                "latest_date": (
+                    availability.latest_date.isoformat()
+                    if availability.latest_date
+                    else None
+                ),
+                "reference_date": reference_date.isoformat(),
+                "reference_basis": (
+                    "source_published_at"
+                    if source_published_at is not None
+                    else "parser_observed_at"
+                ),
+                "interpretation": "availability_window; available_from is a compatibility anchor",
             }
         if property_type:
+            source = self._evidence_source(property_type_match, fact_segments)
             fact_evidence["property_type"] = {
-                "source": "listing_text",
-                "confidence": 0.96,
+                "source": source,
+                "matched_text": property_type_match,
+                "confidence": self._source_confidence(source, 0.96),
                 "value": property_type,
             }
         elif self.property_type_resolver is not None:
@@ -295,16 +361,27 @@ class ShichengzufangAdapter:
             if resolution is not None:
                 property_type = resolution.property_type
                 fact_evidence["property_type"] = {
-                    "source": resolution.source,
+                    "source": "official_lookup",
+                    "provider": resolution.source,
                     "matched_address": resolution.matched_address,
                     "confidence": resolution.confidence,
                     "value": resolution.property_type,
                 }
         if furnishing:
+            source = self._evidence_source(furnishing_match, fact_segments)
             fact_evidence["furnishing"] = {
-                "source": "listing_text",
-                "confidence": 0.98,
+                "source": source,
+                "matched_text": furnishing_match,
+                "confidence": self._source_confidence(source, 0.98),
                 "value": furnishing,
+            }
+        if max_occupants is not None:
+            source = self._evidence_source(max_occupants_match, fact_segments)
+            fact_evidence["max_occupants"] = {
+                "source": source,
+                "matched_text": max_occupants_match,
+                "confidence": self._source_confidence(source, 0.96),
+                "value": max_occupants,
             }
         labeled_fields = {
             label: value
@@ -339,6 +416,8 @@ class ShichengzufangAdapter:
                 max_occupants=max_occupants,
                 furnishing=furnishing,
                 fact_evidence=fact_evidence,
+                policy_evidence=policy_evidence,
+                evidence_conflicts=evidence_conflicts,
             ),
             source_published_at=source_published_at,
             source_updated_at=self._timestamp(
@@ -361,6 +440,47 @@ class ShichengzufangAdapter:
                 **({"furnishing": furnishing} if furnishing else {}),
             },
         )
+
+    @staticmethod
+    def _listing_tags(document: _Document) -> tuple[str, ...]:
+        if document.has_marker("node-details-card"):
+            values = document.texts_within("node-details-card", "node-tag")
+        else:
+            values = [
+                value
+                for attrs, value in document.text_by_attr
+                if value
+                and "node-tag" in set(attrs.get("class", "").split())
+                and "node-tag-row"
+                in set(attrs.get("_ancestor_classes", "").split())
+                and "node-card-tags"
+                not in set(attrs.get("_ancestor_classes", "").split())
+            ]
+        return tuple(dict.fromkeys(values))
+
+    @staticmethod
+    def _evidence_source(
+        matched_text: str | None, segments: tuple[tuple[str, str], ...]
+    ) -> str:
+        if not matched_text:
+            return "derived_unknown"
+        needle = matched_text.casefold().strip()
+        for source, value in segments:
+            if needle and needle in value.casefold():
+                return source
+        return "derived_unknown"
+
+    @staticmethod
+    def _source_confidence(source: str, confidence: float) -> float:
+        ceilings = {
+            "source_tag": 0.99,
+            "listing_title": 0.98,
+            "listing_description": 0.97,
+            "source_category": 0.95,
+            "listing_address": 0.9,
+            "derived_unknown": 0.7,
+        }
+        return min(confidence, ceilings.get(source, 0.9))
 
     @staticmethod
     def _availability_fact(text: str, reference_date: date) -> _AvailabilityFact:
@@ -396,7 +516,12 @@ class ShichengzufangAdapter:
                 rf"(?:不|非|不能|不可|not\s+)\s*{pattern}", lowered
             ):
                 return _AvailabilityFact(
-                    "Ready to move", reference_date, match.group(0), 0.99
+                    text="Ready to move",
+                    available_from=reference_date,
+                    matched_text=match.group(0),
+                    confidence=0.99,
+                    granularity="immediate",
+                    earliest_date=reference_date,
                 )
         if marker := next(
             (
@@ -409,7 +534,15 @@ class ShichengzufangAdapter:
             month = 1 if reference_date.month == 12 else reference_date.month + 1
             year = reference_date.year + (reference_date.month == 12)
             target = date(year, month, monthrange(year, month)[1])
-            return _AvailabilityFact(target.strftime("End of %b %Y"), target, marker, 0.98)
+            return _AvailabilityFact(
+                text=target.strftime("End of %b %Y"),
+                available_from=target,
+                matched_text=marker,
+                confidence=0.98,
+                granularity="end_of_month",
+                earliest_date=target - timedelta(days=6),
+                latest_date=target,
+            )
         explicit_month_end = re.search(
             r"(?:(\d{4})年)?\s*(\d{1,2})\s*月\s*(?:底|末)\s*(?:可以|可)?\s*入住",
             compact,
@@ -425,10 +558,13 @@ class ShichengzufangAdapter:
                 target = None
             if target:
                 return _AvailabilityFact(
-                    target.strftime("End of %b %Y"),
-                    target,
-                    explicit_month_end.group(0),
-                    0.99,
+                    text=target.strftime("End of %b %Y"),
+                    available_from=target,
+                    matched_text=explicit_month_end.group(0),
+                    confidence=0.99,
+                    granularity="end_of_month",
+                    earliest_date=target - timedelta(days=6),
+                    latest_date=target,
                 )
         if marker := next(
             (
@@ -443,7 +579,15 @@ class ShichengzufangAdapter:
                 reference_date.month,
                 monthrange(reference_date.year, reference_date.month)[1],
             )
-            return _AvailabilityFact(target.strftime("End of %b %Y"), target, marker, 0.98)
+            return _AvailabilityFact(
+                text=target.strftime("End of %b %Y"),
+                available_from=target,
+                matched_text=marker,
+                confidence=0.98,
+                granularity="end_of_month",
+                earliest_date=target - timedelta(days=6),
+                latest_date=target,
+            )
         if marker := next(
             (
                 value
@@ -455,7 +599,15 @@ class ShichengzufangAdapter:
             month = 1 if reference_date.month == 12 else reference_date.month + 1
             year = reference_date.year + (reference_date.month == 12)
             target = date(year, month, 1)
-            return _AvailabilityFact(target.strftime("Early %b %Y"), target, marker, 0.94)
+            return _AvailabilityFact(
+                text=target.strftime("Early %b %Y"),
+                available_from=target,
+                matched_text=marker,
+                confidence=0.94,
+                granularity="early_month",
+                earliest_date=target,
+                latest_date=target + timedelta(days=9),
+            )
         if marker := next(
             (
                 value
@@ -467,7 +619,15 @@ class ShichengzufangAdapter:
             month = 1 if reference_date.month == 12 else reference_date.month + 1
             year = reference_date.year + (reference_date.month == 12)
             target = date(year, month, 1)
-            return _AvailabilityFact(target.strftime("%b %Y"), target, marker, 0.92)
+            return _AvailabilityFact(
+                text=target.strftime("%b %Y"),
+                available_from=target,
+                matched_text=marker,
+                confidence=0.92,
+                granularity="month",
+                earliest_date=target,
+                latest_date=date(target.year, target.month, monthrange(target.year, target.month)[1]),
+            )
         chinese_date = re.search(
             r"(?:(\d{4})年)?(\d{1,2})月(\d{1,2})[日号](?:后|起)?(?:可|可以)?入住?",
             compact,
@@ -487,10 +647,13 @@ class ShichengzufangAdapter:
                 target = None
             if target:
                 return _AvailabilityFact(
-                    target.strftime("From %d %b %Y"),
-                    target,
-                    chinese_date.group(0),
-                    0.99,
+                    text=target.strftime("From %d %b %Y"),
+                    available_from=target,
+                    matched_text=chinese_date.group(0),
+                    confidence=0.99,
+                    granularity="day",
+                    earliest_date=target,
+                    latest_date=target,
                 )
         chinese_month = re.search(
             r"(?:(\d{4})年)?\s*(\d{1,2})\s*月\s*(?:可以|可)?\s*入住",
@@ -507,10 +670,13 @@ class ShichengzufangAdapter:
                 target = None
             if target:
                 return _AvailabilityFact(
-                    target.strftime("%b %Y"),
-                    target,
-                    chinese_month.group(0),
-                    0.9,
+                    text=target.strftime("%b %Y"),
+                    available_from=target,
+                    matched_text=chinese_month.group(0),
+                    confidence=0.9,
+                    granularity="month",
+                    earliest_date=target,
+                    latest_date=date(target.year, target.month, monthrange(target.year, target.month)[1]),
                 )
         match = re.search(
             r"(?:可|可以|available\s*(?:from)?|入住(?:日期)?[:：]?)\s*"
@@ -519,7 +685,12 @@ class ShichengzufangAdapter:
             re.IGNORECASE,
         )
         return (
-            _AvailabilityFact(f"From {match.group(1)}", None, match.group(0), 0.9)
+            _AvailabilityFact(
+                text=f"From {match.group(1)}",
+                matched_text=match.group(0),
+                confidence=0.9,
+                granularity="raw_date",
+            )
             if match
             else _AvailabilityFact()
         )
@@ -531,7 +702,7 @@ class ShichengzufangAdapter:
         ).text
 
     @staticmethod
-    def _max_occupants(text: str) -> int | None:
+    def _max_occupants_fact(text: str) -> tuple[int | None, str | None]:
         compact = " ".join(text.split()).lower()
         for chinese, arabic in {
             "一个人": "1人",
@@ -557,7 +728,7 @@ class ShichengzufangAdapter:
             r"(\d{1,2})\s*人\s*(?:住|入住|居住)",
         )
         candidates = [
-            int(match.group(1))
+            (int(match.group(1)), match.group(0))
             for pattern in patterns
             for match in re.finditer(pattern, compact, re.IGNORECASE)
             if 1 <= int(match.group(1)) <= 20
@@ -567,15 +738,23 @@ class ShichengzufangAdapter:
             compact,
             re.IGNORECASE,
         ):
-            candidates.append(1)
-        if re.search(r"可\s*1\s*人\s*可\s*2\s*人|1\s*(?:或|/|-)\s*2\s*(?:人|pax)", compact):
-            candidates.append(2)
+            candidates.append((1, "single occupant restriction"))
+        flexible = re.search(
+            r"可\s*1\s*人\s*可\s*2\s*人|1\s*(?:或|/|-)\s*2\s*(?:人|pax)",
+            compact,
+        )
+        if flexible:
+            candidates.append((2, flexible.group(0)))
         if candidates:
-            return max(candidates)
-        return None
+            return max(candidates, key=lambda item: item[0])
+        return None, None
+
+    @classmethod
+    def _max_occupants(cls, text: str) -> int | None:
+        return cls._max_occupants_fact(text)[0]
 
     @staticmethod
-    def _property_type(text: str) -> str | None:
+    def _property_type_fact(text: str) -> tuple[str | None, str | None]:
         lowered = text.lower()
         markers = (
             ("hdb_block", ("hdb", "组屋", "政府组屋")),
@@ -584,16 +763,22 @@ class ShichengzufangAdapter:
             ("apartment", ("apartment", "私人公寓")),
         )
         for value, candidates in markers:
-            if any(candidate in lowered for candidate in candidates):
-                return value
+            if match := next(
+                (candidate for candidate in candidates if candidate in lowered), None
+            ):
+                return value, match
         if "公寓" in lowered and not any(
             marker in lowered for marker in ("酒店公寓", "学生公寓", "服务式公寓")
         ):
-            return "condominium"
-        return None
+            return "condominium", "公寓"
+        return None, None
+
+    @classmethod
+    def _property_type(cls, text: str) -> str | None:
+        return cls._property_type_fact(text)[0]
 
     @staticmethod
-    def _furnishing(text: str) -> str | None:
+    def _furnishing_fact(text: str) -> tuple[str | None, str | None]:
         lowered = text.lower()
         markers = (
             ("unfurnished", ("无家具", "不带家具", "空房出租", "unfurnished")),
@@ -616,8 +801,10 @@ class ShichengzufangAdapter:
             ),
         )
         for value, candidates in markers:
-            if any(candidate in lowered for candidate in candidates):
-                return value
+            if match := next(
+                (candidate for candidate in candidates if candidate in lowered), None
+            ):
+                return value, match
         furniture_groups = (
             ("bed", ("双人床", "单人床", "双层床", "床垫", " bed ")),
             ("wardrobe", ("衣柜", "衣橱", "wardrobe")),
@@ -631,14 +818,22 @@ class ShichengzufangAdapter:
             if any(candidate in f" {lowered} " for candidate in candidates)
         }
         if "bed" in detected and len(detected) >= 2:
-            return "furnished"
-        return None
+            return "furnished", ", ".join(sorted(detected))
+        return None, None
 
-    @staticmethod
-    def _classify_tags(
-        tags: tuple[str, ...], description: str | None
-    ) -> tuple[tuple[str, ...], tuple[str, ...]]:
-        text = " ".join((*tags, description or ""))
+    @classmethod
+    def _furnishing(cls, text: str) -> str | None:
+        return cls._furnishing_fact(text)[0]
+
+    @classmethod
+    def _classify_policies(
+        cls, segments: tuple[tuple[str, str], ...]
+    ) -> tuple[
+        tuple[str, ...],
+        tuple[str, ...],
+        dict[str, list[dict[str, object]]],
+        tuple[dict[str, object], ...],
+    ]:
         feature_map = {
             "near_mrt": ("近地铁", "靠近地铁", "地铁站"),
             "utilities_included": ("包水电", "水电全包", "水电网全包"),
@@ -661,16 +856,71 @@ class ShichengzufangAdapter:
             "students_allowed": ("学生可", "欢迎学生"),
             "professionals_only": ("专业人士", "工作人士"),
         }
-        features = tuple(code for code, markers in feature_map.items() if any(marker in text for marker in markers))
-        requirements = tuple(code for code, markers in requirement_map.items() if any(marker in text for marker in markers))
-        has_female = any(marker in text for marker in ("限女生", "只限女生", "仅限女生"))
-        has_male = any(marker in text for marker in ("限男生", "只限男生", "仅限男生"))
+        policy_evidence: dict[str, list[dict[str, object]]] = {}
+
+        def matches(
+            code: str, markers: tuple[str, ...]
+        ) -> list[dict[str, object]]:
+            found: list[dict[str, object]] = []
+            for source, text in segments:
+                for marker in markers:
+                    if marker in text:
+                        found.append(
+                            {
+                                "source": source,
+                                "matched_text": marker,
+                                "confidence": cls._source_confidence(source, 0.98),
+                            }
+                        )
+                        break
+            if found:
+                policy_evidence[code] = found
+            return found
+
+        features = tuple(
+            code for code, markers in feature_map.items() if matches(code, markers)
+        )
+        requirements = tuple(
+            code
+            for code, markers in requirement_map.items()
+            if matches(code, markers)
+        )
+        female = matches("female_only", ("限女生", "只限女生", "仅限女生"))
+        male = matches("male_only", ("限男生", "只限男生", "仅限男生"))
+        flexible = matches(
+            "gender_flexible", ("男女不限", "性别不限", "不限男女", "male or female")
+        )
+        conflicts: list[dict[str, object]] = []
+        has_female = bool(female)
+        has_male = bool(male)
         if has_female and has_male:
-            requirements = ("gender_flexible", *requirements)
+            requirements = ("gender_conflict", *requirements)
+            conflicts.append(
+                {
+                    "field": "tenant_gender",
+                    "values": ["female_only", "male_only"],
+                    "evidence": [*female, *male],
+                    "resolution": "needs_review",
+                }
+            )
         elif has_female:
             requirements = ("female_only", *requirements)
         elif has_male:
             requirements = ("male_only", *requirements)
+        elif flexible:
+            requirements = ("gender_flexible", *requirements)
+        return features, requirements, policy_evidence, tuple(conflicts)
+
+    @classmethod
+    def _classify_tags(
+        cls, tags: tuple[str, ...], description: str | None
+    ) -> tuple[tuple[str, ...], tuple[str, ...]]:
+        features, requirements, _, _ = cls._classify_policies(
+            (
+                ("listing_description", description or ""),
+                *(("source_tag", tag) for tag in tags),
+            )
+        )
         return features, requirements
 
     @staticmethod

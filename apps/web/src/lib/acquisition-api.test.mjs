@@ -64,6 +64,11 @@ test("review DTOs retain evidence, database eligibility, media, duplicate, and m
   }
 });
 
+test("review DTOs distinguish existing material updates from unchanged database records", () => {
+  assert.match(source, /"update_pending"/);
+  assert.match(source, /"database_update_pending"/);
+});
+
 test("review requests can include read-only first-pass availability warnings", () => {
   assert.match(source, /includeAvailabilityWarnings/);
   assert.match(source, /include_availability_warnings/);

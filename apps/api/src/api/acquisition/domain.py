@@ -172,6 +172,10 @@ class ListingSourceDetails(BaseModel):
     max_occupants: int | None = Field(default=None, ge=1, le=99)
     furnishing: str | None = None
     fact_evidence: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    policy_evidence: dict[str, tuple[dict[str, Any], ...]] = Field(
+        default_factory=dict
+    )
+    evidence_conflicts: tuple[dict[str, Any], ...] = ()
 
 
 class ListingDetail(BaseModel):

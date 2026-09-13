@@ -144,7 +144,7 @@ class AcquisitionRepository:
                 adapter_key=row["adapter_key"],
                 adapter_version=configuration.get("adapterVersion", "1.1.0"),
                 parser_version=configuration.get(
-                    "parserVersion", "shichengzufang-html-v4"
+                    "parserVersion", "shichengzufang-html-v5"
                 ),
                 allowed_domain=row["allowed_domain"],
                 start_url=configuration.get(
@@ -313,6 +313,11 @@ class AcquisitionRepository:
                      CASE WHEN i.match_resolution='auto_update' THEN i.match_listing_id END
                    )::text AS database_listing_id,
                    CASE
+                     WHEN i.review_status='pending_review'
+                       AND i.review_reason='material_change'
+                       AND COALESCE(i.core_listing_id, exact_core.id,
+                         CASE WHEN i.match_resolution='auto_update' THEN i.match_listing_id END
+                       ) IS NOT NULL THEN 'update_pending'
                      WHEN COALESCE(i.core_listing_id, exact_core.id,
                        CASE WHEN i.match_resolution='auto_update' THEN i.match_listing_id END
                      ) IS NOT NULL THEN 'already_in_database'
@@ -320,6 +325,11 @@ class AcquisitionRepository:
                      ELSE 'new'
                    END AS database_status,
                    CASE
+                     WHEN i.review_status='pending_review'
+                       AND i.review_reason='material_change'
+                       AND COALESCE(i.core_listing_id, exact_core.id,
+                         CASE WHEN i.match_resolution='auto_update' THEN i.match_listing_id END
+                       ) IS NOT NULL THEN 'database_update_pending'
                      WHEN COALESCE(i.core_listing_id, exact_core.id,
                        CASE WHEN i.match_resolution='auto_update' THEN i.match_listing_id END
                      ) IS NOT NULL THEN 'approved_database'
@@ -333,9 +343,12 @@ class AcquisitionRepository:
                    (
                      i.review_status='pending_review'
                      AND COALESCE(i.review_reason,'')<>'high_similarity_duplicate'
-                     AND COALESCE(i.core_listing_id, exact_core.id,
-                       CASE WHEN i.match_resolution='auto_update' THEN i.match_listing_id END
-                     ) IS NULL
+                     AND (
+                       COALESCE(i.core_listing_id, exact_core.id,
+                         CASE WHEN i.match_resolution='auto_update' THEN i.match_listing_id END
+                       ) IS NULL
+                       OR i.review_reason='material_change'
+                     )
                    ) AS review_eligible,
                    exact_core.status AS database_listing_status,
                    exact_core.publication_status AS database_publication_status,
@@ -1137,6 +1150,7 @@ class AcquisitionRepository:
             external_id=external_id,
             payload=parsed_payload,
             image_hashes={stored.sha256 for _, _, stored in media},
+            material_change=bool(diff),
         )
         return item_id, True
 
@@ -1149,6 +1163,7 @@ class AcquisitionRepository:
         external_id: str,
         payload: dict[str, Any],
         image_hashes: set[str],
+        material_change: bool,
     ) -> None:
         import json
 
@@ -1205,9 +1220,13 @@ class AcquisitionRepository:
                 WHEN :resolution='auto_update' THEN CAST(:listing AS uuid)
                 ELSE core_listing_id END,
               review_status=CASE
+                WHEN :resolution='auto_update' AND CAST(:material AS boolean)
+                  THEN 'pending_review'
                 WHEN :resolution='auto_update' THEN 'approved'
                 ELSE review_status END,
               review_reason=CASE
+                WHEN :resolution='auto_update' AND CAST(:material AS boolean)
+                  THEN 'material_change'
                 WHEN :resolution='auto_update' THEN 'already_in_database'
                 WHEN :resolution='review' THEN 'possible_duplicate'
                 ELSE review_reason END,
@@ -1221,6 +1240,7 @@ class AcquisitionRepository:
                 "score": score,
                 "resolution": resolution,
                 "signals": json.dumps(best[1] if best is not None else {}),
+                "material": material_change,
             },
         )
 
@@ -1283,11 +1303,14 @@ class AcquisitionRepository:
             WHERE i.id=CAST(:item AS uuid) AND i.review_status='pending_review'
               AND (CAST(:revision AS uuid) IS NULL OR i.latest_revision_id=CAST(:revision AS uuid))
               AND COALESCE(i.review_reason,'')<>'high_similarity_duplicate'
-              AND COALESCE(
-                i.core_listing_id,
-                l.id,
-                CASE WHEN i.match_resolution='auto_update' THEN i.match_listing_id END
-              ) IS NULL
+              AND (
+                COALESCE(
+                  i.core_listing_id,
+                  l.id,
+                  CASE WHEN i.match_resolution='auto_update' THEN i.match_listing_id END
+                ) IS NULL
+                OR i.review_reason='material_change'
+              )
             FOR UPDATE OF i
         """),
                 {"item": item_id, "revision": revision_id},
