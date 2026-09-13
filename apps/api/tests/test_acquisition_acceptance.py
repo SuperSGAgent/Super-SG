@@ -312,10 +312,10 @@ def test_staging_media_contract_uses_object_storage_metadata() -> None:
 
 
 def test_item_level_review_is_audited_and_bulk_is_bounded() -> None:
-    command = BulkApproveCommand(item_ids=[str(number) for number in range(100)])
-    assert len(command.item_ids) == 100
+    command = BulkApproveCommand(item_ids=[str(number) for number in range(500)])
+    assert len(command.item_ids) == 500
     with pytest.raises(ValidationError):
-        BulkApproveCommand(item_ids=[str(number) for number in range(101)])
+        BulkApproveCommand(item_ids=[str(number) for number in range(501)])
     rejects = BulkRejectCommand(item_ids=["a", "b"], items=[RejectCommand(reason="duplicate"), RejectCommand(reason="stale")])
     assert len(rejects.pairs()) == 2
     routes = _source("src/api/acquisition/routes.py")

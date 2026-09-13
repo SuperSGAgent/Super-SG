@@ -370,7 +370,10 @@ class AcquisitionRepository:
                     AND event.payload->>'external_id'=i.external_id
                 )
               )
-            ORDER BY i.updated_at DESC, i.id LIMIT :limit
+            ORDER BY r.source_published_at ASC NULLS LAST,
+                     r.observed_at ASC,
+                     i.id ASC
+            LIMIT :limit
         """),
             {
                 "status": status,

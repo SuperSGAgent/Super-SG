@@ -45,10 +45,12 @@ test("job reads and controls use the implemented protected routes", () => {
 });
 
 test("bulk review uses bounded backend commands and revision identities", () => {
-  assert.match(source, /request\("\/items\/bulk-approve"/);
-  assert.match(source, /request\("\/items\/bulk-reject"/);
+  assert.match(source, /request<ReviewDecisionResult\[]>\("\/items\/bulk-approve"/);
+  assert.match(source, /request<ReviewDecisionResult\[]>\("\/items\/bulk-reject"/);
   assert.match(source, /revision_id: item\.latestRevisionId/);
-  assert.match(source, /item_ids: items\.map/);
+  assert.match(source, /offset \+= 100/);
+  assert.match(source, /items\.slice\(offset, offset \+ 100\)/);
+  assert.match(source, /item_ids: batch\.map/);
 });
 
 test("draft publication supports one bounded bulk command", () => {

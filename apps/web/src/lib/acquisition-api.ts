@@ -115,8 +115,15 @@ export async function listReviewItems(options: { status?: ReviewStatus; jobId?: 
 export async function decideReviewItem(item: ReviewItem, decision: "approve" | "reject", reason?: string): Promise<ReviewDecisionResult> { return request(`/items/${encodeURIComponent(item.id)}/${decision}`, { method: "POST", body: JSON.stringify(decision === "reject" ? { revision_id: item.latestRevisionId, reason: reason ?? "" } : { revision_id: item.latestRevisionId }) }); }
 export async function decideReviewItems(items: ReviewItem[], decision: "approve" | "reject", reason?: string): Promise<ReviewDecisionResult[]> {
   if (items.length === 0) return [];
-  if (decision === "approve") return request("/items/bulk-approve", { method: "POST", body: JSON.stringify({ item_ids: items.map((item) => item.id) }) });
-  return request("/items/bulk-reject", { method: "POST", body: JSON.stringify({ item_ids: items.map((item) => item.id), items: items.map((item) => ({ revision_id: item.latestRevisionId, reason: reason ?? "" })) }) });
+  const results: ReviewDecisionResult[] = [];
+  for (let offset = 0; offset < items.length; offset += 100) {
+    const batch = items.slice(offset, offset + 100);
+    const next = decision === "approve"
+      ? await request<ReviewDecisionResult[]>("/items/bulk-approve", { method: "POST", body: JSON.stringify({ item_ids: batch.map((item) => item.id) }) })
+      : await request<ReviewDecisionResult[]>("/items/bulk-reject", { method: "POST", body: JSON.stringify({ item_ids: batch.map((item) => item.id), items: batch.map((item) => ({ revision_id: item.latestRevisionId, reason: reason ?? "" })) }) });
+    results.push(...next);
+  }
+  return results;
 }
 export async function listListingDrafts(): Promise<ListingDraft[]> { return request("/drafts"); }
 export async function listCoreListings(options: { publicationStatus?: CoreListing["publicationStatus"]; listingStatus?: "active" | "unavailable"; limit?: number } = {}): Promise<CoreListing[]> {
