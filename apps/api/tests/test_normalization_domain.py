@@ -22,6 +22,9 @@ def test_complete_input_is_deterministic_and_traceable() -> None:
         floor_area_sqft=RawArea(value="850", unit="sq ft"),
         furnished_status="Fully furnished",
         availability_date="2026-09-01",
+        availability_text="Immediate",
+        max_occupants=2,
+        property_type="HDB",
         listing_url="HTTPS://example.test/listing#tracking",
         title=" Home ",
         description=" Description ",
@@ -55,6 +58,9 @@ def test_missing_optional_fields_are_explicit() -> None:
         "floor_area_sqft",
         "furnished_status",
         "availability_date",
+        "availability_text",
+        "max_occupants",
+        "property_type",
         "listing_url",
         "title",
         "description",
@@ -62,6 +68,8 @@ def test_missing_optional_fields_are_explicit() -> None:
     assert result.fields["bathrooms"].status == FieldStatus.MISSING
     assert result.fields["furnished_status"].status == FieldStatus.MISSING
     assert result.fields["availability_date"].status == FieldStatus.MISSING
+    assert result.fields["max_occupants"].status == FieldStatus.MISSING
+    assert result.fields["property_type"].status == FieldStatus.MISSING
 
 
 def test_units_are_never_silently_inferred_for_user_input() -> None:

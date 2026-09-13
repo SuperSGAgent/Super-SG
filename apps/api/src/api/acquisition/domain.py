@@ -167,6 +167,10 @@ class ListingSourceDetails(BaseModel):
     feature_codes: tuple[str, ...] = ()
     tenant_requirement_codes: tuple[str, ...] = ()
     labeled_fields: dict[str, str] = Field(default_factory=dict)
+    property_type: str | None = None
+    availability_text: str | None = None
+    max_occupants: int | None = Field(default=None, ge=1, le=99)
+    furnishing: str | None = None
 
 
 class ListingDetail(BaseModel):
@@ -181,6 +185,10 @@ class ListingDetail(BaseModel):
     area_sqft: Decimal | None = None
     room_type: str | None = None
     available_from: date | None = None
+    property_type: str | None = None
+    availability_text: str | None = None
+    max_occupants: int | None = Field(default=None, ge=1, le=99)
+    furnishing: str | None = None
     source_published_at: datetime | None = None
     source_updated_at: datetime | None = None
     description: str | None = None
@@ -205,6 +213,10 @@ MATERIAL_FIELDS = frozenset(
         "asking_rent",
         "currency",
         "available_from",
+        "property_type",
+        "availability_text",
+        "max_occupants",
+        "furnishing",
         "address",
         "room_type",
         "bedrooms",

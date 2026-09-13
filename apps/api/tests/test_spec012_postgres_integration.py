@@ -35,6 +35,7 @@ def _migrations():
         "20260909_0008_listing_media.py",
         "20260909_0009_media_analysis.py",
         "20260909_0010_media_provenance.py",
+        "20260913_0018_listing_matching_facts.py",
     ):
         spec = importlib.util.spec_from_file_location(name, versions / name)
         assert spec and spec.loader

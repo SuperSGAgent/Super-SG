@@ -66,6 +66,27 @@ class AcquisitionRepository:
             ).mappings()
         ]
 
+    def list_listing_sources(self) -> list[dict[str, Any]]:
+        """Return canonical listing sources for source-neutral admin tabs."""
+        return [
+            dict(row)
+            for row in self.session.execute(
+                text("""
+                    SELECT source.id::text,
+                           CASE WHEN lower(COALESCE(source.platform,'')) LIKE '%shichengzufang%'
+                                  OR lower(source.name) LIKE '%shichengzufang%'
+                                THEN 'Shichengzufang' ELSE source.name END AS name,
+                           source.platform,
+                           source.source_type,
+                           COUNT(listing.id)::int AS listing_count
+                    FROM listing_sources source
+                    LEFT JOIN listings listing ON listing.source_id=source.id
+                    GROUP BY source.id,source.name,source.platform,source.source_type
+                    ORDER BY lower(source.name),source.id
+                """)
+            ).mappings()
+        ]
+
     def update_source_schedule(
         self,
         source_id: str,
@@ -123,7 +144,7 @@ class AcquisitionRepository:
                 adapter_key=row["adapter_key"],
                 adapter_version=configuration.get("adapterVersion", "1.1.0"),
                 parser_version=configuration.get(
-                    "parserVersion", "shichengzufang-html-v2"
+                    "parserVersion", "shichengzufang-html-v3"
                 ),
                 allowed_domain=row["allowed_domain"],
                 start_url=configuration.get(
@@ -583,13 +604,15 @@ class AcquisitionRepository:
                     ), history AS (
                       INSERT INTO listing_observations(
                         id,listing_id,observed_at,asking_rent,currency,available_from,
-                        status,bedrooms,bathrooms,area_sqft,floor,unit_number,
+                        availability_text,max_occupants,status,bedrooms,bathrooms,
+                        area_sqft,floor,unit_number,
                         furnishing,lease_term,listing_url,title,description,
                         normalization_rule_set_version,source_provenance,
                         normalization_metadata
                       )
                       SELECT gen_random_uuid(),listing_id,now(),asking_rent,currency,
-                        available_from,'unavailable',bedrooms,bathrooms,area_sqft,
+                        available_from,availability_text,max_occupants,'unavailable',
+                        bedrooms,bathrooms,area_sqft,
                         floor,unit_number,furnishing,lease_term,listing_url,title,
                         description,normalization_rule_set_version,
                         source_provenance,normalization_metadata
@@ -1387,13 +1410,15 @@ class AcquisitionRepository:
               ORDER BY observed_at DESC,created_at DESC,id DESC LIMIT 1
             ), history AS (
               INSERT INTO listing_observations(
-                id,listing_id,observed_at,asking_rent,currency,available_from,status,
+                id,listing_id,observed_at,asking_rent,currency,available_from,
+                availability_text,max_occupants,status,
                 bedrooms,bathrooms,area_sqft,floor,unit_number,furnishing,lease_term,
                 listing_url,title,description,normalization_rule_set_version,
                 source_provenance,normalization_metadata
               )
               SELECT gen_random_uuid(),CAST(:listing AS uuid),now(),asking_rent,currency,
-                available_from,'unavailable',bedrooms,bathrooms,area_sqft,floor,
+                available_from,availability_text,max_occupants,'unavailable',
+                bedrooms,bathrooms,area_sqft,floor,
                 unit_number,furnishing,lease_term,listing_url,title,description,
                 normalization_rule_set_version,source_provenance,normalization_metadata
               FROM latest RETURNING id
@@ -1413,10 +1438,12 @@ class AcquisitionRepository:
                 text("""
             SELECT l.id::text, l.external_listing_id, l.source_url, l.status,
                    l.publication_status, l.manual_locked_fields, l.created_at, l.updated_at,
-                   o.title, o.description, o.asking_rent, o.currency, o.available_from
+                   o.title, o.description, o.asking_rent, o.currency, o.available_from,
+                   o.availability_text, o.max_occupants
             FROM listings l
             LEFT JOIN LATERAL (
-              SELECT title,description,asking_rent,currency,available_from
+              SELECT title,description,asking_rent,currency,available_from,
+                     availability_text,max_occupants
               FROM listing_observations WHERE listing_id=l.id
               ORDER BY observed_at DESC,created_at DESC,id DESC LIMIT 1
             ) o ON true
@@ -1432,6 +1459,7 @@ class AcquisitionRepository:
         *,
         publication_status: str | None = None,
         listing_status: str | None = None,
+        source_id: str | None = None,
         limit: int = 200,
     ) -> list[dict[str, Any]]:
         return [
@@ -1442,12 +1470,18 @@ class AcquisitionRepository:
                    l.listing_type, l.status, l.publication_status,
                    l.published_by, l.published_at, l.manual_locked_fields,
                    l.created_at, l.updated_at,
-                   source.name AS source_name, source.platform AS source_platform,
+                   source.id::text AS source_id,
+                   CASE WHEN lower(COALESCE(source.platform,'')) LIKE '%shichengzufang%'
+                          OR lower(source.name) LIKE '%shichengzufang%'
+                        THEN 'Shichengzufang' ELSE source.name END AS source_name,
+                   source.platform AS source_platform,
                    property.name AS property_name, property.address,
-                   property.postal_code, unit.unit_number, unit.floor,
+                   property.postal_code, property.property_type,
+                   unit.unit_number, unit.floor,
                    observation.title, observation.description,
                    observation.asking_rent, observation.currency,
-                   observation.available_from, observation.bedrooms,
+                   observation.available_from, observation.availability_text,
+                   observation.max_occupants, observation.bedrooms,
                    observation.bathrooms, observation.area_sqft,
                    observation.furnishing, observation.lease_term,
                    observation.normalization_metadata, observation.observed_at,
@@ -1466,6 +1500,7 @@ class AcquisitionRepository:
             LEFT JOIN properties property ON property.id=unit.property_id
             LEFT JOIN LATERAL (
               SELECT title, description, asking_rent, currency, available_from,
+                     availability_text, max_occupants,
                      bedrooms, bathrooms, area_sqft, furnishing, lease_term,
                      normalization_metadata, observed_at
               FROM listing_observations WHERE listing_id=l.id
@@ -1475,12 +1510,15 @@ class AcquisitionRepository:
                    OR l.publication_status=CAST(:publication_status AS text))
               AND (CAST(:listing_status AS text) IS NULL
                    OR l.status=CAST(:listing_status AS text))
+              AND (CAST(:source_id AS uuid) IS NULL
+                   OR l.source_id=CAST(:source_id AS uuid))
             ORDER BY l.updated_at DESC, l.id
             LIMIT :limit
         """),
                 {
                     "publication_status": publication_status,
                     "listing_status": listing_status,
+                    "source_id": source_id,
                     "limit": limit,
                 },
             ).mappings()
@@ -1506,6 +1544,8 @@ class AcquisitionRepository:
             "asking_rent",
             "currency",
             "available_from",
+            "availability_text",
+            "max_occupants",
             "bedrooms",
             "bathrooms",
             "area_sqft",
@@ -1517,7 +1557,8 @@ class AcquisitionRepository:
         }
         latest = self.session.execute(
             text("""
-                SELECT asking_rent,currency,available_from,status,bedrooms,bathrooms,
+                SELECT asking_rent,currency,available_from,availability_text,
+                       max_occupants,status,bedrooms,bathrooms,
                        area_sqft,floor,unit_number,furnishing,lease_term,listing_url,
                        title,description,normalization_rule_set_version,
                        source_provenance,normalization_metadata
@@ -1544,13 +1585,15 @@ class AcquisitionRepository:
         self.session.execute(
             text("""
                 INSERT INTO listing_observations
-                  (id,listing_id,observed_at,asking_rent,currency,available_from,status,
+                  (id,listing_id,observed_at,asking_rent,currency,available_from,
+                   availability_text,max_occupants,status,
                    bedrooms,bathrooms,area_sqft,floor,unit_number,furnishing,lease_term,
                    listing_url,title,description,normalization_rule_set_version,
                    source_provenance,normalization_metadata)
                 VALUES
                   (gen_random_uuid(),CAST(:listing AS uuid),now(),:asking_rent,:currency,
-                   :available_from,:status,:bedrooms,:bathrooms,:area_sqft,:floor,
+                   :available_from,:availability_text,:max_occupants,:status,
+                   :bedrooms,:bathrooms,:area_sqft,:floor,
                    :unit_number,:furnishing,:lease_term,:listing_url,:title,:description,
                    :rule_set,:provenance,CAST(:metadata AS jsonb))
             """),
@@ -1559,6 +1602,8 @@ class AcquisitionRepository:
                 "asking_rent": values.get("asking_rent"),
                 "currency": values.get("currency"),
                 "available_from": values.get("available_from"),
+                "availability_text": values.get("availability_text"),
+                "max_occupants": values.get("max_occupants"),
                 "status": values.get("status"),
                 "bedrooms": values.get("bedrooms"),
                 "bathrooms": values.get("bathrooms"),
@@ -1596,7 +1641,10 @@ class AcquisitionRepository:
                 ),
                 {"listing": listing_id, **listing_values},
             )
-        identity_fields = {"property_name", "address", "postal_code", "unit_number", "floor"}
+        identity_fields = {
+            "property_name", "address", "postal_code", "property_type",
+            "unit_number", "floor",
+        }
         if identity_fields & changes.keys():
             identity = self.session.execute(
                 text("""
@@ -1625,7 +1673,7 @@ class AcquisitionRepository:
                         "name": changes.get("property_name", identity["property_name"]),
                         "address": changes.get("address", identity["address"]),
                         "postal_code": changes.get("postal_code", identity["postal_code"]),
-                        "property_type": identity["property_type"],
+                        "property_type": changes.get("property_type", identity["property_type"]),
                         "latitude": identity["latitude"],
                         "longitude": identity["longitude"],
                     },
@@ -1763,7 +1811,8 @@ class AcquisitionRepository:
                   'available_from',l.available_from,'unit_id',l.unit_id::text,
                   'property',(
                     SELECT jsonb_build_object('name',p.name,'address',p.address,
-                      'postal_code',p.postal_code,'unit_number',u.unit_number,'floor',u.floor)
+                      'postal_code',p.postal_code,'property_type',p.property_type,
+                      'unit_number',u.unit_number,'floor',u.floor)
                     FROM units u JOIN properties p ON p.id=u.property_id WHERE u.id=l.unit_id
                   ),
                   'observation',(

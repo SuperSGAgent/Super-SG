@@ -84,7 +84,7 @@ class _Document(HTMLParser):
 class ShichengzufangAdapter:
     key = "shichengzufang"
     adapter_version = "1.1.0"
-    parser_version = "shichengzufang-html-v2"
+    parser_version = "shichengzufang-html-v3"
     allowed_domain = "www.shichengzufang.com"
     _listing_path = re.compile(
         r"/(?:((?:house|room|listing|zufang)/(?:detail/)?)([A-Za-z0-9_-]+)(?:\.html)?|([0-9]+))/?$"
@@ -238,6 +238,11 @@ class ShichengzufangAdapter:
         mrt = self._labeled(document, "地铁")
         tags = tuple(dict.fromkeys(document.texts("node-tag")))
         feature_codes, tenant_codes = self._classify_tags(tags, description)
+        fact_text = " ".join((title, description or "", category or "", *tags))
+        availability_text = self._availability(fact_text)
+        max_occupants = self._max_occupants(fact_text)
+        property_type = self._property_type(fact_text)
+        furnishing = self._furnishing(fact_text)
         labeled_fields = {
             label: value
             for label in ("日期", "分类", "地铁", "价格")
@@ -254,6 +259,10 @@ class ShichengzufangAdapter:
             else None,
             description=description,
             room_type=category,
+            property_type=property_type,
+            availability_text=availability_text,
+            max_occupants=max_occupants,
+            furnishing=furnishing,
             source_details=ListingSourceDetails(
                 category=category,
                 mrt=mrt,
@@ -261,6 +270,10 @@ class ShichengzufangAdapter:
                 feature_codes=feature_codes,
                 tenant_requirement_codes=tenant_codes,
                 labeled_fields=labeled_fields,
+                property_type=property_type,
+                availability_text=availability_text,
+                max_occupants=max_occupants,
+                furnishing=furnishing,
             ),
             source_published_at=self._timestamp(
                 document,
@@ -282,8 +295,73 @@ class ShichengzufangAdapter:
                 **({"asking_rent": price_text} if price_text else {}),
                 **({"category": category} if category else {}),
                 **({"tags": " | ".join(tags)} if tags else {}),
+                **({"availability": availability_text} if availability_text else {}),
+                **({"max_occupants": str(max_occupants)} if max_occupants else {}),
+                **({"property_type": property_type} if property_type else {}),
+                **({"furnishing": furnishing} if furnishing else {}),
             },
         )
+
+    @staticmethod
+    def _availability(text: str) -> str | None:
+        compact = " ".join(text.split())
+        markers = (
+            ("Immediate", ("立即入住", "马上入住", "即可入住", "随时入住", "immediate move", "available now")),
+            ("End of month", ("月底入住", "月末入住", "end of month")),
+            ("Next month", ("下月入住", "下个月入住", "next month")),
+        )
+        lowered = compact.lower()
+        for value, candidates in markers:
+            if any(candidate.lower() in lowered for candidate in candidates):
+                return value
+        match = re.search(
+            r"(?:可|可以|available\s*(?:from)?|入住(?:日期)?[:：]?)\s*"
+            r"(\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?|\d{4}[/-]\d{1,2}[/-]\d{1,2})",
+            compact,
+            re.IGNORECASE,
+        )
+        return f"From {match.group(1)}" if match else None
+
+    @staticmethod
+    def _max_occupants(text: str) -> int | None:
+        compact = " ".join(text.split()).lower()
+        patterns = (
+            r"(?:最多|限住|限|可住|适合)\s*(\d{1,2})\s*(?:人|位|pax)",
+            r"(\d{1,2})\s*pax\b",
+            r"(?:single|one)\s+(?:pax|person|tenant)\b",
+        )
+        for index, pattern in enumerate(patterns):
+            match = re.search(pattern, compact, re.IGNORECASE)
+            if match:
+                return 1 if index == 2 else int(match.group(1))
+        return None
+
+    @staticmethod
+    def _property_type(text: str) -> str | None:
+        lowered = text.lower()
+        markers = (
+            ("hdb_block", ("hdb", "组屋", "政府组屋")),
+            ("condominium", ("condo", "condominium", "公寓共管", "共管公寓")),
+            ("landed", ("landed", "排屋", "联排", "别墅", "洋房", "terrace house", "semi-detached", "bungalow")),
+            ("apartment", ("apartment", "私人公寓")),
+        )
+        for value, candidates in markers:
+            if any(candidate in lowered for candidate in candidates):
+                return value
+        return None
+
+    @staticmethod
+    def _furnishing(text: str) -> str | None:
+        lowered = text.lower()
+        markers = (
+            ("unfurnished", ("无家具", "不带家具", "unfurnished")),
+            ("partially_furnished", ("部分家具", "partial furnished", "partially furnished")),
+            ("furnished", ("带家具", "家具齐全", "全家具", "fully furnished", "furnished")),
+        )
+        for value, candidates in markers:
+            if any(candidate in lowered for candidate in candidates):
+                return value
+        return None
 
     @staticmethod
     def _classify_tags(

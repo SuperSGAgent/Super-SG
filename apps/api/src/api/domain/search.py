@@ -60,6 +60,8 @@ class SearchListing(SearchModel):
     floor_area_sqft: Decimal | None = None
     furnished_status: str | None = None
     availability_date: date | None = None
+    availability_text: str | None = None
+    max_occupants: int | None = None
     field_statuses: dict[str, FieldStatus]
     screening: SearchScreening
 

@@ -137,7 +137,10 @@ def normalize_single_listing(
         property_entity = repository.add_property(
             name=_value(normalization, "title") or address.value,
             address=address.value,
+            property_type=_value(normalization, "property_type"),
         )
+    elif property_entity.property_type is None and _value(normalization, "property_type"):
+        property_entity.property_type = _value(normalization, "property_type")
     if unit_entity is None:
         unit_entity = repository.add_unit(
             property_id=property_entity.id,
@@ -170,6 +173,8 @@ def normalize_single_listing(
                 else None
             ),
             available_from=_value(normalization, "availability_date"),
+            availability_text=_value(normalization, "availability_text"),
+            max_occupants=_value(normalization, "max_occupants"),
             bedrooms=_value(normalization, "bedrooms"),
             bathrooms=_value(normalization, "bathrooms"),
             area_sqft=_value(normalization, "floor_area_sqft"),

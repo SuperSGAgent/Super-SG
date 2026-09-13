@@ -73,6 +73,11 @@ class CoreListingUpdate(BaseModel):
     asking_rent: Decimal | None = Field(default=None, ge=0)
     currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
     available_from: date | None = None
+    availability_text: str | None = Field(default=None, max_length=120)
+    max_occupants: int | None = Field(default=None, ge=1, le=99)
+    property_type: Literal[
+        "condominium", "apartment", "hdb_block", "landed", "other"
+    ] | None = None
     bedrooms: int | None = Field(default=None, ge=0, le=99)
     bathrooms: Decimal | None = Field(default=None, ge=0, le=99)
     area_sqft: Decimal | None = Field(default=None, ge=0)

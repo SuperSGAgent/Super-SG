@@ -143,6 +143,8 @@ def search_listings(
                 floor_area_sqft=observation.area_sqft,
                 furnished_status=observation.furnishing,
                 availability_date=observation.available_from,
+                availability_text=observation.availability_text,
+                max_occupants=observation.max_occupants,
                 field_statuses={
                     field: evidence.field_status
                     for field, evidence in snapshot.evidence.items()

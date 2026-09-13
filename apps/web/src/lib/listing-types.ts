@@ -1,4 +1,4 @@
-export type PropertyType = "Condo" | "HDB" | "Apartment" | "Landed";
+export type PropertyType = "Condo" | "HDB" | "Apartment" | "Landed" | "NA";
 export type PetPolicy = "cats" | "dogs" | "any" | "none";
 export type ListingStatus = "viable" | "rejected" | "incomplete";
 export type EvalStatus = "pass" | "fail" | "missing";
@@ -21,6 +21,7 @@ export interface MockListing {
   leaseMonths: number;
   petPolicy: PetPolicy | null;
   moveInAvailable: string | null;
+  maxOccupants?: number | null;
   sources: string[];
   duplicateKey: string;
   warnings: string[];

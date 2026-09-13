@@ -19,6 +19,9 @@ SUPPORTED_FIELDS = (
     "floor_area_sqft",
     "furnished_status",
     "availability_date",
+    "availability_text",
+    "max_occupants",
+    "property_type",
     "listing_url",
     "title",
     "description",
@@ -61,6 +64,9 @@ class RawListingFields(NormalizationModel):
     floor_area_sqft: RawArea | Any = None
     furnished_status: Any = None
     availability_date: Any = None
+    availability_text: Any = None
+    max_occupants: Any = None
+    property_type: Any = None
     listing_url: Any = None
     title: Any = None
     description: Any = None
@@ -196,6 +202,14 @@ def _number(field: str, raw: Any, *, integer: bool = False) -> FieldResult:
     )
 
 
+def _positive_integer(field: str, raw: Any) -> FieldResult:
+    result = _number(field, raw, integer=True)
+    result.rule_id = f"{field}.positive_integer.v1"
+    if result.status == FieldStatus.PRESENT and result.value < 1:
+        return _invalid(field, result.rule_id, f"{field.upper()}.OUT_OF_RANGE")
+    return result
+
+
 def _rent(raw: Any, approved_source: bool) -> FieldResult:
     field = "monthly_rent_sgd"
     rule = "monthly_rent_sgd.explicit_sgd_monthly.v1"
@@ -299,6 +313,39 @@ def _furnished(raw: Any) -> FieldResult:
     )
 
 
+def _property_type(raw: Any) -> FieldResult:
+    field = "property_type"
+    rule = "property_type.closed_vocabulary.v1"
+    early = _missing_or_invalid_text(field, raw)
+    if early:
+        early.rule_id = rule
+        return early
+    vocabulary = {
+        "condo": "condominium",
+        "condominium": "condominium",
+        "apartment": "apartment",
+        "hdb": "hdb_block",
+        "hdb block": "hdb_block",
+        "landed": "landed",
+        "landed house": "landed",
+        "other": "other",
+    }
+    value = vocabulary.get(raw.strip().lower())
+    if value is None:
+        return FieldResult(
+            status=FieldStatus.AMBIGUOUS,
+            source_fields=(field,),
+            rule_id=rule,
+            issue_code="PROPERTY_TYPE.UNRECOGNIZED",
+        )
+    return FieldResult(
+        status=FieldStatus.PRESENT,
+        value=value,
+        source_fields=(field,),
+        rule_id=rule,
+    )
+
+
 def _date(raw: Any) -> FieldResult:
     field = "availability_date"
     rule = "availability_date.iso_date.v1"
@@ -356,6 +403,9 @@ def normalize_fields(
         "floor_area_sqft": _area(raw.floor_area_sqft),
         "furnished_status": _furnished(raw.furnished_status),
         "availability_date": _date(raw.availability_date),
+        "availability_text": _text("availability_text", raw.availability_text),
+        "max_occupants": _positive_integer("max_occupants", raw.max_occupants),
+        "property_type": _property_type(raw.property_type),
         "listing_url": _url(raw.listing_url),
         "title": _text("title", raw.title),
         "description": _text("description", raw.description),

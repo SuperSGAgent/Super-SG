@@ -142,8 +142,10 @@ class NormalizationRepository:
             .with_for_update()
         )
 
-    def add_property(self, *, name: str, address: str) -> Property:
-        entity = Property(name=name, address=address)
+    def add_property(
+        self, *, name: str, address: str, property_type: str | None = None
+    ) -> Property:
+        entity = Property(name=name, address=address, property_type=property_type)
         self.session.add(entity)
         self.session.flush()
         return entity

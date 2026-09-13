@@ -6,10 +6,18 @@ const review = readFileSync(new URL("../components/admin/acquisition/acquisition
 const browse = readFileSync(new URL("../components/browse-listings.tsx", import.meta.url), "utf8");
 const search = readFileSync(new URL("./search-api.ts", import.meta.url), "utf8");
 
-test("review cards show signed staged photos before opening evidence", () => {
+test("review cards show signed staged photos without click-to-enlarge links", () => {
   assert.match(review, /ReviewPreview item=\{item\}/);
   assert.match(review, /media\.previewUrl/);
-  assert.match(review, /Open listing image/);
+  assert.doesNotMatch(review, /href=\{media\.previewUrl/);
+  assert.doesNotMatch(review, /Open listing image/);
+});
+
+test("listing database groups inventory with dynamic source tabs", () => {
+  const admin = readFileSync(new URL("../components/admin/admin-listings.tsx", import.meta.url), "utf8");
+  assert.match(admin, /listListingSources/);
+  assert.match(admin, /aria-label="Listing sources"/);
+  assert.match(admin, /source\.listingCount/);
 });
 
 test("browse listings open an in-app detail gallery with full listing copy", () => {

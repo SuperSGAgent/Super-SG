@@ -177,6 +177,10 @@ class ListingObservation(Base):
             name="ck_listing_observations_asking_rent_non_negative",
         ),
         CheckConstraint(
+            "max_occupants IS NULL OR max_occupants BETWEEN 1 AND 99",
+            name="ck_listing_observations_max_occupants",
+        ),
+        CheckConstraint(
             "currency IS NULL OR currency ~ '^[A-Z]{3}$'",
             name="ck_listing_observations_currency",
         ),
@@ -236,6 +240,8 @@ class ListingObservation(Base):
     asking_rent: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     currency: Mapped[str | None] = mapped_column(CHAR(3))
     available_from: Mapped[date | None] = mapped_column(Date)
+    availability_text: Mapped[str | None] = mapped_column(Text)
+    max_occupants: Mapped[int | None] = mapped_column(SmallInteger)
     status: Mapped[str | None] = mapped_column(Text)
     bedrooms: Mapped[int | None] = mapped_column(SmallInteger)
     bathrooms: Mapped[Decimal | None] = mapped_column(Numeric(3, 1))

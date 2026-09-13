@@ -8,7 +8,7 @@ type BackendCriterion = { criterion_id: string; kind: "HARD" | "SOFT"; type: str
 type BackendListing = {
   listing_id: string; observation_id: string; is_active: boolean; is_latest_observation: boolean;
   title: string | null; description: string | null; source_name: string; source_url: string | null; address: string | null; property_type: string | null; monthly_rent_sgd: number | null;
-  bedrooms: number | null; availability_date: string | null;
+  bedrooms: number | null; availability_date: string | null; availability_text: string | null; max_occupants: number | null;
   bathrooms: number | null; floor_area_sqft: number | null; furnished_status: string | null;
   media: Array<{ media_type: "image" | "video"; url: string; media_scope: "unit" | "development"; source_url: string | null }>;
   field_statuses: Record<string, "PRESENT" | "MISSING" | "AMBIGUOUS" | "INVALID">;
@@ -73,11 +73,12 @@ function mockListingFor(listing: BackendListing): MockListing {
     floorAreaSqft: listing.floor_area_sqft,
     furnishing: listing.furnished_status,
     area: listing.address ?? "Singapore",
-    propertyType: listing.property_type === "condominium" ? "Condo" : listing.property_type === "hdb_block" ? "HDB" : listing.property_type === "landed" ? "Landed" : "Apartment",
+    propertyType: listing.property_type === "condominium" ? "Condo" : listing.property_type === "hdb_block" ? "HDB" : listing.property_type === "landed" ? "Landed" : listing.property_type === "apartment" ? "Apartment" : "NA",
     commuteMinutes: null,
     leaseMonths: 0,
     petPolicy: null,
-    moveInAvailable: listing.availability_date,
+    moveInAvailable: listing.availability_text ?? listing.availability_date,
+    maxOccupants: listing.max_occupants,
     sources: [listing.source_name],
     duplicateKey: listing.listing_id,
     warnings: missingFields.length ? ["Some normalized listing facts are unavailable."] : [],

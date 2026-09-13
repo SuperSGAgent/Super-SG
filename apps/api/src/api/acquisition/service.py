@@ -640,6 +640,10 @@ class PromotionService:
                     else None
                 ),
                 availability_date=payload.get("available_from"),
+                availability_text=payload.get("availability_text"),
+                max_occupants=payload.get("max_occupants"),
+                property_type=payload.get("property_type"),
+                furnished_status=payload.get("furnishing"),
                 listing_url=candidate["source_url"],
                 title=payload.get("title"),
                 description=payload.get("description"),
