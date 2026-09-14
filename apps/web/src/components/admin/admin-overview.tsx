@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Cpu, Database, Waypoints } from "lucide-react";
+import { Activity, ArrowRight, Cpu, Database, Waypoints } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 const areas = [
@@ -16,6 +16,13 @@ const areas = [
     href: "/admin/listings",
     label: "Open listing database",
     icon: Database,
+  },
+  {
+    title: "Workflow runs",
+    description: "Inspect durable tool execution, retries and stale results, and cancel queued work without touching conversation facts.",
+    href: "/admin/workflows",
+    label: "Open workflow runs",
+    icon: Activity,
   },
   {
     title: "AI models",

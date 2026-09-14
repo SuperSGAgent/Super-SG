@@ -30,6 +30,7 @@ DEFAULT_CAPABILITIES = {
 DEFAULT_POLICY = {
     "allowed_roles": ["intent", "rental_intake", "owner_intake"],
     "max_calls_per_turn": 1,
+    "max_tool_calls_per_turn": 4,
     "max_output_tokens": 800,
     "fallback_on": ["LLM.TIMEOUT", "LLM.RATE_LIMITED", "LLM.UPSTREAM_FAILED"],
     "data_egress_policy": "configured_endpoint",

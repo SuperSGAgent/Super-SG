@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     ACQUISITION_WORKER_ID: str = "local-acquisition-worker"
     ACQUISITION_LEASE_SECONDS: int = 60
     ACQUISITION_POLL_SECONDS: float = 2.0
+    WORKFLOW_WORKER_ID: str = "local-workflow-worker"
+    WORKFLOW_LEASE_SECONDS: int = 45
+    WORKFLOW_TIME_BUDGET_MS: int = 30_000
     CONVERSATIONAL_INTAKE_SOURCE_ID: str = ""
     LLM_PROVIDER: str = "openai_compatible"
     LLM_MODEL: str = "qwen-plus"

@@ -1,0 +1,86 @@
+from __future__ import annotations
+
+from api.domain.preferences import DateRange, PreferenceField, PreferenceState
+from api.domain.screening import CriterionKind, CriterionType, ScreeningCriterion
+from api.domain.search import ListingSearchRequest
+
+
+def search_request_for_preferences(state: PreferenceState) -> ListingSearchRequest:
+    criteria: list[ScreeningCriterion] = []
+    locations: list[str] = []
+    rental_mode: str | None = None
+    require_media = False
+
+    for item in state.values:
+        kind = (
+            CriterionKind.HARD
+            if item.strength.value == "hard"
+            else CriterionKind.SOFT
+        )
+        if item.field == PreferenceField.BUDGET_MAX_MONTHLY_SGD:
+            criteria.append(
+                ScreeningCriterion(
+                    criterion_id="preference:budget",
+                    kind=kind,
+                    type=CriterionType.MAX_MONTHLY_RENT_SGD,
+                    target=item.value,
+                )
+            )
+        elif item.field == PreferenceField.BEDROOMS_MINIMUM:
+            criteria.append(
+                ScreeningCriterion(
+                    criterion_id="preference:bedrooms",
+                    kind=kind,
+                    type=CriterionType.MIN_BEDROOMS,
+                    target=item.value,
+                )
+            )
+        elif item.field == PreferenceField.FURNISHING:
+            furnishing = str(item.value).strip().lower().replace(" ", "_")
+            aliases = {
+                "partial": "partially_furnished",
+                "partially": "partially_furnished",
+            }
+            canonical = aliases.get(furnishing, furnishing)
+            if canonical in {"furnished", "partially_furnished", "unfurnished"}:
+                criteria.append(
+                    ScreeningCriterion(
+                        criterion_id="preference:furnishing",
+                        kind=kind,
+                        type=CriterionType.ACCEPTED_FURNISHED_STATUSES,
+                        target=(canonical,),
+                    )
+                )
+        elif item.field == PreferenceField.MOVE_IN_DATE_RANGE:
+            window = DateRange.model_validate(item.value)
+            deadline = window.latest or window.earliest
+            if deadline:
+                criteria.append(
+                    ScreeningCriterion(
+                        criterion_id="preference:move_in",
+                        kind=kind,
+                        type=CriterionType.LATEST_AVAILABILITY_DATE,
+                        target=deadline,
+                    )
+                )
+        elif item.field in {
+            PreferenceField.LOCATION_AREA,
+            PreferenceField.DESTINATION_SCHOOL,
+            PreferenceField.DESTINATION_WORKPLACE,
+        }:
+            locations.append(str(item.value))
+        elif item.field == PreferenceField.RENTAL_MODE:
+            value = str(item.value)
+            if value in {"shared", "whole_unit"}:
+                rental_mode = value
+        elif item.field == PreferenceField.MEDIA_REQUIRED:
+            require_media = item.value is True
+
+    return ListingSearchRequest(
+        criteria=tuple(criteria),
+        locations=tuple(dict.fromkeys(locations)),
+        rental_mode=rental_mode,
+        require_media=require_media,
+        limit=50,
+        rule_set_version="spec-004-v1",
+    )

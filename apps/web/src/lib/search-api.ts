@@ -14,7 +14,7 @@ type BackendListing = {
   field_statuses: Record<string, "PRESENT" | "MISSING" | "AMBIGUOUS" | "INVALID">;
   screening: { overall_hard_outcome: "HARD_PASS" | "HARD_FAIL" | "UNKNOWN" | "NO_HARD_CRITERIA"; decisions: Array<{ criterion_id: string; kind: "HARD" | "SOFT"; type: string; status: "HARD_PASS" | "HARD_FAIL" | "SOFT_MATCH" | "SOFT_MISS" | "UNKNOWN" | "UNSUPPORTED"; explanation: string }> };
 };
-type BackendSearchResponse = { listings: BackendListing[] };
+export type BackendSearchResponse = { rule_set_version?: string; total?: number; listings: BackendListing[] };
 
 export type SearchSession = {
   profile: "student" | "professional" | "family" | "general";
@@ -102,6 +102,21 @@ function mockListingFor(listing: BackendListing): MockListing {
   };
 }
 
+export function searchSessionFromBackend(
+  payload: BackendSearchResponse,
+  constraints: RentalConstraint[],
+  profile: SearchSession["profile"],
+): SearchSession {
+  return {
+    profile,
+    constraints,
+    listings: payload.listings.map(mockListingFor),
+    evaluations: payload.listings.map(evaluationFor),
+    normalizedListings: payload.listings,
+    searchWasBroadened: false,
+  };
+}
+
 export async function runSearch(constraints: RentalConstraint[], profile: SearchSession["profile"] = "general"): Promise<SearchSession> {
   if (!API_TOKEN) throw new Error("API token is not configured. Set NEXT_PUBLIC_API_TOKEN for backend search.");
   const mappedCriteria = constraints.map((constraint, index) => ({ constraint, criterion: criterionFor(constraint, index) }));
@@ -138,7 +153,7 @@ export async function runSearch(constraints: RentalConstraint[], profile: Search
   };
 }
 
-export async function getRentalChatReply(message: string, taskId: string, clientMessageId: string, basePreferenceRevision: number): Promise<{ reply: string; model: string; profile: "student" | "professional" | "family" | "general"; ready: boolean; constraints: RentalConstraint[]; preferenceRevision: number; preferenceState: Record<string, unknown>; clientMessageId: string; replayed: boolean }> {
+export async function getRentalChatReply(message: string, taskId: string, clientMessageId: string, basePreferenceRevision: number): Promise<{ reply: string; model: string; profile: "student" | "professional" | "family" | "general"; ready: boolean; constraints: RentalConstraint[]; preferenceRevision: number; preferenceState: Record<string, unknown>; clientMessageId: string; replayed: boolean; workflowRunId: string | null; searchResult: BackendSearchResponse | null }> {
   if (!API_TOKEN) throw new Error("API token is not configured. Set NEXT_PUBLIC_API_TOKEN for the rental assistant.");
   const request = () => fetch(`${API_BASE_URL}/api/v1/rental-chat`, {
       method: "POST",
@@ -149,9 +164,9 @@ export async function getRentalChatReply(message: string, taskId: string, client
   try { response = await request(); }
   catch { response = await request(); }
   if (!response.ok) throw new Error(`Rental assistant unavailable (${response.status}).`);
-  const payload = await response.json() as { reply?: string; model?: string; profile?: "student" | "professional" | "family" | "general"; ready?: boolean; constraints?: RentalConstraint[]; preference_revision?: number; preference_state?: Record<string, unknown>; client_message_id?: string; replayed?: boolean };
+  const payload = await response.json() as { reply?: string; model?: string; profile?: "student" | "professional" | "family" | "general"; ready?: boolean; constraints?: RentalConstraint[]; preference_revision?: number; preference_state?: Record<string, unknown>; client_message_id?: string; replayed?: boolean; workflow_run_id?: string | null; search_result?: BackendSearchResponse | null };
   if (!payload.reply || !payload.model || !payload.profile || !Array.isArray(payload.constraints) || typeof payload.ready !== "boolean" || typeof payload.preference_revision !== "number" || !payload.preference_state || !payload.client_message_id) throw new Error("Rental assistant returned an invalid response.");
-  return { reply: payload.reply, model: payload.model, profile: payload.profile, ready: payload.ready, constraints: payload.constraints, preferenceRevision: payload.preference_revision, preferenceState: payload.preference_state, clientMessageId: payload.client_message_id, replayed: payload.replayed === true };
+  return { reply: payload.reply, model: payload.model, profile: payload.profile, ready: payload.ready, constraints: payload.constraints, preferenceRevision: payload.preference_revision, preferenceState: payload.preference_state, clientMessageId: payload.client_message_id, replayed: payload.replayed === true, workflowRunId: payload.workflow_run_id ?? null, searchResult: payload.search_result ?? null };
 }
 
 export async function getOneShotRentalFilter(message: string): Promise<{ model: string; profile: "student" | "professional" | "family" | "general"; constraints: RentalConstraint[] }> {

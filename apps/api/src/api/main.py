@@ -18,6 +18,8 @@ from api.routes.rental_chat import router as rental_chat_router
 from api.routes.shortlist import router as shortlist_router
 from api.routes.speech import router as speech_router
 from api.routes.user_tasks import router as user_tasks_router
+from api.routes.workflows import admin_router as admin_workflow_router
+from api.routes.workflows import router as workflow_router
 
 
 def parse_frontend_origins(value: str) -> list[str]:
@@ -46,6 +48,8 @@ app.include_router(speech_router)
 app.include_router(user_tasks_router)
 app.include_router(acquisition_router)
 app.include_router(admin_llm_router)
+app.include_router(workflow_router)
+app.include_router(admin_workflow_router)
 Path(settings.MEDIA_ROOT).mkdir(parents=True, exist_ok=True)
 app.mount("/media", StaticFiles(directory=settings.MEDIA_ROOT), name="media")
 

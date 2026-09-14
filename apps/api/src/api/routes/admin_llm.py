@@ -234,6 +234,7 @@ class PolicyProfileInput(BaseModel):
         min_length=1
     )
     max_calls_per_turn: int = Field(default=1, ge=1, le=4)
+    max_tool_calls_per_turn: int = Field(default=4, ge=1, le=16)
     max_output_tokens: int = Field(default=800, ge=100, le=4000)
     fallback_on: list[
         Literal["LLM.TIMEOUT", "LLM.RATE_LIMITED", "LLM.UPSTREAM_FAILED"]

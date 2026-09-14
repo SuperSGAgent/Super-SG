@@ -149,6 +149,11 @@ def test_worker_waits_and_keeps_polling_when_queue_is_empty(monkeypatch) -> None
     events: list[object] = []
 
     monkeypatch.setattr(worker.settings, "ACQUISITION_POLL_SECONDS", 0.25)
+    monkeypatch.setattr(
+        worker,
+        "run_workflow_once",
+        lambda: events.append("workflow.poll") or False,
+    )
     monkeypatch.setattr(worker, "run_once", lambda: events.append("poll") or False)
 
     def stop_after_wait(seconds: float) -> None:
@@ -158,7 +163,7 @@ def test_worker_waits_and_keeps_polling_when_queue_is_empty(monkeypatch) -> None
     monkeypatch.setattr(worker.time, "sleep", stop_after_wait)
     with pytest.raises(RuntimeError, match="stop test loop"):
         worker.run()
-    assert events == ["poll", 0.25]
+    assert events == ["workflow.poll", "poll", 0.25]
 
 
 class _Rows:

@@ -75,6 +75,11 @@ def _permissions(claims: dict[str, Any]) -> set[str]:
     return set()
 
 
+def permissions_for(principal: AuthenticatedPrincipal) -> set[str]:
+    """Return the authenticated capability set for service-layer authorization."""
+    return _permissions(principal.claims)
+
+
 def authorize_listing_intake(
     principal: Annotated[AuthenticatedPrincipal, Depends(verify_access_token)],
 ) -> AuthenticatedPrincipal:
