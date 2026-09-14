@@ -47,6 +47,10 @@ class Settings(BaseSettings):
     SPEECH_MODEL: str = "qwen3-asr-flash"
     SPEECH_TIMEOUT_SECONDS: int = 30
     SPEECH_MAX_BYTES: int = 10 * 1024 * 1024
+    ONEMAP_ROUTE_TOKEN: str = ""
+    ONEMAP_ROUTE_TIMEOUT_SECONDS: float = 8.0
+    ROUTE_CACHE_TTL_SECONDS: int = 900
+    ROUTE_WORKER_ID: str = "route-worker-local"
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

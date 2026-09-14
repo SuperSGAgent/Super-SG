@@ -235,7 +235,9 @@ class RentalWorkflowService:
             run.completed_at = datetime.now(UTC)
             run.lease_owner = None
             run.lease_expires_at = None
-        self.append_event(run, "phase.changed", {"phase": target.value, "reason": reason})
+        self.append_event(
+            run, "phase.changed", {"phase": target.value, "reason": reason}
+        )
 
     def record_model_result(
         self,
@@ -338,9 +340,11 @@ class RentalWorkflowService:
             return
         if tool_run.status != ToolRunStatus.RUNNING.value:
             raise WorkflowConflictError(f"tool run is {tool_run.status}")
-        if tool_run.started_at and (
-            datetime.now(UTC) - tool_run.started_at
-        ).total_seconds() * 1000 > tool_run.timeout_ms:
+        if (
+            tool_run.started_at
+            and (datetime.now(UTC) - tool_run.started_at).total_seconds() * 1000
+            > tool_run.timeout_ms
+        ):
             raise WorkflowBudgetError(f"tool {tool_run.tool_name} timed out")
         tool_run.status = ToolRunStatus.SUCCEEDED.value
         tool_run.result = result
@@ -375,27 +379,34 @@ class RentalWorkflowService:
         self.transition(run, WorkflowPhase.FAILED, reason=code[:160])
 
     def claim_async_tool(
-        self, *, worker_id: str, lease_seconds: int
+        self,
+        *,
+        worker_id: str,
+        lease_seconds: int,
+        tool_names: set[str] | None = None,
     ) -> RentalWorkflowToolRun | None:
         now = datetime.now(UTC)
+        statement = select(RentalWorkflowToolRun).where(
+            RentalWorkflowToolRun.execution_mode == "async",
+            RentalWorkflowToolRun.status.in_(
+                [
+                    ToolRunStatus.QUEUED.value,
+                    ToolRunStatus.RETRYABLE.value,
+                    ToolRunStatus.RUNNING.value,
+                ]
+            ),
+            RentalWorkflowToolRun.available_at <= now,
+            or_(
+                RentalWorkflowToolRun.lease_expires_at.is_(None),
+                RentalWorkflowToolRun.lease_expires_at < now,
+            ),
+        )
+        if tool_names is not None:
+            statement = statement.where(RentalWorkflowToolRun.tool_name.in_(tool_names))
         tool_run = self.session.scalar(
-            select(RentalWorkflowToolRun)
-            .where(
-                RentalWorkflowToolRun.execution_mode == "async",
-                RentalWorkflowToolRun.status.in_(
-                    [
-                        ToolRunStatus.QUEUED.value,
-                        ToolRunStatus.RETRYABLE.value,
-                        ToolRunStatus.RUNNING.value,
-                    ]
-                ),
-                RentalWorkflowToolRun.available_at <= now,
-                or_(
-                    RentalWorkflowToolRun.lease_expires_at.is_(None),
-                    RentalWorkflowToolRun.lease_expires_at < now,
-                ),
+            statement.order_by(
+                RentalWorkflowToolRun.available_at, RentalWorkflowToolRun.created_at
             )
-            .order_by(RentalWorkflowToolRun.available_at, RentalWorkflowToolRun.created_at)
             .with_for_update(skip_locked=True)
             .limit(1)
         )
@@ -427,7 +438,10 @@ class RentalWorkflowService:
         result: dict[str, Any],
     ) -> ToolRunStatus:
         tool_run = self._locked_tool(tool_run_id)
-        if tool_run.status != ToolRunStatus.RUNNING.value or tool_run.lease_owner != worker_id:
+        if (
+            tool_run.status != ToolRunStatus.RUNNING.value
+            or tool_run.lease_owner != worker_id
+        ):
             raise WorkflowConflictError("tool lease is not owned by worker")
         run = self.run_by_id(tool_run.run_id, lock=True)
         task = self.session.scalar(
@@ -481,7 +495,10 @@ class RentalWorkflowService:
         retryable: bool,
     ) -> ToolRunStatus:
         tool_run = self._locked_tool(tool_run_id)
-        if tool_run.status != ToolRunStatus.RUNNING.value or tool_run.lease_owner != worker_id:
+        if (
+            tool_run.status != ToolRunStatus.RUNNING.value
+            or tool_run.lease_owner != worker_id
+        ):
             raise WorkflowConflictError("tool lease is not owned by worker")
         run = self.run_by_id(tool_run.run_id, lock=True)
         can_retry = retryable and tool_run.attempt_count < tool_run.max_attempts
@@ -494,7 +511,7 @@ class RentalWorkflowService:
         tool_run.lease_expires_at = None
         if can_retry:
             tool_run.available_at = datetime.now(UTC) + timedelta(
-                seconds=min(2 ** tool_run.attempt_count, 30)
+                seconds=min(2**tool_run.attempt_count, 30)
             )
         else:
             tool_run.completed_at = datetime.now(UTC)
@@ -525,7 +542,11 @@ class RentalWorkflowService:
         self.append_event(
             run,
             "tool.cancel_requested",
-            {"tool_run_id": str(tool_run.id), "tool": tool_run.tool_name, "actor": actor},
+            {
+                "tool_run_id": str(tool_run.id),
+                "tool": tool_run.tool_name,
+                "actor": actor,
+            },
         )
         return tool_run
 

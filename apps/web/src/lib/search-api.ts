@@ -22,6 +22,8 @@ type BackendListing = {
 export type BackendSearchResponse = { rule_set_version?: string; total?: number; listings: BackendListing[]; next_cursor?: string | null; unavailable_dimensions?: string[] };
 
 export type SearchSession = {
+  taskId?: string;
+  preferenceRevision?: number;
   profile: "student" | "professional" | "family" | "general";
   constraints: RentalConstraint[];
   listings: MockListing[];
@@ -125,8 +127,10 @@ export function searchSessionFromBackend(
   payload: BackendSearchResponse,
   constraints: RentalConstraint[],
   profile: SearchSession["profile"],
+  authority?: Pick<SearchSession, "taskId" | "preferenceRevision">,
 ): SearchSession {
   return {
+    ...authority,
     profile,
     constraints,
     listings: payload.listings.map(mockListingFor),

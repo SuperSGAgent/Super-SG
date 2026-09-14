@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from api.acquisition.routes import router as acquisition_router
 from api.config import settings
 from api.routes.admin_llm import router as admin_llm_router
+from api.routes.commutes import router as commute_router
 from api.routes.enrichment import router as enrichment_router
 from api.routes.listing_conversation import router as listing_conversation_router
 from api.routes.listing_intake import router as listing_intake_router
@@ -52,6 +53,7 @@ app.include_router(admin_llm_router)
 app.include_router(workflow_router)
 app.include_router(admin_workflow_router)
 app.include_router(enrichment_router)
+app.include_router(commute_router)
 Path(settings.MEDIA_ROOT).mkdir(parents=True, exist_ok=True)
 app.mount("/media", StaticFiles(directory=settings.MEDIA_ROOT), name="media")
 

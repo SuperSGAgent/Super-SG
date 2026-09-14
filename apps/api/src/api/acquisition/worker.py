@@ -68,7 +68,9 @@ def run() -> None:
     """Continuously consume queued jobs; process supervision may restart this loop."""
     poll_seconds = max(settings.ACQUISITION_POLL_SECONDS, 0.1)
     while True:
-        workflow_worked = run_workflow_once()
+        workflow_worked = run_workflow_once(
+            tool_names={"preferences.snapshot", "listings.enrich_amenities"}
+        )
         acquisition_worked = run_once()
         if not workflow_worked and not acquisition_worked:
             time.sleep(poll_seconds)

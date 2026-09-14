@@ -76,7 +76,12 @@ def _task(session: Session, *, user_id: str = USER_ID, revision: int = 0) -> Use
         title="Workflow test",
         state={},
         revision=1,
-        preference_state={"revision": revision, "profile": "general", "values": [], "pending_clarifications": []},
+        preference_state={
+            "revision": revision,
+            "profile": "general",
+            "values": [],
+            "pending_clarifications": [],
+        },
         preference_revision=revision,
         conversation_turn_sequence=0,
     )
@@ -93,18 +98,22 @@ def _start(
     lease_owner: str = "api-a",
     max_calls: int = 2,
 ):
-    return RentalWorkflowService(session).start(
-        user_id=USER_ID,
-        task_id=task_id,
-        client_message_id=message_id,
-        request_hash=(message_id.encode().hex() + "0" * 64)[:64],
-        expected_preference_revision=0,
-        release_id=None,
-        max_tool_calls=max_calls,
-        time_budget_ms=30_000,
-        lease_owner=lease_owner,
-        lease_seconds=30,
-    ).run
+    return (
+        RentalWorkflowService(session)
+        .start(
+            user_id=USER_ID,
+            task_id=task_id,
+            client_message_id=message_id,
+            request_hash=(message_id.encode().hex() + "0" * 64)[:64],
+            expected_preference_revision=0,
+            release_id=None,
+            max_tool_calls=max_calls,
+            time_budget_ms=30_000,
+            lease_owner=lease_owner,
+            lease_seconds=30,
+        )
+        .run
+    )
 
 
 def test_phase_machine_rejects_invalid_transition(postgres_engine: Engine) -> None:
@@ -307,6 +316,41 @@ def test_async_result_is_stale_after_preference_revision_changes(
         assert stored.result_preference_revision == 1
 
 
+def test_async_claim_can_isolate_route_queue(postgres_engine: Engine) -> None:
+    with Session(postgres_engine) as session, session.begin():
+        task = _task(session)
+        run = _start(session, task.id, message_id="isolated-queue")
+        service = RentalWorkflowService(session)
+        service.transition(run, WorkflowPhase.VALIDATING, reason="test")
+        service.transition(run, WorkflowPhase.QUERYING, reason="test")
+        queued = service.authorize_tool(
+            run,
+            tool_name="preferences.snapshot",
+            proposal_id="snapshot",
+            parameters={},
+            permissions={"listing:search"},
+            expected_preference_revision=0,
+        )
+        queued_id = queued.id
+
+    with Session(postgres_engine) as session, session.begin():
+        service = RentalWorkflowService(session)
+        assert (
+            service.claim_async_tool(
+                worker_id="route-worker",
+                lease_seconds=30,
+                tool_names={"routes.calculate_commutes"},
+            )
+            is None
+        )
+        claimed = service.claim_async_tool(
+            worker_id="general-worker",
+            lease_seconds=30,
+            tool_names={"preferences.snapshot"},
+        )
+        assert claimed is not None and claimed.id == queued_id
+
+
 def test_expired_tool_lease_is_reclaimed_and_admin_cancel_prevents_claim(
     postgres_engine: Engine,
 ) -> None:
@@ -352,9 +396,12 @@ def test_expired_tool_lease_is_reclaimed_and_admin_cancel_prevents_claim(
         service.cancel_tool(queued_id, actor="admin-user")
 
     with Session(postgres_engine) as session, session.begin():
-        assert RentalWorkflowService(session).claim_async_tool(
-            worker_id="another-worker", lease_seconds=30
-        ) is None
+        assert (
+            RentalWorkflowService(session).claim_async_tool(
+                worker_id="another-worker", lease_seconds=30
+            )
+            is None
+        )
         stored = session.get(RentalWorkflowToolRun, queued_id)
         assert stored is not None and stored.status == ToolRunStatus.CANCELLED.value
 
@@ -408,9 +455,7 @@ def test_owner_event_replay_and_sse_resume(postgres_engine: Engine) -> None:
         bind=postgres_engine, expire_on_commit=False
     )
     try:
-        headers = {
-            "Authorization": f"Bearer {_token(USER_ID, ['listing:search'])}"
-        }
+        headers = {"Authorization": f"Bearer {_token(USER_ID, ['listing:search'])}"}
         client = TestClient(app)
         events = client.get(
             f"/api/v1/rental-workflows/{run_id}/events?after=1", headers=headers
@@ -478,9 +523,7 @@ def test_admin_cancel_endpoint_requires_permission(postgres_engine: Engine) -> N
         client = TestClient(app)
         forbidden = client.post(
             f"/api/v1/admin/rental-workflows/tool-runs/{tool_run_id}/cancel",
-            headers={
-                "Authorization": f"Bearer {_token(USER_ID, ['listing:search'])}"
-            },
+            headers={"Authorization": f"Bearer {_token(USER_ID, ['listing:search'])}"},
         )
         assert forbidden.status_code == 403
         cancelled = client.post(

@@ -7,6 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from api.commute.domain import CommuteBatchRequest
 from api.domain.search import ListingSearchRequest
 
 
@@ -160,6 +161,12 @@ class ListingAmenityEnrichmentToolInput(BaseModel):
     radius_m: int = Field(default=1000, ge=100, le=5000)
 
 
+class CommuteBatchToolInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    request: CommuteBatchRequest
+
+
 @dataclass(frozen=True)
 class ToolDefinition:
     name: str
@@ -213,6 +220,16 @@ TOOL_REGISTRY: dict[str, ToolDefinition] = {
         execution_mode="async",
         parameters_model=ListingAmenityEnrichmentToolInput,
         timeout_ms=15_000,
+        max_attempts=3,
+    ),
+    "routes.calculate_commutes": ToolDefinition(
+        name="routes.calculate_commutes",
+        version="1",
+        allowed_phases=frozenset({WorkflowPhase.ENRICHING}),
+        required_permission="listing:search",
+        execution_mode="async",
+        parameters_model=CommuteBatchToolInput,
+        timeout_ms=45_000,
         max_attempts=3,
     ),
 }
