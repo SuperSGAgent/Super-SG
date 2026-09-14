@@ -362,6 +362,86 @@ class ListingSearchDocument(Base):
     projection_version: Mapped[str] = mapped_column(Text, nullable=False)
 
 
+class GeoProviderSnapshot(TimestampMixin, Base):
+    __tablename__ = "geo_provider_snapshots"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    provider: Mapped[str] = mapped_column(Text, nullable=False)
+    dataset_key: Mapped[str] = mapped_column(Text, nullable=False)
+    snapshot_version: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+    coverage: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    terms: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    checksum: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    source_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    error_code: Mapped[str | None] = mapped_column(Text)
+
+
+class PlaceProviderRecord(TimestampMixin, Base):
+    __tablename__ = "place_provider_records"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    snapshot_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("geo_provider_snapshots.id", ondelete="RESTRICT"), nullable=False)
+    provider: Mapped[str] = mapped_column(Text, nullable=False)
+    dataset_key: Mapped[str] = mapped_column(Text, nullable=False)
+    provider_place_id: Mapped[str] = mapped_column(Text, nullable=False)
+    canonical_key: Mapped[str] = mapped_column(Text, nullable=False)
+    category: Mapped[str] = mapped_column(Text, nullable=False)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    latitude: Mapped[Decimal] = mapped_column(Numeric(9, 6), nullable=False)
+    longitude: Mapped[Decimal] = mapped_column(Numeric(9, 6), nullable=False)
+    source_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    raw_attributes: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+
+
+class PropertyGeoFact(Base):
+    __tablename__ = "property_geo_facts"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    property_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("properties.id", ondelete="CASCADE"), nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    is_current: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    query_text: Mapped[str] = mapped_column(Text, nullable=False)
+    standardized_address: Mapped[str | None] = mapped_column(Text)
+    postal_code: Mapped[str | None] = mapped_column(Text)
+    latitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    longitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    precision: Mapped[str] = mapped_column(Text, nullable=False)
+    provider: Mapped[str] = mapped_column(Text, nullable=False)
+    provider_version: Mapped[str] = mapped_column(Text, nullable=False)
+    confidence: Mapped[Decimal | None] = mapped_column(Numeric(5, 4))
+    ambiguous: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    candidates: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    source_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    resolved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    manual_actor: Mapped[str | None] = mapped_column(Text)
+    manual_reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class ListingAmenitySummary(TimestampMixin, Base):
+    __tablename__ = "listing_amenity_summaries"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    listing_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("listings.id", ondelete="CASCADE"), nullable=False, unique=True)
+    property_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("properties.id", ondelete="CASCADE"), nullable=False)
+    geo_fact_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("property_geo_facts.id", ondelete="RESTRICT"), nullable=False)
+    geo_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    place_snapshot_versions: Mapped[dict[str, str]] = mapped_column(JSONB, nullable=False)
+    radius_m: Mapped[int] = mapped_column(Integer, nullable=False)
+    counts: Mapped[dict[str, int]] = mapped_column(JSONB, nullable=False)
+    nearest: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    covered_categories: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    unknown_categories: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    coverage_status: Mapped[str] = mapped_column(Text, nullable=False)
+    straight_line_method: Mapped[str] = mapped_column(Text, nullable=False)
+    walking_distance_status: Mapped[str] = mapped_column(Text, nullable=False)
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    stale: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    failure_code: Mapped[str | None] = mapped_column(Text)
+
+
 class Shortlist(TimestampMixin, Base):
     __tablename__ = "shortlists"
     __table_args__ = (

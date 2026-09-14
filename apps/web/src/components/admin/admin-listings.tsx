@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ExternalLink, ImageIcon, Pencil, RefreshCw, Save, Trash2, X } from "lucide-react";
+import { ExternalLink, ImageIcon, MapPin, Pencil, RefreshCw, Save, Trash2, X } from "lucide-react";
 import { AcquisitionDrafts } from "@/components/admin/acquisition/acquisition-drafts";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { deleteCoreListing, listCoreListings, listListingAdminAudit, listListingSources, updateCoreListing, type CoreListing, type CoreListingUpdateInput, type ListingAdminAudit, type ListingSourceSummary } from "@/lib/acquisition-api";
+import { correctProperty, getListingEnrichment, recomputeAmenities, resolveProperty, type ListingEnrichment } from "@/lib/enrichment-api";
 
 type PublicationFilter = "all" | CoreListing["publicationStatus"];
 type DatabaseView = "inventory" | "drafts" | "activity";
@@ -196,10 +197,45 @@ function ListingRecordDialog({ listing, onClose, onChanged }: { listing: CoreLis
           <label className="text-sm font-medium sm:col-span-2">Description<textarea value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} rows={7} className="mt-1 w-full rounded-lg border bg-background px-3 py-2 font-normal" /></label>
           <label className="text-sm font-medium sm:col-span-2">Reason for change<input value={form.reason} onChange={(event) => setForm({ ...form, reason: event.target.value })} placeholder="Required for the audit log" className="mt-1 w-full rounded-lg border bg-background px-3 py-2 font-normal" /></label>
         </div><Button disabled={saving || form.reason.trim().length < 3} onClick={() => void save()}><Save className="size-4" />Save new version</Button></div>}
+        <EnrichmentPanel listing={listing} />
         <div className="space-y-3 rounded-xl border border-destructive/30 p-4"><div><h3 className="font-semibold text-destructive">Permanent database deletion</h3><p className="mt-1 text-xs text-muted-foreground">Removes the canonical listing, observations, media metadata, and shortlist links. Raw acquisition evidence and stored objects remain for audit.</p></div><label className="block text-sm font-medium">Reason<input value={deleteReason} onChange={(event) => setDeleteReason(event.target.value)} className="mt-1 w-full rounded-lg border bg-background px-3 py-2 font-normal" /></label><label className="block text-sm font-medium">Type the listing ID to confirm<input value={deleteConfirmation} onChange={(event) => setDeleteConfirmation(event.target.value)} placeholder={listing.id} className="mt-1 w-full rounded-lg border bg-background px-3 py-2 font-mono text-xs font-normal" /></label><Button variant="destructive" disabled={saving || deleteReason.trim().length < 3 || deleteConfirmation !== listing.id} onClick={() => void remove()}><Trash2 className="size-4" />Delete permanently</Button></div>
         {listing.sourceUrl && <a href={listing.sourceUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 break-all text-sm font-medium text-primary hover:underline">Open original source<ExternalLink className="size-4 shrink-0" aria-hidden="true" /></a>}
       </div>
     </div>
+  </div>;
+}
+
+function EnrichmentPanel({ listing }: { listing: CoreListing }) {
+  const [data, setData] = useState<ListingEnrichment | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [manual, setManual] = useState({ address: listing.address ?? "", postalCode: listing.postalCode ?? "", latitude: listing.latitude?.toString() ?? "", longitude: listing.longitude?.toString() ?? "", reason: "" });
+  const reload = useCallback(async () => {
+    try { setData(await getListingEnrichment(listing.id)); setError(null); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Enrichment could not be loaded."); }
+  }, [listing.id]);
+  useEffect(() => { const timer = window.setTimeout(() => void reload(), 0); return () => window.clearTimeout(timer); }, [reload]);
+  const perform = async (action: () => Promise<unknown>) => {
+    setBusy(true); setError(null);
+    try { await action(); await reload(); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Enrichment action failed."); }
+    finally { setBusy(false); }
+  };
+  const geo = data?.geoFact;
+  const amenities = data?.amenities;
+  return <div className="space-y-4 rounded-xl border p-4" aria-label="Address and amenity enrichment">
+    <div><h3 className="flex items-center gap-2 font-semibold"><MapPin className="size-4" />Address & amenities</h3><p className="mt-1 text-xs text-muted-foreground">Coordinates require a unique official match or an audited manual correction. Distances below are straight-line; walking distance is calculated separately.</p></div>
+    {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
+    <dl className="grid gap-2 text-sm sm:grid-cols-[auto_1fr]">
+      <dt className="font-medium">Geo status</dt><dd>{geo ? `${geo.precision}${geo.ambiguous ? " · ambiguous" : ""} · revision ${geo.revision}` : "Not resolved"}</dd>
+      <dt className="font-medium">Coordinates</dt><dd>{geo?.latitude != null ? `${geo.latitude.toFixed(6)}, ${geo.longitude?.toFixed(6)}` : "Unknown"}</dd>
+      <dt className="font-medium">Amenity coverage</dt><dd>{amenities?.coverageStatus ?? "Not calculated"}{amenities?.stale ? " · stale" : ""}</dd>
+      <dt className="font-medium">Unknown categories</dt><dd>{amenities ? (amenities.unknownCategories.join(", ") || "None") : "Not evaluated"}</dd>
+    </dl>
+    {amenities && <div className="grid gap-2 sm:grid-cols-2">{Object.entries(amenities.counts).map(([category, count]) => <div key={category} className="rounded-lg bg-muted p-3 text-sm"><p className="font-medium">{category.replaceAll("_", " ")} · {count}</p><p className="mt-1 text-xs text-muted-foreground">{amenities.nearest[category] ? `Nearest: ${amenities.nearest[category]?.name} · ${amenities.nearest[category]?.distanceM} m straight-line` : "No covered place within radius"}</p></div>)}</div>}
+    <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy || !listing.propertyId} onClick={() => void perform(() => resolveProperty(listing.propertyId!))}>Resolve with OneMap</Button><Button variant="outline" disabled={busy || geo?.latitude == null || geo?.longitude == null || geo.ambiguous} onClick={() => void perform(() => recomputeAmenities(listing.id))}>Recompute amenities</Button></div>
+    {geo?.ambiguous && <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm"><p className="font-medium">Multiple candidates — administrator confirmation required</p><ul className="mt-2 space-y-1 text-xs text-muted-foreground">{geo.candidates.map((candidate) => <li key={`${candidate.address}-${candidate.postalCode}`}>{candidate.address}{candidate.postalCode ? ` · ${candidate.postalCode}` : ""}</li>)}</ul></div>}
+    <div className="grid gap-3 rounded-lg bg-muted/40 p-3 sm:grid-cols-2"><EditField label="Corrected address" value={manual.address} onChange={(value) => setManual({ ...manual, address: value })} wide /><EditField label="Postal code" value={manual.postalCode} onChange={(value) => setManual({ ...manual, postalCode: value })} /><EditField label="Latitude" value={manual.latitude} onChange={(value) => setManual({ ...manual, latitude: value })} type="number" /><EditField label="Longitude" value={manual.longitude} onChange={(value) => setManual({ ...manual, longitude: value })} type="number" /><EditField label="Correction reason" value={manual.reason} onChange={(value) => setManual({ ...manual, reason: value })} wide /><Button className="sm:col-span-2" disabled={busy || !listing.propertyId || manual.reason.trim().length < 8 || !Number.isFinite(Number(manual.latitude)) || !Number.isFinite(Number(manual.longitude))} onClick={() => void perform(() => correctProperty(listing.propertyId!, { standardizedAddress: manual.address, postalCode: manual.postalCode, latitude: Number(manual.latitude), longitude: Number(manual.longitude), reason: manual.reason }))}>Save geo correction</Button></div>
   </div>;
 }
 

@@ -3,8 +3,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Literal
+from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from api.domain.search import ListingSearchRequest
 
@@ -152,6 +153,13 @@ class ListingSearchToolInput(BaseModel):
     request: ListingSearchRequest
 
 
+class ListingAmenityEnrichmentToolInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    listing_id: UUID
+    radius_m: int = Field(default=1000, ge=100, le=5000)
+
+
 @dataclass(frozen=True)
 class ToolDefinition:
     name: str
@@ -196,6 +204,16 @@ TOOL_REGISTRY: dict[str, ToolDefinition] = {
         parameters_model=ListingSearchToolInput,
         timeout_ms=5_000,
         max_attempts=1,
+    ),
+    "listings.enrich_amenities": ToolDefinition(
+        name="listings.enrich_amenities",
+        version="1",
+        allowed_phases=frozenset({WorkflowPhase.ENRICHING}),
+        required_permission="listing:search",
+        execution_mode="async",
+        parameters_model=ListingAmenityEnrichmentToolInput,
+        timeout_ms=15_000,
+        max_attempts=3,
     ),
 }
 

@@ -26,6 +26,7 @@ export interface BulkPublishResult { id: string; publicationStatus?: "published"
 export interface CoreListingMedia { id: string; sourceUrl?: string | null; bucket: string; objectPath: string; mimeType: string; byteSize: number; position: number; previewUrl?: string | null }
 export interface CoreListing {
   id: string;
+  propertyId?: string | null;
   sourceId: string;
   externalListingId?: string | null;
   sourceUrl?: string | null;
@@ -39,6 +40,8 @@ export interface CoreListing {
   propertyName?: string | null;
   address?: string | null;
   postalCode?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
   propertyType?: "condominium" | "apartment" | "hdb_block" | "landed" | "other" | null;
   unitNumber?: string | null;
   floor?: string | null;
