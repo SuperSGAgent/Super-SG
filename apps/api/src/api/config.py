@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     LLM_MODEL: str = "qwen-plus"
     LLM_API_BASE_URL: str = ""
     LLM_API_KEY_ENV: str = "OPENAI_API_KEY"
+    LLM_ALLOWED_HOSTS: str = (
+        "api.openai.com,api.x.ai,dashscope.aliyuncs.com,dashscope-intl.aliyuncs.com"
+    )
     DASHSCOPE_API_KEY: str = ""
     LLM_TIMEOUT_SECONDS: float = 20.0
     LLM_MAX_OUTPUT_TOKENS: int = 800

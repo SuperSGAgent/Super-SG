@@ -34,6 +34,25 @@ def test_local_openai_compatible_profile_can_omit_key() -> None:
     assert profile.api_key_env is None
 
 
+def test_profile_endpoint_and_local_egress_are_bounded() -> None:
+    with pytest.raises(ValidationError):
+        LLMProfileInput(
+            name="Unapproved endpoint",
+            provider_type="openai_compatible",
+            base_url="https://unapproved.example/v1",
+            model="model",
+        )
+    with pytest.raises(ValidationError):
+        LLMProfileInput(
+            name="Not local",
+            provider_type="openai",
+            base_url="https://api.openai.com/v1",
+            model="gpt-5",
+            api_key_env="OPENAI_API_KEY",
+            data_egress_policy="local_only",
+        )
+
+
 def test_environment_default_remains_fallback_without_active_profile(monkeypatch) -> None:
     class Session:
         def __enter__(self):

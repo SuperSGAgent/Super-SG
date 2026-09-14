@@ -21,6 +21,10 @@ def test_distinct_domain_and_runtime_configuration_tables_exist() -> None:
         "listing_media",
         "shortlists",
         "llm_provider_configs",
+        "llm_behavior_profiles",
+        "llm_policy_profiles",
+        "agent_releases",
+        "agent_release_audit",
         "user_tasks",
     }
 
@@ -74,7 +78,12 @@ def test_observation_ordering_matches_frozen_contract() -> None:
         str(expression).removeprefix("listing_observations.")
         for expression in index.expressions
     ]
-    assert expressions == ["listing_id", "observed_at DESC", "created_at DESC", "id DESC"]
+    assert expressions == [
+        "listing_id",
+        "observed_at DESC",
+        "created_at DESC",
+        "id DESC",
+    ]
 
 
 def test_shortlist_revision_chains_from_normalization() -> None:

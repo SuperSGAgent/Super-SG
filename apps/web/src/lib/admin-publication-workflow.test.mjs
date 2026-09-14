@@ -59,12 +59,17 @@ test("administrators can switch server-side LLM profiles without browser secrets
   const page = read("../app/admin/models/page.tsx");
   const models = read("../components/admin/admin-models.tsx");
   const profiles = read("../components/admin/acquisition/admin-llm-profiles.tsx");
+  const releases = read("../components/admin/agent-release-control.tsx");
   const api = read("admin-llm-api.ts");
   assert.match(page, /AdminModels/);
   assert.match(models, /AdminLLMProfiles/);
   assert.match(profiles, /OpenAI, Grok, compatible APIs, or a local model/);
   assert.match(api, /api_key_env/);
   assert.doesNotMatch(api, /api_key:/);
+  assert.match(models, /AgentReleaseControl/);
+  assert.match(releases, /Publish immutable release/);
+  assert.match(releases, /existing tasks keep their assigned release/);
+  assert.match(api, /\/releases/);
 });
 
 test("core listing database unifies inventory and draft publication", () => {

@@ -138,12 +138,12 @@ export async function runSearch(constraints: RentalConstraint[], profile: Search
   };
 }
 
-export async function getRentalChatReply(messages: Array<{ role: "user" | "assistant"; content: string }>, currentConstraints: RentalConstraint[] = []): Promise<{ reply: string; model: string; profile: "student" | "professional" | "family" | "general"; ready: boolean; constraints: RentalConstraint[] }> {
+export async function getRentalChatReply(messages: Array<{ role: "user" | "assistant"; content: string }>, currentConstraints: RentalConstraint[] = [], taskId?: string | null): Promise<{ reply: string; model: string; profile: "student" | "professional" | "family" | "general"; ready: boolean; constraints: RentalConstraint[] }> {
   if (!API_TOKEN) throw new Error("API token is not configured. Set NEXT_PUBLIC_API_TOKEN for the rental assistant.");
   const response = await fetch(`${API_BASE_URL}/api/v1/rental-chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${API_TOKEN}` },
-    body: JSON.stringify({ messages, current_constraints: currentConstraints }),
+    body: JSON.stringify({ messages, current_constraints: currentConstraints, task_id: taskId ?? null }),
   });
   if (!response.ok) throw new Error(`Rental assistant unavailable (${response.status}).`);
   const payload = await response.json() as { reply?: string; model?: string; profile?: "student" | "professional" | "family" | "general"; ready?: boolean; constraints?: RentalConstraint[] };

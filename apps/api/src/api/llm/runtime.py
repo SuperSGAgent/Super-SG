@@ -1,0 +1,140 @@
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any
+
+from pydantic import BaseModel
+
+from api.config import settings
+from api.llm.contracts import GenerationResult, LLMRuntimeError
+from api.llm.openai_compatible import OpenAICompatibleAdapter
+from api.llm.releases import ResolvedAgentRelease
+
+
+@dataclass(frozen=True)
+class StructuredRuntimeResult:
+    value: BaseModel
+    generation: GenerationResult
+    fallback_used: bool
+
+
+@dataclass(frozen=True)
+class TextRuntimeResult:
+    generation: GenerationResult
+    fallback_used: bool
+
+
+class AgentRuntime:
+    def __init__(self, release: ResolvedAgentRelease):
+        self.release = release
+        self.adapter = OpenAICompatibleAdapter()
+
+    def generate_structured(
+        self,
+        *,
+        role: str,
+        messages: list[dict[str, Any]],
+        response_model: type[BaseModel],
+        schema_name: str,
+        temperature: float = 0,
+        max_output_tokens: int | None = None,
+    ) -> StructuredRuntimeResult:
+        self._authorize_role(role)
+        limit = self._output_limit(max_output_tokens)
+        prepared = [{"role": "system", "content": self.release.prompt(role)}, *messages]
+        try:
+            value, result = self.adapter.generate_structured(
+                self.release.primary,
+                messages=prepared,
+                response_model=response_model,
+                schema_name=schema_name,
+                temperature=temperature,
+                max_output_tokens=limit,
+                timeout_seconds=settings.LLM_TIMEOUT_SECONDS,
+            )
+            return StructuredRuntimeResult(value, result, False)
+        except LLMRuntimeError as error:
+            allowed_fallbacks = set(self.release.policy.get("fallback_on") or [])
+            if (
+                not self.release.fallback
+                or not error.retryable
+                or error.code.value not in allowed_fallbacks
+            ):
+                raise
+            value, result = self.adapter.generate_structured(
+                self.release.fallback,
+                messages=prepared,
+                response_model=response_model,
+                schema_name=schema_name,
+                temperature=temperature,
+                max_output_tokens=limit,
+                timeout_seconds=settings.LLM_TIMEOUT_SECONDS,
+            )
+            return StructuredRuntimeResult(value, result, True)
+
+    def generate_text(
+        self,
+        *,
+        role: str,
+        messages: list[dict[str, Any]],
+        temperature: float = 0,
+        max_output_tokens: int | None = None,
+    ) -> TextRuntimeResult:
+        self._authorize_role(role)
+        limit = self._output_limit(max_output_tokens)
+        prepared = [{"role": "system", "content": self.release.prompt(role)}, *messages]
+        try:
+            result = self.adapter.generate_text(
+                self.release.primary,
+                messages=prepared,
+                temperature=temperature,
+                max_output_tokens=limit,
+                timeout_seconds=settings.LLM_TIMEOUT_SECONDS,
+            )
+            return TextRuntimeResult(result, False)
+        except LLMRuntimeError as error:
+            allowed_fallbacks = set(self.release.policy.get("fallback_on") or [])
+            if (
+                not self.release.fallback
+                or not error.retryable
+                or error.code.value not in allowed_fallbacks
+            ):
+                raise
+            result = self.adapter.generate_text(
+                self.release.fallback,
+                messages=prepared,
+                temperature=temperature,
+                max_output_tokens=limit,
+                timeout_seconds=settings.LLM_TIMEOUT_SECONDS,
+            )
+            return TextRuntimeResult(result, True)
+
+    def _authorize_role(self, role: str) -> None:
+        allowed_roles = set(self.release.policy.get("allowed_roles") or [])
+        if role not in allowed_roles:
+            from api.llm.contracts import LLMErrorCode
+
+            raise LLMRuntimeError(LLMErrorCode.CAPABILITY_UNSUPPORTED)
+
+    def _output_limit(self, requested: int | None) -> int:
+        return min(
+            requested or settings.LLM_MAX_OUTPUT_TOKENS,
+            int(
+                self.release.policy.get("max_output_tokens")
+                or settings.LLM_MAX_OUTPUT_TOKENS
+            ),
+        )
+
+
+def http_status_for(error: LLMRuntimeError) -> int:
+    from api.llm.contracts import LLMErrorCode
+
+    if error.code in {LLMErrorCode.NOT_CONFIGURED, LLMErrorCode.CAPABILITY_UNSUPPORTED}:
+        return 503
+    if error.code == LLMErrorCode.AUTHENTICATION_FAILED:
+        return 502
+    if error.code == LLMErrorCode.RATE_LIMITED:
+        return 503
+    if error.code == LLMErrorCode.TIMEOUT:
+        return 504
+    return 502

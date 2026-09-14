@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import select
@@ -11,7 +12,7 @@ from api.domain.user_tasks import (
     UserTaskList,
     UserTaskUpdate,
 )
-from api.persistence.models import UserTask
+from api.persistence.models import AgentRelease, UserTask
 
 
 class UserTaskNotFoundError(LookupError):
@@ -27,12 +28,19 @@ class UserTaskService:
         self.session = session
 
     def create(self, user_id: str, request: UserTaskCreate) -> UserTaskItem:
+        release = self.session.scalar(
+            select(AgentRelease).where(
+                AgentRelease.status == "published", AgentRelease.is_default.is_(True)
+            )
+        )
         task = UserTask(
             user_id=user_id,
             task_type=request.task_type,
             status="active",
             title=request.title,
             state=request.state,
+            agent_release_id=release.id if release else None,
+            agent_release_assigned_at=datetime.now(UTC) if release else None,
         )
         self.session.add(task)
         self.session.flush()
@@ -55,7 +63,9 @@ class UserTaskService:
             statement = statement.where(UserTask.task_type == task_type)
         if status is not None:
             statement = statement.where(UserTask.status == status)
-        statement = statement.order_by(UserTask.last_activity_at.desc(), UserTask.id.desc())
+        statement = statement.order_by(
+            UserTask.last_activity_at.desc(), UserTask.id.desc()
+        )
         return UserTaskList(
             items=tuple(_to_item(task) for task in self.session.scalars(statement))
         )
@@ -101,4 +111,6 @@ def _to_item(task: UserTask) -> UserTaskItem:
         created_at=task.created_at,
         updated_at=task.updated_at,
         last_activity_at=task.last_activity_at,
+        agent_release_id=task.agent_release_id,
+        agent_release_assigned_at=task.agent_release_assigned_at,
     )

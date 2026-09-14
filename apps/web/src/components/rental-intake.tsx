@@ -111,7 +111,7 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
     const title = taskRef.current ? undefined : text.slice(0, 80);
     await persist(snapshot({ messages: chatHistory, input: "", searchSession: null }), title);
     try {
-      const response = await getRentalChatReply(chatHistory.map((item) => ({ role: item.role, content: item.text })), constraints);
+      const response = await getRentalChatReply(chatHistory.map((item) => ({ role: item.role, content: item.text })), constraints, taskRef.current?.id);
       profile = response.profile;
       const incoming = response.constraints.map((item, index) => ({ ...item, id: index + 1 }));
       // The API response is the complete current snapshot. Replacing it is

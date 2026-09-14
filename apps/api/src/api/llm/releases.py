@@ -1,0 +1,182 @@
+from __future__ import annotations
+
+import os
+import uuid
+from dataclasses import dataclass
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from api.config import settings
+from api.llm.contracts import ModelEndpoint
+from api.llm.prompts import (
+    INTENT_SYSTEM_PROMPT,
+    OWNER_SYSTEM_PROMPT,
+    RENTAL_SYSTEM_PROMPT,
+)
+from api.persistence.models import AgentRelease, LLMProviderConfig, UserTask
+
+DEFAULT_CAPABILITIES = {
+    "structured_output": True,
+    "json_object": True,
+    "json_schema": False,
+    "tools": False,
+    "stream": False,
+    "vision": False,
+    "context_window": None,
+}
+DEFAULT_POLICY = {
+    "allowed_roles": ["intent", "rental_intake", "owner_intake"],
+    "max_calls_per_turn": 1,
+    "max_output_tokens": 800,
+    "fallback_on": ["LLM.TIMEOUT", "LLM.RATE_LIMITED", "LLM.UPSTREAM_FAILED"],
+    "data_egress_policy": "configured_endpoint",
+}
+
+
+@dataclass(frozen=True)
+class ResolvedAgentRelease:
+    id: uuid.UUID | None
+    label: str
+    protocol_version: str
+    primary: ModelEndpoint
+    fallback: ModelEndpoint | None
+    behavior: dict[str, Any]
+    policy: dict[str, Any]
+    managed: bool
+
+    def prompt(self, role: str) -> str:
+        defaults = {
+            "rental_intake": RENTAL_SYSTEM_PROMPT,
+            "owner_intake": OWNER_SYSTEM_PROMPT,
+            "intent": INTENT_SYSTEM_PROMPT,
+        }
+        prompts = self.behavior.get("prompts", {})
+        return str(prompts.get(role) or defaults[role])
+
+
+def environment_release() -> ResolvedAgentRelease:
+    key_env = settings.LLM_API_KEY_ENV.strip() or None
+    primary = ModelEndpoint(
+        provider_type=settings.LLM_PROVIDER,
+        base_url=settings.LLM_API_BASE_URL.rstrip("/"),
+        model=settings.LLM_MODEL,
+        api_key=_key(key_env),
+        api_key_env=key_env,
+        capabilities=dict(DEFAULT_CAPABILITIES),
+    )
+    return ResolvedAgentRelease(
+        id=None,
+        label="Environment default",
+        protocol_version="agent-runtime-v1",
+        primary=primary,
+        fallback=None,
+        behavior={"version": 1, "prompts": {}},
+        policy=dict(DEFAULT_POLICY),
+        managed=False,
+    )
+
+
+def resolve_agent_release(
+    session: Session,
+    *,
+    user_id: str,
+    task_id: uuid.UUID | None,
+) -> ResolvedAgentRelease:
+    task: UserTask | None = None
+    release: AgentRelease | None = None
+    if task_id is not None:
+        task = session.scalar(
+            select(UserTask)
+            .where(UserTask.id == task_id, UserTask.user_id == user_id)
+            .with_for_update()
+        )
+        if task is None:
+            raise LookupError("task not found")
+        if task.agent_release_id is not None:
+            release = session.get(AgentRelease, task.agent_release_id)
+        else:
+            legacy_profile = session.scalar(
+                select(LLMProviderConfig).where(
+                    LLMProviderConfig.enabled.is_(True),
+                    LLMProviderConfig.is_active.is_(True),
+                )
+            )
+            return (
+                _legacy_profile_release(legacy_profile)
+                if legacy_profile
+                else environment_release()
+            )
+    if release is None:
+        release = session.scalar(
+            select(AgentRelease).where(
+                AgentRelease.status == "published", AgentRelease.is_default.is_(True)
+            )
+        )
+    if release is not None:
+        return _resolved(release)
+    legacy_profile = session.scalar(
+        select(LLMProviderConfig).where(
+            LLMProviderConfig.enabled.is_(True),
+            LLMProviderConfig.is_active.is_(True),
+        )
+    )
+    return _legacy_profile_release(legacy_profile) if legacy_profile else environment_release()
+
+
+def _resolved(release: AgentRelease) -> ResolvedAgentRelease:
+    return ResolvedAgentRelease(
+        id=release.id,
+        label=f"{release.name} v{release.version}",
+        protocol_version=release.protocol_version,
+        primary=_endpoint(release.model_profile_snapshot),
+        fallback=_endpoint(release.fallback_model_profile_snapshot)
+        if release.fallback_model_profile_snapshot
+        else None,
+        behavior=dict(release.behavior_profile_snapshot),
+        policy=dict(release.policy_profile_snapshot),
+        managed=True,
+    )
+
+
+def _legacy_profile_release(profile: LLMProviderConfig) -> ResolvedAgentRelease:
+    return ResolvedAgentRelease(
+        id=None,
+        label=f"Legacy profile: {profile.name}",
+        protocol_version="agent-runtime-v1",
+        primary=_endpoint(
+            {
+                "provider_type": profile.provider_type,
+                "base_url": profile.base_url,
+                "model": profile.model,
+                "api_key_env": profile.api_key_env,
+                "capabilities": dict(profile.capabilities or {}),
+            }
+        ),
+        fallback=None,
+        behavior={"version": 1, "prompts": {}},
+        policy=dict(DEFAULT_POLICY),
+        managed=False,
+    )
+
+
+def _endpoint(snapshot: dict[str, Any]) -> ModelEndpoint:
+    key_env = str(snapshot.get("api_key_env") or "").strip() or None
+    return ModelEndpoint(
+        provider_type=str(snapshot["provider_type"]),
+        base_url=str(snapshot["base_url"]).rstrip("/"),
+        model=str(snapshot["model"]),
+        api_key=_key(key_env),
+        api_key_env=key_env,
+        capabilities={
+            **DEFAULT_CAPABILITIES,
+            **dict(snapshot.get("capabilities") or {}),
+        },
+    )
+
+
+def _key(name: str | None) -> str:
+    if not name:
+        return ""
+    return str(getattr(settings, name, "") or os.getenv(name, ""))

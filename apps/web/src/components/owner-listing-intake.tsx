@@ -105,7 +105,7 @@ export function OwnerListingIntake({ initialUserMessage }: { initialUserMessage?
     setMessages(next); setInput(""); setBusy(true); setError(null);
     await persist(snapshot({ messages: next, input: "" }), taskRef.current ? undefined : value.slice(0, 80));
     try {
-      const response = await ownerChat(next);
+      const response = await ownerChat(next, taskRef.current?.id);
       const replied = [...next, { role: "assistant" as const, content: `${response.reply}\n\n— ${response.model} AI` }];
       setMessages(replied);
       setDraft(response.listing); setReady(response.ready);
@@ -138,7 +138,7 @@ export function OwnerListingIntake({ initialUserMessage }: { initialUserMessage?
       setMessages(next);
       const nextMedia = [...media, ...added];
       await persist(snapshot({ messages: next, media: nextMedia }));
-      const response = await ownerChat(next);
+      const response = await ownerChat(next, taskRef.current?.id);
       const replied = [...next, { role: "assistant" as const, content: `${response.reply}\n\n— ${response.model} AI` }];
       setMessages(replied);
       setDraft(response.listing); setReady(response.ready);
