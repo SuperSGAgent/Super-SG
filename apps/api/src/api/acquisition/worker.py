@@ -9,6 +9,7 @@ from api.acquisition.service import AcquisitionRunner, failure_status
 from api.acquisition.storage import SupabaseObjectStorage
 from api.config import settings
 from api.persistence.session import SessionFactory
+from api.workflows.worker import run_once as run_workflow_once
 
 
 def run_once() -> bool:
@@ -67,5 +68,7 @@ def run() -> None:
     """Continuously consume queued jobs; process supervision may restart this loop."""
     poll_seconds = max(settings.ACQUISITION_POLL_SECONDS, 0.1)
     while True:
-        if not run_once():
+        workflow_worked = run_workflow_once()
+        acquisition_worked = run_once()
+        if not workflow_worked and not acquisition_worked:
             time.sleep(poll_seconds)

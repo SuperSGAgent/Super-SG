@@ -557,9 +557,179 @@ class RentalPreferenceTurn(Base):
     release_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("agent_releases.id", ondelete="RESTRICT")
     )
+    workflow_run_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("rental_workflow_runs.id", ondelete="SET NULL"), unique=True
+    )
     fallback_used: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+
+
+class RentalWorkflowRun(Base):
+    __tablename__ = "rental_workflow_runs"
+    __table_args__ = (
+        UniqueConstraint(
+            "task_id", "client_message_id", name="uq_rental_workflow_run_message"
+        ),
+        CheckConstraint(
+            "status IN ('running','completed','failed','cancelled')",
+            name="ck_rental_workflow_run_status",
+        ),
+        CheckConstraint(
+            "phase IN ('understanding','validating','querying','clarifying','enriching','comparing','responding','completed','failed','cancelled')",
+            name="ck_rental_workflow_run_phase",
+        ),
+        CheckConstraint("max_tool_calls >= 1", name="ck_rental_workflow_max_calls"),
+        CheckConstraint(
+            "tool_calls_used >= 0 AND tool_calls_used <= max_tool_calls",
+            name="ck_rental_workflow_calls_used",
+        ),
+        CheckConstraint("time_budget_ms >= 1000", name="ck_rental_workflow_budget"),
+        CheckConstraint("attempt_count >= 1", name="ck_rental_workflow_attempts"),
+        CheckConstraint(
+            "next_event_sequence >= 1", name="ck_rental_workflow_event_sequence"
+        ),
+        Index("ix_rental_workflow_task_created", "task_id", "created_at"),
+        Index("ix_rental_workflow_status_lease", "status", "lease_expires_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    task_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("user_tasks.id", ondelete="CASCADE"), nullable=False
+    )
+    client_message_id: Mapped[str] = mapped_column(Text, nullable=False)
+    request_hash: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    expected_preference_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    resulting_preference_revision: Mapped[int | None] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="running")
+    phase: Mapped[str] = mapped_column(Text, nullable=False, default="understanding")
+    max_tool_calls: Mapped[int] = mapped_column(Integer, nullable=False)
+    tool_calls_used: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    time_budget_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    deadline_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    lease_owner: Mapped[str | None] = mapped_column(Text)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempt_count: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default="1"
+    )
+    next_event_sequence: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default="1"
+    )
+    release_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("agent_releases.id", ondelete="RESTRICT")
+    )
+    response_payload: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
+    last_error_code: Mapped[str | None] = mapped_column(Text)
+    last_error_retryable: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class RentalWorkflowEvent(Base):
+    __tablename__ = "rental_workflow_events"
+    __table_args__ = (
+        UniqueConstraint("run_id", "sequence", name="uq_rental_workflow_event_sequence"),
+        CheckConstraint("sequence >= 1", name="ck_rental_workflow_event_sequence"),
+        Index("ix_rental_workflow_event_run_created", "run_id", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    run_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("rental_workflow_runs.id", ondelete="CASCADE"), nullable=False
+    )
+    sequence: Mapped[int] = mapped_column(Integer, nullable=False)
+    event_type: Mapped[str] = mapped_column(Text, nullable=False)
+    phase: Mapped[str] = mapped_column(Text, nullable=False)
+    payload: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class RentalWorkflowToolRun(Base):
+    __tablename__ = "rental_workflow_tool_runs"
+    __table_args__ = (
+        UniqueConstraint("run_id", "idempotency_key", name="uq_workflow_tool_idempotency"),
+        CheckConstraint(
+            "status IN ('proposed','queued','running','retryable','succeeded','failed','cancelled','stale')",
+            name="ck_rental_workflow_tool_status",
+        ),
+        CheckConstraint(
+            "execution_mode IN ('sync','async')",
+            name="ck_rental_workflow_tool_execution_mode",
+        ),
+        CheckConstraint("attempt_count >= 0", name="ck_rental_workflow_tool_attempts"),
+        CheckConstraint("max_attempts >= 1", name="ck_rental_workflow_tool_max_attempts"),
+        CheckConstraint("timeout_ms >= 100", name="ck_rental_workflow_tool_timeout"),
+        Index(
+            "ix_rental_workflow_tool_queue",
+            "status",
+            "available_at",
+            "lease_expires_at",
+        ),
+        Index("ix_rental_workflow_tool_run", "run_id", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    run_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("rental_workflow_runs.id", ondelete="CASCADE"), nullable=False
+    )
+    task_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("user_tasks.id", ondelete="CASCADE"), nullable=False
+    )
+    idempotency_key: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    tool_name: Mapped[str] = mapped_column(Text, nullable=False)
+    tool_version: Mapped[str] = mapped_column(Text, nullable=False)
+    required_permission: Mapped[str] = mapped_column(Text, nullable=False)
+    execution_mode: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+    phase: Mapped[str] = mapped_column(Text, nullable=False)
+    parameters: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    result: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
+    expected_preference_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    result_preference_revision: Mapped[int | None] = mapped_column(Integer)
+    timeout_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    attempt_count: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    max_attempts: Mapped[int] = mapped_column(Integer, nullable=False)
+    available_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    lease_owner: Mapped[str | None] = mapped_column(Text)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    cancel_requested_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    error_code: Mapped[str | None] = mapped_column(Text)
+    error_detail: Mapped[str | None] = mapped_column(Text)
+    retryable: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

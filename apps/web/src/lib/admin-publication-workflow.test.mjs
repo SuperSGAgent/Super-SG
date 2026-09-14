@@ -12,10 +12,25 @@ test("admin navigation is permission-aware and backend-protected workflow is vis
   assert.match(shell, /\/admin\/acquisition/);
   assert.match(shell, /\/admin\/listings/);
   assert.match(shell, /\/admin\/models/);
+  assert.match(shell, /\/admin\/workflows/);
   assert.match(shell, /Administrator navigation/);
   assert.match(read("../app/admin/acquisition/page.tsx"), /AdminBoundary/);
   assert.match(read("../app/admin/listings/page.tsx"), /AdminBoundary/);
+  assert.match(read("../app/admin/workflows/page.tsx"), /AdminBoundary/);
   assert.match(read("../app/admin/page.tsx"), /AdminBoundary/);
+});
+
+test("administrators can inspect and cancel bounded workflow tool runs", () => {
+  const page = read("../app/admin/workflows/page.tsx");
+  const workflows = read("../components/admin/admin-workflows.tsx");
+  const api = read("admin-workflow-api.ts");
+  assert.match(page, /AdminWorkflows/);
+  assert.match(workflows, /Stale results/);
+  assert.match(workflows, /Revision fence/);
+  assert.match(workflows, /window\.confirm/);
+  assert.match(workflows, /cancelWorkflowToolRun/);
+  assert.match(api, /\/tool-runs/);
+  assert.match(api, /method: "POST"/);
 });
 
 test("approval and publication are two confirmed UI actions", () => {

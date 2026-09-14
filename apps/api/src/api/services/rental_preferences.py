@@ -137,6 +137,7 @@ class RentalPreferenceService:
         model: str,
         release_id: UUID | None,
         fallback_used: bool,
+        workflow_run_id: UUID | None = None,
     ) -> dict[str, Any]:
         task = self._owned_task(user_id, task_id, lock=True)
         existing = self._existing_turn(task_id, client_message_id)
@@ -182,6 +183,7 @@ class RentalPreferenceService:
             "client_message_id": client_message_id,
             "turn_sequence": task.conversation_turn_sequence,
             "replayed": False,
+            "workflow_run_id": str(workflow_run_id) if workflow_run_id else None,
         }
         self.session.add(
             RentalPreferenceTurn(
@@ -198,9 +200,25 @@ class RentalPreferenceService:
                 response_payload=response,
                 model=model,
                 release_id=release_id,
+                workflow_run_id=workflow_run_id,
                 fallback_used=fallback_used,
             )
         )
+        self.session.flush()
+        return response
+
+    def add_response_data(
+        self, *, workflow_run_id: UUID, additions: dict[str, Any]
+    ) -> dict[str, Any]:
+        turn = self.session.scalar(
+            select(RentalPreferenceTurn)
+            .where(RentalPreferenceTurn.workflow_run_id == workflow_run_id)
+            .with_for_update()
+        )
+        if turn is None:
+            raise RentalPreferenceNotFoundError
+        response = {**dict(turn.response_payload), **additions}
+        turn.response_payload = response
         self.session.flush()
         return response
 

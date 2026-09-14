@@ -9,7 +9,7 @@ import { PageHeader } from "@/components/page-header";
 import { VoiceInputButton } from "@/components/voice-input-button";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { getRentalChatReply, runSearch, saveSearchSession } from "@/lib/search-api";
+import { getRentalChatReply, runSearch, saveSearchSession, searchSessionFromBackend, type BackendSearchResponse } from "@/lib/search-api";
 import type { SearchSession } from "@/lib/search-api";
 import type { RentalConstraint } from "@/lib/listing-types";
 import { clearTaskCache, loadTaskCache, saveTaskCache } from "@/lib/task-cache";
@@ -120,6 +120,7 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
     setSending(true);
     let next = constraints;
     let profile: "student" | "professional" | "family" | "general" = "general";
+    let workflowSearchResult: BackendSearchResponse | null = null;
     const clientMessageId = crypto.randomUUID();
     const chatHistory = [...messages, { id: clientMessageId, role: "user" as const, text }];
     setMessages(chatHistory);
@@ -130,6 +131,7 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
       if (!currentTask) throw new Error("Unable to create the rental task. Please try again.");
       const response = await getRentalChatReply(text, currentTask.id, clientMessageId, currentTask.preferenceRevision);
       profile = response.profile;
+      workflowSearchResult = response.searchResult;
       const incoming = response.constraints.map((item, index) => ({ ...item, id: index + 1 }));
       // The API response is the complete current snapshot. Replacing it is
       // essential: merging would resurrect constraints the user just removed.
@@ -163,7 +165,10 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
       return;
     }
     const searchConstraints = next;
-    void runSearch(searchConstraints, profile).then((session) => {
+    const searchPromise = workflowSearchResult
+      ? Promise.resolve(searchSessionFromBackend(workflowSearchResult, searchConstraints, profile))
+      : runSearch(searchConstraints, profile);
+    void searchPromise.then((session) => {
       const viableCount = session.evaluations.filter((item) => item.status === "viable").length;
       const incompleteCount = session.evaluations.filter((item) => item.status === "incomplete").length;
       const candidateCount = viableCount + incompleteCount;

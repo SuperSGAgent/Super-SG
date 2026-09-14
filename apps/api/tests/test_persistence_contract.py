@@ -27,6 +27,9 @@ def test_distinct_domain_and_runtime_configuration_tables_exist() -> None:
         "agent_release_audit",
         "user_tasks",
         "rental_preference_turns",
+        "rental_workflow_runs",
+        "rental_workflow_events",
+        "rental_workflow_tool_runs",
     }
 
 

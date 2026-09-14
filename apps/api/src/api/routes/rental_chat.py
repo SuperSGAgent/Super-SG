@@ -3,22 +3,40 @@ from __future__ import annotations
 import re
 from datetime import UTC, datetime
 from typing import Annotated
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
+from sqlalchemy.exc import SQLAlchemyError
 
+from api.config import settings
 from api.domain.preferences import (
     PreferenceField,
     PreferencePatch,
     PreferenceState,
     RentalProfile,
 )
+from api.domain.search import ListingSearchResult
+from api.domain.workflows import (
+    ToolParameterError,
+    ToolPermissionError,
+    UnknownToolError,
+    WorkflowBudgetError,
+    WorkflowConflictError,
+    WorkflowInProgressError,
+    WorkflowNotFoundError,
+    WorkflowPhase,
+    WorkflowTransitionError,
+)
 from api.llm.contracts import LLMRuntimeError
 from api.llm.releases import resolve_agent_release
 from api.llm.runtime import AgentRuntime, http_status_for
 from api.persistence.session import SessionFactory
-from api.security.auth import AuthenticatedPrincipal, authorize_listing_search
+from api.security.auth import (
+    AuthenticatedPrincipal,
+    authorize_listing_search,
+    permissions_for,
+)
 from api.services.rental_preferences import (
     RentalMessageIdConflictError,
     RentalPreferenceNotFoundError,
@@ -26,6 +44,9 @@ from api.services.rental_preferences import (
     RentalPreferenceService,
     RentalPreferenceValidationError,
 )
+from api.services.rental_search import search_request_for_preferences
+from api.services.search import search_listings
+from api.services.workflows import RentalWorkflowService
 
 router = APIRouter(prefix="/api/v1", tags=["rental-chat"])
 
@@ -83,6 +104,8 @@ class RentalChatResponse(BaseModel):
     client_message_id: str | None = None
     turn_sequence: int | None = None
     replayed: bool = False
+    workflow_run_id: UUID | None = None
+    search_result: ListingSearchResult | None = None
 
 
 def _restore_explicit_constraints(
@@ -275,6 +298,8 @@ def _authoritative_rental_chat(
     assert request.client_message_id is not None
     assert request.base_preference_revision is not None
     assert request.message is not None
+    workflow_run_id: UUID | None = None
+    lease_owner = f"api:{uuid4()}"
     try:
         with SessionFactory.begin() as session:
             service = RentalPreferenceService(session)
@@ -292,6 +317,25 @@ def _authoritative_rental_chat(
             release = resolve_agent_release(
                 session, user_id=principal.subject, task_id=request.task_id
             )
+            started = RentalWorkflowService(session).start(
+                user_id=principal.subject,
+                task_id=request.task_id,
+                client_message_id=request.client_message_id,
+                request_hash=prepared.request_hash,
+                expected_preference_revision=request.base_preference_revision,
+                release_id=release.id,
+                max_tool_calls=int(
+                    release.policy.get("max_tool_calls_per_turn") or 4
+                ),
+                time_budget_ms=settings.WORKFLOW_TIME_BUDGET_MS,
+                lease_owner=lease_owner,
+                lease_seconds=settings.WORKFLOW_LEASE_SECONDS,
+            )
+            workflow_run_id = started.run.id
+            if started.run.status == "completed" and started.run.response_payload:
+                return RentalChatResponse.model_validate(
+                    {**started.run.response_payload, "replayed": True}
+                )
         allowed_fields = [item.value for item in PreferenceField]
         context = (
             f"当前日期：{datetime.now(UTC).date().isoformat()}。\n"
@@ -316,6 +360,35 @@ def _authoritative_rental_chat(
         )
         output = RentalPatchModelOutput.model_validate(generated.value)
         with SessionFactory.begin() as session:
+            workflow_service = RentalWorkflowService(session)
+            run = workflow_service.owned_run(
+                user_id=principal.subject, run_id=workflow_run_id, lock=True
+            )
+            workflow_service.record_model_result(
+                run,
+                model=generated.generation.model,
+                fallback_used=generated.fallback_used,
+                usage={
+                    "input_tokens": generated.generation.usage.input_tokens,
+                    "output_tokens": generated.generation.usage.output_tokens,
+                    "total_tokens": generated.generation.usage.total_tokens,
+                },
+            )
+            workflow_service.transition(
+                run, WorkflowPhase.VALIDATING, reason="model_patch_proposed"
+            )
+            tool_run = workflow_service.authorize_tool(
+                run,
+                tool_name="preferences.apply_patch",
+                proposal_id="model-preference-patch",
+                parameters={
+                    "patch": output.patch.model_dump(mode="json"),
+                    "proposed_profile": output.profile.value if output.profile else None,
+                    "proposed_ready": output.ready,
+                },
+                permissions=permissions_for(principal),
+                expected_preference_revision=request.base_preference_revision,
+            )
             response = RentalPreferenceService(session).commit(
                 user_id=principal.subject,
                 task_id=request.task_id,
@@ -330,6 +403,73 @@ def _authoritative_rental_chat(
                 model=generated.generation.model,
                 release_id=release.id,
                 fallback_used=generated.fallback_used,
+                workflow_run_id=workflow_run_id,
+            )
+            workflow_service.succeed_sync_tool(
+                run,
+                tool_run,
+                result={
+                    "changed_fields": [
+                        item.field.value for item in output.patch.operations
+                    ],
+                    "ready": response["ready"],
+                },
+                result_preference_revision=response["preference_revision"],
+            )
+            if response["ready"]:
+                workflow_service.transition(
+                    run, WorkflowPhase.QUERYING, reason="preferences_ready"
+                )
+                search_request = search_request_for_preferences(
+                    PreferenceState.model_validate(response["preference_state"])
+                )
+                search_tool = workflow_service.authorize_tool(
+                    run,
+                    tool_name="listings.search",
+                    proposal_id="canonical-candidate-search",
+                    parameters={"request": search_request.model_dump(mode="json")},
+                    permissions=permissions_for(principal),
+                    expected_preference_revision=response["preference_revision"],
+                )
+                search_result = search_listings(session, search_request)
+                workflow_service.succeed_sync_tool(
+                    run,
+                    search_tool,
+                    result={
+                        "candidate_count": search_result.total,
+                        "rule_set_version": search_result.rule_set_version,
+                    },
+                    result_preference_revision=response["preference_revision"],
+                )
+                workflow_service.transition(
+                    run, WorkflowPhase.COMPARING, reason="candidate_query_completed"
+                )
+                response = RentalPreferenceService(session).add_response_data(
+                    workflow_run_id=workflow_run_id,
+                    additions={
+                        "search_result": search_result.model_dump(mode="json")
+                    },
+                )
+                workflow_service.transition(
+                    run,
+                    WorkflowPhase.RESPONDING,
+                    reason="candidate_comparison_available",
+                )
+            elif response["preference_state"].get("pending_clarifications"):
+                workflow_service.transition(
+                    run, WorkflowPhase.CLARIFYING, reason="clarification_required"
+                )
+                workflow_service.transition(
+                    run, WorkflowPhase.RESPONDING, reason="clarification_prepared"
+                )
+            else:
+                workflow_service.transition(
+                    run, WorkflowPhase.RESPONDING, reason="response_prepared"
+                )
+            workflow_service.complete_run(
+                run,
+                response_payload=response,
+                resulting_preference_revision=response["preference_revision"],
             )
         return RentalChatResponse.model_validate(response)
     except RentalPreferenceNotFoundError as exc:
@@ -337,21 +477,94 @@ def _authoritative_rental_chat(
             status_code=404, detail={"code": "USER_TASK.NOT_FOUND"}
         ) from exc
     except RentalPreferenceRevisionConflictError as exc:
+        _fail_workflow(
+            principal.subject,
+            workflow_run_id,
+            code="PREFERENCE.REVISION_CONFLICT",
+            retryable=False,
+        )
         raise HTTPException(
             status_code=409, detail={"code": "PREFERENCE.REVISION_CONFLICT"}
         ) from exc
     except RentalMessageIdConflictError as exc:
+        _fail_workflow(
+            principal.subject,
+            workflow_run_id,
+            code="PREFERENCE.MESSAGE_ID_REUSED",
+            retryable=False,
+        )
         raise HTTPException(
             status_code=409, detail={"code": "PREFERENCE.MESSAGE_ID_REUSED"}
         ) from exc
     except RentalPreferenceValidationError as exc:
+        _fail_workflow(
+            principal.subject,
+            workflow_run_id,
+            code="PREFERENCE.PATCH_REJECTED",
+            retryable=False,
+        )
         raise HTTPException(
             status_code=422, detail={"code": "PREFERENCE.PATCH_REJECTED"}
         ) from exc
     except LLMRuntimeError as exc:
+        _fail_workflow(
+            principal.subject,
+            workflow_run_id,
+            code=exc.code.value,
+            retryable=exc.retryable,
+        )
         raise HTTPException(
             status_code=http_status_for(exc), detail={"code": exc.code.value}
         ) from exc
+    except WorkflowInProgressError as exc:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": exc.code, "workflow_run_id": str(exc)},
+        ) from exc
+    except WorkflowNotFoundError as exc:
+        raise HTTPException(status_code=404, detail={"code": exc.code}) from exc
+    except (
+        WorkflowBudgetError,
+        WorkflowConflictError,
+        WorkflowTransitionError,
+    ) as exc:
+        _fail_workflow(
+            principal.subject, workflow_run_id, code=exc.code, retryable=False
+        )
+        raise HTTPException(status_code=409, detail={"code": exc.code}) from exc
+    except (UnknownToolError, ToolPermissionError, ToolParameterError) as exc:
+        _fail_workflow(
+            principal.subject, workflow_run_id, code=exc.code, retryable=False
+        )
+        raise HTTPException(status_code=422, detail={"code": exc.code}) from exc
+    except SQLAlchemyError as exc:
+        _fail_workflow(
+            principal.subject,
+            workflow_run_id,
+            code="WORKFLOW.PERSISTENCE_FAILED",
+            retryable=True,
+        )
+        raise HTTPException(
+            status_code=500, detail={"code": "WORKFLOW.PERSISTENCE_FAILED"}
+        ) from exc
+
+
+def _fail_workflow(
+    user_id: str,
+    workflow_run_id: UUID | None,
+    *,
+    code: str,
+    retryable: bool,
+) -> None:
+    if workflow_run_id is None:
+        return
+    try:
+        with SessionFactory.begin() as session:
+            service = RentalWorkflowService(session)
+            run = service.owned_run(user_id=user_id, run_id=workflow_run_id, lock=True)
+            service.fail_run(run, code=code, retryable=retryable)
+    except WorkflowNotFoundError:
+        return
 
 
 def _legacy_rental_chat(

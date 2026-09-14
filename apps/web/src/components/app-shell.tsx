@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowLeft, Bot, ClipboardList, Cpu, Database, Heart, LayoutDashboard, Menu, Search, Waypoints } from "lucide-react";
+import { Activity, ArrowLeft, Bot, ClipboardList, Cpu, Database, Heart, LayoutDashboard, Menu, Search, Waypoints } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { hasAcquisitionPermission } from "@/lib/admin-auth";
 
@@ -35,6 +35,7 @@ const adminNavigation = [
   { label: "Overview", href: "/admin", icon: LayoutDashboard },
   { label: "Acquisition", href: "/admin/acquisition", icon: Waypoints },
   { label: "Listing database", href: "/admin/listings", icon: Database },
+  { label: "Workflow runs", href: "/admin/workflows", icon: Activity },
   { label: "AI models", href: "/admin/models", icon: Cpu },
 ] as const;
 
