@@ -21,6 +21,7 @@ dependencies = [
 [project.scripts]
 api = "api.main:run"
 acquisition-worker = "api.acquisition.worker:run"
+route-worker = "api.workflows.route_worker:run"
 rebuild-search-projection = "api.search_projection:run"
 
 [tool.ruff]

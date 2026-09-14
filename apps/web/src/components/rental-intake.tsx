@@ -121,6 +121,8 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
     let next = constraints;
     let profile: "student" | "professional" | "family" | "general" = "general";
     let workflowSearchResult: BackendSearchResponse | null = null;
+    let authoritativeTaskId: string | undefined;
+    let authoritativePreferenceRevision: number | undefined;
     const clientMessageId = crypto.randomUUID();
     const chatHistory = [...messages, { id: clientMessageId, role: "user" as const, text }];
     setMessages(chatHistory);
@@ -130,6 +132,8 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
       const currentTask = taskRef.current;
       if (!currentTask) throw new Error("Unable to create the rental task. Please try again.");
       const response = await getRentalChatReply(text, currentTask.id, clientMessageId, currentTask.preferenceRevision);
+      authoritativeTaskId = currentTask.id;
+      authoritativePreferenceRevision = response.preferenceRevision;
       profile = response.profile;
       workflowSearchResult = response.searchResult;
       const incoming = response.constraints.map((item, index) => ({ ...item, id: index + 1 }));
@@ -166,9 +170,22 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
     }
     const searchConstraints = next;
     const searchPromise = workflowSearchResult
-      ? Promise.resolve(searchSessionFromBackend(workflowSearchResult, searchConstraints, profile))
+      ? Promise.resolve(searchSessionFromBackend(
+          workflowSearchResult,
+          searchConstraints,
+          profile,
+          {
+            taskId: authoritativeTaskId,
+            preferenceRevision: authoritativePreferenceRevision,
+          },
+        ))
       : runSearch(searchConstraints, profile);
-    void searchPromise.then((session) => {
+    void searchPromise.then((rawSession) => {
+      const session = {
+        ...rawSession,
+        taskId: authoritativeTaskId,
+        preferenceRevision: authoritativePreferenceRevision,
+      };
       const viableCount = session.evaluations.filter((item) => item.status === "viable").length;
       const incompleteCount = session.evaluations.filter((item) => item.status === "incomplete").length;
       const candidateCount = viableCount + incompleteCount;

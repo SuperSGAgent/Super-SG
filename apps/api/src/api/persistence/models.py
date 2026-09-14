@@ -442,6 +442,89 @@ class ListingAmenitySummary(TimestampMixin, Base):
     failure_code: Mapped[str | None] = mapped_column(Text)
 
 
+class CommuteDestination(Base):
+    __tablename__ = "commute_destinations"
+    __table_args__ = (
+        UniqueConstraint("task_id", "kind", "revision", name="uq_commute_destination_revision"),
+        CheckConstraint("kind IN ('school','workplace','custom')", name="ck_commute_destination_kind"),
+        CheckConstraint("precision IN ('postal','building','street','area','manual','unresolved')", name="ck_commute_destination_precision"),
+        CheckConstraint("(latitude IS NULL) = (longitude IS NULL)", name="ck_commute_destination_coordinate_pair"),
+        Index("ix_commute_destination_owner", "user_id", "task_id"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    task_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("user_tasks.id", ondelete="CASCADE"), nullable=False)
+    user_id: Mapped[str] = mapped_column(Text, nullable=False)
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    is_current: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    source_preference_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    raw_text: Mapped[str] = mapped_column(Text, nullable=False)
+    standardized_address: Mapped[str | None] = mapped_column(Text)
+    postal_code: Mapped[str | None] = mapped_column(Text)
+    latitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    longitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    precision: Mapped[str] = mapped_column(Text, nullable=False)
+    ambiguous: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    candidates: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False)
+    provider: Mapped[str] = mapped_column(Text, nullable=False)
+    provider_version: Mapped[str] = mapped_column(Text, nullable=False)
+    confirmed_by_user: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    resolved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    purge_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class CommuteRouteCache(Base):
+    __tablename__ = "commute_route_cache"
+    __table_args__ = (
+        UniqueConstraint("cache_key", name="uq_commute_route_cache_key"),
+        CheckConstraint("mode IN ('walk','transit')", name="ck_commute_route_mode"),
+        CheckConstraint("time_semantics IN ('depart_at','arrive_by')", name="ck_commute_route_time_semantics"),
+        CheckConstraint("status IN ('available','unavailable','failed','stale')", name="ck_commute_route_status"),
+        Index("ix_commute_route_owner", "user_id", "task_id", "listing_id"),
+        Index("ix_commute_route_freshness", "stale", "expires_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[str] = mapped_column(Text, nullable=False)
+    task_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("user_tasks.id", ondelete="CASCADE"), nullable=False)
+    listing_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("listings.id", ondelete="CASCADE"), nullable=False)
+    destination_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("commute_destinations.id", ondelete="CASCADE"), nullable=False)
+    origin_geo_fact_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("property_geo_facts.id", ondelete="RESTRICT"), nullable=False)
+    preference_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    cache_key: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    provider: Mapped[str] = mapped_column(Text, nullable=False)
+    provider_version: Mapped[str] = mapped_column(Text, nullable=False)
+    mode: Mapped[str] = mapped_column(Text, nullable=False)
+    time_semantics: Mapped[str] = mapped_column(Text, nullable=False)
+    travel_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    timezone: Mapped[str] = mapped_column(Text, nullable=False)
+    max_walk_distance_m: Mapped[int] = mapped_column(Integer, nullable=False)
+    max_transfers: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+    total_seconds: Mapped[int | None] = mapped_column(Integer)
+    total_distance_meters: Mapped[int | None] = mapped_column(Integer)
+    walking_seconds: Mapped[int | None] = mapped_column(Integer)
+    transfers: Mapped[int | None] = mapped_column(Integer)
+    legs: Mapped[list[dict[str, Any]]] = mapped_column(JSONB, nullable=False, default=list)
+    evidence: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    request_id: Mapped[str | None] = mapped_column(Text)
+    queried_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    purge_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    stale: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    failure_code: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class RouteProviderHealth(TimestampMixin, Base):
+    __tablename__ = "route_provider_health"
+    provider: Mapped[str] = mapped_column(Text, primary_key=True)
+    consecutive_failures: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    circuit_open_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error_code: Mapped[str | None] = mapped_column(Text)
+
+
 class Shortlist(TimestampMixin, Base):
     __tablename__ = "shortlists"
     __table_args__ = (

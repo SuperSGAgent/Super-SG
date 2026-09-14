@@ -21,7 +21,9 @@ from api.persistence.repositories import ListingRepository
 from api.security.auth import AuthenticatedPrincipal
 
 REJECTED_CANDIDATE_SHA = "51dffb3886258805aa2edb4cfa6fb564afdf8887"
-FROZEN_SEMANTIC_INPUT = "6228f42bd69673b67818fc14af8780ff6969fbe767ca04dd90dcd98052afc15c"
+FROZEN_SEMANTIC_INPUT = (
+    "6228f42bd69673b67818fc14af8780ff6969fbe767ca04dd90dcd98052afc15c"
+)
 
 # Stable QA references, not a second product contract.
 REGRESSION_MATRIX = {
@@ -63,10 +65,19 @@ def test_regression_matrix_is_complete_and_candidate_bound() -> None:
     assert len(FROZEN_SEMANTIC_INPUT) == 64
     assert set(REGRESSION_MATRIX) == {f"FND-{number:03}" for number in range(1, 7)}
     assert all(entry["test"] in globals() for entry in REGRESSION_MATRIX.values())
-    covered = {value for entry in REGRESSION_MATRIX.values() for value in entry["covers"]}
+    covered = {
+        value for entry in REGRESSION_MATRIX.values() for value in entry["covers"]
+    }
     assert {
-        "INV-001", "INV-002", "INV-003", "INV-005", "INV-007", "INV-009",
-        "INV-010", "INV-011", "INV-014",
+        "INV-001",
+        "INV-002",
+        "INV-003",
+        "INV-005",
+        "INV-007",
+        "INV-009",
+        "INV-010",
+        "INV-011",
+        "INV-014",
     } <= covered
 
 
@@ -141,7 +152,12 @@ def test_claim_transaction_closes_before_processing_transaction(monkeypatch) -> 
 
     assert worker.run_once() is True
     assert events == [
-        "claim.enter", "claimed", "claim.exit", "process.enter", "executed", "process.exit",
+        "claim.enter",
+        "claimed",
+        "claim.exit",
+        "process.enter",
+        "executed",
+        "process.exit",
     ]
 
 
@@ -152,7 +168,9 @@ def test_worker_waits_and_keeps_polling_when_queue_is_empty(monkeypatch) -> None
     monkeypatch.setattr(
         worker,
         "run_workflow_once",
-        lambda: events.append("workflow.poll") or False,
+        lambda **kwargs: (
+            events.append(("workflow.poll", kwargs.get("tool_names"))) or False
+        ),
     )
     monkeypatch.setattr(worker, "run_once", lambda: events.append("poll") or False)
 
@@ -163,7 +181,14 @@ def test_worker_waits_and_keeps_polling_when_queue_is_empty(monkeypatch) -> None
     monkeypatch.setattr(worker.time, "sleep", stop_after_wait)
     with pytest.raises(RuntimeError, match="stop test loop"):
         worker.run()
-    assert events == ["workflow.poll", "poll", 0.25]
+    assert events == [
+        (
+            "workflow.poll",
+            {"preferences.snapshot", "listings.enrich_amenities"},
+        ),
+        "poll",
+        0.25,
+    ]
 
 
 class _Rows:
@@ -227,9 +252,17 @@ def test_review_projection_returns_evidence_media_and_duplicate_hints() -> None:
         "duplicate_hints": [{"listing_id": "listing-1", "kind": "source_external_id"}],
     }
     session = _CapturingSession([_Rows([projected])])
-    assert AcquisitionRepository(session).list_items(status="pending_review") == [projected]
+    assert AcquisitionRepository(session).list_items(status="pending_review") == [
+        projected
+    ]
     query = session.statements[0]
-    for field in ("raw_bucket", "raw_path", "raw_sha256", "parser_version", "material_diff"):
+    for field in (
+        "raw_bucket",
+        "raw_path",
+        "raw_sha256",
+        "parser_version",
+        "material_diff",
+    ):
         assert field in query
     assert "acquisition_media" in query
     assert "source_external_id" in query
@@ -331,14 +364,22 @@ def test_job_result_projection_includes_accepted_and_unchanged_items() -> None:
     assert session.parameters[0]["job_id"] == "job-1"
 
 
-def test_acquirer_and_reviewer_have_read_access_but_renter_does_not(monkeypatch) -> None:
-    monkeypatch.setattr("api.acquisition.routes.settings.LISTING_ACQUIRE_PERMISSION", "listing:acquire")
-    monkeypatch.setattr("api.acquisition.routes.settings.LISTING_REVIEW_PERMISSION", "listing:review")
+def test_acquirer_and_reviewer_have_read_access_but_renter_does_not(
+    monkeypatch,
+) -> None:
+    monkeypatch.setattr(
+        "api.acquisition.routes.settings.LISTING_ACQUIRE_PERMISSION", "listing:acquire"
+    )
+    monkeypatch.setattr(
+        "api.acquisition.routes.settings.LISTING_REVIEW_PERMISSION", "listing:review"
+    )
     for permission in ("listing:acquire", "listing:review"):
         principal = AuthenticatedPrincipal(permission, {"permissions": [permission]})
         assert authorize_acquisition_read(principal) is principal
     with pytest.raises(HTTPException) as denied:
-        authorize_acquisition_read(AuthenticatedPrincipal("renter", {"permissions": []}))
+        authorize_acquisition_read(
+            AuthenticatedPrincipal("renter", {"permissions": []})
+        )
     assert denied.value.status_code == 403
 
 
@@ -369,7 +410,9 @@ def test_review_items_include_short_lived_media_preview_urls(monkeypatch) -> Non
 
     monkeypatch.setattr(routes, "SupabaseObjectStorage", Storage)
     result = routes.list_items(object(), Repository(), review_status="pending_review")
-    assert result[0]["media"][0]["preview_url"] == "https://storage.example/signed-preview"
+    assert (
+        result[0]["media"][0]["preview_url"] == "https://storage.example/signed-preview"
+    )
 
 
 def test_signed_media_url_uses_service_key_only_server_side(monkeypatch) -> None:
@@ -380,7 +423,9 @@ def test_signed_media_url_uses_service_key_only_server_side(monkeypatch) -> None
 
         @staticmethod
         def json():
-            return {"signedURL": "/object/sign/acquisition-staging/media/image.avif?token=short-lived"}
+            return {
+                "signedURL": "/object/sign/acquisition-staging/media/image.avif?token=short-lived"
+            }
 
     def post(url, **kwargs):
         captured.update(url=url, **kwargs)
@@ -392,7 +437,10 @@ def test_signed_media_url_uses_service_key_only_server_side(monkeypatch) -> None
         bucket="acquisition-staging", path="media/image.avif", expires_in=300
     )
 
-    assert url == "https://storage.example/storage/v1/object/sign/acquisition-staging/media/image.avif?token=short-lived"
+    assert (
+        url
+        == "https://storage.example/storage/v1/object/sign/acquisition-staging/media/image.avif?token=short-lived"
+    )
     assert captured["json"] == {"expiresIn": 300}
     assert captured["headers"]["Authorization"] == "Bearer service-secret"
     assert "service-secret" not in url
@@ -421,7 +469,9 @@ def test_core_media_promotion_is_idempotent_per_listing_position(monkeypatch) ->
     session = _CapturingSession([Result()])
     repository = ListingRepository(session)
     monkeypatch.setattr(repository, "get_for_update", lambda value: value)
-    assert repository.add_media(listing_id, [{**returned, "status": "staged"}]) == [returned]
+    assert repository.add_media(listing_id, [{**returned, "status": "staged"}]) == [
+        returned
+    ]
     statement = session.statements[0]
     assert "INSERT INTO listing_media" in statement
     assert "ON CONFLICT (listing_id,position) DO UPDATE" in statement
@@ -479,7 +529,12 @@ def test_promotion_passes_raw_evidence_before_media_and_audit(monkeypatch) -> No
     result = PromotionService(Repository()).approve("item-1", "reviewer-1")
 
     assert result["status"] == "approved"
-    assert [name for name, _value in calls] == ["normalize", "core-media", "staging-media", "audit"]
+    assert [name for name, _value in calls] == [
+        "normalize",
+        "core-media",
+        "staging-media",
+        "audit",
+    ]
     assert calls[0][1] == {
         "raw_storage_bucket": "acquisition-staging",
         "raw_storage_path": "raw/evidence.html",

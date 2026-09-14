@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
@@ -21,6 +21,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/state-display";
 import { PageHeader } from "@/components/page-header";
+import { CommuteEvidencePanel } from "@/components/commute-evidence-panel";
+import type { CommuteRoute } from "@/lib/commute-api";
 import { MOCK_CONSTRAINTS, MOCK_LISTINGS } from "@/lib/mock-listings";
 import { evaluateAllListings } from "@/lib/listing-evaluation";
 import { groupDuplicates } from "@/lib/listing-dedup";
@@ -82,6 +84,7 @@ function ListingCard({
   isShortlisted,
   isShortlistPending,
   onToggleShortlist,
+  commuteRoute,
 }: {
   listing: MockListing;
   evaluation: ListingEvaluation;
@@ -89,6 +92,7 @@ function ListingCard({
   isShortlisted: boolean;
   isShortlistPending: boolean;
   onToggleShortlist: () => void;
+  commuteRoute?: CommuteRoute;
 }) {
   const [expanded, setExpanded] = useState(false);
   const bedroomLabel = listing.bedrooms === 0 ? "Studio" : `${listing.bedrooms} BR`;
@@ -142,7 +146,7 @@ function ListingCard({
         </div>
 
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-          <span>Commute: {listing.commuteMinutes == null ? "Not verified" : `${listing.commuteMinutes} min`}</span>
+          <span>Commute: {commuteRoute?.total_minutes != null ? `${commuteRoute.total_minutes} min verified` : listing.commuteMinutes == null ? "Not verified" : `${listing.commuteMinutes} min`}</span>
           <span>Lease: {listing.leaseMonths} mo</span>
           <span>Pets: {listing.petPolicy === null ? "Unknown" : listing.petPolicy === "any" ? "Any" : listing.petPolicy === "cats" ? "Cats" : listing.petPolicy === "dogs" ? "Dogs" : "None"}</span>
         </div>
@@ -193,6 +197,12 @@ function ListingCard({
             {evaluation.constraintEvals.map((e) => (
               <ConstraintEvalRow key={e.kind} eval={e} />
             ))}
+            {commuteRoute && <div className="mt-3 border-t pt-3 text-xs text-muted-foreground">
+              <p className="font-medium text-foreground">Route evidence · {commuteRoute.provider} {commuteRoute.provider_version}</p>
+              <p>{commuteRoute.total_minutes} min total · {Math.round((commuteRoute.walking_seconds ?? 0) / 60)} min walking · {commuteRoute.transfers ?? 0} transfer(s)</p>
+              <ol className="mt-2 space-y-1">{commuteRoute.legs.map((leg) => <li key={`${leg.sequence}-${leg.mode}`}>{leg.sequence}. {leg.mode}{leg.route_name ? ` ${leg.route_name}` : ""} · {Math.round(leg.duration_seconds / 60)} min{leg.from_name && leg.to_name ? ` · ${leg.from_name} → ${leg.to_name}` : ""}</li>)}</ol>
+              <p className="mt-2">Queried {new Date(commuteRoute.queried_at).toLocaleString()} · expires {new Date(commuteRoute.expires_at).toLocaleString()}</p>
+            </div>}
           </div>
         )}
 
@@ -212,6 +222,10 @@ export function ListingResults() {
   const [shortlist, setShortlist] = useState<Set<string>>(new Set());
   const [shortlistPending, setShortlistPending] = useState<Set<string>>(new Set());
   const [shortlistError, setShortlistError] = useState<string | null>(null);
+  const [commuteRoutes, setCommuteRoutes] = useState<Map<string, CommuteRoute>>(new Map());
+  const receiveCommuteRoutes = useCallback((routes: CommuteRoute[]) => {
+    setCommuteRoutes(new Map(routes.map((route) => [route.listing_id, route])));
+  }, []);
   const serializedSearchSession = useSyncExternalStore(
     () => () => undefined,
     () => window.sessionStorage.getItem("super-sg-search-session") ?? "",
@@ -400,6 +414,11 @@ export function ListingResults() {
 
       {(isApiBacked || demoState === "populated" || demoState === "no-viable") && (
         <>
+          {searchSession?.taskId && <CommuteEvidencePanel
+            session={searchSession}
+            listingIds={deduplicatedListings.map((listing) => listing.id)}
+            onRoutes={receiveCommuteRoutes}
+          />}
           <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-5" role="region" aria-label="Results summary">
             <Card className="p-3 text-center">
               <p className="text-2xl font-semibold">{summary.total}</p>
@@ -490,6 +509,7 @@ export function ListingResults() {
                     isShortlisted={shortlist.has(listing.id)}
                     isShortlistPending={shortlistPending.has(listing.id)}
                     onToggleShortlist={() => void toggleShortlist(listing.id)}
+                    commuteRoute={commuteRoutes.get(listing.id)}
                   />
                 );
               })}
