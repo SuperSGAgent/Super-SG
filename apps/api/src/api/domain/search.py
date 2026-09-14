@@ -1,20 +1,27 @@
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
+from enum import StrEnum
 from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from api.domain.normalization import FieldStatus
-from api.domain.screening import (
-    RULE_SET_VERSION,
-    CriterionDecision,
-    ScreeningCriterion,
-)
+from api.domain.screening import CriterionDecision, ScreeningCriterion
 
 
 class SearchModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+SEARCH_RULE_SET_VERSION = "m05-search-v1"
+SEARCH_SCORE_VERSION = "m05-score-v1"
+
+
+class GeoCircle(SearchModel):
+    latitude: Decimal = Field(ge=Decimal("1.1"), le=Decimal("1.5"))
+    longitude: Decimal = Field(ge=Decimal("103.5"), le=Decimal("104.1"))
+    radius_m: int = Field(ge=100, le=50_000)
 
 
 class ListingSearchRequest(SearchModel):
@@ -22,8 +29,46 @@ class ListingSearchRequest(SearchModel):
     locations: tuple[str, ...] = ()
     rental_mode: Literal["whole_unit", "shared"] | None = None
     require_media: bool = False
-    rule_set_version: str = RULE_SET_VERSION
+    geo_circle: GeoCircle | None = None
+    include_unknown: bool = True
+    cursor: str | None = Field(default=None, max_length=2048)
+    rule_set_version: str = SEARCH_RULE_SET_VERSION
     limit: int = Field(default=50, ge=1, le=100)
+
+
+class CandidateEligibility(StrEnum):
+    ELIGIBLE = "eligible"
+    NEEDS_CONFIRMATION = "needs_confirmation"
+
+
+class SearchReason(SearchModel):
+    code: str
+    field: str | None = None
+    criterion_id: str | None = None
+    explanation: str
+
+
+class SearchFailureSummary(SearchModel):
+    criterion_id: str
+    criterion_type: str
+    count: int
+    reason_code: str = "CRITERION_NOT_SATISFIED"
+
+
+class SearchLocationResolution(SearchModel):
+    status: Literal["not_requested", "resolved", "text_address", "ambiguous"]
+    requested: tuple[str, ...] = ()
+    canonical_areas: tuple[str, ...] = ()
+    search_terms: tuple[str, ...] = ()
+    explanation: str | None = None
+
+
+class SearchProjectionMetadata(SearchModel):
+    projection_version: str
+    document_count: int
+    catalog_revision: str
+    max_projection_lag_ms: int
+    measured_at: datetime
 
 
 class SearchScreening(SearchModel):
@@ -64,9 +109,26 @@ class SearchListing(SearchModel):
     max_occupants: int | None = None
     field_statuses: dict[str, FieldStatus]
     screening: SearchScreening
+    eligibility: CandidateEligibility
+    deterministic_score: Decimal
+    score_version: str = SEARCH_SCORE_VERSION
+    match_reasons: tuple[SearchReason, ...] = ()
+    missing_fields: tuple[str, ...] = ()
+    hard_failure_reasons: tuple[SearchReason, ...] = ()
+    diversity_group: str
 
 
 class ListingSearchResult(SearchModel):
     rule_set_version: str
     total: int
     listings: tuple[SearchListing, ...]
+    eligible_total: int = 0
+    needs_confirmation_total: int = 0
+    rejected_total: int = 0
+    hard_failure_summary: tuple[SearchFailureSummary, ...] = ()
+    location_resolution: SearchLocationResolution = Field(
+        default_factory=lambda: SearchLocationResolution(status="not_requested")
+    )
+    projection: SearchProjectionMetadata | None = None
+    next_cursor: str | None = None
+    unavailable_dimensions: tuple[str, ...] = ()

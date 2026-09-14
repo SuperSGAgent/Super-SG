@@ -237,7 +237,7 @@ export function ListingResults() {
     return () => { active = false; };
   }, [isApiBacked]);
 
-  const sourceListings = useMemo(() => searchSession ? scoreRecommendations(searchSession.listings, searchSession.constraints, searchSession.profile ?? "general") : MOCK_LISTINGS, [searchSession]);
+  const sourceListings = useMemo(() => searchSession ? searchSession.listings : scoreRecommendations(MOCK_LISTINGS, MOCK_CONSTRAINTS, "general"), [searchSession]);
   const sourceConstraints = searchSession?.constraints ?? MOCK_CONSTRAINTS;
 
   const allEvaluations = useMemo(

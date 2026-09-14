@@ -7,10 +7,9 @@ import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { getOneShotRentalFilter, runSearch } from "@/lib/search-api";
+import { getOneShotRentalFilter, loadMoreSearch, runSearch } from "@/lib/search-api";
 import type { SearchSession } from "@/lib/search-api";
 import type { MockListing, RentalConstraint } from "@/lib/listing-types";
-import { scoreRecommendations } from "@/lib/recommendation-score";
 
 export function BrowseListings() {
   const [query, setQuery] = useState("");
@@ -19,6 +18,7 @@ export function BrowseListings() {
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedListing, setSelectedListing] = useState<MockListing | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   async function loadAll() {
     setBusy(true); setError(null); setConstraints([]);
@@ -48,7 +48,7 @@ export function BrowseListings() {
     finally { setBusy(false); }
   }
 
-  const listings = useMemo(() => session ? scoreRecommendations(session.listings, session.constraints, session.profile).sort((a, b) => (b.recommendationScore ?? 0) - (a.recommendationScore ?? 0) || a.price - b.price) : [], [session]);
+  const listings = useMemo(() => session?.listings ?? [], [session]);
 
   return <>
     <PageHeader eyebrow="Listing browser" title="浏览全部房源" description="传统房源列表搭配自然语言智能筛选；也可以返回 Super 聊天获得逐步咨询。" />
@@ -59,12 +59,12 @@ export function BrowseListings() {
     </CardContent></Card>
     {error && <p className="mb-4 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
     {busy && !session ? <div className="grid min-h-48 place-items-center text-sm text-muted-foreground"><LoaderCircle className="mr-2 inline size-4 animate-spin" />正在载入房源…</div> : <>
-      <div className="mb-4 flex items-center justify-between"><p className="text-sm text-muted-foreground">找到 {listings.length} 条房源，按匹配度排列</p><Link href="/rentals" className="rounded-lg border px-3 py-1.5 text-sm font-medium">与 Super 对话</Link></div>
-      {listings.length === 0 ? <Card><CardContent className="grid min-h-48 place-items-center text-center text-sm text-muted-foreground">没有符合当前条件的房源，请放宽预算、区域或媒体要求。</CardContent></Card> : <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">{listings.map((listing) => <Card key={listing.id} className="overflow-hidden">
+      <div className="mb-4 flex items-center justify-between"><p className="text-sm text-muted-foreground">已显示 {listings.length} / {session?.total ?? listings.length} 条房源，按匹配度排列</p><Link href="/rentals" className="rounded-lg border px-3 py-1.5 text-sm font-medium">与 Super 对话</Link></div>
+      {listings.length === 0 ? <Card><CardContent className="grid min-h-48 place-items-center text-center text-sm text-muted-foreground">没有符合当前条件的房源，请放宽预算、区域或媒体要求。</CardContent></Card> : <><div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">{listings.map((listing) => <Card key={listing.id} className="overflow-hidden">
         {listing.media?.[0] ? <button type="button" className="relative block w-full overflow-hidden text-left" onClick={() => setSelectedListing(listing)} aria-label={`查看 ${listing.title} 详情`}><img src={listing.media[0].url} alt={listing.title} className="aspect-video w-full object-cover transition duration-200 hover:scale-[1.02]" />{listing.media[0].scope === "development" && <Badge className="absolute bottom-2 left-2" variant="outline">项目参考图</Badge>}{listing.media.length > 1 && <Badge className="absolute bottom-2 right-2">{listing.media.length} 张照片</Badge>}</button> : <button type="button" className="grid aspect-video w-full place-items-center bg-muted text-muted-foreground" onClick={() => setSelectedListing(listing)} aria-label={`查看 ${listing.title} 详情`}><ImageOff className="size-7" /></button>}
         <CardHeader className="space-y-2"><div className="flex items-start justify-between gap-2"><CardTitle className="text-base leading-6">{listing.title}</CardTitle><Badge variant="outline">{listing.recommendationScore ?? 0}%</Badge></div><p className="text-sm text-muted-foreground">{listing.area}</p></CardHeader>
         <CardContent className="space-y-3"><div className="flex flex-wrap gap-3 text-sm"><strong>S${listing.price.toLocaleString()}/月</strong><span>{listing.bedrooms === 0 ? "Studio" : `${listing.bedrooms} 房`}</span><span>{listing.propertyType}</span>{listing.floorAreaSqft && <span>{listing.floorAreaSqft.toLocaleString()} sqft</span>}</div>{listing.recommendationReasons?.slice(0, 2).map((reason) => <p key={reason} className="text-xs text-muted-foreground">• {reason}</p>)}<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={() => setSelectedListing(listing)}>查看详情和照片</Button>{listing.sourceUrl && <a className="inline-flex items-center gap-1 rounded-lg border px-3 py-1.5 text-sm font-medium" href={listing.sourceUrl} target="_blank" rel="noreferrer">查看来源 <ExternalLink className="size-3" /></a>}</div></CardContent>
-      </Card>)}</div>}
+      </Card>)}</div>{session?.nextCursor && <div className="mt-6 flex justify-center"><Button variant="outline" disabled={loadingMore} onClick={() => { setLoadingMore(true); setError(null); void loadMoreSearch(session).then(setSession).catch((cause) => setError(cause instanceof Error ? cause.message : "无法载入更多房源。")).finally(() => setLoadingMore(false)); }}>{loadingMore ? <LoaderCircle className="animate-spin" /> : null}载入更多房源</Button></div>}</>}
     </>}
     {selectedListing && <ListingDetails listing={selectedListing} onClose={() => setSelectedListing(null)} />}
   </>;

@@ -1,166 +1,710 @@
-from sqlalchemy import or_, select
-from sqlalchemy.orm import Session, joinedload, selectinload
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import unicodedata
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import Select, and_, func, or_, select, text
+from sqlalchemy.orm import Session
 
 from api.config import settings
-from api.domain.screening import ScreenListingRequest, evaluate_listing_screening
+from api.domain.normalization import FieldStatus
+from api.domain.screening import (
+    SUPPORTED_RULES,
+    CriterionKind,
+    CriterionType,
+    DecisionStatus,
+    HardOutcome,
+    ListingSnapshot,
+    ScreeningCriterion,
+    ScreeningEvidence,
+    ScreenListingRequest,
+    evaluate_listing_screening,
+)
 from api.domain.search import (
+    CandidateEligibility,
     ListingSearchRequest,
     ListingSearchResult,
+    SearchFailureSummary,
     SearchListing,
+    SearchLocationResolution,
     SearchMedia,
+    SearchProjectionMetadata,
+    SearchReason,
     SearchScreening,
 )
-from api.persistence.models import Listing, ListingMedia, Property, Unit
-from api.services.screening import _selected_snapshot
+from api.persistence.models import ListingMedia, ListingSearchDocument
 
-LOCATION_ALIASES = {
-    "nus": ("Clementi", "Buona Vista", "West Coast"),
-    "national university of singapore": ("Clementi", "Buona Vista", "West Coast"),
-    "cbd": ("Raffles Place", "Marina", "Boat Quay", "Tanjong Pagar"),
-    "central business district": (
-        "Raffles Place",
-        "Marina",
-        "Boat Quay",
-        "Tanjong Pagar",
+PROJECTION_VERSION = "m05-v1"
+CORE_FACT_FIELDS = (
+    "monthly_rent_sgd",
+    "bedrooms",
+    "bathrooms",
+    "floor_area_sqft",
+    "furnished_status",
+    "availability_date",
+    "max_occupants",
+    "property_type",
+)
+
+
+class SearchCursorError(ValueError):
+    pass
+
+
+class SearchCursorStaleError(SearchCursorError):
+    pass
+
+
+@dataclass(frozen=True)
+class _AreaDefinition:
+    key: str
+    aliases: tuple[str, ...]
+    search_terms: tuple[str, ...]
+
+
+AREA_CATALOG = (
+    _AreaDefinition(
+        "toa_payoh", ("toa payoh", "大巴窑"), ("Toa Payoh", "大巴窑")
     ),
-    "paya lebar": ("Paya Lebar", "Eunos", "Geylang"),
-    "lavender": ("Lavender", "Penhas"),
-    "18 penhas": ("18 Penhas", "Penhas"),
-    "orchard": ("Orchard", "Tanglin", "River Valley"),
-    "toa payoh": ("Toa Payoh", "大巴窑"),
-    "大巴窑": ("Toa Payoh", "大巴窑"),
+    _AreaDefinition(
+        "ang_mo_kio", ("ang mo kio", "宏茂桥"), ("ang mo kio", "宏茂桥")
+    ),
+    _AreaDefinition(
+        "paya_lebar",
+        ("paya lebar", "巴耶利峇"),
+        ("paya lebar", "巴耶利峇", "eunos", "geylang"),
+    ),
+    _AreaDefinition(
+        "lavender",
+        ("lavender", "18 penhas", "penhas", "劳明达"),
+        ("Lavender", "Penhas"),
+    ),
+    _AreaDefinition("clementi", ("clementi", "金文泰"), ("clementi", "金文泰")),
+    _AreaDefinition(
+        "buona_vista",
+        ("buona vista", "波那维斯达"),
+        ("buona vista", "波那维斯达"),
+    ),
+    _AreaDefinition(
+        "west_coast", ("west coast", "西海岸"), ("west coast", "西海岸")
+    ),
+    _AreaDefinition(
+        "orchard",
+        ("orchard", "乌节"),
+        ("orchard", "乌节", "tanglin", "river valley"),
+    ),
+    _AreaDefinition(
+        "nus_zone",
+        ("nus", "national university of singapore", "新加坡国立大学"),
+        ("clementi", "金文泰", "buona vista", "west coast", "西海岸"),
+    ),
+    _AreaDefinition(
+        "cbd",
+        ("cbd", "central business district", "中央商务区"),
+        ("raffles place", "tanjong pagar", "boat quay", "marina"),
+    ),
+)
+AMBIGUOUS_LOCATION_TERMS = {
+    "central",
+    "中部",
+    "north",
+    "北部",
+    "east",
+    "东部",
+    "west",
+    "西部",
 }
 
 
-def _location_terms(values: tuple[str, ...]) -> tuple[str, ...]:
+@dataclass(frozen=True)
+class _RankedCandidate:
+    document: ListingSearchDocument
+    screening: Any
+    eligibility: CandidateEligibility
+    score: Decimal
+    match_reasons: tuple[SearchReason, ...]
+    missing_fields: tuple[str, ...]
+    diversity_group: str
+
+
+def _normalized_text(value: str) -> str:
+    return " ".join(unicodedata.normalize("NFKC", value).casefold().split())
+
+
+def resolve_search_locations(values: tuple[str, ...]) -> SearchLocationResolution:
+    requested = tuple(value.strip() for value in values if value.strip())
+    if not requested:
+        return SearchLocationResolution(status="not_requested")
+    canonical: list[str] = []
     terms: list[str] = []
-    for raw in values:
-        value = raw.strip()
-        if not value:
-            continue
-        aliases = next(
-            (
-                items
-                for key, items in LOCATION_ALIASES.items()
-                if key in value.casefold()
-            ),
-            (value,),
+    text_terms: list[str] = []
+    for raw in requested:
+        normalized = _normalized_text(raw)
+        if normalized in AMBIGUOUS_LOCATION_TERMS:
+            return SearchLocationResolution(
+                status="ambiguous",
+                requested=requested,
+                explanation=f"{raw!r} names more than one Singapore search area",
+            )
+        matches = [
+            area
+            for area in AREA_CATALOG
+            if any(alias in normalized for alias in area.aliases)
+        ]
+        keys = tuple(dict.fromkeys(area.key for area in matches))
+        if len(keys) > 1:
+            return SearchLocationResolution(
+                status="ambiguous",
+                requested=requested,
+                canonical_areas=keys,
+                explanation=f"{raw!r} resolves to multiple configured areas",
+            )
+        if matches:
+            canonical.append(matches[0].key)
+            terms.extend(matches[0].search_terms)
+        elif len(normalized) >= 3:
+            text_terms.append(normalized)
+        else:
+            return SearchLocationResolution(
+                status="ambiguous",
+                requested=requested,
+                explanation=f"{raw!r} is too short for a safe address match",
+            )
+    return SearchLocationResolution(
+        status="resolved" if canonical else "text_address",
+        requested=requested,
+        canonical_areas=tuple(dict.fromkeys(canonical)),
+        search_terms=tuple(dict.fromkeys((*terms, *text_terms))),
+        explanation=(
+            "Matched against the controlled Singapore area catalog and normalized approved address facts."
+            if canonical
+            else "Matched as an explicit normalized address fragment; no area was inferred."
+        ),
+    )
+
+
+def _location_terms(values: tuple[str, ...]) -> tuple[str, ...]:
+    """Compatibility wrapper retained for existing API contracts."""
+    return resolve_search_locations(values).search_terms
+
+
+def _postgis_schema(session: Session) -> str:
+    """Resolve PostGIS across vanilla PostgreSQL and Supabase layouts."""
+    schema = session.scalar(
+        text(
+            """
+            SELECT namespace.nspname
+            FROM pg_extension extension
+            JOIN pg_namespace namespace ON namespace.oid = extension.extnamespace
+            WHERE extension.extname = 'postgis'
+            """
         )
-        terms.extend(aliases)
-    return tuple(dict.fromkeys(terms))
+    )
+    if not isinstance(schema, str) or not schema:
+        raise RuntimeError("PostGIS extension is unavailable")
+    return session.get_bind().dialect.identifier_preparer.quote(schema)
+
+
+def _status_expression(field: str):
+    return func.coalesce(
+        ListingSearchDocument.field_statuses[field]["status"].as_string(), "MISSING"
+    )
+
+
+def _criterion_comparison(criterion: ScreeningCriterion):
+    column_by_type = {
+        CriterionType.MAX_MONTHLY_RENT_SGD: ListingSearchDocument.monthly_rent_sgd,
+        CriterionType.MIN_BEDROOMS: ListingSearchDocument.bedrooms,
+        CriterionType.MIN_BATHROOMS: ListingSearchDocument.bathrooms,
+        CriterionType.MIN_FLOOR_AREA_SQFT: ListingSearchDocument.floor_area_sqft,
+        CriterionType.ACCEPTED_FURNISHED_STATUSES: ListingSearchDocument.furnished_status,
+        CriterionType.LATEST_AVAILABILITY_DATE: ListingSearchDocument.availability_date,
+        CriterionType.MIN_MAX_OCCUPANTS: ListingSearchDocument.max_occupants,
+        CriterionType.ACCEPTED_PROPERTY_TYPES: ListingSearchDocument.property_type,
+    }
+    column = column_by_type.get(criterion.type)
+    if column is None:
+        return None
+    if criterion.type == CriterionType.MAX_MONTHLY_RENT_SGD:
+        return column <= criterion.target
+    if criterion.type in {
+        CriterionType.MIN_BEDROOMS,
+        CriterionType.MIN_BATHROOMS,
+        CriterionType.MIN_FLOOR_AREA_SQFT,
+        CriterionType.MIN_MAX_OCCUPANTS,
+    }:
+        return column >= criterion.target
+    if criterion.type in {
+        CriterionType.ACCEPTED_FURNISHED_STATUSES,
+        CriterionType.ACCEPTED_PROPERTY_TYPES,
+    }:
+        return column.in_(tuple(criterion.target))
+    return column <= criterion.target
+
+
+def _base_statement(
+    session: Session,
+    request: ListingSearchRequest,
+    resolution: SearchLocationResolution,
+) -> Select[tuple[ListingSearchDocument]]:
+    statement = select(ListingSearchDocument).where(
+        ListingSearchDocument.publication_status == "published",
+        ListingSearchDocument.lifecycle_status == "active",
+    )
+    if request.rental_mode:
+        expected = "room" if request.rental_mode == "shared" else "whole_unit"
+        statement = statement.where(ListingSearchDocument.listing_type == expected)
+    if request.require_media:
+        statement = statement.where(ListingSearchDocument.has_media.is_(True))
+    if resolution.status == "ambiguous":
+        return statement.where(False)
+    if resolution.search_terms:
+        predicates = []
+        for term in resolution.search_terms:
+            escaped = (
+                term.replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            )
+            predicates.append(
+                ListingSearchDocument.normalized_address.ilike(
+                    f"%{escaped}%", escape="\\"
+                )
+            )
+        statement = statement.where(or_(*predicates))
+    if request.geo_circle is not None:
+        postgis_schema = _postgis_schema(session)
+        statement = statement.where(
+            text(
+                f"{postgis_schema}.ST_DWithin(listing_search_documents.location, "
+                f"{postgis_schema}.ST_SetSRID({postgis_schema}.ST_MakePoint(:geo_longitude, :geo_latitude), 4326)::{postgis_schema}.geography, "
+                ":geo_radius_m)"
+            )
+        ).params(
+            geo_longitude=request.geo_circle.longitude,
+            geo_latitude=request.geo_circle.latitude,
+            geo_radius_m=request.geo_circle.radius_m,
+        )
+    return statement
+
+
+def _projection_snapshot(document: ListingSearchDocument) -> ListingSnapshot:
+    values = {
+        "monthly_rent_sgd": document.monthly_rent_sgd,
+        "bedrooms": document.bedrooms,
+        "bathrooms": document.bathrooms,
+        "floor_area_sqft": document.floor_area_sqft,
+        "furnished_status": document.furnished_status,
+        "availability_date": document.availability_date,
+        "max_occupants": document.max_occupants,
+        "property_type": document.property_type,
+    }
+    evidence: dict[str, ScreeningEvidence] = {}
+    for field, value in values.items():
+        raw = document.field_statuses.get(field)
+        try:
+            status = FieldStatus(raw.get("status")) if isinstance(raw, dict) else None
+        except ValueError:
+            status = None
+        if status is not None:
+            rule_id = raw.get("rule_id")
+        else:
+            status = FieldStatus.PRESENT if value is not None else FieldStatus.MISSING
+            rule_id = None
+        evidence[field] = ScreeningEvidence(
+            field=field,
+            normalized_value=value if status == FieldStatus.PRESENT else None,
+            field_status=status,
+            normalization_provenance_reference=(
+                rule_id
+                if isinstance(rule_id, str) and rule_id
+                else f"search.projection.{field}.v1"
+            ),
+        )
+    return ListingSnapshot(
+        listing_id=document.listing_id,
+        observation_id=document.observation_id,
+        evidence=evidence,
+    )
+
+
+def _score_candidate(screening: Any, missing_fields: tuple[str, ...]) -> Decimal:
+    hard = (
+        Decimal(50)
+        if screening.overall_hard_outcome
+        in {HardOutcome.HARD_PASS, HardOutcome.NO_HARD_CRITERIA}
+        else Decimal(35)
+    )
+    decision_values = {
+        DecisionStatus.HARD_PASS: Decimal(1),
+        DecisionStatus.SOFT_MATCH: Decimal(1),
+        DecisionStatus.UNKNOWN: Decimal("0.25"),
+        DecisionStatus.UNSUPPORTED: Decimal(0),
+        DecisionStatus.SOFT_MISS: Decimal(0),
+        DecisionStatus.HARD_FAIL: Decimal(0),
+    }
+    criteria = (
+        sum(
+            (decision_values[item.status] for item in screening.decisions), Decimal()
+        )
+        / Decimal(len(screening.decisions))
+        if screening.decisions
+        else Decimal("0.5")
+    )
+    completeness = Decimal(len(CORE_FACT_FIELDS) - len(missing_fields)) / Decimal(
+        len(CORE_FACT_FIELDS)
+    )
+    return (hard + criteria * Decimal(35) + completeness * Decimal(15)).quantize(
+        Decimal("0.01")
+    )
+
+
+def _diversity_group(document: ListingSearchDocument) -> str:
+    area = (document.normalized_address or "unknown").split(",", 1)[0].strip()
+    if not area:
+        area = "unknown"
+    rent_band = (
+        "unknown"
+        if document.monthly_rent_sgd is None
+        else str(int(document.monthly_rent_sgd // Decimal(500)) * 500)
+    )
+    return f"{area}|{rent_band}"
+
+
+def _rank_key(item: _RankedCandidate) -> tuple[Any, ...]:
+    return (
+        0 if item.eligibility == CandidateEligibility.ELIGIBLE else 1,
+        -item.score,
+        item.document.monthly_rent_sgd is None,
+        item.document.monthly_rent_sgd or Decimal(),
+        -(
+            item.document.published_at.timestamp()
+            if item.document.published_at
+            else 0
+        ),
+        str(item.document.listing_id),
+    )
+
+
+def _diversified_order(items: list[_RankedCandidate]) -> list[_RankedCandidate]:
+    remaining = sorted(items, key=_rank_key)
+    selected: list[_RankedCandidate] = []
+    seen_groups: set[str] = set()
+    while remaining:
+        best_index = min(
+            range(len(remaining)),
+            key=lambda index: (
+                _rank_key(remaining[index])[0],
+                -(
+                    remaining[index].score
+                    + (
+                        Decimal(2)
+                        if remaining[index].diversity_group not in seen_groups
+                        else Decimal()
+                    )
+                ),
+                *_rank_key(remaining[index])[2:],
+            ),
+        )
+        item = remaining.pop(best_index)
+        selected.append(item)
+        seen_groups.add(item.diversity_group)
+    return selected
+
+
+def _request_fingerprint(request: ListingSearchRequest) -> str:
+    payload = request.model_dump(mode="json", exclude={"cursor", "limit"})
+    return hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+
+
+def _encode_cursor(*, offset: int, catalog_revision: str, fingerprint: str) -> str:
+    payload = json.dumps(
+        {
+            "v": 1,
+            "offset": offset,
+            "catalog": catalog_revision,
+            "request": fingerprint,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode()
+    return base64.urlsafe_b64encode(payload).decode().rstrip("=")
+
+
+def _decode_cursor(
+    value: str | None, *, catalog_revision: str, fingerprint: str
+) -> int:
+    if not value:
+        return 0
+    try:
+        padding = "=" * (-len(value) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(value + padding))
+        if payload.get("v") != 1 or payload.get("request") != fingerprint:
+            raise SearchCursorError("cursor does not belong to this search request")
+        if payload.get("catalog") != catalog_revision:
+            raise SearchCursorStaleError("search facts changed; restart pagination")
+        offset = int(payload["offset"])
+        if offset < 0:
+            raise ValueError
+        return offset
+    except SearchCursorError:
+        raise
+    except (KeyError, TypeError, ValueError, json.JSONDecodeError) as error:
+        raise SearchCursorError("invalid search cursor") from error
+
+
+def _projection_metadata(session: Session) -> SearchProjectionMetadata:
+    measured_at = datetime.now(UTC)
+    count, latest, lag_seconds = session.execute(
+        select(
+            func.count(ListingSearchDocument.listing_id),
+            func.max(ListingSearchDocument.projected_at),
+            func.max(
+                func.extract(
+                    "epoch",
+                    ListingSearchDocument.source_updated_at
+                    - ListingSearchDocument.projected_at,
+                )
+            ),
+        )
+    ).one()
+    latest_text = latest.astimezone(UTC).isoformat() if latest else "empty"
+    return SearchProjectionMetadata(
+        projection_version=PROJECTION_VERSION,
+        document_count=int(count or 0),
+        catalog_revision=f"{int(count or 0)}:{latest_text}",
+        max_projection_lag_ms=max(0, int(Decimal(str(lag_seconds or 0)) * 1000)),
+        measured_at=measured_at,
+    )
+
+
+def rebuild_search_projection(session: Session) -> int:
+    return int(session.scalar(text("SELECT rebuild_listing_search_documents()")) or 0)
+
+
+def _media_for(
+    session: Session, listing_ids: list[Any]
+) -> dict[Any, list[SearchMedia]]:
+    media_by_listing: dict[Any, list[SearchMedia]] = {}
+    if not listing_ids:
+        return media_by_listing
+    assets = session.scalars(
+        select(ListingMedia)
+        .where(ListingMedia.listing_id.in_(listing_ids))
+        .order_by(ListingMedia.position, ListingMedia.created_at, ListingMedia.id)
+    ).all()
+    for asset in assets:
+        media_type = asset.media_type or (
+            "video" if asset.content_type.startswith("video/") else "image"
+        )
+        if asset.storage_backend == "local_dev":
+            media_url = f"/media/{asset.storage_path}"
+        else:
+            base_url = settings.ACQUISITION_STORAGE_URL.rstrip("/")
+            media_url = (
+                f"{base_url}/storage/v1/object/public/"
+                f"{asset.storage_bucket}/{asset.storage_path}"
+            )
+        media_by_listing.setdefault(asset.listing_id, []).append(
+            SearchMedia(
+                media_type=media_type,
+                url=media_url,
+                media_scope=asset.media_scope,
+                source_url=asset.source_url,
+            )
+        )
+    return media_by_listing
 
 
 def search_listings(
     session: Session, request: ListingSearchRequest
 ) -> ListingSearchResult:
-    statement = (
-        select(Listing)
-        .options(
-            joinedload(Listing.source),
-            joinedload(Listing.unit).joinedload(Unit.property),
-            selectinload(Listing.observations),
-        )
-        .where(Listing.publication_status == "published")
-        .where(or_(Listing.status.is_(None), Listing.status == "active"))
-        .order_by(Listing.updated_at.desc(), Listing.id)
-        .limit(request.limit)
+    projection = _projection_metadata(session)
+    resolution = resolve_search_locations(request.locations)
+    fingerprint = _request_fingerprint(request)
+    offset = _decode_cursor(
+        request.cursor,
+        catalog_revision=projection.catalog_revision,
+        fingerprint=fingerprint,
     )
-    if request.rental_mode:
-        expected_type = "room" if request.rental_mode == "shared" else "whole_unit"
-        statement = statement.where(Listing.listing_type == expected_type)
-    if request.require_media:
-        statement = statement.where(
-            select(ListingMedia.id)
-            .where(ListingMedia.listing_id == Listing.id)
-            .exists()
-        )
-    locations = _location_terms(request.locations)
-    if locations:
-        statement = (
-            statement.join(Listing.unit)
-            .join(Unit.property)
-            .where(or_(*(Property.address.ilike(f"%{value}%") for value in locations)))
-        )
-    listings = session.scalars(statement).unique().all()
-    media_by_listing: dict[object, list[SearchMedia]] = {}
-    if listings:
-        media_assets = session.scalars(
-            select(ListingMedia)
-            .where(ListingMedia.listing_id.in_([listing.id for listing in listings]))
-            .order_by(ListingMedia.position, ListingMedia.created_at)
-        ).all()
-        for asset in media_assets:
-            media_type = asset.media_type or (
-                "video" if asset.content_type.startswith("video/") else "image"
-            )
-            if asset.storage_backend == "local_dev":
-                media_url = f"/media/{asset.storage_path}"
-            else:
-                base_url = settings.ACQUISITION_STORAGE_URL.rstrip("/")
-                media_url = (
-                    f"{base_url}/storage/v1/object/public/"
-                    f"{asset.storage_bucket}/{asset.storage_path}"
-                )
-            media_by_listing.setdefault(asset.listing_id, []).append(
-                SearchMedia(
-                    media_type=media_type,
-                    url=media_url,
-                    media_scope=asset.media_scope,
-                    source_url=asset.source_url,
-                )
-            )
-    results: list[SearchListing] = []
-    for listing in listings:
-        if not listing.observations:
+    base = _base_statement(session, request, resolution)
+    base_count = int(
+        session.scalar(select(func.count()).select_from(base.subquery())) or 0
+    )
+    candidate_statement = base
+    failure_summary: list[SearchFailureSummary] = []
+    for criterion in request.criteria:
+        if (
+            criterion.kind != CriterionKind.HARD
+            or criterion.type not in SUPPORTED_RULES
+        ):
             continue
-        observation = listing.observations[0]
-        screen_request = ScreenListingRequest(
-            listing_id=listing.id,
-            observation_id=observation.id,
-            criteria=request.criteria,
-            rule_set_version=request.rule_set_version,
+        comparison = _criterion_comparison(criterion)
+        if comparison is None:
+            continue
+        field = SUPPORTED_RULES[criterion.type][0]
+        status = _status_expression(field)
+        candidate_statement = candidate_statement.where(
+            or_(status != FieldStatus.PRESENT.value, comparison)
         )
-        snapshot = _selected_snapshot(observation)
-        screening = evaluate_listing_screening(screen_request, snapshot)
-        results.append(
-            SearchListing(
-                listing_id=listing.id,
-                observation_id=observation.id,
-                is_active=listing.status in (None, "active"),
-                is_latest_observation=True,
-                title=observation.title,
-                description=observation.description,
-                source_name=listing.source.name,
-                source_url=observation.listing_url or listing.source_url,
-                address=listing.unit.property.address if listing.unit else None,
-                property_type=(
-                    listing.unit.property.property_type if listing.unit else None
-                ),
-                media=tuple(media_by_listing.get(listing.id, ())),
-                monthly_rent_sgd=observation.asking_rent,
-                bedrooms=observation.bedrooms,
-                bathrooms=observation.bathrooms,
-                floor_area_sqft=observation.area_sqft,
-                furnished_status=observation.furnishing,
-                availability_date=observation.available_from,
-                availability_text=observation.availability_text,
-                max_occupants=observation.max_occupants,
-                field_statuses={
-                    field: evidence.field_status
-                    for field, evidence in snapshot.evidence.items()
-                },
-                screening=SearchScreening(
-                    listing_id=screening.listing_id,
-                    observation_id=screening.observation_id,
-                    rule_set_version=screening.rule_set_version,
-                    decisions=screening.decisions,
-                    overall_hard_outcome=screening.overall_hard_outcome,
-                    soft_summary=screening.soft_summary.model_dump(),
-                ),
+        failed_count = int(
+            session.scalar(
+                select(func.count()).select_from(
+                    base.where(
+                        and_(status == FieldStatus.PRESENT.value, ~comparison)
+                    ).subquery()
+                )
+            )
+            or 0
+        )
+        if failed_count:
+            failure_summary.append(
+                SearchFailureSummary(
+                    criterion_id=criterion.criterion_id,
+                    criterion_type=criterion.type,
+                    count=failed_count,
+                )
+            )
+    documents = session.scalars(candidate_statement).all()
+    all_candidates: list[_RankedCandidate] = []
+    for document in documents:
+        snapshot = _projection_snapshot(document)
+        screening = evaluate_listing_screening(
+            ScreenListingRequest(
+                listing_id=document.listing_id,
+                observation_id=document.observation_id,
+                criteria=request.criteria,
+                rule_set_version=request.rule_set_version,
+            ),
+            snapshot,
+        )
+        if screening.overall_hard_outcome == HardOutcome.HARD_FAIL:
+            continue
+        eligibility = (
+            CandidateEligibility.NEEDS_CONFIRMATION
+            if screening.overall_hard_outcome == HardOutcome.UNKNOWN
+            else CandidateEligibility.ELIGIBLE
+        )
+        missing_fields = tuple(
+            field
+            for field in CORE_FACT_FIELDS
+            if snapshot.evidence[field].field_status != FieldStatus.PRESENT
+        )
+        match_reasons = [
+            SearchReason(
+                code=item.reason_code,
+                field=item.evidence.field,
+                criterion_id=item.criterion_id,
+                explanation=item.explanation,
+            )
+            for item in screening.decisions
+            if item.status in {DecisionStatus.HARD_PASS, DecisionStatus.SOFT_MATCH}
+        ]
+        if resolution.status in {"resolved", "text_address"}:
+            match_reasons.append(
+                SearchReason(
+                    code="LOCATION_MATCHED",
+                    field="address",
+                    explanation=resolution.explanation or "Location matched",
+                )
+            )
+        all_candidates.append(
+            _RankedCandidate(
+                document=document,
+                screening=screening,
+                eligibility=eligibility,
+                score=_score_candidate(screening, missing_fields),
+                match_reasons=tuple(match_reasons),
+                missing_fields=missing_fields,
+                diversity_group=_diversity_group(document),
             )
         )
+    candidates = [
+        item
+        for item in all_candidates
+        if request.include_unknown
+        or item.eligibility == CandidateEligibility.ELIGIBLE
+    ]
+    ordered = _diversified_order(candidates)
+    page = ordered[offset : offset + request.limit]
+    media = _media_for(session, [item.document.listing_id for item in page])
+    listings = tuple(
+        SearchListing(
+            listing_id=item.document.listing_id,
+            observation_id=item.document.observation_id,
+            is_active=True,
+            is_latest_observation=True,
+            title=item.document.title,
+            description=item.document.description,
+            source_name=item.document.source_name,
+            source_url=item.document.source_url,
+            address=item.document.address,
+            property_type=item.document.property_type,
+            media=tuple(media.get(item.document.listing_id, ())),
+            monthly_rent_sgd=item.document.monthly_rent_sgd,
+            bedrooms=item.document.bedrooms,
+            bathrooms=item.document.bathrooms,
+            floor_area_sqft=item.document.floor_area_sqft,
+            furnished_status=item.document.furnished_status,
+            availability_date=item.document.availability_date,
+            availability_text=item.document.availability_text,
+            max_occupants=item.document.max_occupants,
+            field_statuses={
+                field: _projection_snapshot(item.document).evidence[field].field_status
+                for field in CORE_FACT_FIELDS
+            },
+            screening=SearchScreening(
+                listing_id=item.screening.listing_id,
+                observation_id=item.screening.observation_id,
+                rule_set_version=item.screening.rule_set_version,
+                decisions=item.screening.decisions,
+                overall_hard_outcome=item.screening.overall_hard_outcome,
+                soft_summary=item.screening.soft_summary.model_dump(),
+            ),
+            eligibility=item.eligibility,
+            deterministic_score=item.score,
+            match_reasons=item.match_reasons,
+            missing_fields=item.missing_fields,
+            hard_failure_reasons=(),
+            diversity_group=item.diversity_group,
+        )
+        for item in page
+    )
+    end = offset + len(page)
+    next_cursor = (
+        _encode_cursor(
+            offset=end,
+            catalog_revision=projection.catalog_revision,
+            fingerprint=fingerprint,
+        )
+        if end < len(ordered)
+        else None
+    )
+    eligible_total = sum(
+        item.eligibility == CandidateEligibility.ELIGIBLE for item in all_candidates
+    )
+    needs_confirmation_total = sum(
+        item.eligibility == CandidateEligibility.NEEDS_CONFIRMATION
+        for item in all_candidates
+    )
     return ListingSearchResult(
         rule_set_version=request.rule_set_version,
-        total=len(results),
-        listings=tuple(results),
+        total=len(ordered),
+        listings=listings,
+        eligible_total=eligible_total,
+        needs_confirmation_total=needs_confirmation_total,
+        rejected_total=max(0, base_count - len(documents)),
+        hard_failure_summary=tuple(failure_summary),
+        location_resolution=resolution,
+        projection=projection,
+        next_cursor=next_cursor,
+        unavailable_dimensions=("commute", "amenities"),
     )

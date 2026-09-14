@@ -8,7 +8,11 @@ from sqlalchemy.orm import Session
 from api.domain.search import ListingSearchRequest, ListingSearchResult
 from api.persistence.session import SessionFactory
 from api.security.auth import AuthenticatedPrincipal, authorize_listing_search
-from api.services.search import search_listings
+from api.services.search import (
+    SearchCursorError,
+    SearchCursorStaleError,
+    search_listings,
+)
 
 router = APIRouter(prefix="/api/v1", tags=["listing-search"])
 
@@ -28,9 +32,24 @@ def search_listing(
         result = search_listings(session, request)
         session.rollback()
         return result
+    except SearchCursorStaleError as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "SEARCH.CURSOR_STALE", "message": str(exc)},
+        ) from exc
+    except SearchCursorError as exc:
+        session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"code": "SEARCH.CURSOR_INVALID", "message": str(exc)},
+        ) from exc
     except SQLAlchemyError as exc:
         session.rollback()
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail={"code": "SEARCH.READ_FAILED"}) from exc
     except Exception as exc:
         session.rollback()
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail={"code": "SEARCH.INTERNAL_ERROR"}) from exc
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail={"code": "SEARCH.INTERNAL_ERROR"},
+        ) from exc

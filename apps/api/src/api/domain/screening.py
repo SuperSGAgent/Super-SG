@@ -9,6 +9,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from api.domain.normalization import FieldStatus
 
 RULE_SET_VERSION = "spec-004-v1"
+SEARCH_RULE_SET_VERSION = "m05-search-v1"
+SUPPORTED_RULE_SET_VERSIONS = {RULE_SET_VERSION, SEARCH_RULE_SET_VERSION}
 
 
 class ScreeningModel(BaseModel):
@@ -27,6 +29,8 @@ class CriterionType(StrEnum):
     MIN_FLOOR_AREA_SQFT = "minimum_floor_area_sqft"
     ACCEPTED_FURNISHED_STATUSES = "accepted_furnished_statuses"
     LATEST_AVAILABILITY_DATE = "latest_acceptable_availability_date"
+    MIN_MAX_OCCUPANTS = "minimum_supported_occupants"
+    ACCEPTED_PROPERTY_TYPES = "accepted_property_types"
 
 
 class DecisionStatus(StrEnum):
@@ -83,8 +87,19 @@ SUPPORTED_RULES: dict[str, tuple[str, str, str]] = {
         "LESS_THAN_OR_EQUAL",
         "screening.latest_acceptable_availability_date.v1",
     ),
+    CriterionType.MIN_MAX_OCCUPANTS: (
+        "max_occupants",
+        "GREATER_THAN_OR_EQUAL",
+        "screening.minimum_supported_occupants.v1",
+    ),
+    CriterionType.ACCEPTED_PROPERTY_TYPES: (
+        "property_type",
+        "IN",
+        "screening.accepted_property_types.v1",
+    ),
 }
 FURNISHED_STATUSES = {"furnished", "partially_furnished", "unfurnished"}
+PROPERTY_TYPES = {"condominium", "apartment", "hdb_block", "landed", "other"}
 
 
 def _decimal(value: Any, field_name: str) -> Decimal:
@@ -116,7 +131,10 @@ class ScreeningCriterion(ScreeningModel):
     def validate_supported_target(self) -> "ScreeningCriterion":
         if self.type not in SUPPORTED_RULES:
             return self
-        if self.type == CriterionType.MIN_BEDROOMS:
+        if self.type in {
+            CriterionType.MIN_BEDROOMS,
+            CriterionType.MIN_MAX_OCCUPANTS,
+        }:
             value = _decimal(self.target, "target")
             if value != value.to_integral():
                 raise ValueError("bedroom target must be a non-negative integer")
@@ -127,17 +145,23 @@ class ScreeningCriterion(ScreeningModel):
             CriterionType.MIN_FLOOR_AREA_SQFT,
         }:
             self.target = _decimal(self.target, "target")
-        elif self.type == CriterionType.ACCEPTED_FURNISHED_STATUSES:
+        elif self.type in {
+            CriterionType.ACCEPTED_FURNISHED_STATUSES,
+            CriterionType.ACCEPTED_PROPERTY_TYPES,
+        }:
             if not isinstance(self.target, (list, tuple)) or not self.target:
                 raise ValueError("accepted furnished statuses must be a non-empty set")
             values = tuple(self.target)
+            allowed = (
+                FURNISHED_STATUSES
+                if self.type == CriterionType.ACCEPTED_FURNISHED_STATUSES
+                else PROPERTY_TYPES
+            )
             if any(
-                not isinstance(item, str) or item not in FURNISHED_STATUSES
+                not isinstance(item, str) or item not in allowed
                 for item in values
             ) or len(values) != len(set(values)):
-                raise ValueError(
-                    "accepted furnished statuses must be unique canonical values"
-                )
+                raise ValueError("accepted values must be unique canonical values")
             self.target = values
         else:
             if isinstance(self.target, str):
@@ -182,6 +206,8 @@ class ListingSnapshot(ScreeningModel):
             "floor_area_sqft": Decimal,
             "furnished_status": str,
             "availability_date": date,
+            "max_occupants": int,
+            "property_type": str,
         }
         for field, expected in expected_types.items():
             item = self.evidence.get(field)
@@ -193,6 +219,8 @@ class ListingSnapshot(ScreeningModel):
                 raise TypeError(f"present {field} evidence must use its canonical type")
             if field == "furnished_status" and value not in FURNISHED_STATUSES:
                 raise ValueError("present furnishing evidence must be a canonical value")
+            if field == "property_type" and value not in PROPERTY_TYPES:
+                raise ValueError("present property type evidence must be canonical")
         return self
 
 
@@ -207,7 +235,7 @@ class ScreenListingRequest(ScreeningModel):
         ids = [criterion.criterion_id for criterion in self.criteria]
         if len(ids) != len(set(ids)):
             raise ValueError("criterion IDs must be unique")
-        if self.rule_set_version != RULE_SET_VERSION:
+        if self.rule_set_version not in SUPPORTED_RULE_SET_VERSIONS:
             raise ValueError(
                 f"unsupported screening rule-set version: {self.rule_set_version}"
             )
@@ -253,9 +281,13 @@ def _comparison(criterion_type: str, value: Any, target: Any) -> bool:
         CriterionType.MIN_BEDROOMS,
         CriterionType.MIN_BATHROOMS,
         CriterionType.MIN_FLOOR_AREA_SQFT,
+        CriterionType.MIN_MAX_OCCUPANTS,
     }:
         return Decimal(value) >= Decimal(target)
-    if criterion_type == CriterionType.ACCEPTED_FURNISHED_STATUSES:
+    if criterion_type in {
+        CriterionType.ACCEPTED_FURNISHED_STATUSES,
+        CriterionType.ACCEPTED_PROPERTY_TYPES,
+    }:
         return value in target
     return value <= target
 
