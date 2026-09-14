@@ -6,7 +6,7 @@ import { join } from "node:path";
 const root = new URL("../../../..", import.meta.url).pathname;
 const intake = readFileSync(join(root, "apps/web/src/components/rental-intake.tsx"), "utf8");
 
-test("chat treats the API constraint response as the complete current snapshot", () => {
+test("chat renders the canonical constraint projection returned by the API", () => {
   assert.match(intake, /next = incoming/);
   assert.match(intake, /setConstraints\(next\)/);
   assert.doesNotMatch(intake, /mergeConstraints/);
@@ -36,9 +36,17 @@ test("MRT is not sent to the backend address filter and empty locations broaden 
   assert.match(intake, /不代表已满足目标地点或通勤要求/);
 });
 
-test("chat sends the prior structured snapshot on every follow-up", () => {
+test("M03 chat sends one message with a stable id and server revision", () => {
   const api = readFileSync(join(root, "apps/web/src/lib/search-api.ts"), "utf8");
-  assert.match(intake, /getRentalChatReply\([\s\S]*constraints, taskRef\.current\?\.id\)/);
-  assert.match(api, /current_constraints: currentConstraints/);
-  assert.match(api, /task_id: taskId \?\? null/);
+  assert.match(intake, /const clientMessageId = crypto\.randomUUID\(\)/);
+  assert.match(intake, /getRentalChatReply\(text, currentTask\.id, clientMessageId, currentTask\.preferenceRevision\)/);
+  assert.match(api, /client_message_id: clientMessageId/);
+  assert.match(api, /base_preference_revision: basePreferenceRevision/);
+  assert.doesNotMatch(api, /current_constraints: currentConstraints/);
+});
+
+test("task reload prefers accepted server turns and canonical preferences", () => {
+  assert.match(intake, /remote\.conversationMessages\.map/);
+  assert.match(intake, /remote\.preferenceConstraints\.map/);
+  assert.match(intake, /restoreRemoteTask\(remote\)/);
 });

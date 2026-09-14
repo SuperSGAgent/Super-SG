@@ -3,6 +3,7 @@ const API_TOKEN = process.env.NEXT_PUBLIC_API_TOKEN;
 
 export type UserTaskType = "find_home" | "list_property";
 export type UserTaskStatus = "active" | "completed" | "archived";
+export type TaskConversationMessage = { id: string; sequence: number; role: "user" | "assistant"; content: string };
 
 export type UserTask<TState extends Record<string, unknown> = Record<string, unknown>> = {
   id: string;
@@ -14,6 +15,11 @@ export type UserTask<TState extends Record<string, unknown> = Record<string, unk
   createdAt: string;
   updatedAt: string;
   lastActivityAt: string;
+  preferenceState: Record<string, unknown>;
+  preferenceRevision: number;
+  conversationTurnSequence: number;
+  conversationMessages: TaskConversationMessage[];
+  preferenceConstraints: Array<{ kind: string; label: string; value: string; strength: "hard" | "soft"; numericValue?: number; field?: string; sourceMessageId?: string }>;
 };
 
 type ApiTask = {
@@ -26,6 +32,11 @@ type ApiTask = {
   created_at: string;
   updated_at: string;
   last_activity_at: string;
+  preference_state?: Record<string, unknown>;
+  preference_revision?: number;
+  conversation_turn_sequence?: number;
+  conversation_messages?: Array<{ id: string; sequence: number; role: "user" | "assistant"; content: string }>;
+  preference_constraints?: Array<{ kind: string; label: string; value: string; strength: "hard" | "soft"; numericValue?: number; field?: string; sourceMessageId?: string }>;
 };
 
 export class UserTaskApiError extends Error {
@@ -63,6 +74,11 @@ function normalize<TState extends Record<string, unknown>>(task: ApiTask): UserT
     createdAt: task.created_at,
     updatedAt: task.updated_at,
     lastActivityAt: task.last_activity_at,
+    preferenceState: task.preference_state ?? {},
+    preferenceRevision: task.preference_revision ?? 0,
+    conversationTurnSequence: task.conversation_turn_sequence ?? 0,
+    conversationMessages: task.conversation_messages ?? [],
+    preferenceConstraints: task.preference_constraints ?? [],
   };
 }
 

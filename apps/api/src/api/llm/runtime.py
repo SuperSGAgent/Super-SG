@@ -36,12 +36,16 @@ class AgentRuntime:
         messages: list[dict[str, Any]],
         response_model: type[BaseModel],
         schema_name: str,
+        prompt_role: str | None = None,
         temperature: float = 0,
         max_output_tokens: int | None = None,
     ) -> StructuredRuntimeResult:
         self._authorize_role(role)
         limit = self._output_limit(max_output_tokens)
-        prepared = [{"role": "system", "content": self.release.prompt(role)}, *messages]
+        prepared = [
+            {"role": "system", "content": self.release.prompt(prompt_role or role)},
+            *messages,
+        ]
         try:
             value, result = self.adapter.generate_structured(
                 self.release.primary,

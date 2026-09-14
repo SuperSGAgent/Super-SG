@@ -46,6 +46,8 @@ export interface RentalConstraint {
   value: string;
   strength: ConstraintStrength;
   numericValue?: number;
+  field?: string;
+  sourceMessageId?: string;
 }
 
 export type ConstraintKind =

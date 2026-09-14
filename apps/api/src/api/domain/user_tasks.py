@@ -25,6 +25,13 @@ class UserTaskUpdate(UserTaskModel):
     expected_revision: int = Field(ge=1)
 
 
+class TaskConversationMessage(UserTaskModel):
+    id: str
+    sequence: int = Field(ge=1)
+    role: Literal["user", "assistant"]
+    content: str
+
+
 class UserTaskItem(UserTaskModel):
     id: UUID
     task_type: TaskType
@@ -37,6 +44,11 @@ class UserTaskItem(UserTaskModel):
     last_activity_at: datetime
     agent_release_id: UUID | None = None
     agent_release_assigned_at: datetime | None = None
+    preference_state: dict[str, Any] = Field(default_factory=dict)
+    preference_revision: int = Field(default=0, ge=0)
+    conversation_turn_sequence: int = Field(default=0, ge=0)
+    conversation_messages: tuple[TaskConversationMessage, ...] = ()
+    preference_constraints: tuple[dict[str, Any], ...] = ()
 
 
 class UserTaskList(UserTaskModel):

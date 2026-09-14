@@ -1,0 +1,302 @@
+from __future__ import annotations
+
+import re
+import unicodedata
+from datetime import date
+from enum import StrEnum
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class PreferenceModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class PreferenceField(StrEnum):
+    BUDGET_MAX_MONTHLY_SGD = "budget.max_monthly_sgd"
+    BEDROOMS_MINIMUM = "bedrooms.minimum"
+    LOCATION_AREA = "location.area"
+    COMMUTE_MAX_MINUTES = "commute.max_minutes"
+    MOVE_IN_DATE_RANGE = "move_in.date_range"
+    LEASE_TERM = "lease.term"
+    PROPERTY_TYPE = "property.type"
+    POLICY_PETS = "policy.pets"
+    POLICY_COOKING = "policy.cooking"
+    POLICY_VISITORS = "policy.visitors"
+    RENTAL_MODE = "rental_mode"
+    HOUSEHOLD_OCCUPANTS = "household.occupants"
+    DESTINATION_SCHOOL = "destination.school"
+    DESTINATION_WORKPLACE = "destination.workplace"
+    TRANSIT_MRT = "transit.mrt"
+    AMENITIES = "amenities"
+    FURNISHING = "furnishing"
+    PRIORITY = "priority"
+    MEDIA_REQUIRED = "media.required"
+
+
+class PreferenceStrength(StrEnum):
+    HARD = "hard"
+    SOFT = "soft"
+
+
+class RentalProfile(StrEnum):
+    STUDENT = "student"
+    PROFESSIONAL = "professional"
+    FAMILY = "family"
+    GENERAL = "general"
+
+
+class DateRange(PreferenceModel):
+    earliest: date | None = None
+    latest: date | None = None
+
+    @model_validator(mode="after")
+    def validate_range(self) -> DateRange:
+        if self.earliest is None and self.latest is None:
+            raise ValueError("date range requires a boundary")
+        if self.earliest and self.latest and self.earliest > self.latest:
+            raise ValueError("date range earliest exceeds latest")
+        return self
+
+
+def _bounded_text(value: Any, *, maximum: int = 240) -> str:
+    if not isinstance(value, str):
+        # Pydantic converts ValueError into a bounded validation failure; a
+        # TypeError would escape model validation and become an HTTP 500.
+        raise ValueError("preference value must be text")  # noqa: TRY004
+    cleaned = " ".join(value.split())
+    if not cleaned or len(cleaned) > maximum:
+        raise ValueError("preference text is blank or too long")
+    return cleaned
+
+
+def validate_preference_value(field: PreferenceField, value: Any) -> Any:
+    if field == PreferenceField.BUDGET_MAX_MONTHLY_SGD:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError("budget must be numeric")
+        if value <= 0 or value > 100_000:
+            raise ValueError("budget is outside supported bounds")
+        return round(float(value), 2)
+    if field in {
+        PreferenceField.BEDROOMS_MINIMUM,
+        PreferenceField.HOUSEHOLD_OCCUPANTS,
+    }:
+        if isinstance(value, bool) or not isinstance(value, int):
+            raise ValueError("count must be an integer")
+        if value < 1 or value > 20:
+            raise ValueError("count is outside supported bounds")
+        return value
+    if field == PreferenceField.COMMUTE_MAX_MINUTES:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError("commute minutes must be numeric")
+        if value < 1 or value > 240:
+            raise ValueError("commute minutes are outside supported bounds")
+        return round(float(value), 1)
+    if field == PreferenceField.MOVE_IN_DATE_RANGE:
+        return DateRange.model_validate(value).model_dump(mode="json")
+    if field == PreferenceField.RENTAL_MODE:
+        if value not in {"whole_unit", "shared", "any"}:
+            raise ValueError("unsupported rental mode")
+        return value
+    if field == PreferenceField.PRIORITY:
+        if value not in {"price", "comfort", "commute", "flexible"}:
+            raise ValueError("unsupported priority")
+        return value
+    if field == PreferenceField.PROPERTY_TYPE:
+        if value not in {
+            "condominium",
+            "apartment",
+            "hdb_block",
+            "landed",
+            "other",
+            "any",
+        }:
+            raise ValueError("unsupported property type")
+        return value
+    if field == PreferenceField.MEDIA_REQUIRED:
+        if not isinstance(value, bool):
+            raise ValueError("media requirement must be boolean")
+        return value
+    return _bounded_text(value)
+
+
+class PreferenceValue(PreferenceModel):
+    field: PreferenceField
+    value: Any
+    strength: PreferenceStrength
+    source_message_id: str = Field(min_length=1, max_length=128)
+    evidence_text: str = Field(min_length=1, max_length=500)
+    source: Literal["user_message", "legacy_task_snapshot"] = "user_message"
+
+    @model_validator(mode="after")
+    def validate_value(self) -> PreferenceValue:
+        self.value = validate_preference_value(self.field, self.value)
+        return self
+
+
+class PreferenceClarification(PreferenceModel):
+    field: PreferenceField
+    reason: str = Field(min_length=1, max_length=280)
+    source_message_id: str = Field(min_length=1, max_length=128)
+    evidence_text: str = Field(min_length=1, max_length=500)
+
+
+class PreferenceState(PreferenceModel):
+    schema_version: Literal["1"] = "1"
+    revision: int = Field(default=0, ge=0)
+    profile: RentalProfile = RentalProfile.GENERAL
+    values: tuple[PreferenceValue, ...] = ()
+    pending_clarifications: tuple[PreferenceClarification, ...] = ()
+    migrated_from_legacy: bool = False
+
+    @model_validator(mode="after")
+    def unique_fields(self) -> PreferenceState:
+        value_fields = [item.field for item in self.values]
+        clarification_fields = [item.field for item in self.pending_clarifications]
+        if len(value_fields) != len(set(value_fields)):
+            raise ValueError("preference fields must be unique")
+        if len(clarification_fields) != len(set(clarification_fields)):
+            raise ValueError("clarification fields must be unique")
+        return self
+
+
+class PreferenceOperation(PreferenceModel):
+    op: Literal["set", "remove"]
+    field: PreferenceField
+    value: Any = None
+    strength: PreferenceStrength | None = None
+    source_message_id: str = Field(min_length=1, max_length=128)
+    evidence_text: str = Field(min_length=1, max_length=500)
+
+    @model_validator(mode="after")
+    def operation_shape(self) -> PreferenceOperation:
+        if self.op == "set":
+            if self.strength is None:
+                raise ValueError("set requires strength")
+            self.value = validate_preference_value(self.field, self.value)
+        elif self.value is not None or self.strength is not None:
+            raise ValueError("remove cannot include value or strength")
+        return self
+
+
+class PreferencePatch(PreferenceModel):
+    schema_version: Literal["1"] = "1"
+    base_revision: int = Field(ge=0)
+    operations: tuple[PreferenceOperation, ...] = ()
+    clarifications: tuple[PreferenceClarification, ...] = ()
+
+    @model_validator(mode="after")
+    def one_action_per_field(self) -> PreferencePatch:
+        fields = [item.field for item in self.operations]
+        if len(fields) != len(set(fields)):
+            raise ValueError("patch may operate on each field at most once")
+        if set(fields) & {item.field for item in self.clarifications}:
+            raise ValueError("a field cannot be changed and clarified in one patch")
+        return self
+
+
+class PreferenceTransition(PreferenceModel):
+    state: PreferenceState
+    changed: bool
+
+
+def _normalized(value: str) -> str:
+    return " ".join(unicodedata.normalize("NFKC", value).lower().split())
+
+
+def _evidence_is_grounded(evidence: str, user_message: str) -> bool:
+    quote = _normalized(evidence)
+    return bool(quote) and quote in _normalized(user_message)
+
+
+_REMOVAL_MARKERS = re.compile(
+    r"(?:不要|不需要|不用|取消|删掉|移除|不再|不限|无所谓|随便|都可以|don't|do not|remove|cancel|no longer)",
+    re.IGNORECASE,
+)
+
+_PROFILE_MARKERS = {
+    RentalProfile.STUDENT: re.compile(r"学生|留学生|student", re.IGNORECASE),
+    RentalProfile.PROFESSIONAL: re.compile(
+        r"上班族|工作|公司|professional|working", re.IGNORECASE
+    ),
+    RentalProfile.FAMILY: re.compile(r"家庭|一家|孩子|父母|family", re.IGNORECASE),
+    RentalProfile.GENERAL: re.compile(r"普通需求|一般需求|general", re.IGNORECASE),
+}
+
+
+def apply_preference_patch(
+    prior: PreferenceState,
+    patch: PreferencePatch,
+    *,
+    client_message_id: str,
+    user_message: str,
+    proposed_profile: RentalProfile | None,
+) -> PreferenceTransition:
+    if patch.base_revision != prior.revision:
+        raise ValueError("stale preference revision")
+    values = {item.field: item for item in prior.values}
+    pending = {item.field: item for item in prior.pending_clarifications}
+    changed = False
+    for operation in patch.operations:
+        if (
+            operation.source_message_id != client_message_id
+            or not _evidence_is_grounded(operation.evidence_text, user_message)
+        ):
+            raise ValueError(
+                "operation evidence is not grounded in the current message"
+            )
+        pending.pop(operation.field, None)
+        if operation.op == "remove":
+            if not _REMOVAL_MARKERS.search(operation.evidence_text):
+                raise ValueError("remove requires explicit cancellation evidence")
+            if operation.field in values:
+                values.pop(operation.field)
+                changed = True
+            continue
+        item = PreferenceValue(
+            field=operation.field,
+            value=operation.value,
+            strength=operation.strength,
+            source_message_id=operation.source_message_id,
+            evidence_text=operation.evidence_text,
+        )
+        if values.get(operation.field) != item:
+            values[operation.field] = item
+            changed = True
+    for clarification in patch.clarifications:
+        if (
+            clarification.source_message_id != client_message_id
+            or not _evidence_is_grounded(clarification.evidence_text, user_message)
+        ):
+            raise ValueError(
+                "clarification evidence is not grounded in the current message"
+            )
+        if pending.get(clarification.field) != clarification:
+            pending[clarification.field] = clarification
+            changed = True
+    profile = prior.profile
+    if proposed_profile is not None and proposed_profile != profile:
+        if not _PROFILE_MARKERS[proposed_profile].search(user_message):
+            raise ValueError("profile evidence is not grounded in the current message")
+        profile = proposed_profile
+        changed = True
+    return PreferenceTransition(
+        state=PreferenceState(
+            # Every accepted turn advances the revision, including a no-op or
+            # clarification-only turn. This makes the revision a linear turn
+            # fence, so two tabs cannot both commit against the same base.
+            revision=prior.revision + 1,
+            profile=profile,
+            values=tuple(sorted(values.values(), key=lambda item: item.field.value)),
+            pending_clarifications=tuple(
+                sorted(pending.values(), key=lambda item: item.field.value)
+            ),
+            migrated_from_legacy=prior.migrated_from_legacy,
+        ),
+        changed=changed,
+    )
+
+
+def empty_preference_state() -> PreferenceState:
+    return PreferenceState()

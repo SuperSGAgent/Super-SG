@@ -17,7 +17,7 @@ import { createUserTask, getUserTask, listUserTasks, updateUserTask, type UserTa
 import { cn } from "@/lib/utils";
 
 type Constraint = RentalConstraint & { id: number };
-type ChatMessage = { id: number; role: "assistant" | "user"; text: string };
+type ChatMessage = { id: string | number; role: "assistant" | "user"; text: string };
 type RentalTaskState = Record<string, unknown> & {
   messages: ChatMessage[];
   input: string;
@@ -45,11 +45,25 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
     return { messages, input, constraints, searchSession, ...overrides };
   }
 
-  function restore(state: RentalTaskState) {
+  function restoreCachedState(state: RentalTaskState) {
     if (Array.isArray(state.messages) && state.messages.length) setMessages(state.messages);
     if (typeof state.input === "string") setInput(state.input);
     if (Array.isArray(state.constraints)) setConstraints(state.constraints);
     setSearchSession(state.searchSession ?? null);
+  }
+
+  function restoreRemoteTask(remote: UserTask<RentalTaskState>) {
+    if (remote.conversationMessages.length) {
+      setMessages([
+        { id: "opening", role: "assistant", text: initialMessage },
+        ...remote.conversationMessages.map((message) => ({ id: message.id, role: message.role, text: message.content })),
+      ]);
+    } else if (Array.isArray(remote.state.messages) && remote.state.messages.length) {
+      setMessages(remote.state.messages);
+    }
+    setInput(typeof remote.state.input === "string" ? remote.state.input : "");
+    setConstraints(remote.preferenceConstraints.map((item, index) => ({ ...item, id: index + 1 })) as Constraint[]);
+    setSearchSession(remote.state.searchSession ?? null);
   }
 
   async function persist(state: RentalTaskState, title?: string, status?: "active" | "completed") {
@@ -72,7 +86,7 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
     let active = true;
     void (async () => {
       const cached = loadTaskCache<RentalTaskState>("find_home");
-      if (cached?.state) restore(cached.state);
+      if (cached?.state) restoreCachedState(cached.state);
       try {
         let remote: UserTask<RentalTaskState> | null = null;
         if (cached?.taskId) remote = await getUserTask<RentalTaskState>(cached.taskId);
@@ -80,7 +94,7 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
         if (active && remote) {
           taskRef.current = remote;
           setTask(remote);
-          restore(remote.state);
+          restoreRemoteTask(remote);
           saveTaskCache("find_home", remote.state, remote);
         }
       } catch (cause) {
@@ -106,19 +120,22 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
     setSending(true);
     let next = constraints;
     let profile: "student" | "professional" | "family" | "general" = "general";
-    const chatHistory = [...messages, { id: messages.length + 1, role: "user" as const, text }];
+    const clientMessageId = crypto.randomUUID();
+    const chatHistory = [...messages, { id: clientMessageId, role: "user" as const, text }];
     setMessages(chatHistory);
     const title = taskRef.current ? undefined : text.slice(0, 80);
     await persist(snapshot({ messages: chatHistory, input: "", searchSession: null }), title);
     try {
-      const response = await getRentalChatReply(chatHistory.map((item) => ({ role: item.role, content: item.text })), constraints, taskRef.current?.id);
+      const currentTask = taskRef.current;
+      if (!currentTask) throw new Error("Unable to create the rental task. Please try again.");
+      const response = await getRentalChatReply(text, currentTask.id, clientMessageId, currentTask.preferenceRevision);
       profile = response.profile;
       const incoming = response.constraints.map((item, index) => ({ ...item, id: index + 1 }));
       // The API response is the complete current snapshot. Replacing it is
       // essential: merging would resurrect constraints the user just removed.
       next = incoming;
       setConstraints(next);
-      const replyMessage = { id: chatHistory.length + 1, role: "assistant" as const, text: `${response.reply}\n\n— ${response.model} AI` };
+      const replyMessage = { id: `${clientMessageId}:assistant`, role: "assistant" as const, text: `${response.reply}\n\n— ${response.model} AI` };
       const replied = [...chatHistory, replyMessage];
       setMessages(replied);
       await persist(snapshot({ messages: replied, input: "", constraints: next, searchSession: null }));
@@ -127,6 +144,15 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
         return;
       }
     } catch (cause: unknown) {
+      if (taskRef.current) {
+        try {
+          const remote = await getUserTask<RentalTaskState>(taskRef.current.id);
+          taskRef.current = remote;
+          setTask(remote);
+          restoreRemoteTask(remote);
+          saveTaskCache("find_home", remote.state, remote);
+        } catch { /* Keep the original chat error. */ }
+      }
       setError(cause instanceof Error ? cause.message : "暂时无法连接租房顾问。");
       setSending(false);
       return;
