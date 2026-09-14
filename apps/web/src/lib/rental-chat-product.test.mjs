@@ -28,11 +28,11 @@ test("chat searches from school and workplace locations, not only an area field"
   assert.doesNotMatch(intake, /kind === "budget"\) \|\| !hasSearchLocation/);
 });
 
-test("MRT is not sent to the backend address filter and empty locations broaden honestly", () => {
+test("MRT is not sent to the address filter and empty location results are not silently broadened", () => {
   const api = readFileSync(join(root, "apps/web/src/lib/search-api.ts"), "utf8");
   assert.match(api, /\["area", "school", "workplace"\]/);
   assert.doesNotMatch(api, /\["area", "school", "workplace", "mrt"\]/);
-  assert.match(api, /if \(searchWasBroadened\) payload = await search\(\[\]\)/);
+  assert.doesNotMatch(api, /payload = await search\(\[\]\)/);
   assert.match(intake, /不代表已满足目标地点或通勤要求/);
 });
 

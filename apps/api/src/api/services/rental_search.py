@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from api.domain.preferences import DateRange, PreferenceField, PreferenceState
 from api.domain.screening import CriterionKind, CriterionType, ScreeningCriterion
-from api.domain.search import ListingSearchRequest
+from api.domain.search import SEARCH_RULE_SET_VERSION, ListingSearchRequest
 
 
 def search_request_for_preferences(state: PreferenceState) -> ListingSearchRequest:
@@ -51,6 +51,26 @@ def search_request_for_preferences(state: PreferenceState) -> ListingSearchReque
                         target=(canonical,),
                     )
                 )
+        elif item.field == PreferenceField.HOUSEHOLD_OCCUPANTS:
+            criteria.append(
+                ScreeningCriterion(
+                    criterion_id="preference:occupants",
+                    kind=kind,
+                    type=CriterionType.MIN_MAX_OCCUPANTS,
+                    target=item.value,
+                )
+            )
+        elif item.field == PreferenceField.PROPERTY_TYPE:
+            value = str(item.value)
+            if value != "any":
+                criteria.append(
+                    ScreeningCriterion(
+                        criterion_id="preference:property_type",
+                        kind=kind,
+                        type=CriterionType.ACCEPTED_PROPERTY_TYPES,
+                        target=(value,),
+                    )
+                )
         elif item.field == PreferenceField.MOVE_IN_DATE_RANGE:
             window = DateRange.model_validate(item.value)
             deadline = window.latest or window.earliest
@@ -82,5 +102,5 @@ def search_request_for_preferences(state: PreferenceState) -> ListingSearchReque
         rental_mode=rental_mode,
         require_media=require_media,
         limit=50,
-        rule_set_version="spec-004-v1",
+        rule_set_version=SEARCH_RULE_SET_VERSION,
     )

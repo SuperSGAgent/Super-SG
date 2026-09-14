@@ -13,8 +13,13 @@ type BackendListing = {
   media: Array<{ media_type: "image" | "video"; url: string; media_scope: "unit" | "development"; source_url: string | null }>;
   field_statuses: Record<string, "PRESENT" | "MISSING" | "AMBIGUOUS" | "INVALID">;
   screening: { overall_hard_outcome: "HARD_PASS" | "HARD_FAIL" | "UNKNOWN" | "NO_HARD_CRITERIA"; decisions: Array<{ criterion_id: string; kind: "HARD" | "SOFT"; type: string; status: "HARD_PASS" | "HARD_FAIL" | "SOFT_MATCH" | "SOFT_MISS" | "UNKNOWN" | "UNSUPPORTED"; explanation: string }> };
+  eligibility: "eligible" | "needs_confirmation";
+  deterministic_score: number;
+  score_version: string;
+  match_reasons: Array<{ code: string; field: string | null; explanation: string }>;
+  missing_fields: string[];
 };
-export type BackendSearchResponse = { rule_set_version?: string; total?: number; listings: BackendListing[] };
+export type BackendSearchResponse = { rule_set_version?: string; total?: number; listings: BackendListing[]; next_cursor?: string | null; unavailable_dimensions?: string[] };
 
 export type SearchSession = {
   profile: "student" | "professional" | "family" | "general";
@@ -23,6 +28,9 @@ export type SearchSession = {
   evaluations: ListingEvaluation[];
   normalizedListings: BackendListing[];
   searchWasBroadened: boolean;
+  total: number;
+  nextCursor: string | null;
+  unavailableDimensions: string[];
 };
 
 function criterionFor(constraint: RentalConstraint, index: number): BackendCriterion | null {
@@ -34,6 +42,15 @@ function criterionFor(constraint: RentalConstraint, index: number): BackendCrite
   if (constraint.kind === "bedrooms") {
     const target = constraint.numericValue ?? Number(constraint.value.match(/\d+/)?.[0]);
     return Number.isFinite(target) ? { criterion_id: `constraint-${index}`, kind, type: "minimum_bedroom_count", target } : null;
+  }
+  if (constraint.kind === "household") {
+    const target = constraint.numericValue ?? Number(constraint.value.match(/\d+/)?.[0]);
+    return Number.isFinite(target) ? { criterion_id: `constraint-${index}`, kind, type: "minimum_supported_occupants", target } : null;
+  }
+  if (constraint.kind === "property") {
+    const value = constraint.value.toLowerCase();
+    const types = value.includes("condo") || value.includes("公寓") ? ["condominium", "apartment"] : value.includes("hdb") || value.includes("组屋") ? ["hdb_block"] : value.includes("landed") || value.includes("有地") ? ["landed"] : [];
+    return types.length ? { criterion_id: `constraint-${index}`, kind, type: "accepted_property_types", target: types } : null;
   }
   if (constraint.kind === "moveIn" && /^\d{4}-\d{2}-\d{2}$/.test(constraint.value)) return { criterion_id: `constraint-${index}`, kind, type: "latest_acceptable_availability_date", target: constraint.value };
   if (constraint.kind === "furnishing") {
@@ -99,6 +116,8 @@ function mockListingFor(listing: BackendListing): MockListing {
         explanation: decision.explanation,
       })),
     },
+    recommendationScore: Math.round(listing.deterministic_score),
+    recommendationReasons: listing.match_reasons.map((reason) => reason.explanation),
   };
 }
 
@@ -114,26 +133,28 @@ export function searchSessionFromBackend(
     evaluations: payload.listings.map(evaluationFor),
     normalizedListings: payload.listings,
     searchWasBroadened: false,
+    total: payload.total ?? payload.listings.length,
+    nextCursor: payload.next_cursor ?? null,
+    unavailableDimensions: payload.unavailable_dimensions ?? [],
   };
 }
 
 export async function runSearch(constraints: RentalConstraint[], profile: SearchSession["profile"] = "general"): Promise<SearchSession> {
   if (!API_TOKEN) throw new Error("API token is not configured. Set NEXT_PUBLIC_API_TOKEN for backend search.");
   const mappedCriteria = constraints.map((constraint, index) => ({ constraint, criterion: criterionFor(constraint, index) }));
-  const criteria = mappedCriteria.map(({ criterion }) => criterion).filter((criterion): criterion is BackendCriterion => criterion !== null).map((criterion) => criterion.type === "accepted_furnished_statuses" ? { ...criterion, target: String(criterion.target).split(",") } : criterion);
+  const criteria = mappedCriteria.map(({ criterion }) => criterion).filter((criterion): criterion is BackendCriterion => criterion !== null).map((criterion) => criterion.type === "accepted_furnished_statuses" && typeof criterion.target === "string" ? { ...criterion, target: criterion.target.split(",") } : criterion);
   // MRT is a transport preference, not an address. Sending values such as
   // "must be near MRT" to the address ILIKE filter guarantees zero results.
   const locations = constraints.filter((constraint) => ["area", "school", "workplace"].includes(constraint.kind)).map((constraint) => constraint.value);
   const rentalMode = constraints.find((constraint) => constraint.kind === "rentalMode")?.value;
   const requireMedia = constraints.some((constraint) => constraint.kind === "media" && constraint.value === "required");
   const search = async (searchLocations: string[]) => {
-    const response = await fetch(`${API_BASE_URL}/api/v1/listings/search`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${API_TOKEN}` }, body: JSON.stringify({ criteria, locations: searchLocations, rental_mode: rentalMode === "shared" ? "shared" : rentalMode === "whole_unit" ? "whole_unit" : null, require_media: requireMedia, limit: 50, rule_set_version: "spec-004-v1" }) });
+    const response = await fetch(`${API_BASE_URL}/api/v1/listings/search`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${API_TOKEN}` }, body: JSON.stringify({ criteria, locations: searchLocations, rental_mode: rentalMode === "shared" ? "shared" : rentalMode === "whole_unit" ? "whole_unit" : null, require_media: requireMedia, limit: 50, rule_set_version: "m05-search-v1" }) });
     if (!response.ok) throw new Error(`Search API failed (${response.status}).`);
     return response.json() as Promise<BackendSearchResponse>;
   };
-  let payload = await search(locations);
-  const searchWasBroadened = locations.length > 0 && payload.listings.length === 0;
-  if (searchWasBroadened) payload = await search([]);
+  const payload = await search(locations);
+  const searchWasBroadened = false;
   const unverifiedLabels = constraints
     .filter((constraint) => ["commute", "lease", "pets", "amenities", "furnishing", "property"].includes(constraint.kind))
     .map((constraint) => constraint.label);
@@ -150,6 +171,36 @@ export async function runSearch(constraints: RentalConstraint[], profile: Search
     evaluations: payload.listings.map(evaluationFor),
     normalizedListings: payload.listings,
     searchWasBroadened,
+    total: payload.total ?? payload.listings.length,
+    nextCursor: payload.next_cursor ?? null,
+    unavailableDimensions: payload.unavailable_dimensions ?? [],
+  };
+}
+
+export async function loadMoreSearch(session: SearchSession): Promise<SearchSession> {
+  if (!session.nextCursor) return session;
+  if (!API_TOKEN) throw new Error("API token is not configured. Set NEXT_PUBLIC_API_TOKEN for backend search.");
+  const mappedCriteria = session.constraints.map((constraint, index) => criterionFor(constraint, index)).filter((criterion): criterion is BackendCriterion => criterion !== null).map((criterion) => criterion.type === "accepted_furnished_statuses" && typeof criterion.target === "string" ? { ...criterion, target: criterion.target.split(",") } : criterion);
+  const locations = session.constraints.filter((constraint) => ["area", "school", "workplace"].includes(constraint.kind)).map((constraint) => constraint.value);
+  const rentalMode = session.constraints.find((constraint) => constraint.kind === "rentalMode")?.value;
+  const requireMedia = session.constraints.some((constraint) => constraint.kind === "media" && constraint.value === "required");
+  const response = await fetch(`${API_BASE_URL}/api/v1/listings/search`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${API_TOKEN}` },
+    body: JSON.stringify({ criteria: mappedCriteria, locations, rental_mode: rentalMode === "shared" ? "shared" : rentalMode === "whole_unit" ? "whole_unit" : null, require_media: requireMedia, limit: 50, cursor: session.nextCursor, rule_set_version: "m05-search-v1" }),
+  });
+  if (!response.ok) throw new Error(`Search API failed (${response.status}).`);
+  const payload = await response.json() as BackendSearchResponse;
+  const incoming = searchSessionFromBackend(payload, session.constraints, session.profile);
+  const seen = new Set(session.listings.map((listing) => listing.id));
+  return {
+    ...session,
+    listings: [...session.listings, ...incoming.listings.filter((listing) => !seen.has(listing.id))],
+    evaluations: [...session.evaluations, ...incoming.evaluations.filter((evaluation) => !seen.has(evaluation.listingId))],
+    normalizedListings: [...session.normalizedListings, ...incoming.normalizedListings.filter((listing) => !seen.has(listing.listing_id))],
+    total: incoming.total,
+    nextCursor: incoming.nextCursor,
+    unavailableDimensions: incoming.unavailableDimensions,
   };
 }
 

@@ -309,6 +309,59 @@ class ListingMedia(Base):
     )
 
 
+class ListingSearchDocument(Base):
+    """Current, rebuildable listing facts used by renter search.
+
+    The database also owns a generated PostGIS ``location`` column. It is
+    intentionally queried through SQL functions rather than exposed as an ORM
+    value so the API does not require a second geometry serialization layer.
+    """
+
+    __tablename__ = "listing_search_documents"
+
+    listing_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("listings.id", ondelete="CASCADE"), primary_key=True
+    )
+    observation_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("listing_observations.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    )
+    source_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    source_name: Mapped[str] = mapped_column(Text, nullable=False)
+    source_url: Mapped[str | None] = mapped_column(Text)
+    publication_status: Mapped[str] = mapped_column(Text, nullable=False)
+    lifecycle_status: Mapped[str] = mapped_column(Text, nullable=False)
+    listing_type: Mapped[str] = mapped_column(Text, nullable=False)
+    published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    title: Mapped[str | None] = mapped_column(Text)
+    description: Mapped[str | None] = mapped_column(Text)
+    property_name: Mapped[str | None] = mapped_column(Text)
+    property_type: Mapped[str | None] = mapped_column(Text)
+    address: Mapped[str | None] = mapped_column(Text)
+    normalized_address: Mapped[str | None] = mapped_column(Text)
+    postal_code: Mapped[str | None] = mapped_column(Text)
+    latitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    longitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    monthly_rent_sgd: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    bedrooms: Mapped[int | None] = mapped_column(SmallInteger)
+    bathrooms: Mapped[Decimal | None] = mapped_column(Numeric(3, 1))
+    floor_area_sqft: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    furnished_status: Mapped[str | None] = mapped_column(Text)
+    availability_date: Mapped[date | None] = mapped_column(Date)
+    availability_text: Mapped[str | None] = mapped_column(Text)
+    max_occupants: Mapped[int | None] = mapped_column(SmallInteger)
+    field_statuses: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    has_media: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    source_updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    projected_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    projection_version: Mapped[str] = mapped_column(Text, nullable=False)
+
+
 class Shortlist(TimestampMixin, Base):
     __tablename__ = "shortlists"
     __table_args__ = (

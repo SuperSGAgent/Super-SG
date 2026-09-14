@@ -21,7 +21,8 @@ def test_publication_migration_and_model_define_explicit_lifecycle() -> None:
 
 def test_renter_search_fails_closed_to_published_listings() -> None:
     search = source("src/api/services/search.py")
-    assert 'Listing.publication_status == "published"' in search
+    assert 'ListingSearchDocument.publication_status == "published"' in search
+    assert 'ListingSearchDocument.lifecycle_status == "active"' in search
 
 
 def test_approval_copies_media_and_marks_core_listing_draft() -> None:

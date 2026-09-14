@@ -9,7 +9,14 @@ from api.config import settings
 from api.domain.search import ListingSearchResult
 from api.main import app
 from api.routes import listing_search
-from api.services.search import _location_terms
+from api.services.search import (
+    SearchCursorError,
+    SearchCursorStaleError,
+    _decode_cursor,
+    _encode_cursor,
+    _location_terms,
+    resolve_search_locations,
+)
 
 ISSUER = "https://issuer.example.test"
 AUDIENCE = "super-sg-api"
@@ -25,6 +32,21 @@ def test_lavender_and_penhas_combined_location_resolves_to_searchable_terms() ->
 
 def test_toa_payoh_natural_language_resolves_to_bilingual_address_terms() -> None:
     assert _location_terms(("大巴窑区域",)) == ("Toa Payoh", "大巴窑")
+
+
+def test_ambiguous_region_is_not_silently_resolved() -> None:
+    resolution = resolve_search_locations(("central",))
+    assert resolution.status == "ambiguous"
+    assert resolution.search_terms == ()
+
+
+def test_cursor_is_bound_to_request_and_catalog_revision() -> None:
+    cursor = _encode_cursor(offset=25, catalog_revision="catalog-a", fingerprint="request-a")
+    assert _decode_cursor(cursor, catalog_revision="catalog-a", fingerprint="request-a") == 25
+    with pytest.raises(SearchCursorError, match="does not belong"):
+        _decode_cursor(cursor, catalog_revision="catalog-a", fingerprint="request-b")
+    with pytest.raises(SearchCursorStaleError, match="facts changed"):
+        _decode_cursor(cursor, catalog_revision="catalog-b", fingerprint="request-a")
 
 
 @pytest.fixture(autouse=True)
@@ -86,3 +108,29 @@ def test_search_requires_bearer_token(monkeypatch: pytest.MonkeyPatch) -> None:
     response = TestClient(app).post("/api/v1/listings/search", json={"criteria": []})
     assert response.status_code == 401
     assert response.json() == {"detail": {"code": "AUTH.BEARER_REQUIRED"}}
+
+
+@pytest.mark.parametrize(
+    ("error", "status_code", "code"),
+    [
+        (SearchCursorError("invalid search cursor"), 422, "SEARCH.CURSOR_INVALID"),
+        (SearchCursorStaleError("search facts changed"), 409, "SEARCH.CURSOR_STALE"),
+    ],
+)
+def test_cursor_errors_are_explicit_api_contracts(
+    monkeypatch: pytest.MonkeyPatch,
+    error: Exception,
+    status_code: int,
+    code: str,
+) -> None:
+    def fail(*_args: object) -> ListingSearchResult:
+        raise error
+
+    monkeypatch.setattr(listing_search, "search_listings", fail)
+    response = TestClient(app).post(
+        "/api/v1/listings/search",
+        json={"criteria": [], "cursor": "opaque"},
+        headers=headers(),
+    )
+    assert response.status_code == status_code
+    assert response.json()["detail"]["code"] == code

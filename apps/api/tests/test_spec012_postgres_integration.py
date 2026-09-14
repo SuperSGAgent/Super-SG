@@ -4,6 +4,8 @@ import importlib.util
 import os
 import uuid
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -15,8 +17,15 @@ from sqlalchemy.orm import Session
 
 from api.config import settings
 from api.domain.conversation import ConversationTurnRequest, ExtractionEnvelope
-from api.domain.search import ListingSearchRequest
-from api.persistence.models import Listing, ListingObservation, ListingSource
+from api.domain.screening import CriterionKind, CriterionType, ScreeningCriterion
+from api.domain.search import CandidateEligibility, GeoCircle, ListingSearchRequest
+from api.persistence.models import (
+    Listing,
+    ListingObservation,
+    ListingSource,
+    Property,
+    Unit,
+)
 from api.services.conversation import process_turn
 from api.services.search import search_listings
 
@@ -36,6 +45,7 @@ def _migrations():
         "20260909_0009_media_analysis.py",
         "20260909_0010_media_provenance.py",
         "20260913_0018_listing_matching_facts.py",
+        "20260914_0024_search_projection_postgis.py",
     ):
         spec = importlib.util.spec_from_file_location(name, versions / name)
         assert spec and spec.loader
@@ -95,5 +105,179 @@ def test_conversation_persists_and_reappears_in_search(postgres_engine: Engine, 
         listing = session.scalar(select(Listing).where(Listing.id == response.result.identity.listing_id))
         assert listing is not None
         assert session.scalar(select(ListingObservation).where(ListingObservation.listing_id == listing.id)) is not None
-        search = search_listings(session, ListingSearchRequest(criteria=(), limit=50, rule_set_version="spec-004-v1"))
+        search = search_listings(session, ListingSearchRequest(criteria=(), limit=50))
         assert any(item.listing_id == listing.id for item in search.listings)
+
+
+def test_projection_recalls_beyond_legacy_limit_and_paginates_stably(
+    postgres_engine: Engine,
+) -> None:
+    source_id = uuid.uuid4()
+    cheap_listing_id: uuid.UUID | None = None
+    missing_listing_id: uuid.UUID | None = None
+    now = datetime.now(UTC)
+    with Session(postgres_engine) as session, session.begin():
+        session.add(
+            ListingSource(
+                id=source_id,
+                source_type="property_portal",
+                platform=f"m05-{source_id}",
+                name="M05 integration source",
+            )
+        )
+        for index in range(76):
+            listing_id = uuid.uuid4()
+            observation_id = uuid.uuid4()
+            rent = None if index == 75 else Decimal("1500" if index == 74 else "4000")
+            status = "MISSING" if rent is None else "PRESENT"
+            session.add(
+                Listing(
+                    id=listing_id,
+                    source_id=source_id,
+                    external_listing_id=f"m05-{index:03d}",
+                    listing_type="room",
+                    status="active",
+                    publication_status="published",
+                    published_at=now - timedelta(minutes=index),
+                    asking_rent=rent,
+                    currency="SGD",
+                )
+            )
+            session.add(
+                ListingObservation(
+                    id=observation_id,
+                    listing_id=listing_id,
+                    observed_at=now + timedelta(seconds=index),
+                    asking_rent=rent,
+                    currency="SGD",
+                    title=f"M05 listing {index:03d}",
+                    normalization_rule_set_version="spec-002-v1",
+                    source_provenance="approved",
+                    normalization_metadata={
+                        "fields": {
+                            "monthly_rent_sgd": {
+                                "status": status,
+                                "rule_id": "m05.integration.rent.v1",
+                            }
+                        }
+                    },
+                )
+            )
+            if index == 74:
+                cheap_listing_id = listing_id
+            if index == 75:
+                missing_listing_id = listing_id
+
+    criterion = ScreeningCriterion(
+        criterion_id="budget",
+        kind=CriterionKind.HARD,
+        type=CriterionType.MAX_MONTHLY_RENT_SGD,
+        target=Decimal(2000),
+    )
+    with Session(postgres_engine) as session:
+        filtered = search_listings(
+            session,
+            ListingSearchRequest(criteria=(criterion,), limit=10),
+        )
+        assert cheap_listing_id in {item.listing_id for item in filtered.listings}
+        missing = next(
+            item for item in filtered.listings if item.listing_id == missing_listing_id
+        )
+        assert missing.eligibility == CandidateEligibility.NEEDS_CONFIRMATION
+        assert filtered.rejected_total >= 74
+
+        first = search_listings(session, ListingSearchRequest(limit=20))
+        second = search_listings(session, ListingSearchRequest(limit=20))
+        assert [item.listing_id for item in first.listings] == [
+            item.listing_id for item in second.listings
+        ]
+        seen = {item.listing_id for item in first.listings}
+        cursor = first.next_cursor
+        while cursor:
+            page = search_listings(
+                session, ListingSearchRequest(limit=20, cursor=cursor)
+            )
+            page_ids = {item.listing_id for item in page.listings}
+            assert seen.isdisjoint(page_ids)
+            seen.update(page_ids)
+            cursor = page.next_cursor
+        assert len(seen) == first.total
+
+        archived = session.get(Listing, cheap_listing_id)
+        assert archived is not None
+        archived.publication_status = "archived"
+        session.commit()
+        hidden = search_listings(
+            session,
+            ListingSearchRequest(criteria=(criterion,), limit=10),
+        )
+        assert cheap_listing_id not in {item.listing_id for item in hidden.listings}
+
+
+def test_postgis_radius_search_uses_approved_coordinates(
+    postgres_engine: Engine,
+) -> None:
+    source_id = uuid.uuid4()
+    near_id = uuid.uuid4()
+    now = datetime.now(UTC)
+    with Session(postgres_engine) as session, session.begin():
+        session.add(
+            ListingSource(
+                id=source_id,
+                source_type="property_portal",
+                platform=f"geo-{source_id}",
+                name="M05 geo source",
+            )
+        )
+        for name, latitude, longitude, listing_id in (
+            ("Toa Payoh", Decimal("1.334300"), Decimal("103.856300"), near_id),
+            ("Jurong", Decimal("1.332900"), Decimal("103.743600"), uuid.uuid4()),
+        ):
+            property_record = Property(
+                name=name,
+                property_type="hdb_block",
+                address=name,
+                latitude=latitude,
+                longitude=longitude,
+            )
+            unit = Unit(property=property_record)
+            session.add(
+                Listing(
+                    id=listing_id,
+                    unit=unit,
+                    source_id=source_id,
+                    external_listing_id=f"geo-{name}",
+                    listing_type="room",
+                    status="active",
+                    publication_status="published",
+                    published_at=now,
+                    asking_rent=Decimal(1500),
+                    currency="SGD",
+                    observations=[
+                        ListingObservation(
+                            observed_at=now,
+                            asking_rent=Decimal(1500),
+                            currency="SGD",
+                            title=name,
+                            normalization_rule_set_version="spec-002-v1",
+                            source_provenance="approved",
+                            normalization_metadata={"fields": {}},
+                        )
+                    ],
+                )
+            )
+
+    with Session(postgres_engine) as session:
+        result = search_listings(
+            session,
+            ListingSearchRequest(
+                geo_circle=GeoCircle(
+                    latitude=Decimal("1.334300"),
+                    longitude=Decimal("103.856300"),
+                    radius_m=2_000,
+                ),
+                limit=20,
+            ),
+        )
+        assert near_id in {item.listing_id for item in result.listings}
+        assert all(item.address != "Jurong" for item in result.listings)
