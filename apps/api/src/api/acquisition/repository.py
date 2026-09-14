@@ -1498,8 +1498,10 @@ class AcquisitionRepository:
                           OR lower(source.name) LIKE '%shichengzufang%'
                         THEN 'Shichengzufang' ELSE source.name END AS source_name,
                    source.platform AS source_platform,
+                   property.id::text AS property_id,
                    property.name AS property_name, property.address,
                    property.postal_code, property.property_type,
+                   property.latitude, property.longitude,
                    unit.unit_number, unit.floor,
                    observation.title, observation.description,
                    observation.asking_rent, observation.currency,

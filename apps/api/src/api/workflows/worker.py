@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+from uuid import UUID
+
 from sqlalchemy import select
 
 from api.config import settings
 from api.persistence.models import UserTask
 from api.persistence.session import SessionFactory
+from api.services.enrichment import EnrichmentService
 from api.services.workflows import RentalWorkflowService
 
 
@@ -18,16 +21,30 @@ def run_once() -> bool:
         return False
 
     try:
-        if tool_run.tool_name != "preferences.snapshot":
+        if tool_run.tool_name not in {
+            "preferences.snapshot",
+            "listings.enrich_amenities",
+        }:
             raise ValueError("WORKFLOW.UNKNOWN_EXECUTOR")
         with SessionFactory() as session:
-            task = session.scalar(select(UserTask).where(UserTask.id == tool_run.task_id))
-            if task is None:
-                raise ValueError("WORKFLOW.TASK_NOT_FOUND")
-            result = {
-                "preference_revision": task.preference_revision,
-                "preference_state": dict(task.preference_state or {}),
-            }
+            if tool_run.tool_name == "preferences.snapshot":
+                task = session.scalar(
+                    select(UserTask).where(UserTask.id == tool_run.task_id)
+                )
+                if task is None:
+                    raise ValueError("WORKFLOW.TASK_NOT_FOUND")
+                result = {
+                    "preference_revision": task.preference_revision,
+                    "preference_state": dict(task.preference_state or {}),
+                }
+            else:
+                listing_id = tool_run.parameters["listing_id"]
+                summary = EnrichmentService(session).recompute_listing(
+                    UUID(str(listing_id)),
+                    radius_m=int(tool_run.parameters.get("radius_m", 1000)),
+                )
+                session.commit()
+                result = EnrichmentService._summary_payload(summary)
         with SessionFactory.begin() as session:
             RentalWorkflowService(session).complete_async_tool(
                 tool_run_id=tool_run.id,
