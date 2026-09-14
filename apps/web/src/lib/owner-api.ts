@@ -12,8 +12,8 @@ export type OwnerListingDraft = {
 
 function auth() { if (!API_TOKEN) throw new Error("API token is not configured."); return `Bearer ${API_TOKEN}`; }
 
-export async function routeSuperIntent(message: string) {
-  const response = await fetch(`${API_BASE_URL}/api/v1/super-intent`, { method: "POST", headers: { Authorization: auth(), "Content-Type": "application/json" }, body: JSON.stringify({ message }) });
+export async function routeSuperIntent(message: string, taskId?: string | null) {
+  const response = await fetch(`${API_BASE_URL}/api/v1/super-intent`, { method: "POST", headers: { Authorization: auth(), "Content-Type": "application/json" }, body: JSON.stringify({ message, task_id: taskId ?? null }) });
   if (!response.ok) throw new Error(`Super unavailable (${response.status}).`);
   return response.json() as Promise<{ intent: "find_home" | "list_property" | "unclear"; reply: string; model: string }>;
 }
@@ -28,8 +28,8 @@ export async function transcribeSpeech(audio: Blob) {
   return response.json() as Promise<{ text: string; model: string }>;
 }
 
-export async function ownerChat(messages: Array<{ role: "user" | "assistant"; content: string }>) {
-  const response = await fetch(`${API_BASE_URL}/api/v1/owner-chat`, { method: "POST", headers: { Authorization: auth(), "Content-Type": "application/json" }, body: JSON.stringify({ messages }) });
+export async function ownerChat(messages: Array<{ role: "user" | "assistant"; content: string }>, taskId?: string | null) {
+  const response = await fetch(`${API_BASE_URL}/api/v1/owner-chat`, { method: "POST", headers: { Authorization: auth(), "Content-Type": "application/json" }, body: JSON.stringify({ messages, task_id: taskId ?? null }) });
   if (!response.ok) throw new Error(`Owner assistant unavailable (${response.status}).`);
   return response.json() as Promise<{ reply: string; model: string; ready: boolean; listing: OwnerListingDraft | null }>;
 }

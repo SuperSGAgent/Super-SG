@@ -146,10 +146,14 @@ class Listing(TimestampMixin, Base):
     listing_type: Mapped[str] = mapped_column(Text, nullable=False)
     listed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     status: Mapped[str | None] = mapped_column(Text)
-    publication_status: Mapped[str] = mapped_column(Text, nullable=False, default="published")
+    publication_status: Mapped[str] = mapped_column(
+        Text, nullable=False, default="published"
+    )
     published_by: Mapped[str | None] = mapped_column(Text)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    manual_locked_fields: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+    manual_locked_fields: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, default=dict
+    )
     asking_rent: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     currency: Mapped[str | None] = mapped_column(CHAR(3))
     available_from: Mapped[date | None] = mapped_column(Date)
@@ -347,10 +351,113 @@ class LLMProviderConfig(TimestampMixin, Base):
     base_url: Mapped[str] = mapped_column(Text, nullable=False)
     model: Mapped[str] = mapped_column(Text, nullable=False)
     api_key_env: Mapped[str | None] = mapped_column(Text)
+    capabilities: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
+    data_egress_policy: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        default="configured_endpoint",
+        server_default="configured_endpoint",
+    )
     enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_by: Mapped[str] = mapped_column(Text, nullable=False)
     updated_by: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class LLMBehaviorProfile(TimestampMixin, Base):
+    __tablename__ = "llm_behavior_profiles"
+    __table_args__ = (
+        UniqueConstraint("name", "version", name="uq_llm_behavior_name_version"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    configuration: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    created_by: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class LLMPolicyProfile(TimestampMixin, Base):
+    __tablename__ = "llm_policy_profiles"
+    __table_args__ = (
+        UniqueConstraint("name", "version", name="uq_llm_policy_name_version"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    configuration: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    created_by: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class AgentRelease(TimestampMixin, Base):
+    __tablename__ = "agent_releases"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('draft','published','retired')", name="ck_agent_release_status"
+        ),
+        UniqueConstraint("name", "version", name="uq_agent_release_name_version"),
+        Index(
+            "uq_agent_release_default",
+            "is_default",
+            unique=True,
+            postgresql_where=text("is_default"),
+        ),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="published")
+    is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    model_profile_snapshot: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False
+    )
+    fallback_model_profile_snapshot: Mapped[dict[str, Any] | None] = mapped_column(
+        JSONB
+    )
+    behavior_profile_snapshot: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False
+    )
+    policy_profile_snapshot: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False
+    )
+    protocol_version: Mapped[str] = mapped_column(
+        Text, nullable=False, default="agent-runtime-v1"
+    )
+    evaluation_summary: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
+    created_by: Mapped[str] = mapped_column(Text, nullable=False)
+    activated_by: Mapped[str | None] = mapped_column(Text)
+    activated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AgentReleaseAudit(Base):
+    __tablename__ = "agent_release_audit"
+    __table_args__ = (
+        Index("ix_agent_release_audit_release", "release_id", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    release_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("agent_releases.id", ondelete="RESTRICT"), nullable=False
+    )
+    action: Mapped[str] = mapped_column(Text, nullable=False)
+    actor: Mapped[str] = mapped_column(Text, nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    details: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
 
 
 class UserTask(TimestampMixin, Base):
@@ -364,6 +471,7 @@ class UserTask(TimestampMixin, Base):
         ),
         CheckConstraint("revision >= 1", name="ck_user_tasks_revision"),
         Index("ix_user_tasks_user_activity", "user_id", "last_activity_at"),
+        Index("ix_user_tasks_agent_release", "agent_release_id"),
     )
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
@@ -381,4 +489,10 @@ class UserTask(TimestampMixin, Base):
         nullable=False,
         server_default=func.now(),
         onupdate=func.now(),
+    )
+    agent_release_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("agent_releases.id", ondelete="RESTRICT"), nullable=True
+    )
+    agent_release_assigned_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
     )

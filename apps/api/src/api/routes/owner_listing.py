@@ -19,6 +19,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from api.config import settings
+from api.llm.contracts import LLMRuntimeError
+from api.llm.releases import resolve_agent_release
+from api.llm.runtime import AgentRuntime, http_status_for
 from api.persistence.models import (
     Listing,
     ListingMedia,
@@ -29,7 +32,6 @@ from api.persistence.models import (
 )
 from api.persistence.session import SessionFactory
 from api.security.auth import AuthenticatedPrincipal, authorize_listing_search
-from api.services.llm_profiles import resolve_active_llm_profile
 
 router = APIRouter(prefix="/api/v1", tags=["owner-listing"])
 ALLOWED_MEDIA = {
@@ -42,10 +44,6 @@ ALLOWED_MEDIA = {
     "video/quicktime": "video",
 }
 
-OWNER_PROMPT = """你是 Super 的房源发布顾问。通过多轮自然对话帮助房东或合法代理人完整发布新加坡房源，每轮最多问3个问题，已有信息不要重复问。
-依次收集：整租或房间、完整地址/项目名、单元信息、房产类型、月租、卧室/浴室、面积、家具、可入住日期、最短租期、附近MRT/通勤、设施、宠物/访客/烹饪规则、适合人数、详细描述、联系人偏好，以及发布者确认有权发布。要求用户上传清晰室内照片，视频可选；收到“已上传图片/视频”消息后记录媒体已提供。
-只有地址、租住类型、租金、卧室或房间类型、入住时间、租期、发布权确认和至少一张图片全部确认后 ready=true。不要编造缺失信息。
-只输出JSON：{"reply":"回复","ready":false,"listing":{"title":"","address":"","rental_mode":"whole_unit|shared","property_type":"condominium|apartment|hdb_block|landed|other","monthly_rent_sgd":0,"bedrooms":0,"bathrooms":null,"area_sqft":null,"available_from":"YYYY-MM-DD或null","furnishing":"furnished|partially_furnished|unfurnished或null","lease_term":"","description":""}}。未完成时 listing 可为 null。"""
 
 MEDIA_PROMPT = """你正在核对用户上传的新加坡出租房源媒体。只描述画面中可直接观察到的事实，例如房间类型、家具、采光、装修、设施和明显状况；视频可概括不同镜头。不要猜测地址、价格、面积、楼层或画面外设施，也不要做人脸识别。用简洁中文输出，若无法辨认请明确说明。"""
 
@@ -110,6 +108,7 @@ class ChatMessage(BaseModel):
 
 class OwnerChatRequest(BaseModel):
     messages: list[ChatMessage] = Field(min_length=1, max_length=40)
+    task_id: uuid.UUID | None = None
 
 
 class OwnerListingDraft(BaseModel):
@@ -133,16 +132,32 @@ class OwnerChatResponse(BaseModel):
     model: str
     ready: bool
     listing: dict[str, object] | None = None
+    release_id: uuid.UUID | None = None
+    fallback_used: bool = False
+
+
+class OwnerChatModelOutput(BaseModel):
+    reply: str
+    ready: bool
+    listing: dict[str, object] | None = None
 
 
 class SuperIntentRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
+    task_id: uuid.UUID | None = None
 
 
 class SuperIntentResponse(BaseModel):
     intent: Literal["find_home", "list_property", "unclear"]
     reply: str
     model: str
+    release_id: uuid.UUID | None = None
+    fallback_used: bool = False
+
+
+class SuperIntentModelOutput(BaseModel):
+    intent: Literal["find_home", "list_property", "unclear"]
+    reply: str
 
 
 class FinalizeRequest(BaseModel):
@@ -159,95 +174,66 @@ def db_session():
 @router.post("/super-intent", response_model=SuperIntentResponse)
 def super_intent(
     request: SuperIntentRequest,
-    _principal: Annotated[AuthenticatedPrincipal, Depends(authorize_listing_search)],
+    principal: Annotated[AuthenticatedPrincipal, Depends(authorize_listing_search)],
 ) -> SuperIntentResponse:
-    profile = resolve_active_llm_profile()
-    if not profile.base_url or (profile.api_key_env and not profile.api_key):
-        raise HTTPException(status_code=503, detail={"code": "LLM.NOT_CONFIGURED"})
-    payload = {
-        "model": profile.model,
-        "messages": [
-            {
-                "role": "system",
-                "content": '判断用户是想找房(find_home)、发布自己的房源(list_property)，还是意图不清楚(unclear)。只输出JSON：{"intent":"find_home|list_property|unclear","reply":"简短自然回复"}。不要提取或丢弃用户提供的房源信息。',
-            },
-            {"role": "user", "content": request.message},
-        ],
-        "temperature": 0,
-        "max_tokens": 150,
-        "response_format": {"type": "json_object"},
-    }
     try:
-        upstream = UrlRequest(
-            f"{profile.base_url}/chat/completions",
-            data=json.dumps(payload).encode(),
-            headers={
-                **({"Authorization": f"Bearer {profile.api_key}"} if profile.api_key else {}),
-                "Content-Type": "application/json",
-            },
-            method="POST",
+        with SessionFactory.begin() as session:
+            release = resolve_agent_release(
+                session, user_id=principal.subject, task_id=request.task_id
+            )
+        generated = AgentRuntime(release).generate_structured(
+            role="intent",
+            messages=[{"role": "user", "content": request.message}],
+            response_model=SuperIntentModelOutput,
+            schema_name="super_intent_response",
+            max_output_tokens=150,
         )
-        with urlopen(upstream, timeout=settings.LLM_TIMEOUT_SECONDS) as response:
-            content = json.load(response)["choices"][0]["message"]["content"]
-        return SuperIntentResponse.model_validate(
-            {**json.loads(content), "model": profile.model}
+        return SuperIntentResponse(
+            **generated.value.model_dump(),
+            model=generated.generation.model,
+            release_id=release.id,
+            fallback_used=generated.fallback_used,
         )
-    except (
-        HTTPError,
-        URLError,
-        TimeoutError,
-        KeyError,
-        TypeError,
-        ValueError,
-        json.JSONDecodeError,
-    ) as exc:
+    except LookupError as exc:
         raise HTTPException(
-            status_code=502, detail={"code": "LLM.UPSTREAM_FAILED"}
+            status_code=404, detail={"code": "USER_TASK.NOT_FOUND"}
+        ) from exc
+    except LLMRuntimeError as exc:
+        raise HTTPException(
+            status_code=http_status_for(exc), detail={"code": exc.code.value}
         ) from exc
 
 
 @router.post("/owner-chat", response_model=OwnerChatResponse)
 def owner_chat(
     request: OwnerChatRequest,
-    _principal: Annotated[AuthenticatedPrincipal, Depends(authorize_listing_search)],
+    principal: Annotated[AuthenticatedPrincipal, Depends(authorize_listing_search)],
 ) -> OwnerChatResponse:
-    profile = resolve_active_llm_profile()
-    if not profile.base_url or (profile.api_key_env and not profile.api_key):
-        raise HTTPException(status_code=503, detail={"code": "LLM.NOT_CONFIGURED"})
-    payload = {
-        "model": profile.model,
-        "messages": [{"role": "system", "content": OWNER_PROMPT}]
-        + [item.model_dump() for item in request.messages],
-        "temperature": 0.2,
-        "max_tokens": settings.LLM_MAX_OUTPUT_TOKENS,
-        "response_format": {"type": "json_object"},
-    }
     try:
-        upstream = UrlRequest(
-            f"{profile.base_url}/chat/completions",
-            data=json.dumps(payload).encode(),
-            headers={
-                **({"Authorization": f"Bearer {profile.api_key}"} if profile.api_key else {}),
-                "Content-Type": "application/json",
-            },
-            method="POST",
+        with SessionFactory.begin() as session:
+            release = resolve_agent_release(
+                session, user_id=principal.subject, task_id=request.task_id
+            )
+        generated = AgentRuntime(release).generate_structured(
+            role="owner_intake",
+            messages=[item.model_dump() for item in request.messages],
+            response_model=OwnerChatModelOutput,
+            schema_name="owner_chat_response",
+            temperature=0.2,
         )
-        with urlopen(upstream, timeout=settings.LLM_TIMEOUT_SECONDS) as response:
-            content = json.load(response)["choices"][0]["message"]["content"]
-        return OwnerChatResponse.model_validate(
-            {**json.loads(content), "model": profile.model}
+        return OwnerChatResponse(
+            **generated.value.model_dump(),
+            model=generated.generation.model,
+            release_id=release.id,
+            fallback_used=generated.fallback_used,
         )
-    except (
-        HTTPError,
-        URLError,
-        TimeoutError,
-        KeyError,
-        TypeError,
-        ValueError,
-        json.JSONDecodeError,
-    ) as exc:
+    except LookupError as exc:
         raise HTTPException(
-            status_code=502, detail={"code": "LLM.UPSTREAM_FAILED"}
+            status_code=404, detail={"code": "USER_TASK.NOT_FOUND"}
+        ) from exc
+    except LLMRuntimeError as exc:
+        raise HTTPException(
+            status_code=http_status_for(exc), detail={"code": exc.code.value}
         ) from exc
 
 

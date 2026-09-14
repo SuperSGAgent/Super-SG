@@ -38,6 +38,7 @@ test("MRT is not sent to the backend address filter and empty locations broaden 
 
 test("chat sends the prior structured snapshot on every follow-up", () => {
   const api = readFileSync(join(root, "apps/web/src/lib/search-api.ts"), "utf8");
-  assert.match(intake, /getRentalChatReply\([\s\S]*, constraints\)/);
+  assert.match(intake, /getRentalChatReply\([\s\S]*constraints, taskRef\.current\?\.id\)/);
   assert.match(api, /current_constraints: currentConstraints/);
+  assert.match(api, /task_id: taskId \?\? null/);
 });

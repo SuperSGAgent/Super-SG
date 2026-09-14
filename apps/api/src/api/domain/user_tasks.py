@@ -35,6 +35,8 @@ class UserTaskItem(UserTaskModel):
     created_at: datetime
     updated_at: datetime
     last_activity_at: datetime
+    agent_release_id: UUID | None = None
+    agent_release_assigned_at: datetime | None = None
 
 
 class UserTaskList(UserTaskModel):

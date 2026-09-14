@@ -1,0 +1,149 @@
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import httpx
+from pydantic import BaseModel, ValidationError
+
+from api.llm.contracts import (
+    GenerationResult,
+    GenerationUsage,
+    LLMErrorCode,
+    LLMRuntimeError,
+    ModelEndpoint,
+)
+
+
+class OpenAICompatibleAdapter:
+    """Narrow adapter for the providers currently supported by Super SG.
+
+    Business code supplies only messages, a result schema and bounded generation
+    settings. Provider-specific response formats stay inside this adapter.
+    """
+
+    def generate_structured(
+        self,
+        endpoint: ModelEndpoint,
+        *,
+        messages: list[dict[str, Any]],
+        response_model: type[BaseModel],
+        schema_name: str,
+        temperature: float,
+        max_output_tokens: int,
+        timeout_seconds: float,
+    ) -> tuple[BaseModel, GenerationResult]:
+        capabilities = endpoint.capabilities
+        if capabilities.get("json_schema"):
+            response_format: dict[str, Any] = {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": schema_name,
+                    "strict": True,
+                    "schema": response_model.model_json_schema(),
+                },
+            }
+        elif capabilities.get("json_object", True):
+            response_format = {"type": "json_object"}
+        else:
+            raise LLMRuntimeError(LLMErrorCode.CAPABILITY_UNSUPPORTED)
+        result = self._generate(
+            endpoint,
+            messages=messages,
+            temperature=temperature,
+            max_output_tokens=max_output_tokens,
+            timeout_seconds=timeout_seconds,
+            response_format=response_format,
+        )
+        try:
+            return response_model.model_validate_json(result.content), result
+        except (ValidationError, ValueError, json.JSONDecodeError) as exc:
+            raise LLMRuntimeError(LLMErrorCode.MALFORMED_RESPONSE) from exc
+
+    def generate_text(
+        self,
+        endpoint: ModelEndpoint,
+        *,
+        messages: list[dict[str, Any]],
+        temperature: float,
+        max_output_tokens: int,
+        timeout_seconds: float,
+    ) -> GenerationResult:
+        return self._generate(
+            endpoint,
+            messages=messages,
+            temperature=temperature,
+            max_output_tokens=max_output_tokens,
+            timeout_seconds=timeout_seconds,
+        )
+
+    def _generate(
+        self,
+        endpoint: ModelEndpoint,
+        *,
+        messages: list[dict[str, Any]],
+        temperature: float,
+        max_output_tokens: int,
+        timeout_seconds: float,
+        response_format: dict[str, Any] | None = None,
+    ) -> GenerationResult:
+        if not endpoint.base_url or (endpoint.api_key_env and not endpoint.api_key):
+            raise LLMRuntimeError(LLMErrorCode.NOT_CONFIGURED)
+        payload: dict[str, Any] = {
+            "model": endpoint.model,
+            "messages": messages,
+            "temperature": temperature,
+            "max_tokens": max_output_tokens,
+        }
+        if response_format is not None:
+            payload["response_format"] = response_format
+        headers = {"Content-Type": "application/json"}
+        if endpoint.api_key:
+            headers["Authorization"] = f"Bearer {endpoint.api_key}"
+        try:
+            response = httpx.post(
+                f"{endpoint.base_url.rstrip('/')}/chat/completions",
+                json=payload,
+                headers=headers,
+                timeout=timeout_seconds,
+            )
+        except httpx.TimeoutException as exc:
+            raise LLMRuntimeError(LLMErrorCode.TIMEOUT, retryable=True) from exc
+        except httpx.RequestError as exc:
+            raise LLMRuntimeError(LLMErrorCode.UPSTREAM_FAILED, retryable=True) from exc
+        if response.status_code in {401, 403}:
+            raise LLMRuntimeError(LLMErrorCode.AUTHENTICATION_FAILED)
+        if response.status_code == 429:
+            raise LLMRuntimeError(LLMErrorCode.RATE_LIMITED, retryable=True)
+        if response.status_code >= 500:
+            raise LLMRuntimeError(LLMErrorCode.UPSTREAM_FAILED, retryable=True)
+        if response.status_code >= 400:
+            raise LLMRuntimeError(LLMErrorCode.UPSTREAM_FAILED)
+        try:
+            body = response.json()
+            content = body["choices"][0]["message"]["content"]
+            if not isinstance(content, str) or not content.strip():
+                raise ValueError("empty content")
+            usage = body.get("usage") or {}
+            return GenerationResult(
+                content=content,
+                model=str(body.get("model") or endpoint.model),
+                usage=GenerationUsage(
+                    input_tokens=_integer(usage.get("prompt_tokens")),
+                    output_tokens=_integer(usage.get("completion_tokens")),
+                    total_tokens=_integer(usage.get("total_tokens")),
+                ),
+                provider_request_id=response.headers.get("x-request-id"),
+            )
+        except (
+            KeyError,
+            IndexError,
+            TypeError,
+            ValueError,
+            json.JSONDecodeError,
+        ) as exc:
+            raise LLMRuntimeError(LLMErrorCode.MALFORMED_RESPONSE) from exc
+
+
+def _integer(value: object) -> int | None:
+    return value if isinstance(value, int) else None
