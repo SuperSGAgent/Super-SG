@@ -13,6 +13,7 @@ from api.llm.contracts import ModelEndpoint
 from api.llm.prompts import (
     INTENT_SYSTEM_PROMPT,
     OWNER_SYSTEM_PROMPT,
+    PREFERENCE_PATCH_SYSTEM_PROMPT,
     RENTAL_SYSTEM_PROMPT,
 )
 from api.persistence.models import AgentRelease, LLMProviderConfig, UserTask
@@ -49,6 +50,7 @@ class ResolvedAgentRelease:
     def prompt(self, role: str) -> str:
         defaults = {
             "rental_intake": RENTAL_SYSTEM_PROMPT,
+            "preference_patch": PREFERENCE_PATCH_SYSTEM_PROMPT,
             "owner_intake": OWNER_SYSTEM_PROMPT,
             "intent": INTENT_SYSTEM_PROMPT,
         }
@@ -122,7 +124,11 @@ def resolve_agent_release(
             LLMProviderConfig.is_active.is_(True),
         )
     )
-    return _legacy_profile_release(legacy_profile) if legacy_profile else environment_release()
+    return (
+        _legacy_profile_release(legacy_profile)
+        if legacy_profile
+        else environment_release()
+    )
 
 
 def _resolved(release: AgentRelease) -> ResolvedAgentRelease:

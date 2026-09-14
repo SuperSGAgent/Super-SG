@@ -4,7 +4,9 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from api.domain.preferences import PreferenceState, empty_preference_state
 from api.domain.user_tasks import (
+    TaskConversationMessage,
     TaskStatus,
     TaskType,
     UserTaskCreate,
@@ -12,7 +14,8 @@ from api.domain.user_tasks import (
     UserTaskList,
     UserTaskUpdate,
 )
-from api.persistence.models import AgentRelease, UserTask
+from api.persistence.models import AgentRelease, RentalPreferenceTurn, UserTask
+from api.services.rental_preferences import migrate_legacy_state, project_constraints
 
 
 class UserTaskNotFoundError(LookupError):
@@ -41,15 +44,20 @@ class UserTaskService:
             state=request.state,
             agent_release_id=release.id if release else None,
             agent_release_assigned_at=datetime.now(UTC) if release else None,
+            preference_state=(
+                empty_preference_state().model_dump(mode="json")
+                if request.task_type == "find_home"
+                else {}
+            ),
         )
         self.session.add(task)
         self.session.flush()
         self.session.refresh(task)
-        return _to_item(task)
+        return self._to_item(task)
 
     def get(self, user_id: str, task_id: UUID) -> UserTaskItem:
         task = self._owned_task(user_id, task_id)
-        return _to_item(task)
+        return self._to_item(task)
 
     def list_for_user(
         self,
@@ -67,7 +75,7 @@ class UserTaskService:
             UserTask.last_activity_at.desc(), UserTask.id.desc()
         )
         return UserTaskList(
-            items=tuple(_to_item(task) for task in self.session.scalars(statement))
+            items=tuple(self._to_item(task) for task in self.session.scalars(statement))
         )
 
     def update(
@@ -84,7 +92,7 @@ class UserTaskService:
         task.revision += 1
         self.session.flush()
         self.session.refresh(task)
-        return _to_item(task)
+        return self._to_item(task)
 
     def _owned_task(
         self, user_id: str, task_id: UUID, *, lock: bool = False
@@ -99,18 +107,53 @@ class UserTaskService:
             raise UserTaskNotFoundError
         return task
 
-
-def _to_item(task: UserTask) -> UserTaskItem:
-    return UserTaskItem(
-        id=task.id,
-        task_type=task.task_type,
-        status=task.status,
-        title=task.title,
-        state=dict(task.state or {}),
-        revision=task.revision,
-        created_at=task.created_at,
-        updated_at=task.updated_at,
-        last_activity_at=task.last_activity_at,
-        agent_release_id=task.agent_release_id,
-        agent_release_assigned_at=task.agent_release_assigned_at,
-    )
+    def _to_item(self, task: UserTask) -> UserTaskItem:
+        turns = self.session.scalars(
+            select(RentalPreferenceTurn)
+            .where(RentalPreferenceTurn.task_id == task.id)
+            .order_by(RentalPreferenceTurn.sequence.desc())
+            .limit(50)
+        ).all()
+        messages: list[TaskConversationMessage] = []
+        for turn in reversed(turns):
+            messages.extend(
+                (
+                    TaskConversationMessage(
+                        id=turn.client_message_id,
+                        sequence=turn.sequence,
+                        role="user",
+                        content=turn.user_message,
+                    ),
+                    TaskConversationMessage(
+                        id=f"{turn.client_message_id}:assistant",
+                        sequence=turn.sequence,
+                        role="assistant",
+                        content=turn.assistant_reply,
+                    ),
+                )
+            )
+        canonical_state = (
+            PreferenceState.model_validate(task.preference_state)
+            if task.preference_state
+            else migrate_legacy_state(task.state)
+        )
+        preference_state = canonical_state.model_dump(mode="json")
+        preference_constraints = tuple(project_constraints(canonical_state))
+        return UserTaskItem(
+            id=task.id,
+            task_type=task.task_type,
+            status=task.status,
+            title=task.title,
+            state=dict(task.state or {}),
+            revision=task.revision,
+            created_at=task.created_at,
+            updated_at=task.updated_at,
+            last_activity_at=task.last_activity_at,
+            agent_release_id=task.agent_release_id,
+            agent_release_assigned_at=task.agent_release_assigned_at,
+            preference_state=preference_state,
+            preference_revision=task.preference_revision or 0,
+            conversation_turn_sequence=task.conversation_turn_sequence or 0,
+            conversation_messages=tuple(messages),
+            preference_constraints=preference_constraints,
+        )

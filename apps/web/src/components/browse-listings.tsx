@@ -7,7 +7,7 @@ import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { getRentalChatReply, runSearch } from "@/lib/search-api";
+import { getOneShotRentalFilter, runSearch } from "@/lib/search-api";
 import type { SearchSession } from "@/lib/search-api";
 import type { MockListing, RentalConstraint } from "@/lib/listing-types";
 import { scoreRecommendations } from "@/lib/recommendation-score";
@@ -41,7 +41,7 @@ export function BrowseListings() {
     if (!value || busy) return;
     setBusy(true); setError(null);
     try {
-      const parsed = await getRentalChatReply([{ role: "user", content: `这是浏览页的一次性筛选请求。请提取当前已明确的信息，不要补充未提供的条件：${value}` }]);
+      const parsed = await getOneShotRentalFilter(`这是浏览页的一次性筛选请求。请提取当前已明确的信息，不要补充未提供的条件：${value}`);
       setConstraints(parsed.constraints);
       setSession(await runSearch(parsed.constraints, parsed.profile));
     } catch (cause) { setError(cause instanceof Error ? cause.message : "智能筛选失败。"); }

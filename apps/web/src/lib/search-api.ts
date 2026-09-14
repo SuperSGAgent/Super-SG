@@ -138,17 +138,33 @@ export async function runSearch(constraints: RentalConstraint[], profile: Search
   };
 }
 
-export async function getRentalChatReply(messages: Array<{ role: "user" | "assistant"; content: string }>, currentConstraints: RentalConstraint[] = [], taskId?: string | null): Promise<{ reply: string; model: string; profile: "student" | "professional" | "family" | "general"; ready: boolean; constraints: RentalConstraint[] }> {
+export async function getRentalChatReply(message: string, taskId: string, clientMessageId: string, basePreferenceRevision: number): Promise<{ reply: string; model: string; profile: "student" | "professional" | "family" | "general"; ready: boolean; constraints: RentalConstraint[]; preferenceRevision: number; preferenceState: Record<string, unknown>; clientMessageId: string; replayed: boolean }> {
+  if (!API_TOKEN) throw new Error("API token is not configured. Set NEXT_PUBLIC_API_TOKEN for the rental assistant.");
+  const request = () => fetch(`${API_BASE_URL}/api/v1/rental-chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${API_TOKEN}` },
+      body: JSON.stringify({ message, task_id: taskId, client_message_id: clientMessageId, base_preference_revision: basePreferenceRevision }),
+    });
+  let response: Response;
+  try { response = await request(); }
+  catch { response = await request(); }
+  if (!response.ok) throw new Error(`Rental assistant unavailable (${response.status}).`);
+  const payload = await response.json() as { reply?: string; model?: string; profile?: "student" | "professional" | "family" | "general"; ready?: boolean; constraints?: RentalConstraint[]; preference_revision?: number; preference_state?: Record<string, unknown>; client_message_id?: string; replayed?: boolean };
+  if (!payload.reply || !payload.model || !payload.profile || !Array.isArray(payload.constraints) || typeof payload.ready !== "boolean" || typeof payload.preference_revision !== "number" || !payload.preference_state || !payload.client_message_id) throw new Error("Rental assistant returned an invalid response.");
+  return { reply: payload.reply, model: payload.model, profile: payload.profile, ready: payload.ready, constraints: payload.constraints, preferenceRevision: payload.preference_revision, preferenceState: payload.preference_state, clientMessageId: payload.client_message_id, replayed: payload.replayed === true };
+}
+
+export async function getOneShotRentalFilter(message: string): Promise<{ model: string; profile: "student" | "professional" | "family" | "general"; constraints: RentalConstraint[] }> {
   if (!API_TOKEN) throw new Error("API token is not configured. Set NEXT_PUBLIC_API_TOKEN for the rental assistant.");
   const response = await fetch(`${API_BASE_URL}/api/v1/rental-chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${API_TOKEN}` },
-    body: JSON.stringify({ messages, current_constraints: currentConstraints, task_id: taskId ?? null }),
+    body: JSON.stringify({ messages: [{ role: "user", content: message }] }),
   });
   if (!response.ok) throw new Error(`Rental assistant unavailable (${response.status}).`);
-  const payload = await response.json() as { reply?: string; model?: string; profile?: "student" | "professional" | "family" | "general"; ready?: boolean; constraints?: RentalConstraint[] };
-  if (!payload.reply || !payload.model || !payload.profile || !Array.isArray(payload.constraints) || typeof payload.ready !== "boolean") throw new Error("Rental assistant returned an invalid response.");
-  return { reply: payload.reply, model: payload.model, profile: payload.profile, ready: payload.ready, constraints: payload.constraints };
+  const payload = await response.json() as { model?: string; profile?: "student" | "professional" | "family" | "general"; constraints?: RentalConstraint[] };
+  if (!payload.model || !payload.profile || !Array.isArray(payload.constraints)) throw new Error("Rental assistant returned an invalid response.");
+  return { model: payload.model, profile: payload.profile, constraints: payload.constraints };
 }
 
 export function saveSearchSession(session: SearchSession) { window.sessionStorage.setItem(SEARCH_SESSION_KEY, JSON.stringify(session)); }

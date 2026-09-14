@@ -472,6 +472,13 @@ class UserTask(TimestampMixin, Base):
         CheckConstraint("revision >= 1", name="ck_user_tasks_revision"),
         Index("ix_user_tasks_user_activity", "user_id", "last_activity_at"),
         Index("ix_user_tasks_agent_release", "agent_release_id"),
+        CheckConstraint(
+            "preference_revision >= 0", name="ck_user_tasks_preference_revision"
+        ),
+        CheckConstraint(
+            "conversation_turn_sequence >= 0",
+            name="ck_user_tasks_conversation_turn_sequence",
+        ),
     )
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
@@ -495,4 +502,64 @@ class UserTask(TimestampMixin, Base):
     )
     agent_release_assigned_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True)
+    )
+    preference_state: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
+    preference_revision: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    preference_updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
+    conversation_turn_sequence: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+
+
+class RentalPreferenceTurn(Base):
+    __tablename__ = "rental_preference_turns"
+    __table_args__ = (
+        UniqueConstraint(
+            "task_id", "client_message_id", name="uq_rental_preference_turn_message"
+        ),
+        UniqueConstraint(
+            "task_id", "sequence", name="uq_rental_preference_turn_sequence"
+        ),
+        Index("ix_rental_preference_turn_task_created", "task_id", "created_at"),
+        CheckConstraint(
+            "base_preference_revision >= 0",
+            name="ck_rental_preference_turn_base_revision",
+        ),
+        CheckConstraint(
+            "resulting_preference_revision >= base_preference_revision",
+            name="ck_rental_preference_turn_result_revision",
+        ),
+        CheckConstraint("sequence >= 1", name="ck_rental_preference_turn_sequence"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    task_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("user_tasks.id", ondelete="CASCADE"), nullable=False
+    )
+    client_message_id: Mapped[str] = mapped_column(Text, nullable=False)
+    request_hash: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    sequence: Mapped[int] = mapped_column(Integer, nullable=False)
+    base_preference_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    resulting_preference_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    user_message: Mapped[str] = mapped_column(Text, nullable=False)
+    assistant_reply: Mapped[str] = mapped_column(Text, nullable=False)
+    patch: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    preference_state: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    response_payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    model: Mapped[str] = mapped_column(Text, nullable=False)
+    release_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("agent_releases.id", ondelete="RESTRICT")
+    )
+    fallback_used: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
     )
