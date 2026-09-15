@@ -56,6 +56,104 @@ class AcquisitionRepository:
         )
         return dict(row)
 
+    def create_propertyguru_rss_import(
+        self, *, requested_by: str, filename: str, item_count: int
+    ) -> tuple[str, str]:
+        import json
+
+        source_id = self.session.execute(
+            text("""
+                INSERT INTO acquisition_sources(
+                  name,adapter_key,allowed_domain,configuration,enabled,schedule_enabled
+                ) VALUES (
+                  'PropertyGuru RSS (local learning)','propertyguru_rss',
+                  'www.propertyguru.com.sg',
+                  CAST(:configuration AS jsonb),true,false
+                )
+                ON CONFLICT (adapter_key,name) DO UPDATE SET
+                  allowed_domain=EXCLUDED.allowed_domain,
+                  configuration=EXCLUDED.configuration,
+                  enabled=true,schedule_enabled=false,updated_at=now()
+                RETURNING id::text
+            """),
+            {
+                "configuration": json.dumps(
+                    {
+                        "adapterVersion": "1.0.0",
+                        "parserVersion": "propertyguru-rss-v1",
+                        "startUrl": "https://www.propertyguru.com.sg/rss/rent",
+                        "executorMode": "http",
+                        "importOnly": True,
+                        "localOnly": True,
+                    }
+                )
+            },
+        ).scalar_one()
+        snapshot = {
+            "adapter_key": "propertyguru_rss",
+            "adapter_version": "1.0.0",
+            "parser_version": "propertyguru-rss-v1",
+            "allowed_domain": "www.propertyguru.com.sg",
+            "start_url": "https://www.propertyguru.com.sg/rss/rent",
+            "executor_mode": "http",
+        }
+        parameters = {
+            "item_limit": item_count,
+            "page_limit": 1,
+            "request_interval_ms": 250,
+            "mode": "incremental",
+            "published_from": None,
+            "published_to": None,
+            "overlap_hours": 0,
+            "strict_publication_window": False,
+            "stability_passes": 2,
+        }
+        job_id = self.session.execute(
+            text("""
+                INSERT INTO acquisition_jobs(
+                  source_id,requested_by,status,source_snapshot,parameters,
+                  checkpoint,started_at,heartbeat_at,attempt_count
+                ) VALUES (
+                  CAST(:source AS uuid),:requested_by,'running',CAST(:snapshot AS jsonb),
+                  CAST(:parameters AS jsonb),'{}'::jsonb,now(),now(),1
+                ) RETURNING id::text
+            """),
+            {
+                "source": source_id,
+                "requested_by": requested_by,
+                "snapshot": json.dumps(snapshot),
+                "parameters": json.dumps(parameters),
+            },
+        ).scalar_one()
+        self.add_event(
+            job_id,
+            "job.created",
+            {
+                "requested_by": requested_by,
+                "import_mode": "administrator_uploaded_official_rss",
+                "filename": filename,
+            },
+        )
+        return source_id, job_id
+
+    def complete_propertyguru_rss_import(
+        self, job_id: str, checkpoint: dict[str, Any]
+    ) -> None:
+        import json
+
+        changed = self.session.execute(
+            text("""
+                UPDATE acquisition_jobs SET status='completed',
+                  checkpoint=CAST(:checkpoint AS jsonb),completed_at=now(),
+                  lease_owner=NULL,lease_expires_at=NULL,updated_at=now()
+                WHERE id=CAST(:job AS uuid) AND status='running'
+            """),
+            {"job": job_id, "checkpoint": json.dumps(checkpoint)},
+        )
+        if changed.rowcount != 1:
+            raise RuntimeError("RSS import job state changed unexpectedly")
+        self.add_event(job_id, "job.completed", {"code": None, "detail": None})
+
     def list_sources(self) -> list[dict[str, Any]]:
         return [
             dict(row)
@@ -105,6 +203,7 @@ class AcquisitionRepository:
                       next_reconciliation_at=CASE WHEN :enabled THEN COALESCE(next_reconciliation_at,now()) ELSE NULL END,
                       updated_at=now()
                     WHERE id=CAST(:source AS uuid)
+                      AND adapter_key <> 'propertyguru_rss'
                     RETURNING id::text,schedule_enabled,incremental_interval_minutes,
                       reconciliation_interval_hours,next_incremental_at,next_reconciliation_at
                 """),
@@ -119,6 +218,15 @@ class AcquisitionRepository:
             .one_or_none()
         )
         return None if row is None else dict(row)
+
+    def source_adapter_key(self, source_id: str) -> str | None:
+        return self.session.execute(
+            text(
+                "SELECT adapter_key FROM acquisition_sources "
+                "WHERE id=CAST(:source AS uuid)"
+            ),
+            {"source": source_id},
+        ).scalar_one_or_none()
 
     def enqueue_due_scheduled_jobs(self) -> int:
         now = datetime.now(UTC)

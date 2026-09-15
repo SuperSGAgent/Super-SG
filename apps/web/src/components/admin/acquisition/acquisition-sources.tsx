@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   createAcquisitionJob,
+  importPropertyGuruRss,
   listAcquisitionSources,
   sourceJobDefaults,
   updateAcquisitionSourceSchedule,
@@ -32,12 +33,15 @@ export function AcquisitionSources({ onError, onJobCreated }: { onError: (messag
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [pendingSchedule, setPendingSchedule] = useState<string | null>(null);
+  const [rssFile, setRssFile] = useState<File | null>(null);
+  const [rssAcknowledged, setRssAcknowledged] = useState(false);
+  const [rssPending, setRssPending] = useState(false);
 
   const load = () => {
     setLoading(true); setError(null);
     listAcquisitionSources().then((value) => {
       setSources(value);
-      setDrafts(Object.fromEntries(value.map((source) => [source.id, sourceJobDefaults(source)])));
+      setDrafts(Object.fromEntries(value.filter((source) => source.adapterKey !== "propertyguru_rss").map((source) => [source.id, sourceJobDefaults(source)])));
       setScheduleDrafts(Object.fromEntries(value.map((source) => [source.id, { enabled: source.scheduleEnabled ?? false, incrementalIntervalMinutes: source.incrementalIntervalMinutes ?? 30, reconciliationIntervalHours: source.reconciliationIntervalHours ?? 24 }])));
     }).catch((cause: unknown) => {
       const message = cause instanceof Error ? cause.message : "Sources could not be loaded.";
@@ -69,12 +73,33 @@ export function AcquisitionSources({ onError, onJobCreated }: { onError: (messag
     finally { setPendingSchedule(null); }
   }
 
+  async function uploadPropertyGuruRss() {
+    if (!rssFile || !rssAcknowledged) return;
+    setRssPending(true); setError(null);
+    try {
+      if (rssFile.size > 2_000_000) throw new Error("RSS file must be 2 MB or smaller.");
+      const job = await importPropertyGuruRss(rssFile.name, await rssFile.text());
+      onJobCreated(job); setRssFile(null); setRssAcknowledged(false); load();
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "PropertyGuru RSS could not be imported.";
+      setError(message); onError(message);
+    } finally { setRssPending(false); }
+  }
+
   if (loading) return <p role="status">Loading approved sources…</p>;
   return <section aria-labelledby="sources-heading" className="space-y-5">
     <div className="max-w-3xl"><h2 id="sources-heading" className="text-xl font-semibold">Collection plan</h2><p className="mt-1 text-sm leading-6 text-muted-foreground">Collect a publication window for new inventory, or run a complete reconciliation to detect unavailable listings safely.</p></div>
+    <Card className="overflow-hidden border-amber-500/30">
+      <CardHeader className="border-b bg-amber-500/5"><CardTitle>PropertyGuru RSS · local learning import</CardTitle><CardDescription>Upload an XML file saved from PropertyGuru&apos;s official rental RSS. Super SG does not crawl listing pages or download their images.</CardDescription></CardHeader>
+      <CardContent className="space-y-4 p-4 sm:p-6">
+        <label className="block text-sm font-medium">Official RSS XML<input aria-label="PropertyGuru RSS XML" className="mt-2 block w-full rounded-md border bg-background px-3 py-2 text-sm" type="file" accept=".xml,.rss,application/rss+xml,application/xml,text/xml" onChange={(event) => setRssFile(event.target.files?.[0] ?? null)} /></label>
+        <label className="flex items-start gap-2 text-sm leading-6"><input className="mt-1.5" type="checkbox" checked={rssAcknowledged} onChange={(event) => setRssAcknowledged(event.target.checked)} /><span>I confirm this upload is for personal, non-commercial local learning and follows the <a className="underline" href="https://www.propertyguru.com.sg/customer-service/rss-terms" target="_blank" rel="noreferrer">PropertyGuru RSS terms</a>.</span></label>
+        <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-muted-foreground">Maximum 2 MB / 500 items. Every entry must have a PropertyGuru HTTPS link and an address. Imported entries remain pending Review.</p><Button disabled={!rssFile || !rssAcknowledged || rssPending} onClick={uploadPropertyGuruRss}>{rssPending ? "Importing…" : "Import RSS snapshot"}</Button></div>
+      </CardContent>
+    </Card>
     {error && <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error} <Button variant="link" onClick={load}>Retry</Button></div>}
     {!error && sources.length === 0 && <p>No acquisition sources are configured.</p>}
-    <div className="grid gap-5">{sources.map((source) => { const draft = drafts[source.id]; return <Card key={source.id} className="overflow-hidden">
+    <div className="grid gap-5">{sources.map((source) => { const draft = drafts[source.id]; if (source.adapterKey === "propertyguru_rss") return <Card key={source.id} className="overflow-hidden"><CardHeader className="border-b bg-muted/30"><CardTitle>{source.name}</CardTitle><CardDescription>{source.allowedDomain} · upload-only · network collection disabled</CardDescription></CardHeader><CardContent className="p-4 text-sm leading-6 text-muted-foreground sm:p-6">Use the local RSS import panel above. Scheduled jobs, detail-page crawling and image collection are unavailable for this source.</CardContent></Card>; return <Card key={source.id} className="overflow-hidden">
       <CardHeader className="border-b bg-muted/30"><div className="flex flex-wrap items-start justify-between gap-3"><div><CardTitle>{source.name}</CardTitle><CardDescription className="mt-1">{source.allowedDomain} · {source.adapterKey}</CardDescription></div><div className="rounded-full border bg-background px-3 py-1 text-xs font-medium">{source.enabled ? "Source active" : "Source disabled"}</div></div></CardHeader>
       <CardContent className="space-y-5 p-4 sm:p-6">{draft && <>
         {scheduleDrafts[source.id] && <div className="rounded-xl border bg-muted/10 p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-medium">Continuous collection</h3><p className="mt-1 text-xs leading-5 text-muted-foreground">Automatically overlap incremental windows and run periodic full-inventory reconciliation.</p></div><label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={scheduleDrafts[source.id].enabled} onChange={(event) => setScheduleDrafts((current) => ({ ...current, [source.id]: { ...current[source.id], enabled: event.target.checked } }))} />Enabled</label></div><div className="mt-4 grid gap-3 sm:grid-cols-2"><label className="text-sm">Incremental interval (minutes)<input className="mt-1 w-full rounded-md border bg-background px-3 py-2" type="number" min={15} max={1440} value={scheduleDrafts[source.id].incrementalIntervalMinutes} onChange={(event) => setScheduleDrafts((current) => ({ ...current, [source.id]: { ...current[source.id], incrementalIntervalMinutes: Number(event.target.value) } }))} /></label><label className="text-sm">Reconciliation interval (hours)<input className="mt-1 w-full rounded-md border bg-background px-3 py-2" type="number" min={6} max={168} value={scheduleDrafts[source.id].reconciliationIntervalHours} onChange={(event) => setScheduleDrafts((current) => ({ ...current, [source.id]: { ...current[source.id], reconciliationIntervalHours: Number(event.target.value) } }))} /></label></div><div className="mt-3 flex flex-wrap items-center justify-between gap-3"><p className="text-xs text-muted-foreground">Next incremental: {source.nextIncrementalAt ? new Date(source.nextIncrementalAt).toLocaleString() : "after enabling"} · reconciliation: {source.nextReconciliationAt ? new Date(source.nextReconciliationAt).toLocaleString() : "after enabling"}</p><Button variant="outline" disabled={pendingSchedule !== null} onClick={() => saveSchedule(source)}>{pendingSchedule === source.id ? "Saving…" : "Save automation"}</Button></div></div>}
