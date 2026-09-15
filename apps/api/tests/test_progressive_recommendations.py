@@ -3,6 +3,8 @@ from decimal import Decimal
 from unittest.mock import MagicMock
 from uuid import uuid4
 
+from fastapi import Response, status
+
 from api.domain.normalization import FieldStatus
 from api.domain.preferences import (
     PreferenceField,
@@ -21,7 +23,10 @@ from api.domain.search import (
     SearchScreening,
 )
 from api.persistence.models import RentalRecommendationSnapshot, UserTask
+from api.routes import recommendations as recommendation_routes
+from api.security.auth import AuthenticatedPrincipal
 from api.services.recommendations import RecommendationService, should_search
+from api.services.rental_preferences import RentalPreferenceNotFoundError
 
 
 def _state(*, revision: int = 1) -> PreferenceState:
@@ -69,6 +74,28 @@ def _listing(*, eligibility: CandidateEligibility, rent: int) -> SearchListing:
 def test_first_valid_preference_starts_progressive_search() -> None:
     assert should_search(PreferenceState()) is False
     assert should_search(_state()) is True
+
+
+def test_missing_current_snapshot_is_normal_no_content(monkeypatch) -> None:
+    session = MagicMock()
+    transaction = MagicMock()
+    transaction.__enter__.return_value = session
+    monkeypatch.setattr(
+        recommendation_routes.SessionFactory, "begin", lambda: transaction
+    )
+    service = MagicMock()
+    service.current.side_effect = RentalPreferenceNotFoundError
+    monkeypatch.setattr(
+        recommendation_routes, "RecommendationService", lambda _: service
+    )
+
+    response = recommendation_routes.current_recommendation(
+        task_id=uuid4(),
+        principal=AuthenticatedPrincipal(subject="user-a", claims={}),
+    )
+
+    assert isinstance(response, Response)
+    assert response.status_code == status.HTTP_204_NO_CONTENT
 
 
 def test_snapshot_groups_candidates_and_binds_fact_versions() -> None:

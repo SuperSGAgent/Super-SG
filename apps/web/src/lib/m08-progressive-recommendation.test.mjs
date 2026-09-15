@@ -8,6 +8,7 @@ const results = readFileSync(new URL("../components/listing-results.tsx", import
 
 test("recommendations restore from the revision-bound server endpoint", () => {
   assert.match(searchApi, /recommendations\/current\?task_id=/);
+  assert.match(searchApi, /response\.status === 204/);
   assert.match(intake, /getCurrentRecommendation\(remote\.id\)/);
   assert.match(intake, /searchSessionFromRecommendation/);
 });
