@@ -1,8 +1,8 @@
 import type { ConstraintEval, ListingEvaluation, MockListing, RentalConstraint } from "@/lib/listing-types";
+import { authorizedUserFetch } from "@/lib/auth-client";
 
 const SEARCH_SESSION_KEY = "super-sg-search-session";
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
-const API_TOKEN = process.env.NEXT_PUBLIC_API_TOKEN;
 
 type BackendCriterion = { criterion_id: string; kind: "HARD" | "SOFT"; type: string; target: number | string | string[] };
 export type BackendListing = {
@@ -181,7 +181,6 @@ export function searchSessionFromRecommendation(
 }
 
 export async function runSearch(constraints: RentalConstraint[], profile: SearchSession["profile"] = "general"): Promise<SearchSession> {
-  if (!API_TOKEN) throw new Error("API token is not configured. Set NEXT_PUBLIC_API_TOKEN for backend search.");
   const mappedCriteria = constraints.map((constraint, index) => ({ constraint, criterion: criterionFor(constraint, index) }));
   const criteria = mappedCriteria.map(({ criterion }) => criterion).filter((criterion): criterion is BackendCriterion => criterion !== null).map((criterion) => criterion.type === "accepted_furnished_statuses" && typeof criterion.target === "string" ? { ...criterion, target: criterion.target.split(",") } : criterion);
   // MRT is a transport preference, not an address. Sending values such as
@@ -190,7 +189,7 @@ export async function runSearch(constraints: RentalConstraint[], profile: Search
   const rentalMode = constraints.find((constraint) => constraint.kind === "rentalMode")?.value;
   const requireMedia = constraints.some((constraint) => constraint.kind === "media" && constraint.value === "required");
   const search = async (searchLocations: string[]) => {
-    const response = await fetch(`${API_BASE_URL}/api/v1/listings/search`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${API_TOKEN}` }, body: JSON.stringify({ criteria, locations: searchLocations, rental_mode: rentalMode === "shared" ? "shared" : rentalMode === "whole_unit" ? "whole_unit" : null, require_media: requireMedia, limit: 50, rule_set_version: "m05-search-v1" }) });
+    const response = await authorizedUserFetch("/api/v1/listings/search", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ criteria, locations: searchLocations, rental_mode: rentalMode === "shared" ? "shared" : rentalMode === "whole_unit" ? "whole_unit" : null, require_media: requireMedia, limit: 50, rule_set_version: "m05-search-v1" }) });
     if (!response.ok) throw new Error(`Search API failed (${response.status}).`);
     return response.json() as Promise<BackendSearchResponse>;
   };
@@ -220,14 +219,13 @@ export async function runSearch(constraints: RentalConstraint[], profile: Search
 
 export async function loadMoreSearch(session: SearchSession): Promise<SearchSession> {
   if (!session.nextCursor) return session;
-  if (!API_TOKEN) throw new Error("API token is not configured. Set NEXT_PUBLIC_API_TOKEN for backend search.");
   const mappedCriteria = session.constraints.map((constraint, index) => criterionFor(constraint, index)).filter((criterion): criterion is BackendCriterion => criterion !== null).map((criterion) => criterion.type === "accepted_furnished_statuses" && typeof criterion.target === "string" ? { ...criterion, target: criterion.target.split(",") } : criterion);
   const locations = session.constraints.filter((constraint) => ["area", "school", "workplace"].includes(constraint.kind)).map((constraint) => constraint.value);
   const rentalMode = session.constraints.find((constraint) => constraint.kind === "rentalMode")?.value;
   const requireMedia = session.constraints.some((constraint) => constraint.kind === "media" && constraint.value === "required");
-  const response = await fetch(`${API_BASE_URL}/api/v1/listings/search`, {
+  const response = await authorizedUserFetch("/api/v1/listings/search", {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${API_TOKEN}` },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ criteria: mappedCriteria, locations, rental_mode: rentalMode === "shared" ? "shared" : rentalMode === "whole_unit" ? "whole_unit" : null, require_media: requireMedia, limit: 50, cursor: session.nextCursor, rule_set_version: "m05-search-v1" }),
   });
   if (!response.ok) throw new Error(`Search API failed (${response.status}).`);
@@ -246,10 +244,9 @@ export async function loadMoreSearch(session: SearchSession): Promise<SearchSess
 }
 
 export async function getRentalChatReply(message: string, taskId: string, clientMessageId: string, basePreferenceRevision: number): Promise<{ reply: string; model: string; profile: "student" | "professional" | "family" | "general"; ready: boolean; constraints: RentalConstraint[]; preferenceRevision: number; preferenceState: Record<string, unknown>; clientMessageId: string; replayed: boolean; workflowRunId: string | null; searchResult: BackendSearchResponse | null; recommendation: RecommendationExperience | null }> {
-  if (!API_TOKEN) throw new Error("API token is not configured. Set NEXT_PUBLIC_API_TOKEN for the rental assistant.");
-  const request = () => fetch(`${API_BASE_URL}/api/v1/rental-chat`, {
+  const request = () => authorizedUserFetch("/api/v1/rental-chat", {
       method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${API_TOKEN}` },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ message, task_id: taskId, client_message_id: clientMessageId, base_preference_revision: basePreferenceRevision }),
     });
   let response: Response;
@@ -262,18 +259,16 @@ export async function getRentalChatReply(message: string, taskId: string, client
 }
 
 export async function getCurrentRecommendation(taskId: string): Promise<RecommendationExperience | null> {
-  if (!API_TOKEN) throw new Error("API token is not configured.");
-  const response = await fetch(`${API_BASE_URL}/api/v1/recommendations/current?task_id=${encodeURIComponent(taskId)}`, { headers: { Authorization: `Bearer ${API_TOKEN}` } });
+  const response = await authorizedUserFetch(`/api/v1/recommendations/current?task_id=${encodeURIComponent(taskId)}`);
   if (response.status === 204) return null;
   if (!response.ok) throw new Error(`Recommendation restore failed (${response.status}).`);
   return response.json() as Promise<RecommendationExperience>;
 }
 
 export async function getOneShotRentalFilter(message: string): Promise<{ model: string; profile: "student" | "professional" | "family" | "general"; constraints: RentalConstraint[] }> {
-  if (!API_TOKEN) throw new Error("API token is not configured. Set NEXT_PUBLIC_API_TOKEN for the rental assistant.");
-  const response = await fetch(`${API_BASE_URL}/api/v1/rental-chat`, {
+  const response = await authorizedUserFetch("/api/v1/rental-chat", {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${API_TOKEN}` },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ messages: [{ role: "user", content: message }] }),
   });
   if (!response.ok) throw new Error(`Rental assistant unavailable (${response.status}).`);

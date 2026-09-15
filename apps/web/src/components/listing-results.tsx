@@ -40,6 +40,7 @@ import type {
 import type { SearchSession } from "@/lib/search-api";
 import { addToShortlist, listShortlist, removeFromShortlist } from "@/lib/shortlist-api";
 import { scoreRecommendations } from "@/lib/recommendation-score";
+import { useAuth } from "@/components/auth-provider";
 
 const SORT_LABELS: Record<SortMode, string> = {
   recommended: "Recommended",
@@ -215,6 +216,7 @@ function ListingCard({
 }
 
 export function ListingResults() {
+  const auth = useAuth();
   const router = useRouter();
   const [demoState, setDemoState] = useState<DemoState>("populated");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
@@ -243,13 +245,13 @@ export function ListingResults() {
   const isApiBacked = searchSession !== null;
 
   useEffect(() => {
-    if (!isApiBacked) return;
+    if (!isApiBacked || auth.loading || auth.isGuest) return;
     let active = true;
     listShortlist()
       .then((items) => { if (active) setShortlist(new Set(items.map((item) => item.listingId))); })
       .catch((cause: unknown) => { if (active) setShortlistError(cause instanceof Error ? cause.message : "Saved state could not be loaded."); });
     return () => { active = false; };
-  }, [isApiBacked]);
+  }, [auth.isGuest, auth.loading, isApiBacked]);
 
   const sourceListings = useMemo(() => searchSession ? searchSession.listings : scoreRecommendations(MOCK_LISTINGS, MOCK_CONSTRAINTS, "general"), [searchSession]);
   const sourceConstraints = searchSession?.constraints ?? MOCK_CONSTRAINTS;
@@ -311,6 +313,10 @@ export function ListingResults() {
   }, [stateListings, allEvaluations, statusFilter, sortMode]);
 
   async function toggleShortlist(id: string) {
+    if (auth.isGuest) {
+      setShortlistError("Sign in to save listings and restore them on another device.");
+      return;
+    }
     if (shortlistPending.has(id)) return;
     const wasSaved = shortlist.has(id);
     setShortlistError(null);

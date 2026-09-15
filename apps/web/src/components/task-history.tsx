@@ -7,9 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { activateUserTask } from "@/lib/task-cache";
 import { listUserTasks, UserTaskApiError, type UserTask } from "@/lib/user-task-api";
+import { useAuth } from "@/components/auth-provider";
 
 export function TaskHistory() {
   const router = useRouter();
+  const auth = useAuth();
   const [tasks, setTasks] = useState<UserTask[] | null>(null);
   const [error, setError] = useState<Error | null>(null);
 
@@ -20,12 +22,15 @@ export function TaskHistory() {
   }
 
   useEffect(() => {
+    if (auth.loading || auth.isGuest) return;
     let active = true;
     void listUserTasks()
       .then((items) => { if (active) setTasks(items); })
       .catch((cause) => { if (active) setError(cause instanceof Error ? cause : new Error("Task history could not load.")); });
     return () => { active = false; };
-  }, []);
+  }, [auth.isGuest, auth.loading]);
+
+  if (!auth.loading && auth.isGuest) return <Card><CardHeader><CardTitle>Sign in to keep your task history</CardTitle><CardDescription>Guest conversations are temporary on this device. Use “Guest · Sign in” above to create an account and carry your current task into your saved history.</CardDescription></CardHeader><CardContent><Button onClick={() => router.push("/rentals")}><Bot />Continue as Guest</Button></CardContent></Card>;
 
   function resume(task: UserTask) {
     activateUserTask(task);

@@ -87,6 +87,34 @@ def test_create_scopes_task_to_authenticated_subject(monkeypatch: pytest.MonkeyP
     assert response.status_code == 201
     assert response.json()["id"] == str(TASK_ID)
     assert mock.create.call_args.args[0] == USER_ID
+    assert mock.create.call_args.kwargs == {"is_guest": False}
+
+
+def test_create_marks_supabase_anonymous_task_as_guest(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mock = _mock_service()
+    mock.create.return_value = _item(is_guest=True, retention_expires_at=NOW)
+    monkeypatch.setattr(user_tasks_route, "UserTaskService", lambda _session: mock)
+    access_token = jwt.encode(
+        {
+            "sub": "anonymous-user",
+            "iss": ISSUER,
+            "aud": AUDIENCE,
+            "role": "authenticated",
+            "is_anonymous": True,
+            "exp": datetime.now(UTC) + timedelta(minutes=5),
+        },
+        KEY,
+        algorithm="HS256",
+    )
+    response = TestClient(app).post(
+        "/api/v1/user-tasks",
+        json={"task_type": "find_home", "title": "Guest search", "state": {}},
+        headers={"Authorization": f"Bearer {access_token}"},
+    )
+    assert response.status_code == 201
+    assert mock.create.call_args.kwargs == {"is_guest": True}
 
 
 def test_list_only_requests_authenticated_subject(monkeypatch: pytest.MonkeyPatch) -> None:

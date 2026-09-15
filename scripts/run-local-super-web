@@ -1,6 +1,8 @@
 #!/bin/zsh
 set -eu
 
+export PATH="/Users/rookie/.hermes/node/bin:/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin"
+
 project_root="/Users/rookie/Projects/super-sg-agent"
 set -a
 source "$project_root/apps/api/.env"
@@ -39,6 +41,14 @@ PY
 
 export NEXT_PUBLIC_API_TOKEN="$token"
 export NEXT_PUBLIC_API_BASE_URL="http://127.0.0.1:8000"
+supabase_status="$(cd "$project_root" && /opt/homebrew/bin/npx supabase status -o env 2>/dev/null)"
+supabase_anon_key="$(print -r -- "$supabase_status" | awk -F= '$1 == "ANON_KEY" {sub(/^\"/, "", $2); sub(/\"$/, "", $2); print $2}')"
+if [[ -z "$supabase_anon_key" ]]; then
+  print -u2 "Supabase anonymous key is unavailable; start the local Supabase stack first."
+  exit 1
+fi
+export NEXT_PUBLIC_SUPABASE_URL="http://127.0.0.1:54321"
+export NEXT_PUBLIC_SUPABASE_ANON_KEY="$supabase_anon_key"
 
 cd "$project_root/apps/web"
 exec npm run dev -- --hostname 127.0.0.1 --port 3000

@@ -55,6 +55,8 @@ class Settings(BaseSettings):
     ONEMAP_ROUTE_TIMEOUT_SECONDS: float = 8.0
     ROUTE_CACHE_TTL_SECONDS: int = 900
     ROUTE_WORKER_ID: str = "route-worker-local"
+    AUTH_CAPTCHA_CONFIGURED: bool = False
+    AUTH_EMAIL_DELIVERY_CONFIGURED: bool = False
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

@@ -2,6 +2,7 @@ import type { UserTask, UserTaskType } from "@/lib/user-task-api";
 
 const CACHE_VERSION = 1;
 const WORKSPACE_MODE_KEY = "super-sg-workspace-mode:v1";
+const WORKSPACE_OWNER_KEY = "super-sg-workspace-owner:v1";
 
 type CachedTask<TState> = {
   version: number;
@@ -38,6 +39,19 @@ export function saveTaskCache<TState>(taskType: UserTaskType, state: TState, tas
 
 export function clearTaskCache(taskType: UserTaskType) {
   window.localStorage.removeItem(cacheKey(taskType));
+}
+
+export function clearUserWorkspaceCaches() {
+  clearTaskCache("find_home");
+  clearTaskCache("list_property");
+  saveWorkspaceMode(null);
+  window.sessionStorage.removeItem("super-sg-search-session");
+}
+
+export function synchronizeWorkspaceOwner(userId: string, preserve = false) {
+  const previous = window.localStorage.getItem(WORKSPACE_OWNER_KEY);
+  if (!preserve && previous !== userId) clearUserWorkspaceCaches();
+  window.localStorage.setItem(WORKSPACE_OWNER_KEY, userId);
 }
 
 export function activateUserTask(task: Pick<UserTask, "id" | "revision" | "taskType" | "state">) {

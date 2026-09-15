@@ -13,7 +13,7 @@ test("SPEC-010 production integration chain is executable and candidate-bound", 
   assert.match(intake, /searchSessionFromRecommendation/);
   assert.match(intake, /saveSearchSession\(recommendationSession\)/);
   assert.match(intake, /router\.push\("\/rentals\/results"\)/);
-  assert.match(api, /fetch\(`\$\{API_BASE_URL\}\/api\/v1\/listings\/search`/);
+  assert.match(api, /authorizedUserFetch\("\/api\/v1\/listings\/search"/);
   assert.match(api, /api\/v1\/recommendations\/current/);
   assert.match(api, /window\.sessionStorage\.setItem/);
   assert.match(api, /window\.sessionStorage\.getItem/);

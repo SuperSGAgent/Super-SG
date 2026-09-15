@@ -1,5 +1,4 @@
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
-const API_TOKEN = process.env.NEXT_PUBLIC_API_TOKEN;
+import { authorizedUserFetch } from "@/lib/auth-client";
 
 export type SavedListingStatus = "active" | "inactive" | "missing";
 
@@ -45,13 +44,8 @@ type ApiSavedListing = {
   source_url?: string | null;
 };
 
-function headers(withBody = false): HeadersInit {
-  if (!API_TOKEN) throw new ShortlistApiError(401, "Sign in to manage saved listings.");
-  return { ...(withBody ? { "Content-Type": "application/json" } : {}), Authorization: `Bearer ${API_TOKEN}` };
-}
-
 async function apiRequest(path: string, init: RequestInit = {}) {
-  const response = await fetch(`${API_BASE_URL}${path}`, init);
+  const response = await authorizedUserFetch(path, init);
   if (!response.ok) {
     let message = response.status === 401 || response.status === 403
       ? "Sign in to manage saved listings."
@@ -84,7 +78,7 @@ function normalize(item: ApiSavedListing): SavedListing {
 }
 
 export async function listShortlist(): Promise<SavedListing[]> {
-  const payload = await apiRequest("/api/v1/shortlist", { headers: headers() });
+  const payload = await apiRequest("/api/v1/shortlist");
   const items = Array.isArray(payload) ? payload : (payload as { items?: unknown[] } | null)?.items;
   if (!Array.isArray(items)) throw new ShortlistApiError(502, "Saved listings returned an invalid response.");
   return items.map((item) => normalize(item as ApiSavedListing));
@@ -93,12 +87,12 @@ export async function listShortlist(): Promise<SavedListing[]> {
 export async function addToShortlist(listingId: string): Promise<SavedListing> {
   const payload = await apiRequest("/api/v1/shortlist", {
     method: "POST",
-    headers: headers(true),
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ listing_id: listingId }),
   });
   return normalize(payload as ApiSavedListing);
 }
 
 export async function removeFromShortlist(listingId: string): Promise<void> {
-  await apiRequest(`/api/v1/shortlist/${encodeURIComponent(listingId)}`, { method: "DELETE", headers: headers() });
+  await apiRequest(`/api/v1/shortlist/${encodeURIComponent(listingId)}`, { method: "DELETE" });
 }

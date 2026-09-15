@@ -31,7 +31,11 @@ from api.persistence.models import (
     Unit,
 )
 from api.persistence.session import SessionFactory
-from api.security.auth import AuthenticatedPrincipal, authorize_listing_search
+from api.security.auth import (
+    AuthenticatedPrincipal,
+    authorize_listing_intake,
+    authorize_listing_search,
+)
 
 router = APIRouter(prefix="/api/v1", tags=["owner-listing"])
 ALLOWED_MEDIA = {
@@ -207,7 +211,7 @@ def super_intent(
 @router.post("/owner-chat", response_model=OwnerChatResponse)
 def owner_chat(
     request: OwnerChatRequest,
-    principal: Annotated[AuthenticatedPrincipal, Depends(authorize_listing_search)],
+    principal: Annotated[AuthenticatedPrincipal, Depends(authorize_listing_intake)],
 ) -> OwnerChatResponse:
     try:
         with SessionFactory.begin() as session:
@@ -240,7 +244,7 @@ def owner_chat(
 @router.post("/listing-media")
 async def upload_media(
     request: Request,
-    principal: Annotated[AuthenticatedPrincipal, Depends(authorize_listing_search)],
+    principal: Annotated[AuthenticatedPrincipal, Depends(authorize_listing_intake)],
     x_upload_session_id: Annotated[uuid.UUID, Header()],
     x_filename: Annotated[str, Header()],
 ) -> dict[str, object]:
@@ -287,7 +291,7 @@ async def upload_media(
 @router.post("/owner-listings")
 def finalize_listing(
     request: FinalizeRequest,
-    principal: Annotated[AuthenticatedPrincipal, Depends(authorize_listing_search)],
+    principal: Annotated[AuthenticatedPrincipal, Depends(authorize_listing_intake)],
     session: Annotated[Session, Depends(db_session)],
 ) -> dict[str, object]:
     assets = session.scalars(

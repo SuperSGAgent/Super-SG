@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import select
@@ -30,7 +30,9 @@ class UserTaskService:
     def __init__(self, session: Session):
         self.session = session
 
-    def create(self, user_id: str, request: UserTaskCreate) -> UserTaskItem:
+    def create(
+        self, user_id: str, request: UserTaskCreate, *, is_guest: bool = False
+    ) -> UserTaskItem:
         release = self.session.scalar(
             select(AgentRelease).where(
                 AgentRelease.status == "published", AgentRelease.is_default.is_(True)
@@ -48,6 +50,10 @@ class UserTaskService:
                 empty_preference_state().model_dump(mode="json")
                 if request.task_type == "find_home"
                 else {}
+            ),
+            is_guest=is_guest,
+            retention_expires_at=(
+                datetime.now(UTC) + timedelta(days=30) if is_guest else None
             ),
         )
         self.session.add(task)
@@ -156,4 +162,6 @@ class UserTaskService:
             conversation_turn_sequence=task.conversation_turn_sequence or 0,
             conversation_messages=tuple(messages),
             preference_constraints=preference_constraints,
+            is_guest=bool(task.is_guest),
+            retention_expires_at=task.retention_expires_at,
         )

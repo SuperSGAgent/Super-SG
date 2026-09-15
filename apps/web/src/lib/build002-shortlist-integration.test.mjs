@@ -64,8 +64,7 @@ test("SCN-010/INV-007: Results preserves last confirmed shortlist state on failu
 test("INV-002: shortlist-api uses backend as persistence truth, not sessionStorage", () => {
   assert.doesNotMatch(shortlistApi, /sessionStorage/);
   assert.doesNotMatch(shortlistApi, /localStorage/);
-  assert.match(shortlistApi, /fetch\(`\$\{API_BASE_URL\}/);
-  assert.match(shortlistApi, /Authorization: `Bearer \$\{API_TOKEN\}`/);
+  assert.match(shortlistApi, /authorizedUserFetch/);
 });
 
 test("INV-010: shortlist API returns normalized listing identity and status fields", () => {

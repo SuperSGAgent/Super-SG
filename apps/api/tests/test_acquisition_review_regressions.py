@@ -178,6 +178,9 @@ def test_worker_waits_and_keeps_polling_when_queue_is_empty(monkeypatch) -> None
         ),
     )
     monkeypatch.setattr(worker, "run_once", lambda: events.append("poll") or False)
+    monkeypatch.setattr(
+        worker, "purge_guest_tasks_once", lambda: events.append("guest.cleanup") or 0
+    )
 
     def stop_after_wait(seconds: float) -> None:
         events.append(seconds)
@@ -192,6 +195,7 @@ def test_worker_waits_and_keeps_polling_when_queue_is_empty(monkeypatch) -> None
             "workflow.poll",
             {"preferences.snapshot", "listings.enrich_amenities"},
         ),
+        "guest.cleanup",
         "poll",
         0.25,
     ]

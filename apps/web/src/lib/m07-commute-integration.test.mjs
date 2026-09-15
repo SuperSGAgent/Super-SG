@@ -8,7 +8,7 @@ const read = (path) => readFileSync(join(root, path), "utf8");
 
 test("M07 sends private route requests through the authenticated commute API", () => {
   const api = read("apps/web/src/lib/commute-api.ts");
-  assert.match(api, /Authorization: `Bearer \$\{API_TOKEN\}`/);
+  assert.match(api, /authorizedUserFetch/);
   assert.match(api, /time_semantics: "depart_at"/);
   assert.match(api, /max_walk_distance_m/);
   assert.match(api, /max_transfers/);

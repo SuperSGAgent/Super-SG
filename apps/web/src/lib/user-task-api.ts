@@ -1,5 +1,4 @@
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
-const API_TOKEN = process.env.NEXT_PUBLIC_API_TOKEN;
+import { authorizedUserFetch } from "@/lib/auth-client";
 
 export type UserTaskType = "find_home" | "list_property";
 export type UserTaskStatus = "active" | "completed" | "archived";
@@ -20,6 +19,8 @@ export type UserTask<TState extends Record<string, unknown> = Record<string, unk
   conversationTurnSequence: number;
   conversationMessages: TaskConversationMessage[];
   preferenceConstraints: Array<{ kind: string; label: string; value: string; strength: "hard" | "soft"; numericValue?: number; field?: string; sourceMessageId?: string }>;
+  isGuest: boolean;
+  retentionExpiresAt: string | null;
 };
 
 type ApiTask = {
@@ -37,6 +38,8 @@ type ApiTask = {
   conversation_turn_sequence?: number;
   conversation_messages?: Array<{ id: string; sequence: number; role: "user" | "assistant"; content: string }>;
   preference_constraints?: Array<{ kind: string; label: string; value: string; strength: "hard" | "soft"; numericValue?: number; field?: string; sourceMessageId?: string }>;
+  is_guest?: boolean;
+  retention_expires_at?: string | null;
 };
 
 export class UserTaskApiError extends Error {
@@ -45,13 +48,8 @@ export class UserTaskApiError extends Error {
   get isConflict() { return this.status === 409; }
 }
 
-function headers() {
-  if (!API_TOKEN) throw new UserTaskApiError(401, "Sign in to save and restore your tasks.");
-  return { Authorization: `Bearer ${API_TOKEN}`, "Content-Type": "application/json" };
-}
-
 async function request(path: string, init?: RequestInit) {
-  const response = await fetch(`${API_BASE_URL}${path}`, init);
+  const response = await authorizedUserFetch(path, init);
   if (!response.ok) {
     let message = `Task history is unavailable (${response.status}).`;
     try {
@@ -79,20 +77,22 @@ function normalize<TState extends Record<string, unknown>>(task: ApiTask): UserT
     conversationTurnSequence: task.conversation_turn_sequence ?? 0,
     conversationMessages: task.conversation_messages ?? [],
     preferenceConstraints: task.preference_constraints ?? [],
+    isGuest: task.is_guest === true,
+    retentionExpiresAt: task.retention_expires_at ?? null,
   };
 }
 
 export async function createUserTask<TState extends Record<string, unknown>>(taskType: UserTaskType, title: string, state: TState) {
   const task = await request("/api/v1/user-tasks", {
     method: "POST",
-    headers: headers(),
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ task_type: taskType, title, state }),
   }) as ApiTask;
   return normalize<TState>(task);
 }
 
 export async function getUserTask<TState extends Record<string, unknown>>(taskId: string) {
-  return normalize<TState>(await request(`/api/v1/user-tasks/${encodeURIComponent(taskId)}`, { headers: headers() }) as ApiTask);
+  return normalize<TState>(await request(`/api/v1/user-tasks/${encodeURIComponent(taskId)}`) as ApiTask);
 }
 
 export async function listUserTasks(taskType?: UserTaskType, status?: UserTaskStatus) {
@@ -100,7 +100,7 @@ export async function listUserTasks(taskType?: UserTaskType, status?: UserTaskSt
   if (taskType) query.set("task_type", taskType);
   if (status) query.set("status", status);
   const suffix = query.size ? `?${query.toString()}` : "";
-  const payload = await request(`/api/v1/user-tasks${suffix}`, { headers: headers() }) as { items: ApiTask[] };
+  const payload = await request(`/api/v1/user-tasks${suffix}`) as { items: ApiTask[] };
   return payload.items.map((task) => normalize(task));
 }
 
@@ -111,7 +111,7 @@ export async function updateUserTask<TState extends Record<string, unknown>>(
 ) {
   const updated = await request(`/api/v1/user-tasks/${encodeURIComponent(task.id)}`, {
     method: "PUT",
-    headers: headers(),
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       state,
       expected_revision: task.revision,

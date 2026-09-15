@@ -10,6 +10,7 @@ from api.acquisition.storage import SupabaseObjectStorage
 from api.config import settings
 from api.persistence.session import SessionFactory
 from api.services.operations import heartbeat_if_due
+from api.services.user_auth import purge_expired_guest_tasks
 from api.workflows.worker import run_once as run_workflow_once
 
 
@@ -65,6 +66,12 @@ def run_once() -> bool:
         return True
 
 
+def purge_guest_tasks_once() -> int:
+    """Delete a bounded batch of expired anonymous task graphs."""
+    with SessionFactory.begin() as session:
+        return purge_expired_guest_tasks(session)
+
+
 def run() -> None:
     """Continuously consume queued jobs; process supervision may restart this loop."""
     poll_seconds = max(settings.ACQUISITION_POLL_SECONDS, 0.1)
@@ -77,6 +84,7 @@ def run() -> None:
         workflow_worked = run_workflow_once(
             tool_names={"preferences.snapshot", "listings.enrich_amenities"}
         )
+        purge_guest_tasks_once()
         acquisition_worked = run_once()
         if not workflow_worked and not acquisition_worked:
             time.sleep(poll_seconds)
