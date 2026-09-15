@@ -208,7 +208,11 @@ class RentalPreferenceService:
         return response
 
     def add_response_data(
-        self, *, workflow_run_id: UUID, additions: dict[str, Any]
+        self,
+        *,
+        workflow_run_id: UUID,
+        additions: dict[str, Any],
+        assistant_reply: str | None = None,
     ) -> dict[str, Any]:
         turn = self.session.scalar(
             select(RentalPreferenceTurn)
@@ -218,6 +222,9 @@ class RentalPreferenceService:
         if turn is None:
             raise RentalPreferenceNotFoundError
         response = {**dict(turn.response_payload), **additions}
+        if assistant_reply is not None:
+            response["reply"] = assistant_reply
+            turn.assistant_reply = assistant_reply
         turn.response_payload = response
         self.session.flush()
         return response

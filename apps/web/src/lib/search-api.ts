@@ -5,7 +5,7 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8
 const API_TOKEN = process.env.NEXT_PUBLIC_API_TOKEN;
 
 type BackendCriterion = { criterion_id: string; kind: "HARD" | "SOFT"; type: string; target: number | string | string[] };
-type BackendListing = {
+export type BackendListing = {
   listing_id: string; observation_id: string; is_active: boolean; is_latest_observation: boolean;
   title: string | null; description: string | null; source_name: string; source_url: string | null; address: string | null; property_type: string | null; monthly_rent_sgd: number | null;
   bedrooms: number | null; availability_date: string | null; availability_text: string | null; max_occupants: number | null;
@@ -21,6 +21,28 @@ type BackendListing = {
 };
 export type BackendSearchResponse = { rule_set_version?: string; total?: number; listings: BackendListing[]; next_cursor?: string | null; unavailable_dimensions?: string[] };
 
+export type RecommendationCandidate = {
+  listing: BackendListing;
+  category: "confirmed_match" | "needs_confirmation";
+  satisfied: string[];
+  tradeoffs: string[];
+  unknowns: string[];
+  route_evidence_id: string | null;
+  route_queried_at: string | null;
+};
+
+export type RecommendationExperience = {
+  status: "results" | "no_results" | "ambiguous";
+  binding: { snapshot_id: string; task_id: string; workflow_run_id: string; preference_revision: number; catalog_revision: string; rule_set_version: string; score_version: string; observation_ids: string[]; generated_at: string };
+  search_result: BackendSearchResponse;
+  confirmed_matches: RecommendationCandidate[];
+  needs_confirmation: RecommendationCandidate[];
+  high_impact_disclosures: string[];
+  relaxation_proposals: Array<{ proposal_id: string; field: string; label: string; current_value: string | null; proposed_value: string; explanation: string; acceptance_message: string }>;
+  next_question: { field: string; question: string; reason: string; affected_candidate_count: number } | null;
+  summary_text: string;
+};
+
 export type SearchSession = {
   taskId?: string;
   preferenceRevision?: number;
@@ -33,6 +55,7 @@ export type SearchSession = {
   total: number;
   nextCursor: string | null;
   unavailableDimensions: string[];
+  recommendation?: RecommendationExperience;
 };
 
 function criterionFor(constraint: RentalConstraint, index: number): BackendCriterion | null {
@@ -143,6 +166,20 @@ export function searchSessionFromBackend(
   };
 }
 
+export function searchSessionFromRecommendation(
+  recommendation: RecommendationExperience,
+  constraints: RentalConstraint[],
+  profile: SearchSession["profile"],
+): SearchSession {
+  return {
+    ...searchSessionFromBackend(recommendation.search_result, constraints, profile, {
+      taskId: recommendation.binding.task_id,
+      preferenceRevision: recommendation.binding.preference_revision,
+    }),
+    recommendation,
+  };
+}
+
 export async function runSearch(constraints: RentalConstraint[], profile: SearchSession["profile"] = "general"): Promise<SearchSession> {
   if (!API_TOKEN) throw new Error("API token is not configured. Set NEXT_PUBLIC_API_TOKEN for backend search.");
   const mappedCriteria = constraints.map((constraint, index) => ({ constraint, criterion: criterionFor(constraint, index) }));
@@ -208,7 +245,7 @@ export async function loadMoreSearch(session: SearchSession): Promise<SearchSess
   };
 }
 
-export async function getRentalChatReply(message: string, taskId: string, clientMessageId: string, basePreferenceRevision: number): Promise<{ reply: string; model: string; profile: "student" | "professional" | "family" | "general"; ready: boolean; constraints: RentalConstraint[]; preferenceRevision: number; preferenceState: Record<string, unknown>; clientMessageId: string; replayed: boolean; workflowRunId: string | null; searchResult: BackendSearchResponse | null }> {
+export async function getRentalChatReply(message: string, taskId: string, clientMessageId: string, basePreferenceRevision: number): Promise<{ reply: string; model: string; profile: "student" | "professional" | "family" | "general"; ready: boolean; constraints: RentalConstraint[]; preferenceRevision: number; preferenceState: Record<string, unknown>; clientMessageId: string; replayed: boolean; workflowRunId: string | null; searchResult: BackendSearchResponse | null; recommendation: RecommendationExperience | null }> {
   if (!API_TOKEN) throw new Error("API token is not configured. Set NEXT_PUBLIC_API_TOKEN for the rental assistant.");
   const request = () => fetch(`${API_BASE_URL}/api/v1/rental-chat`, {
       method: "POST",
@@ -219,9 +256,17 @@ export async function getRentalChatReply(message: string, taskId: string, client
   try { response = await request(); }
   catch { response = await request(); }
   if (!response.ok) throw new Error(`Rental assistant unavailable (${response.status}).`);
-  const payload = await response.json() as { reply?: string; model?: string; profile?: "student" | "professional" | "family" | "general"; ready?: boolean; constraints?: RentalConstraint[]; preference_revision?: number; preference_state?: Record<string, unknown>; client_message_id?: string; replayed?: boolean; workflow_run_id?: string | null; search_result?: BackendSearchResponse | null };
+  const payload = await response.json() as { reply?: string; model?: string; profile?: "student" | "professional" | "family" | "general"; ready?: boolean; constraints?: RentalConstraint[]; preference_revision?: number; preference_state?: Record<string, unknown>; client_message_id?: string; replayed?: boolean; workflow_run_id?: string | null; search_result?: BackendSearchResponse | null; recommendation?: RecommendationExperience | null };
   if (!payload.reply || !payload.model || !payload.profile || !Array.isArray(payload.constraints) || typeof payload.ready !== "boolean" || typeof payload.preference_revision !== "number" || !payload.preference_state || !payload.client_message_id) throw new Error("Rental assistant returned an invalid response.");
-  return { reply: payload.reply, model: payload.model, profile: payload.profile, ready: payload.ready, constraints: payload.constraints, preferenceRevision: payload.preference_revision, preferenceState: payload.preference_state, clientMessageId: payload.client_message_id, replayed: payload.replayed === true, workflowRunId: payload.workflow_run_id ?? null, searchResult: payload.search_result ?? null };
+  return { reply: payload.reply, model: payload.model, profile: payload.profile, ready: payload.ready, constraints: payload.constraints, preferenceRevision: payload.preference_revision, preferenceState: payload.preference_state, clientMessageId: payload.client_message_id, replayed: payload.replayed === true, workflowRunId: payload.workflow_run_id ?? null, searchResult: payload.search_result ?? null, recommendation: payload.recommendation ?? null };
+}
+
+export async function getCurrentRecommendation(taskId: string): Promise<RecommendationExperience | null> {
+  if (!API_TOKEN) throw new Error("API token is not configured.");
+  const response = await fetch(`${API_BASE_URL}/api/v1/recommendations/current?task_id=${encodeURIComponent(taskId)}`, { headers: { Authorization: `Bearer ${API_TOKEN}` } });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`Recommendation restore failed (${response.status}).`);
+  return response.json() as Promise<RecommendationExperience>;
 }
 
 export async function getOneShotRentalFilter(message: string): Promise<{ model: string; profile: "student" | "professional" | "family" | "general"; constraints: RentalConstraint[] }> {

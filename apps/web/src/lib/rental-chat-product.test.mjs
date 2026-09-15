@@ -7,8 +7,8 @@ const root = new URL("../../../..", import.meta.url).pathname;
 const intake = readFileSync(join(root, "apps/web/src/components/rental-intake.tsx"), "utf8");
 
 test("chat renders the canonical constraint projection returned by the API", () => {
-  assert.match(intake, /next = incoming/);
-  assert.match(intake, /setConstraints\(next\)/);
+  assert.match(intake, /setConstraints\(incoming\)/);
+  assert.match(intake, /response\.recommendation/);
   assert.doesNotMatch(intake, /mergeConstraints/);
 });
 
@@ -18,14 +18,14 @@ test("chat renders verified search media inline before optional results navigati
   assert.match(intake, /房源图片/);
   assert.match(intake, /核对图片来源/);
   assert.match(intake, /router\.push\("\/rentals\/results"\)/);
-  assert.match(intake, /status !== "rejected"/);
-  assert.match(intake, /可能匹配 · 部分资料待核实/);
-  assert.match(intake, /\.toSorted\(\(left, right\) => \(right\.media\?\.length \?\? 0\)/);
+  assert.match(intake, /待确认 · 部分硬条件缺少证据/);
+  assert.match(intake, /recommendation\.confirmed_matches/);
 });
 
-test("chat searches from school and workplace locations, not only an area field", () => {
-  assert.match(intake, /\["area", "school", "workplace"\]/);
-  assert.doesNotMatch(intake, /kind === "budget"\) \|\| !hasSearchLocation/);
+test("chat delegates progressive search to the authoritative backend", () => {
+  assert.match(intake, /getRentalChatReply/);
+  assert.match(intake, /searchSessionFromRecommendation/);
+  assert.doesNotMatch(intake, /runSearch\(/);
 });
 
 test("MRT is not sent to the address filter and empty location results are not silently broadened", () => {

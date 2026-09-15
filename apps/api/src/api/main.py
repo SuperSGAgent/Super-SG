@@ -16,6 +16,7 @@ from api.routes.listing_intake import router as listing_intake_router
 from api.routes.listing_screening import router as listing_screening_router
 from api.routes.listing_search import router as listing_search_router
 from api.routes.owner_listing import router as owner_listing_router
+from api.routes.recommendations import router as recommendations_router
 from api.routes.rental_chat import router as rental_chat_router
 from api.routes.shortlist import router as shortlist_router
 from api.routes.speech import router as speech_router
@@ -44,6 +45,7 @@ app.include_router(listing_screening_router)
 app.include_router(listing_search_router)
 app.include_router(owner_listing_router)
 app.include_router(rental_chat_router)
+app.include_router(recommendations_router)
 app.include_router(shortlist_router)
 app.include_router(listing_conversation_router)
 app.include_router(speech_router)

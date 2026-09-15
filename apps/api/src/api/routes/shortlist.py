@@ -1,6 +1,6 @@
 from collections.abc import Iterator
 from typing import Annotated
-from uuid import UUID
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.exc import SQLAlchemyError
@@ -23,10 +23,11 @@ def _parse_user_id(principal: AuthenticatedPrincipal) -> UUID:
     try:
         return UUID(principal.subject)
     except (ValueError, AttributeError):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail={"code": "SHORTLIST.INVALID_USER"},
-        )
+        # Production identity providers normally use UUID subjects, while
+        # trusted local/OIDC providers may issue opaque string subjects. The
+        # shortlist table predates that broader auth contract, so map opaque
+        # subjects deterministically instead of making saved listings unusable.
+        return uuid5(NAMESPACE_URL, f"super-sg:user:{principal.subject}")
 
 
 @router.post("", response_model=ShortlistItem, status_code=status.HTTP_200_OK)
