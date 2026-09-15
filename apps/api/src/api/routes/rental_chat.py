@@ -16,6 +16,7 @@ from api.domain.preferences import (
     PreferencePatch,
     PreferenceState,
     RentalProfile,
+    apply_preference_patch,
 )
 from api.domain.recommendations import RecommendationExperience
 from api.domain.search import ListingSearchResult
@@ -30,7 +31,7 @@ from api.domain.workflows import (
     WorkflowPhase,
     WorkflowTransitionError,
 )
-from api.llm.contracts import LLMRuntimeError
+from api.llm.contracts import GenerationUsage, LLMErrorCode, LLMRuntimeError
 from api.llm.releases import resolve_agent_release, resolve_agent_release_plan
 from api.llm.runtime import AgentRuntime, http_status_for
 from api.persistence.session import SessionFactory
@@ -40,6 +41,7 @@ from api.security.auth import (
     permissions_for,
 )
 from api.services.recommendations import RecommendationService, should_search
+from api.services.rental_fallback import evidence_only_preference_fallback
 from api.services.rental_preferences import (
     RentalMessageIdConflictError,
     RentalPreferenceNotFoundError,
@@ -355,32 +357,78 @@ def _authoritative_rental_chat(
             "没有明确日期边界时必须 clarification。"
         )
         generation_started = monotonic()
-        generated = AgentRuntime(release).generate_structured(
-            role="rental_intake",
-            prompt_role="preference_patch",
-            messages=[
-                {"role": "system", "content": context},
-                *prepared.recent_messages,
-                {"role": "user", "content": request.message},
-            ],
-            response_model=RentalPatchModelOutput,
-            schema_name="rental_preference_patch",
-            temperature=0,
-        )
+        model_error_code: str | None = None
+        try:
+            generated = AgentRuntime(release).generate_structured(
+                role="rental_intake",
+                prompt_role="preference_patch",
+                messages=[
+                    {"role": "system", "content": context},
+                    *prepared.recent_messages,
+                    {"role": "user", "content": request.message},
+                ],
+                response_model=RentalPatchModelOutput,
+                schema_name="rental_preference_patch",
+                temperature=0,
+            )
+            output = RentalPatchModelOutput.model_validate(generated.value)
+            generation_model = generated.generation.model
+            generation_usage = generated.generation.usage
+            generation_fallback_used = generated.fallback_used
+        except LLMRuntimeError as exc:
+            if exc.code != LLMErrorCode.MALFORMED_RESPONSE:
+                raise
+            fallback = evidence_only_preference_fallback(
+                message=request.message,
+                client_message_id=request.client_message_id,
+                state=prepared.state,
+            )
+            output = RentalPatchModelOutput(
+                reply=fallback.reply,
+                profile=fallback.profile,
+                patch=fallback.patch,
+                ready=fallback.ready,
+            )
+            generation_model = release.primary.model
+            generation_usage = GenerationUsage()
+            generation_fallback_used = True
+            model_error_code = exc.code.value
+        if model_error_code is None:
+            try:
+                apply_preference_patch(
+                    prepared.state,
+                    output.patch,
+                    client_message_id=request.client_message_id,
+                    user_message=request.message,
+                    proposed_profile=output.profile,
+                )
+            except ValueError:
+                fallback = evidence_only_preference_fallback(
+                    message=request.message,
+                    client_message_id=request.client_message_id,
+                    state=prepared.state,
+                )
+                output = RentalPatchModelOutput(
+                    reply=fallback.reply,
+                    profile=fallback.profile,
+                    patch=fallback.patch,
+                    ready=fallback.ready,
+                )
+                generation_fallback_used = True
+                model_error_code = "PREFERENCE.PATCH_REJECTED"
         generation_latency_ms = round((monotonic() - generation_started) * 1000)
-        output = RentalPatchModelOutput.model_validate(generated.value)
         rollout_observation: dict[str, object] | None = None
         if rollout_selection.rollout_id and rollout_selection.mode == "canary":
             rollout_observation = {
                 "release_id": release.id,
                 "mode": "canary",
-                "model": generated.generation.model,
-                "success": True,
+                "model": generation_model,
+                "success": model_error_code is None,
                 "latency_ms": generation_latency_ms,
-                "total_tokens": generated.generation.usage.total_tokens,
-                "input_tokens": generated.generation.usage.input_tokens,
-                "output_tokens": generated.generation.usage.output_tokens,
-                "error_code": None,
+                "total_tokens": generation_usage.total_tokens,
+                "input_tokens": generation_usage.input_tokens,
+                "output_tokens": generation_usage.output_tokens,
+                "error_code": model_error_code,
             }
         elif rollout_selection.rollout_id and rollout_selection.shadow is not None:
             shadow_started = monotonic()
@@ -445,14 +493,23 @@ def _authoritative_rental_chat(
                     )
             workflow_service.record_model_result(
                 run,
-                model=generated.generation.model,
-                fallback_used=generated.fallback_used,
+                model=generation_model,
+                fallback_used=generation_fallback_used,
                 usage={
-                    "input_tokens": generated.generation.usage.input_tokens,
-                    "output_tokens": generated.generation.usage.output_tokens,
-                    "total_tokens": generated.generation.usage.total_tokens,
+                    "input_tokens": generation_usage.input_tokens,
+                    "output_tokens": generation_usage.output_tokens,
+                    "total_tokens": generation_usage.total_tokens,
                 },
             )
+            if model_error_code is not None:
+                workflow_service.append_event(
+                    run,
+                    "model.fallback_applied",
+                    {
+                        "error_code": model_error_code,
+                        "strategy": "evidence_only_v1",
+                    },
+                )
             workflow_service.transition(
                 run, WorkflowPhase.VALIDATING, reason="model_patch_proposed"
             )
@@ -481,9 +538,9 @@ def _authoritative_rental_chat(
                 proposed_profile=output.profile,
                 proposed_ready=output.ready,
                 assistant_reply=output.reply,
-                model=generated.generation.model,
+                model=generation_model,
                 release_id=release.id,
-                fallback_used=generated.fallback_used,
+                fallback_used=generation_fallback_used,
                 workflow_run_id=workflow_run_id,
             )
             workflow_service.succeed_sync_tool(
@@ -498,7 +555,10 @@ def _authoritative_rental_chat(
                 result_preference_revision=response["preference_revision"],
             )
             state = PreferenceState.model_validate(response["preference_state"])
-            if should_search(state):
+            fallback_has_evidence = bool(output.patch.operations)
+            if should_search(state) and (
+                model_error_code is None or fallback_has_evidence
+            ):
                 workflow_service.transition(
                     run, WorkflowPhase.QUERYING, reason="preferences_ready"
                 )

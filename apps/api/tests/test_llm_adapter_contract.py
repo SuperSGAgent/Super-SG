@@ -2,7 +2,7 @@ import json
 
 import httpx
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from api.llm.contracts import LLMErrorCode, LLMRuntimeError, ModelEndpoint
 from api.llm.openai_compatible import OpenAICompatibleAdapter
@@ -10,6 +10,17 @@ from api.llm.openai_compatible import OpenAICompatibleAdapter
 
 class Result(BaseModel):
     reply: str
+
+
+class TypeUnsafeResult(BaseModel):
+    value: object
+
+    @field_validator("value")
+    @classmethod
+    def reject_collection(cls, value: object) -> object:
+        if isinstance(value, list):
+            raise TypeError("untrusted collection")
+        return value
 
 
 def endpoint(provider_type: str) -> ModelEndpoint:
@@ -112,6 +123,35 @@ def test_malformed_json_has_distinct_error(monkeypatch) -> None:
             messages=[],
             response_model=Result,
             schema_name="result",
+            temperature=0,
+            max_output_tokens=100,
+            timeout_seconds=1,
+        )
+    assert caught.value.code == LLMErrorCode.MALFORMED_RESPONSE
+
+
+def test_model_validator_type_error_is_bounded_as_malformed_response(
+    monkeypatch,
+) -> None:
+    monkeypatch.setattr(
+        httpx,
+        "post",
+        lambda url, **_kwargs: httpx.Response(
+            200,
+            json={
+                "choices": [
+                    {"message": {"content": json.dumps({"value": ["bad"]})}}
+                ]
+            },
+            request=httpx.Request("POST", url),
+        ),
+    )
+    with pytest.raises(LLMRuntimeError) as caught:
+        OpenAICompatibleAdapter().generate_structured(
+            endpoint("openai"),
+            messages=[],
+            response_model=TypeUnsafeResult,
+            schema_name="type_unsafe_result",
             temperature=0,
             max_output_tokens=100,
             timeout_seconds=1,
