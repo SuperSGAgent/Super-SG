@@ -57,7 +57,7 @@ class OpenAICompatibleAdapter:
         )
         try:
             return response_model.model_validate_json(result.content), result
-        except (ValidationError, ValueError, json.JSONDecodeError) as exc:
+        except (ValidationError, TypeError, ValueError, json.JSONDecodeError) as exc:
             raise LLMRuntimeError(LLMErrorCode.MALFORMED_RESPONSE) from exc
 
     def generate_text(

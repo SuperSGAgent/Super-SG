@@ -215,6 +215,28 @@ def test_invalid_text_value_is_a_bounded_schema_error() -> None:
         )
 
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        (PreferenceField.RENTAL_MODE, ["shared"]),
+        (PreferenceField.PRIORITY, ["price"]),
+        (PreferenceField.PROPERTY_TYPE, ["apartment"]),
+    ],
+)
+def test_enum_preferences_reject_non_string_model_values_as_validation_errors(
+    field: PreferenceField, value: object
+) -> None:
+    with pytest.raises(ValidationError):
+        PreferenceOperation(
+            op="set",
+            field=field,
+            value=value,
+            strength=PreferenceStrength.SOFT,
+            source_message_id="msg-malformed",
+            evidence_text="explicit evidence",
+        )
+
+
 def test_legacy_snapshot_migrates_without_inventing_missing_fields() -> None:
     state = migrate_legacy_state(
         {

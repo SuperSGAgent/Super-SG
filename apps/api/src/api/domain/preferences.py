@@ -96,15 +96,24 @@ def validate_preference_value(field: PreferenceField, value: Any) -> Any:
     if field == PreferenceField.MOVE_IN_DATE_RANGE:
         return DateRange.model_validate(value).model_dump(mode="json")
     if field == PreferenceField.RENTAL_MODE:
-        if value not in {"whole_unit", "shared", "any"}:
+        if not isinstance(value, str) or value not in {
+            "whole_unit",
+            "shared",
+            "any",
+        }:
             raise ValueError("unsupported rental mode")
         return value
     if field == PreferenceField.PRIORITY:
-        if value not in {"price", "comfort", "commute", "flexible"}:
+        if not isinstance(value, str) or value not in {
+            "price",
+            "comfort",
+            "commute",
+            "flexible",
+        }:
             raise ValueError("unsupported priority")
         return value
     if field == PreferenceField.PROPERTY_TYPE:
-        if value not in {
+        if not isinstance(value, str) or value not in {
             "condominium",
             "apartment",
             "hdb_block",
