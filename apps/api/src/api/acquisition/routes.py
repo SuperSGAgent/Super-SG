@@ -92,10 +92,20 @@ def update_source_schedule(
     _principal: Acquirer,
     repository: Repo,
 ) -> dict[str, Any]:
-    if repository.source_adapter_key(str(source_id)) == "propertyguru_rss":
+    adapter_key = repository.source_adapter_key(str(source_id))
+    if adapter_key == "propertyguru_rss":
         raise HTTPException(
             status_code=409,
             detail={"code": "ACQUISITION.IMPORT_ONLY_SOURCE"},
+        )
+    if adapter_key == "rentinsingapore" and settings.APP_ENV.strip().lower() not in {
+        "local",
+        "development",
+        "test",
+    }:
+        raise HTTPException(
+            status_code=403,
+            detail={"code": "ACQUISITION.LOCAL_SOURCE_DISABLED"},
         )
     result = repository.update_source_schedule(str(source_id), **command.model_dump())
     if result is None:
@@ -109,6 +119,17 @@ def update_source_schedule(
 def create_job(
     command: JobCreate, principal: Acquirer, repository: Repo
 ) -> dict[str, Any]:
+    if command.snapshot.adapter_key == "rentinsingapore":
+        if settings.APP_ENV.strip().lower() not in {"local", "development", "test"}:
+            raise HTTPException(
+                status_code=403,
+                detail={"code": "ACQUISITION.LOCAL_SOURCE_DISABLED"},
+            )
+        if command.parameters.request_interval_ms < 2_000:
+            raise HTTPException(
+                status_code=422,
+                detail={"code": "ACQUISITION.RATE_LIMIT_TOO_LOW"},
+            )
     network_adapter_for(command.snapshot).validate_snapshot(command.snapshot)
     try:
         return repository.create_job(

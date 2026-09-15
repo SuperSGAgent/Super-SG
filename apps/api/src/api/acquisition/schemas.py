@@ -2,17 +2,27 @@ from datetime import date
 from decimal import Decimal
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from api.acquisition.domain import JobParameters, SourceSnapshot
 
 
 class SourceCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
-    adapter_key: Literal["shichengzufang"]
-    allowed_domain: Literal["www.shichengzufang.com"]
+    adapter_key: Literal["shichengzufang", "rentinsingapore"]
+    allowed_domain: Literal["www.shichengzufang.com", "rentinsingapore.com.sg"]
     configuration: dict[str, Any] = Field(default_factory=dict)
     enabled: bool = True
+
+    @model_validator(mode="after")
+    def registered_pair(self) -> "SourceCreate":
+        expected = {
+            "shichengzufang": "www.shichengzufang.com",
+            "rentinsingapore": "rentinsingapore.com.sg",
+        }[self.adapter_key]
+        if self.allowed_domain != expected:
+            raise ValueError("adapter and domain must match the registered source")
+        return self
 
 
 class PropertyGuruRssImport(BaseModel):

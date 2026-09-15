@@ -48,6 +48,7 @@ class JobMode(StrEnum):
 APPROVED_SOURCE_DOMAINS = {
     "shichengzufang": "www.shichengzufang.com",
     "propertyguru_rss": "www.propertyguru.com.sg",
+    "rentinsingapore": "rentinsingapore.com.sg",
 }
 
 

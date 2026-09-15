@@ -40,6 +40,15 @@ test("PropertyGuru is an acknowledged local RSS upload, never a network crawl", 
   assert.match(sources, /detail-page crawling and image collection are unavailable/);
 });
 
+test("RentInSingapore is visibly local-only and rate limited", () => {
+  assert.match(source, /"rentinsingapore"/);
+  assert.match(source, /"rentinsingapore\.com\.sg"/);
+  assert.match(sources, /Local learning source/);
+  assert.match(sources, /minimum 2-second interval/);
+  assert.match(sources, /Login, user profiles, contact-number endpoints, APIs and premium content are never accessed/);
+  assert.match(sources, /min=\{localOnly \? 2000 : 250\}/);
+});
+
 test("manual collection defaults to a rolling day with no page or item cap", () => {
   assert.match(source, /getTime\(\) - 24 \* 60 \* 60 \* 1000/);
   assert.match(source, /itemLimit: configuration\.itemLimit \?\? null/);
