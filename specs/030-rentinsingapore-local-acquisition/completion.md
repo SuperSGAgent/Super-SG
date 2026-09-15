@@ -1,7 +1,6 @@
 # RentInSingapore local acquisition completion evidence
 
-Completed locally on 2026-09-15; protected PR and formal-main evidence are
-appended after CI.
+Completed locally on 2026-09-15 and delivered through protected PR #103.
 
 ## Delivered
 
