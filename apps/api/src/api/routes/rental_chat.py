@@ -16,6 +16,7 @@ from api.domain.preferences import (
     PreferenceState,
     RentalProfile,
 )
+from api.domain.recommendations import RecommendationExperience
 from api.domain.search import ListingSearchResult
 from api.domain.workflows import (
     ToolParameterError,
@@ -37,6 +38,7 @@ from api.security.auth import (
     authorize_listing_search,
     permissions_for,
 )
+from api.services.recommendations import RecommendationService, should_search
 from api.services.rental_preferences import (
     RentalMessageIdConflictError,
     RentalPreferenceNotFoundError,
@@ -106,6 +108,7 @@ class RentalChatResponse(BaseModel):
     replayed: bool = False
     workflow_run_id: UUID | None = None
     search_result: ListingSearchResult | None = None
+    recommendation: RecommendationExperience | None = None
 
 
 def _restore_explicit_constraints(
@@ -324,9 +327,7 @@ def _authoritative_rental_chat(
                 request_hash=prepared.request_hash,
                 expected_preference_revision=request.base_preference_revision,
                 release_id=release.id,
-                max_tool_calls=int(
-                    release.policy.get("max_tool_calls_per_turn") or 4
-                ),
+                max_tool_calls=int(release.policy.get("max_tool_calls_per_turn") or 4),
                 time_budget_ms=settings.WORKFLOW_TIME_BUDGET_MS,
                 lease_owner=lease_owner,
                 lease_seconds=settings.WORKFLOW_LEASE_SECONDS,
@@ -343,6 +344,8 @@ def _authoritative_rental_chat(
             f"当前 preference revision：{prepared.state.revision}。\n"
             f"当前消息 ID：{request.client_message_id}。\n"
             f"允许字段：{allowed_fields!r}。\n"
+            "你只能提取当前消息支持的需求 patch 和提出澄清问题。"
+            "不得声称找到房源、候选数量、价格、通勤或匹配结论；这些只能由后端检索与规则引擎生成。\n"
             "日期字段使用 {earliest: YYYY-MM-DD|null, latest: YYYY-MM-DD|null}；"
             "没有明确日期边界时必须 clarification。"
         )
@@ -383,7 +386,9 @@ def _authoritative_rental_chat(
                 proposal_id="model-preference-patch",
                 parameters={
                     "patch": output.patch.model_dump(mode="json"),
-                    "proposed_profile": output.profile.value if output.profile else None,
+                    "proposed_profile": output.profile.value
+                    if output.profile
+                    else None,
                     "proposed_ready": output.ready,
                 },
                 permissions=permissions_for(principal),
@@ -416,13 +421,12 @@ def _authoritative_rental_chat(
                 },
                 result_preference_revision=response["preference_revision"],
             )
-            if response["ready"]:
+            state = PreferenceState.model_validate(response["preference_state"])
+            if should_search(state):
                 workflow_service.transition(
                     run, WorkflowPhase.QUERYING, reason="preferences_ready"
                 )
-                search_request = search_request_for_preferences(
-                    PreferenceState.model_validate(response["preference_state"])
-                )
+                search_request = search_request_for_preferences(state)
                 search_tool = workflow_service.authorize_tool(
                     run,
                     tool_name="listings.search",
@@ -444,11 +448,22 @@ def _authoritative_rental_chat(
                 workflow_service.transition(
                     run, WorkflowPhase.COMPARING, reason="candidate_query_completed"
                 )
+                recommendation = RecommendationService(session).build_and_store(
+                    user_id=principal.subject,
+                    task_id=request.task_id,
+                    workflow_run_id=workflow_run_id,
+                    state=state,
+                    search_request=search_request,
+                    search_result=search_result,
+                )
                 response = RentalPreferenceService(session).add_response_data(
                     workflow_run_id=workflow_run_id,
                     additions={
-                        "search_result": search_result.model_dump(mode="json")
+                        "search_result": search_result.model_dump(mode="json"),
+                        "recommendation": recommendation.json_payload(),
+                        "ready": True,
                     },
+                    assistant_reply=recommendation.summary_text,
                 )
                 workflow_service.transition(
                     run,

@@ -9,7 +9,7 @@ import { PageHeader } from "@/components/page-header";
 import { VoiceInputButton } from "@/components/voice-input-button";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { getRentalChatReply, runSearch, saveSearchSession, searchSessionFromBackend, type BackendSearchResponse } from "@/lib/search-api";
+import { getCurrentRecommendation, getRentalChatReply, saveSearchSession, searchSessionFromRecommendation } from "@/lib/search-api";
 import type { SearchSession } from "@/lib/search-api";
 import type { RentalConstraint } from "@/lib/listing-types";
 import { clearTaskCache, loadTaskCache, saveTaskCache } from "@/lib/task-cache";
@@ -95,7 +95,19 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
           taskRef.current = remote;
           setTask(remote);
           restoreRemoteTask(remote);
-          saveTaskCache("find_home", remote.state, remote);
+          let restoredSearchSession = remote.state.searchSession ?? null;
+          const recommendation = await getCurrentRecommendation(remote.id);
+          if (active && recommendation) {
+            const restored = searchSessionFromRecommendation(
+              recommendation,
+              remote.preferenceConstraints as RentalConstraint[],
+              (remote.state.searchSession?.profile ?? "general") as SearchSession["profile"],
+            );
+            setSearchSession(restored);
+            saveSearchSession(restored);
+            restoredSearchSession = restored;
+          }
+          saveTaskCache("find_home", { ...remote.state, searchSession: restoredSearchSession }, remote);
         }
       } catch (cause) {
         if (active && cached?.state) setSaveWarning(cause instanceof Error ? cause.message : "使用本地缓存恢复了任务；账户同步暂时不可用。" );
@@ -116,39 +128,29 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
     if (!text || sending) return;
     setInput("");
     setError(null);
-    setSearchSession(null);
     setSending(true);
-    let next = constraints;
-    let profile: "student" | "professional" | "family" | "general" = "general";
-    let workflowSearchResult: BackendSearchResponse | null = null;
-    let authoritativeTaskId: string | undefined;
-    let authoritativePreferenceRevision: number | undefined;
     const clientMessageId = crypto.randomUUID();
     const chatHistory = [...messages, { id: clientMessageId, role: "user" as const, text }];
     setMessages(chatHistory);
     const title = taskRef.current ? undefined : text.slice(0, 80);
-    await persist(snapshot({ messages: chatHistory, input: "", searchSession: null }), title);
+    await persist(snapshot({ messages: chatHistory, input: "" }), title);
     try {
       const currentTask = taskRef.current;
       if (!currentTask) throw new Error("Unable to create the rental task. Please try again.");
       const response = await getRentalChatReply(text, currentTask.id, clientMessageId, currentTask.preferenceRevision);
-      authoritativeTaskId = currentTask.id;
-      authoritativePreferenceRevision = response.preferenceRevision;
-      profile = response.profile;
-      workflowSearchResult = response.searchResult;
       const incoming = response.constraints.map((item, index) => ({ ...item, id: index + 1 }));
       // The API response is the complete current snapshot. Replacing it is
       // essential: merging would resurrect constraints the user just removed.
-      next = incoming;
-      setConstraints(next);
+      setConstraints(incoming);
+      const recommendationSession = response.recommendation
+        ? searchSessionFromRecommendation(response.recommendation, incoming, response.profile)
+        : null;
+      if (recommendationSession) saveSearchSession(recommendationSession);
+      setSearchSession(recommendationSession);
       const replyMessage = { id: `${clientMessageId}:assistant`, role: "assistant" as const, text: `${response.reply}\n\n— ${response.model} AI` };
       const replied = [...chatHistory, replyMessage];
       setMessages(replied);
-      await persist(snapshot({ messages: replied, input: "", constraints: next, searchSession: null }));
-      if (!response.ready) {
-        setSending(false);
-        return;
-      }
+      await persist(snapshot({ messages: replied, input: "", constraints: incoming, searchSession: recommendationSession }));
     } catch (cause: unknown) {
       if (taskRef.current) {
         try {
@@ -163,66 +165,7 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
       setSending(false);
       return;
     }
-    const hasSearchLocation = next.some((item) => ["area", "school", "workplace"].includes(item.kind));
-    if (!hasSearchLocation) {
-      setSending(false);
-      return;
-    }
-    const searchConstraints = next;
-    const searchPromise = workflowSearchResult
-      ? Promise.resolve(searchSessionFromBackend(
-          workflowSearchResult,
-          searchConstraints,
-          profile,
-          {
-            taskId: authoritativeTaskId,
-            preferenceRevision: authoritativePreferenceRevision,
-          },
-        ))
-      : runSearch(searchConstraints, profile);
-    void searchPromise.then((rawSession) => {
-      const session = {
-        ...rawSession,
-        taskId: authoritativeTaskId,
-        preferenceRevision: authoritativePreferenceRevision,
-      };
-      const viableCount = session.evaluations.filter((item) => item.status === "viable").length;
-      const incompleteCount = session.evaluations.filter((item) => item.status === "incomplete").length;
-      const candidateCount = viableCount + incompleteCount;
-      if (candidateCount === 0) {
-        const rejectedCount = session.evaluations.filter((item) => item.status === "rejected").length;
-        setMessages((current) => {
-          const updatedMessages = [...current, {
-          id: current.length + 1,
-          role: "assistant",
-          text: rejectedCount > 0
-            ? `目前库存中没有完全符合这些硬性条件的房源。现有 ${rejectedCount} 条候选未通过筛选；例如当前测试房源月租为 S$3,200，高于你的预算。你可以提高预算、调整区域，或告诉我哪些条件可以改为偏好，我会继续帮你筛选。`
-            : "目前库存中没有完全符合条件且资料完整的房源。你可以调整预算或区域，我会继续帮你筛选。",
-          } as ChatMessage];
-          void persist(snapshot({ messages: updatedMessages, constraints: searchConstraints, searchSession: null }));
-          return updatedMessages;
-        });
-        setSending(false);
-        return;
-      }
-      saveSearchSession(session);
-      setSearchSession(session);
-      setMessages((current) => {
-        const updatedMessages = [...current, {
-        id: current.length + 1,
-        role: "assistant",
-        text: session.searchWasBroadened
-          ? `当前库存没有精确位于目标地点的房源。我扩大范围后找到 ${candidateCount} 条没有违反已验证硬条件的候选，其中 ${incompleteCount} 条仍有资料待核实。先给你看房源和图片，地点及通勤必须进一步确认。`
-          : `我从当前库存筛出 ${candidateCount} 条候选，其中 ${viableCount} 条通过现有证据验证、${incompleteCount} 条仍有资料待核实。先在这里给你看房源和图片。`,
-        } as ChatMessage];
-        void persist(snapshot({ messages: updatedMessages, constraints: searchConstraints, searchSession: session }));
-        return updatedMessages;
-      });
-      setSending(false);
-    }).catch((cause: unknown) => {
-      setSending(false);
-      setError(cause instanceof Error ? cause.message : "暂时无法获取房源，请稍后再试。");
-    });
+    setSending(false);
   }
 
   useEffect(() => {
@@ -263,13 +206,18 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
             </div>)}
             {sending && <div className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />正在为你筛选房源…</div>}
             {searchSession && <div className="space-y-3" aria-label="聊天推荐房源">
+              {searchSession.recommendation?.high_impact_disclosures.map((item) => <div key={item} className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800"><AlertTriangle className="mt-0.5 size-4 shrink-0" /><span>{item}</span></div>)}
+              {searchSession.recommendation?.relaxation_proposals.length ? <div className="space-y-2 rounded-lg border p-3"><p className="text-sm font-medium">可选择的放宽建议（不会自动应用）</p>{searchSession.recommendation.relaxation_proposals.map((proposal) => <Button key={proposal.proposal_id} type="button" variant="outline" size="sm" onClick={() => sendMessage(undefined, proposal.acceptance_message)} disabled={sending}>{proposal.label}</Button>)}</div> : null}
               {searchSession.searchWasBroadened && <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800"><AlertTriangle className="mt-0.5 size-4 shrink-0" /><span>这些是扩大搜索范围后的候选，不代表已满足目标地点或通勤要求。</span></div>}
               {searchSession.listings
-                .filter((listing) => searchSession.evaluations.find((item) => item.listingId === listing.id)?.status !== "rejected")
-                .toSorted((left, right) => (right.media?.length ?? 0) - (left.media?.length ?? 0))
+                .filter((listing) => !searchSession.recommendation || [...searchSession.recommendation.confirmed_matches, ...searchSession.recommendation.needs_confirmation].some((item) => item.listing.listing_id === listing.id))
+                .toSorted((left, right) => {
+                  const ordered = searchSession.recommendation ? [...searchSession.recommendation.confirmed_matches, ...searchSession.recommendation.needs_confirmation].map((item) => item.listing.listing_id) : [];
+                  return ordered.length ? ordered.indexOf(left.id) - ordered.indexOf(right.id) : (right.media?.length ?? 0) - (left.media?.length ?? 0);
+                })
                 .slice(0, 3)
                 .map((listing) => {
-                  const evaluation = searchSession.evaluations.find((item) => item.listingId === listing.id);
+                  const confirmed = searchSession.recommendation?.confirmed_matches.some((item) => item.listing.listing_id === listing.id);
                   return <Card key={listing.id} className="overflow-hidden border-primary/20">
                   {listing.media?.length ? <div className="grid grid-cols-2 gap-1 bg-muted">
                     {listing.media.slice(0, 2).map((media, index) => media.type === "image"
@@ -277,7 +225,7 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
                       : <video key={`${media.url}-${index}`} src={media.url} controls preload="metadata" className="aspect-video h-full w-full object-cover" />)}
                   </div> : <div className="flex aspect-[2/1] items-center justify-center gap-2 bg-muted text-sm text-muted-foreground"><ImageIcon className="size-5" />暂无可验证图片</div>}
                   <CardContent className="space-y-2 p-4">
-                    <div className="flex items-start justify-between gap-3"><div><p className="font-semibold">{listing.title}</p><p className="text-sm text-muted-foreground">{listing.area}</p><p className={cn("mt-1 text-xs font-medium", evaluation?.status === "viable" ? "text-emerald-700" : "text-amber-700")}>{evaluation?.status === "viable" ? "现有硬条件证据通过" : "可能匹配 · 部分资料待核实"}</p></div><p className="shrink-0 font-semibold">S${listing.price.toLocaleString()}/月</p></div>
+                    <div className="flex items-start justify-between gap-3"><div><p className="font-semibold">{listing.title}</p><p className="text-sm text-muted-foreground">{listing.area}</p><p className={cn("mt-1 text-xs font-medium", confirmed ? "text-emerald-700" : "text-amber-700")}>{confirmed ? "确认匹配" : "待确认 · 部分硬条件缺少证据"}</p></div><p className="shrink-0 font-semibold">S${listing.price.toLocaleString()}/月</p></div>
                     {listing.media?.some((media) => media.scope === "development") && <p className="text-xs text-amber-700">含项目/建筑参考图，不代表该出租单元室内实拍。</p>}
                     <div className="flex flex-wrap gap-2">
                       {listing.sourceUrl && <a className={cn(buttonVariants({ variant: "outline", size: "sm" }))} href={listing.sourceUrl} target="_blank" rel="noreferrer">核对房源来源<ExternalLink className="size-3" /></a>}

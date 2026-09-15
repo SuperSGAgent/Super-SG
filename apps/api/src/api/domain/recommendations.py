@@ -1,0 +1,78 @@
+from __future__ import annotations
+
+from datetime import datetime
+from enum import StrEnum
+from typing import Any
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from api.domain.search import ListingSearchResult, SearchListing
+
+
+class RecommendationModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class RecommendationStatus(StrEnum):
+    RESULTS = "results"
+    NO_RESULTS = "no_results"
+    AMBIGUOUS = "ambiguous"
+
+
+class RecommendationCandidate(RecommendationModel):
+    listing: SearchListing
+    category: str = Field(pattern="^(confirmed_match|needs_confirmation)$")
+    satisfied: tuple[str, ...] = ()
+    tradeoffs: tuple[str, ...] = ()
+    unknowns: tuple[str, ...] = ()
+    route_evidence_id: UUID | None = None
+    route_queried_at: datetime | None = None
+
+
+class RecommendationQuestion(RecommendationModel):
+    field: str
+    question: str
+    reason: str
+    affected_candidate_count: int = Field(ge=0)
+
+
+class RelaxationProposal(RecommendationModel):
+    proposal_id: str
+    field: str
+    label: str
+    current_value: str | None = None
+    proposed_value: str
+    explanation: str
+    acceptance_message: str
+
+
+class RecommendationBinding(RecommendationModel):
+    snapshot_id: UUID
+    task_id: UUID
+    workflow_run_id: UUID
+    preference_revision: int = Field(ge=0)
+    catalog_revision: str
+    rule_set_version: str
+    score_version: str
+    observation_ids: tuple[UUID, ...]
+    generated_at: datetime
+
+
+class RecommendationExperience(RecommendationModel):
+    status: RecommendationStatus
+    binding: RecommendationBinding
+    search_result: ListingSearchResult
+    confirmed_matches: tuple[RecommendationCandidate, ...] = ()
+    needs_confirmation: tuple[RecommendationCandidate, ...] = ()
+    high_impact_disclosures: tuple[str, ...] = ()
+    relaxation_proposals: tuple[RelaxationProposal, ...] = ()
+    next_question: RecommendationQuestion | None = None
+    summary_text: str
+
+    @property
+    def candidate_count(self) -> int:
+        return len(self.confirmed_matches) + len(self.needs_confirmation)
+
+    def json_payload(self) -> dict[str, Any]:
+        return self.model_dump(mode="json")

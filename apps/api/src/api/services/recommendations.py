@@ -1,0 +1,341 @@
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from decimal import ROUND_CEILING, Decimal
+from uuid import UUID, uuid4
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from api.domain.preferences import PreferenceField, PreferenceState
+from api.domain.recommendations import (
+    RecommendationBinding,
+    RecommendationCandidate,
+    RecommendationExperience,
+    RecommendationQuestion,
+    RecommendationStatus,
+    RelaxationProposal,
+)
+from api.domain.screening import CriterionType, DecisionStatus
+from api.domain.search import (
+    SEARCH_SCORE_VERSION,
+    ListingSearchRequest,
+    ListingSearchResult,
+)
+from api.persistence.models import (
+    CommuteRouteCache,
+    RentalRecommendationSnapshot,
+    UserTask,
+)
+from api.services.rental_preferences import RentalPreferenceNotFoundError
+
+
+def should_search(state: PreferenceState) -> bool:
+    """A single validated preference is enough to start progressive discovery."""
+    return bool(state.values)
+
+
+class RecommendationService:
+    def __init__(self, session: Session):
+        self.session = session
+
+    def build_and_store(
+        self,
+        *,
+        user_id: str,
+        task_id: UUID,
+        workflow_run_id: UUID,
+        state: PreferenceState,
+        search_request: ListingSearchRequest,
+        search_result: ListingSearchResult,
+    ) -> RecommendationExperience:
+        task = self.session.scalar(
+            select(UserTask).where(UserTask.id == task_id, UserTask.user_id == user_id)
+        )
+        if task is None:
+            raise RentalPreferenceNotFoundError
+
+        generated_at = datetime.now(UTC)
+        snapshot_id = uuid4()
+        selected = list(search_result.listings[:5])
+        routes = self._routes(user_id=user_id, task_id=task_id, revision=state.revision)
+        candidates = tuple(
+            self._candidate(item, routes.get(item.listing_id)) for item in selected
+        )
+        confirmed = tuple(
+            item for item in candidates if item.category == "confirmed_match"
+        )
+        needs_confirmation = tuple(
+            item for item in candidates if item.category == "needs_confirmation"
+        )
+
+        if search_result.location_resolution.status == "ambiguous":
+            status = RecommendationStatus.AMBIGUOUS
+        elif candidates:
+            status = RecommendationStatus.RESULTS
+        else:
+            status = RecommendationStatus.NO_RESULTS
+
+        catalog_revision = (
+            search_result.projection.catalog_revision
+            if search_result.projection
+            else "unavailable"
+        )
+        score_version = selected[0].score_version if selected else SEARCH_SCORE_VERSION
+        binding = RecommendationBinding(
+            snapshot_id=snapshot_id,
+            task_id=task_id,
+            workflow_run_id=workflow_run_id,
+            preference_revision=state.revision,
+            catalog_revision=catalog_revision,
+            rule_set_version=search_result.rule_set_version,
+            score_version=score_version,
+            observation_ids=tuple(item.observation_id for item in selected),
+            generated_at=generated_at,
+        )
+        disclosures = self._disclosures(search_result, candidates)
+        relaxations = self._relaxations(state, search_result) if not candidates else ()
+        next_question = self._next_question(state, selected)
+        summary = self._summary(
+            status=status,
+            confirmed_count=len(confirmed),
+            needs_count=len(needs_confirmation),
+            disclosures=disclosures,
+            relaxations=relaxations,
+            question=next_question,
+        )
+        recommendation_result = search_result.model_copy(
+            update={"listings": tuple(selected), "next_cursor": None}
+        )
+        experience = RecommendationExperience(
+            status=status,
+            binding=binding,
+            search_result=recommendation_result,
+            confirmed_matches=confirmed,
+            needs_confirmation=needs_confirmation,
+            high_impact_disclosures=disclosures,
+            relaxation_proposals=relaxations,
+            next_question=next_question,
+            summary_text=summary,
+        )
+        self.session.add(
+            RentalRecommendationSnapshot(
+                id=snapshot_id,
+                task_id=task_id,
+                workflow_run_id=workflow_run_id,
+                preference_revision=state.revision,
+                status=status.value,
+                catalog_revision=catalog_revision,
+                rule_set_version=search_result.rule_set_version,
+                score_version=score_version,
+                request_payload=search_request.model_dump(mode="json"),
+                response_payload=experience.json_payload(),
+            )
+        )
+        self.session.flush()
+        return experience
+
+    def current(self, *, user_id: str, task_id: UUID) -> RecommendationExperience:
+        task = self.session.scalar(
+            select(UserTask).where(UserTask.id == task_id, UserTask.user_id == user_id)
+        )
+        if task is None:
+            raise RentalPreferenceNotFoundError
+        row = self.session.scalar(
+            select(RentalRecommendationSnapshot)
+            .where(
+                RentalRecommendationSnapshot.task_id == task_id,
+                RentalRecommendationSnapshot.preference_revision
+                == task.preference_revision,
+            )
+            .order_by(RentalRecommendationSnapshot.created_at.desc())
+            .limit(1)
+        )
+        if row is None:
+            raise RentalPreferenceNotFoundError
+        return RecommendationExperience.model_validate(row.response_payload)
+
+    def _routes(
+        self, *, user_id: str, task_id: UUID, revision: int
+    ) -> dict[UUID, CommuteRouteCache]:
+        now = datetime.now(UTC)
+        rows = self.session.scalars(
+            select(CommuteRouteCache).where(
+                CommuteRouteCache.user_id == user_id,
+                CommuteRouteCache.task_id == task_id,
+                CommuteRouteCache.preference_revision == revision,
+                CommuteRouteCache.status == "available",
+                CommuteRouteCache.stale.is_(False),
+                CommuteRouteCache.expires_at > now,
+            )
+        ).all()
+        return {item.listing_id: item for item in rows}
+
+    @staticmethod
+    def _candidate(listing, route: CommuteRouteCache | None) -> RecommendationCandidate:
+        misses = []
+        unknowns = list(listing.missing_fields)
+        for decision in listing.screening.decisions:
+            if decision.status == DecisionStatus.SOFT_MISS:
+                misses.append(decision.explanation)
+            elif decision.status in {
+                DecisionStatus.UNKNOWN,
+                DecisionStatus.UNSUPPORTED,
+            }:
+                unknowns.append(decision.explanation)
+        return RecommendationCandidate(
+            listing=listing,
+            category=(
+                "confirmed_match"
+                if listing.eligibility.value == "eligible"
+                else "needs_confirmation"
+            ),
+            satisfied=tuple(reason.explanation for reason in listing.match_reasons),
+            tradeoffs=tuple(dict.fromkeys(misses)),
+            unknowns=tuple(dict.fromkeys(unknowns)),
+            route_evidence_id=route.id if route else None,
+            route_queried_at=route.queried_at if route else None,
+        )
+
+    @staticmethod
+    def _disclosures(search_result, candidates) -> tuple[str, ...]:
+        items: list[str] = []
+        if search_result.location_resolution.status == "ambiguous":
+            items.append(
+                search_result.location_resolution.explanation
+                or "地点仍有歧义，未把区域中心当作房源位置。"
+            )
+        if any(item.category == "needs_confirmation" for item in candidates):
+            items.append("“待确认”房源缺少部分硬条件证据，不代表已经满足这些条件。")
+        if candidates and not any(item.route_evidence_id for item in candidates):
+            items.append("当前候选尚无有效路线证据，通勤时间没有被视为已验证条件。")
+        if search_result.unavailable_dimensions:
+            items.append(
+                "当前库存无法验证："
+                + "、".join(search_result.unavailable_dimensions)
+                + "。"
+            )
+        if 0 < len(candidates) < 3:
+            items.append(
+                f"当前快照只有 {len(candidates)} 个可展示候选，未补造到 3 个。"
+            )
+        return tuple(items)
+
+    @staticmethod
+    def _next_question(
+        state: PreferenceState, listings
+    ) -> RecommendationQuestion | None:
+        if state.pending_clarifications:
+            item = state.pending_clarifications[0]
+            return RecommendationQuestion(
+                field=item.field.value,
+                question=f"请确认一下「{item.field.value}」：{item.reason}",
+                reason="该字段存在歧义，确认后会重新生成候选快照。",
+                affected_candidate_count=len(listings),
+            )
+        existing = {item.field for item in state.values}
+        dimensions = [
+            (
+                PreferenceField.BUDGET_MAX_MONTHLY_SGD,
+                "monthly_rent_sgd",
+                "你的最高月租预算是多少？",
+            ),
+            (PreferenceField.BEDROOMS_MINIMUM, "bedrooms", "至少需要几间卧室？"),
+            (
+                PreferenceField.PROPERTY_TYPE,
+                "property_type",
+                "你偏好 HDB、公寓还是不限房型？",
+            ),
+            (PreferenceField.FURNISHING, "furnished_status", "你对家具配置有要求吗？"),
+        ]
+        ranked: list[tuple[int, PreferenceField, str]] = []
+        for field, attribute, question in dimensions:
+            if field in existing:
+                continue
+            values = {
+                getattr(item, attribute)
+                for item in listings
+                if getattr(item, attribute) is not None
+            }
+            affected = len(listings) if len(values) > 1 else 0
+            if affected:
+                ranked.append((affected, field, question))
+        if not ranked:
+            return None
+        affected, field, question = max(
+            ranked, key=lambda item: (item[0], item[1].value)
+        )
+        return RecommendationQuestion(
+            field=field.value,
+            question=question,
+            reason=f"当前 {affected} 个候选在这一条件上有差异，回答后最能改变排序或资格。",
+            affected_candidate_count=affected,
+        )
+
+    @staticmethod
+    def _relaxations(
+        state: PreferenceState, result: ListingSearchResult
+    ) -> tuple[RelaxationProposal, ...]:
+        values = {item.field: item for item in state.values}
+        proposals: list[RelaxationProposal] = []
+        for failure in sorted(
+            result.hard_failure_summary, key=lambda item: item.count, reverse=True
+        ):
+            if failure.criterion_type == CriterionType.MAX_MONTHLY_RENT_SGD:
+                current = values.get(PreferenceField.BUDGET_MAX_MONTHLY_SGD)
+                if current:
+                    proposed = (
+                        int(
+                            (
+                                Decimal(str(current.value)) * Decimal("1.10") / 50
+                            ).to_integral_value(rounding=ROUND_CEILING)
+                        )
+                        * 50
+                    )
+                    proposals.append(
+                        RelaxationProposal(
+                            proposal_id="raise-budget-10pct",
+                            field=PreferenceField.BUDGET_MAX_MONTHLY_SGD.value,
+                            label=f"把预算提高到 S${proposed}",
+                            current_value=str(current.value),
+                            proposed_value=str(proposed),
+                            explanation=f"这项硬条件排除了 {failure.count} 条库存记录。",
+                            acceptance_message=f"我接受把最高月租调整为 S${proposed}",
+                        )
+                    )
+            elif failure.criterion_type == CriterionType.MIN_BEDROOMS:
+                current = values.get(PreferenceField.BEDROOMS_MINIMUM)
+                if current and int(current.value) > 1:
+                    proposed = int(current.value) - 1
+                    proposals.append(
+                        RelaxationProposal(
+                            proposal_id="lower-bedroom-minimum",
+                            field=PreferenceField.BEDROOMS_MINIMUM.value,
+                            label=f"把最少卧室改为 {proposed}",
+                            current_value=str(current.value),
+                            proposed_value=str(proposed),
+                            explanation=f"这项硬条件排除了 {failure.count} 条库存记录。",
+                            acceptance_message=f"我接受把最少卧室调整为 {proposed} 间",
+                        )
+                    )
+            if len(proposals) >= 3:
+                break
+        return tuple(proposals)
+
+    @staticmethod
+    def _summary(
+        *, status, confirmed_count, needs_count, disclosures, relaxations, question
+    ) -> str:
+        if status == RecommendationStatus.AMBIGUOUS:
+            text = "地点仍有歧义，我没有把任何房源宣称为地点匹配。"
+        elif status == RecommendationStatus.NO_RESULTS:
+            text = "当前库存没有满足已确认硬条件的房源；我没有自动放宽任何条件。"
+            if relaxations:
+                text += " 你可以明确接受下方某个放宽建议后重新匹配。"
+        else:
+            text = f"当前权威快照包含 {confirmed_count} 个确认匹配、{needs_count} 个待确认候选。"
+        if disclosures:
+            text += " 重要说明：" + disclosures[0]
+        if question:
+            text += " " + question.question
+        return text

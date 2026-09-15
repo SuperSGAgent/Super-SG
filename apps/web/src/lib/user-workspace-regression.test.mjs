@@ -19,7 +19,7 @@ test("Super is the single entry point for finding and listing a home", () => {
 test("rental browsing and matching remain connected to backend search", () => {
   const intake = read("../components/rental-intake.tsx");
   const search = read("search-api.ts");
-  assert.match(intake, /runSearch\(searchConstraints/);
+  assert.match(intake, /searchSessionFromRecommendation/);
   assert.match(intake, /getRentalChatReply/);
   assert.match(search, /\/api\/v1\/listings\/search/);
   assert.match(search, /\/api\/v1\/rental-chat/);

@@ -1,7 +1,7 @@
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from unittest.mock import MagicMock
-from uuid import uuid4
+from uuid import NAMESPACE_URL, uuid4, uuid5
 
 import jwt
 import pytest
@@ -260,3 +260,24 @@ def test_add_scopes_to_authenticated_user() -> None:
     assert call_args.args[0] == USER_ID or call_args.kwargs.get("user_id") is None
     if call_args.args:
         assert call_args.args[0] == USER_ID
+
+
+def test_opaque_authenticated_subject_has_stable_shortlist_identity() -> None:
+    item = _active_item()
+    mock = _mock_service(add_result=item)
+    pytest.MonkeyPatch().setattr(
+        shortlist_route, "ShortlistService", lambda _s: mock
+    )
+
+    response = TestClient(app).post(
+        "/api/v1/shortlist",
+        json={"listing_id": str(LISTING_ID)},
+        headers=_headers(
+            _token(permissions=["shortlist:write"], sub="local-admin-uat")
+        ),
+    )
+
+    assert response.status_code == 200
+    assert mock.add.call_args.args[0] == uuid5(
+        NAMESPACE_URL, "super-sg:user:local-admin-uat"
+    )

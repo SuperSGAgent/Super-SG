@@ -784,6 +784,27 @@ class RentalPreferenceTurn(Base):
     )
 
 
+class RentalRecommendationSnapshot(Base):
+    __tablename__ = "rental_recommendation_snapshots"
+    __table_args__ = (
+        UniqueConstraint("workflow_run_id", name="uq_recommendation_snapshot_run"),
+        Index("ix_recommendation_snapshot_task_revision", "task_id", "preference_revision", text("created_at DESC")),
+        CheckConstraint("preference_revision >= 0", name="ck_recommendation_preference_revision"),
+        CheckConstraint("status IN ('results','no_results','ambiguous')", name="ck_recommendation_status"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    task_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("user_tasks.id", ondelete="CASCADE"), nullable=False)
+    workflow_run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("rental_workflow_runs.id", ondelete="CASCADE"), nullable=False)
+    preference_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+    catalog_revision: Mapped[str] = mapped_column(Text, nullable=False)
+    rule_set_version: Mapped[str] = mapped_column(Text, nullable=False)
+    score_version: Mapped[str] = mapped_column(Text, nullable=False)
+    request_payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    response_payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
 class RentalWorkflowRun(Base):
     __tablename__ = "rental_workflow_runs"
     __table_args__ = (
