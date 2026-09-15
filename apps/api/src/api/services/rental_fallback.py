@@ -113,8 +113,15 @@ def evidence_only_preference_fallback(
         )
 
     profile = RentalProfile.STUDENT if _STUDENT.search(message) else None
-    has_location = school is not None or any(
-        item.field in _LOCATION_FIELDS for item in state.values
+    effective_fields = {item.field for item in state.values}
+    effective_fields.update(
+        item.field for item in operations if item.op == "set"
+    )
+    has_location = bool(effective_fields & _LOCATION_FIELDS)
+    ready = (
+        has_location
+        and PreferenceField.BUDGET_MAX_MONTHLY_SGD in effective_fields
+        and PreferenceField.RENTAL_MODE in effective_fields
     )
     is_chinese = bool(re.search(r"[\u3400-\u9fff]", message))
     if operations:
@@ -136,7 +143,7 @@ def evidence_only_preference_fallback(
             operations=tuple(operations),
         ),
         profile=profile,
-        ready=has_location,
+        ready=ready,
     )
 
 
