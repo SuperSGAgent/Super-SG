@@ -707,6 +707,103 @@ class AgentEvaluationRun(Base):
     )
 
 
+class AgentRollout(TimestampMixin, Base):
+    __tablename__ = "agent_rollouts"
+    __table_args__ = (
+        CheckConstraint(
+            "phase IN ('shadow','canary','production','completed','rolled_back')",
+            name="ck_agent_rollout_phase",
+        ),
+        CheckConstraint(
+            "status IN ('running','paused','completed','rolled_back')",
+            name="ck_agent_rollout_status",
+        ),
+        CheckConstraint(
+            "shadow_percent BETWEEN 0 AND 100 AND canary_percent BETWEEN 0 AND 100",
+            name="ck_agent_rollout_percentages",
+        ),
+        CheckConstraint("minimum_samples >= 10", name="ck_agent_rollout_minimum_samples"),
+        Index(
+            "uq_agent_rollout_running",
+            "status",
+            unique=True,
+            postgresql_where=text("status = 'running'"),
+        ),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    release_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("agent_releases.id", ondelete="RESTRICT"), nullable=False
+    )
+    baseline_release_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("agent_releases.id", ondelete="RESTRICT"), nullable=False
+    )
+    phase: Mapped[str] = mapped_column(Text, nullable=False, default="shadow")
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="running")
+    authorized_task_ids: Mapped[list[str]] = mapped_column(JSONB, nullable=False)
+    shadow_percent: Mapped[int] = mapped_column(Integer, nullable=False, default=100)
+    canary_percent: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
+    minimum_samples: Mapped[int] = mapped_column(Integer, nullable=False, default=10)
+    metrics: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
+    source_sha: Mapped[str] = mapped_column(CHAR(40), nullable=False)
+    database_revision: Mapped[str] = mapped_column(Text, nullable=False)
+    provider: Mapped[str] = mapped_column(Text, nullable=False)
+    created_by: Mapped[str] = mapped_column(Text, nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    phase_started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AgentRolloutObservation(Base):
+    __tablename__ = "agent_rollout_observations"
+    __table_args__ = (
+        CheckConstraint("mode IN ('shadow','canary')", name="ck_agent_rollout_observation_mode"),
+        Index("ix_agent_rollout_observation_rollout", "rollout_id", "created_at"),
+        UniqueConstraint(
+            "rollout_id",
+            "workflow_run_id",
+            "mode",
+            name="uq_agent_rollout_observation_run_mode",
+        ),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    rollout_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("agent_rollouts.id", ondelete="CASCADE"), nullable=False
+    )
+    workflow_run_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("rental_workflow_runs.id", ondelete="CASCADE"), nullable=False
+    )
+    task_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("user_tasks.id", ondelete="CASCADE"), nullable=False
+    )
+    release_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("agent_releases.id", ondelete="RESTRICT"), nullable=False
+    )
+    model: Mapped[str] = mapped_column(Text, nullable=False)
+    mode: Mapped[str] = mapped_column(Text, nullable=False)
+    success: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    structured_success: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    tool_success: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    hard_violation: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    unsupported_claim: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    latency_ms: Mapped[int] = mapped_column(Integer, nullable=False)
+    input_tokens: Mapped[int | None] = mapped_column(Integer)
+    output_tokens: Mapped[int | None] = mapped_column(Integer)
+    total_tokens: Mapped[int | None] = mapped_column(Integer)
+    estimated_cost_microusd: Mapped[int | None] = mapped_column(BigInteger)
+    error_code: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
 class AgentRuntimeControl(TimestampMixin, Base):
     __tablename__ = "agent_runtime_controls"
     control_key: Mapped[str] = mapped_column(Text, primary_key=True)

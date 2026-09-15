@@ -14,6 +14,7 @@ from api.domain.governance import RUNTIME_CONTROL_KEYS
 from api.llm.contracts import LLMErrorCode, LLMRuntimeError
 from api.persistence.models import (
     AgentRelease,
+    AgentRolloutObservation,
     AgentRuntimeControl,
     RentalWorkflowEvent,
     RentalWorkflowRun,
@@ -74,6 +75,33 @@ def usage_summary(session: Session, now: datetime | None = None) -> UsageSummary
         cost += (
             input_count * pricing[0] + output_count * pricing[1]
         ) // 1_000_000
+    shadow_rows = list(
+        session.scalars(
+            select(AgentRolloutObservation).where(
+                AgentRolloutObservation.mode == "shadow",
+                AgentRolloutObservation.created_at >= start,
+                AgentRolloutObservation.created_at <= end,
+            )
+        ).all()
+    )
+    shadow_release_ids = {item.release_id for item in shadow_rows}
+    shadow_releases = {
+        item.id: item
+        for item in session.scalars(
+            select(AgentRelease).where(AgentRelease.id.in_(shadow_release_ids))
+        ).all()
+    } if shadow_release_ids else {}
+    for item in shadow_rows:
+        input_count = int(item.input_tokens or 0)
+        output_count = int(item.output_tokens or 0)
+        input_tokens += input_count
+        output_tokens += output_count
+        total_tokens += int(item.total_tokens or input_count + output_count)
+        pricing = _pricing_for_model(shadow_releases.get(item.release_id), item.model)
+        if pricing is None:
+            unpriced += 1
+            continue
+        cost += (input_count * pricing[0] + output_count * pricing[1]) // 1_000_000
     return UsageSummary(
         month=start.strftime("%Y-%m"),
         input_tokens=input_tokens,
@@ -81,7 +109,7 @@ def usage_summary(session: Session, now: datetime | None = None) -> UsageSummary
         total_tokens=total_tokens,
         estimated_cost_microusd=None if unpriced else cost,
         unpriced_events=unpriced,
-        event_count=len(rows),
+        event_count=len(rows) + len(shadow_rows),
     )
 
 

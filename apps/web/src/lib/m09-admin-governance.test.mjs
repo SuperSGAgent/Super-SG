@@ -12,7 +12,8 @@ test("release lifecycle is server gated and client cannot self-qualify", () => {
   assert.match(panel, /Run server gate/);
   assert.match(panel, /Create behavior version/);
   assert.match(panel, /Create policy version/);
-  assert.match(panel, /Activate \/ rollback/);
+  assert.match(panel, /Emergency rollback/);
+  assert.match(panel, /Start shadow rollout in Governance/);
 });
 
 test("governance UI exposes budgets kill switches and privacy-safe evidence", () => {
