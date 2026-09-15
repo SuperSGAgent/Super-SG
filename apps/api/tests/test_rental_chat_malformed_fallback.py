@@ -103,7 +103,7 @@ def test_malformed_model_fallback_extracts_only_grounded_nus_and_price() -> None
     assert operations[PreferenceField.PRIORITY].value == "price"
     assert operations[PreferenceField.PRIORITY].evidence_text == "比较便宜"
     assert all(item.source_message_id == "msg-nus" for item in operations.values())
-    assert result.ready is True
+    assert result.ready is False
     assert "房源" not in result.reply or "筛选" in result.reply
 
 
@@ -131,7 +131,7 @@ def test_malformed_model_fallback_preserves_existing_location_without_inventing(
     assert result.patch.operations[0].field == PreferenceField.RENTAL_MODE
     assert result.patch.operations[0].value == "shared"
     assert result.patch.operations[0].evidence_text == "合租"
-    assert result.ready is True
+    assert result.ready is False
 
 
 def test_malformed_model_fallback_uses_empty_patch_for_unrecognized_text() -> None:
@@ -231,7 +231,10 @@ def test_authoritative_api_completes_and_audits_malformed_model_fallback(
     }
     assert values["destination.school"]["value"] == "NUS"
     assert values["priority"]["value"] == "price"
-    assert payload["recommendation"]["status"] == "no_results"
+    assert payload["ready"] is False
+    assert payload["recommendation"] is None
+    assert "预算范围" in payload["reply"]
+    assert "整租" in payload["reply"]
 
     with Session(postgres_engine) as session:
         turn = session.scalar(

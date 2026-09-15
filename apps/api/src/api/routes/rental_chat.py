@@ -556,7 +556,7 @@ def _authoritative_rental_chat(
             )
             state = PreferenceState.model_validate(response["preference_state"])
             fallback_has_evidence = bool(output.patch.operations)
-            if should_search(state) and (
+            if response["ready"] and should_search(state) and (
                 model_error_code is None or fallback_has_evidence
             ):
                 workflow_service.transition(

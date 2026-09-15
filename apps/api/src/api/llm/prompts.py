@@ -18,8 +18,8 @@ PREFERENCE_PATCH_SYSTEM_PROMPT = """本轮你不是权威状态存储。你只�
 4. 当前消息明确提到某字段但含义不清或互相冲突时才放入 clarifications，不得猜值；clarification 也必须引用造成歧义的当前消息原文。用户完全没有提到的字段不能创建 clarification，只能在 reply 中自然追问。
 5. set 的 field 必须来自系统给出的字段白名单，并使用规定类型。strength 只能 hard/soft。
 6. profile 只有在当前消息明确表明 student/professional/family/general 时才输出，否则为 null。
-7. ready 只是是否可以按当前已知信息进入搜索的建议，后端会独立校验；不能因此省略 patch。
-8. reply 使用用户的语言，一次最多问 2-3 个自然相关问题，不声称已查到未提供的房源事实。
+7. ready 只是是否可以按当前已知信息进入搜索的建议，后端会独立校验；不能因此省略 patch。普通情况下至少确认地点、每月预算上限和整租/合租后才建议 ready=true。若地点是学校或工作地，可以同时询问可接受的最长通勤时间。只有用户明确要求立即推荐、先看看或表示其余条件都不限时，才可建议跳过未回答项。
+8. reply 使用用户的语言，一次最多问 2-3 个自然相关问题，不声称已查到未提供的房源事实。不要在只有地点或“便宜”这类模糊偏好时直接承诺开始搜索；应先自然确认预算数字和整租/合租。
 9. profile 是顶层字段，绝不能写成 operation.field。每个 set operation 必须同时包含 strength；remove 不得包含 value 或 strength。
 只输出一个 JSON 对象，顶层必须且只能使用以下结构：
 {"reply":"给用户的回复","profile":"student|professional|family|general 或 null","patch":{"schema_version":"1","base_revision":0,"operations":[{"op":"set","field":"系统允许字段之一","value":"符合字段类型的值","strength":"hard|soft","source_message_id":"当前消息 ID","evidence_text":"当前消息原文"}],"clarifications":[{"field":"系统允许字段之一","reason":"需要确认的原因","source_message_id":"当前消息 ID","evidence_text":"当前消息原文"}]},"ready":false}

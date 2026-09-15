@@ -23,6 +23,7 @@ from api.services.rental_preferences import (
     RentalPreferenceNotFoundError,
     RentalPreferenceRevisionConflictError,
     RentalPreferenceService,
+    consultation_decision,
     migrate_legacy_state,
     request_hash,
 )
@@ -369,10 +370,77 @@ def test_commit_updates_authoritative_state_and_appends_turn() -> None:
     )
 
     assert result["preference_revision"] == 1
-    assert result["ready"] is True
+    assert result["ready"] is False
+    assert "预算范围" in result["reply"]
+    assert "整租" in result["reply"]
     assert task.preference_revision == 1
     assert task.conversation_turn_sequence == 1
     added = session.add.call_args.args[0]
     assert isinstance(added, RentalPreferenceTurn)
     assert added.client_message_id == "msg-1"
     assert added.request_hash == digest
+
+
+def test_consultation_gate_requires_budget_and_rental_mode_before_search() -> None:
+    state = PreferenceState(
+        values=(
+            _value(PreferenceField.DESTINATION_SCHOOL, "NUS"),
+            _value(PreferenceField.PRIORITY, "price"),
+        )
+    )
+
+    decision = consultation_decision(
+        state, message="你在NUS附近有没有比较便宜的房源。"
+    )
+
+    assert decision.ready is False
+    assert decision.missing_fields == (
+        PreferenceField.BUDGET_MAX_MONTHLY_SGD,
+        PreferenceField.RENTAL_MODE,
+    )
+    assert decision.reply is not None
+    assert "预算范围" in decision.reply
+    assert "整租" in decision.reply
+    assert "最长通勤时间" in decision.reply
+
+
+def test_consultation_gate_searches_after_core_details_are_confirmed() -> None:
+    state = PreferenceState(
+        values=(
+            _value(PreferenceField.DESTINATION_SCHOOL, "NUS"),
+            _value(PreferenceField.BUDGET_MAX_MONTHLY_SGD, 1200),
+            _value(PreferenceField.RENTAL_MODE, "shared"),
+        )
+    )
+
+    decision = consultation_decision(
+        state, message="预算最多 1200，想合租，通勤 30 分钟以内。"
+    )
+
+    assert decision.ready is True
+    assert decision.reply is None
+
+
+def test_consultation_gate_honors_explicit_immediate_result_request() -> None:
+    state = PreferenceState(
+        values=(_value(PreferenceField.DESTINATION_SCHOOL, "NUS"),)
+    )
+
+    decision = consultation_decision(state, message="预算还没想好，先随便推荐看看")
+
+    assert decision.ready is True
+
+
+def test_consultation_gate_uses_english_for_english_evidence() -> None:
+    state = PreferenceState(
+        values=(_value(PreferenceField.DESTINATION_SCHOOL, "NUS"),)
+    )
+
+    decision = consultation_decision(
+        state, message="Do you have anything affordable near NUS?"
+    )
+
+    assert decision.ready is False
+    assert decision.reply is not None
+    assert "monthly budget" in decision.reply
+    assert "whole unit or a shared room" in decision.reply

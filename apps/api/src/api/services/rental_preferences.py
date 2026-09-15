@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
@@ -47,6 +48,28 @@ class PreparedPreferenceTurn:
     request_hash: str
     recent_messages: tuple[dict[str, str], ...]
     replay_response: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True)
+class ConsultationDecision:
+    ready: bool
+    reply: str | None
+    missing_fields: tuple[PreferenceField, ...] = ()
+
+
+_LOCATION_FIELDS = {
+    PreferenceField.LOCATION_AREA,
+    PreferenceField.DESTINATION_SCHOOL,
+    PreferenceField.DESTINATION_WORKPLACE,
+}
+_IMMEDIATE_SEARCH = re.compile(
+    r"(?:直接|立即|马上|先).{0,6}(?:推荐|给我看|看看|看房源|出结果)|"
+    r"随便.{0,6}(?:推荐|看看)|"
+    r"^\s*(?:都可以|都行|随便|没有要求|无所谓)[。！!]?\s*$|"
+    r"(?:show|recommend).{0,12}(?:now|anything)|just\s+(?:show|recommend)",
+    re.IGNORECASE,
+)
+_CJK = re.compile(r"[\u3400-\u9fff]")
 
 
 def request_hash(
@@ -165,11 +188,14 @@ class RentalPreferenceService:
         task.conversation_turn_sequence += 1
         task.last_activity_at = datetime.now(UTC)
         constraints = project_constraints(next_state)
-        ready = (
-            proposed_ready
-            and _has_location(next_state)
-            and not next_state.pending_clarifications
-        )
+        # The model's ready flag is advisory only. Search readiness is a product
+        # policy derived from the authoritative state so sparse requests do not
+        # immediately dump a low-value candidate list on the user.
+        _ = proposed_ready
+        consultation = consultation_decision(next_state, message=message)
+        ready = consultation.ready
+        if consultation.reply is not None:
+            assistant_reply = consultation.reply
         response: dict[str, Any] = {
             "reply": assistant_reply,
             "model": model,
@@ -415,11 +441,117 @@ def _date_range_label(window: DateRange) -> str:
 
 def _has_location(state: PreferenceState) -> bool:
     fields = {item.field for item in state.values}
-    return bool(
-        fields
-        & {
-            PreferenceField.LOCATION_AREA,
-            PreferenceField.DESTINATION_SCHOOL,
-            PreferenceField.DESTINATION_WORKPLACE,
-        }
+    return bool(fields & _LOCATION_FIELDS)
+
+
+def consultation_decision(
+    state: PreferenceState, *, message: str
+) -> ConsultationDecision:
+    """Apply the deterministic minimum-information gate for recommendations.
+
+    A normal recommendation needs a location, an explicit monthly budget cap,
+    and a rental mode. Users can deliberately bypass optional discovery with an
+    immediate-results/flexible response, but a model cannot bypass the gate by
+    setting ``ready=true``.
+    """
+
+    chinese = bool(_CJK.search(message)) or any(
+        _CJK.search(item.evidence_text) for item in state.values
     )
+    if state.pending_clarifications:
+        clarification = state.pending_clarifications[0]
+        return ConsultationDecision(
+            ready=False,
+            reply=(
+                f"我还需要先确认「{_field_label(clarification.field)}」："
+                f"{clarification.reason}"
+                if chinese
+                else f"I still need to clarify {clarification.field.value}: "
+                f"{clarification.reason}"
+            ),
+        )
+
+    fields = {item.field for item in state.values}
+    missing: list[PreferenceField] = []
+    if not fields & _LOCATION_FIELDS:
+        missing.append(PreferenceField.LOCATION_AREA)
+    if PreferenceField.BUDGET_MAX_MONTHLY_SGD not in fields:
+        missing.append(PreferenceField.BUDGET_MAX_MONTHLY_SGD)
+    if PreferenceField.RENTAL_MODE not in fields:
+        missing.append(PreferenceField.RENTAL_MODE)
+
+    has_location = not missing or PreferenceField.LOCATION_AREA not in missing
+    if has_location and _IMMEDIATE_SEARCH.search(message):
+        return ConsultationDecision(ready=True, reply=None)
+    if not missing:
+        return ConsultationDecision(ready=True, reply=None)
+
+    questions: list[str] = []
+    if PreferenceField.LOCATION_AREA in missing:
+        questions.append(
+            "你主要想住在哪个区域，或靠近哪所学校/工作地点？"
+            if chinese
+            else "Which area, school, or workplace should the home be near?"
+        )
+    if PreferenceField.BUDGET_MAX_MONTHLY_SGD in missing:
+        questions.append(
+            "你的每月预算范围或最高上限大约是多少？"
+            if chinese
+            else "What monthly budget range or maximum should I use?"
+        )
+    if PreferenceField.RENTAL_MODE in missing:
+        questions.append(
+            "你想整租一套，还是合租/租单间？"
+            if chinese
+            else "Do you want a whole unit or a shared room?"
+        )
+    if (
+        len(questions) < 3
+        and fields
+        & {PreferenceField.DESTINATION_SCHOOL, PreferenceField.DESTINATION_WORKPLACE}
+        and PreferenceField.COMMUTE_MAX_MINUTES not in fields
+    ):
+        questions.append(
+            "你能接受的最长通勤时间是多少？"
+            if chinese
+            else "What is the longest commute you would accept?"
+        )
+
+    known = {item.field: item for item in state.values}
+    acknowledgements: list[str] = []
+    destination = known.get(PreferenceField.DESTINATION_SCHOOL) or known.get(
+        PreferenceField.DESTINATION_WORKPLACE
+    ) or known.get(PreferenceField.LOCATION_AREA)
+    if destination is not None:
+        acknowledgements.append(
+            f"我先记下靠近 {destination.value}"
+            if chinese
+            else f"I've noted that it should be near {destination.value}"
+        )
+    if (
+        PreferenceField.PRIORITY in known
+        and known[PreferenceField.PRIORITY].value == "price"
+    ):
+        acknowledgements.append(
+            "并以价格为优先" if chinese else "with price as the priority"
+        )
+    prefix = ("，" if chinese else ", ").join(acknowledgements)
+    if prefix:
+        prefix += "。" if chinese else ". "
+    return ConsultationDecision(
+        ready=False,
+        reply=(
+            prefix
+            + (
+                "为了避免一次给你太多不合适的房源，我想先确认："
+                if chinese
+                else "To avoid showing a long list of unsuitable homes, please confirm: "
+            )
+            + " ".join(questions[:3])
+        ),
+        missing_fields=tuple(missing),
+    )
+
+
+def _field_label(field: PreferenceField) -> str:
+    return _LABELS.get(field, (field.value, field.value))[1]
