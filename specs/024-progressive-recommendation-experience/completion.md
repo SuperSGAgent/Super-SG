@@ -39,4 +39,4 @@ The configured model provider can occasionally return malformed structured outpu
 
 ## Protected delivery
 
-PR and merge evidence are added before protected delivery is declared complete.
+Protected delivery is tracked in PR #96. Completion requires all required checks to pass and the exact reviewed head to merge into `main` without bypassing branch protection.
