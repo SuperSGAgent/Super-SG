@@ -40,6 +40,30 @@ class TimestampMixin:
     )
 
 
+class ServiceHeartbeat(Base):
+    __tablename__ = "service_heartbeats"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('healthy','draining','degraded')",
+            name="ck_service_heartbeat_status",
+        ),
+        Index("ix_service_heartbeat_seen", "service_name", "last_seen_at"),
+    )
+    service_name: Mapped[str] = mapped_column(Text, primary_key=True)
+    instance_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    source_sha: Mapped[str] = mapped_column(CHAR(40), nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="healthy")
+    details: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    last_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
 class Property(TimestampMixin, Base):
     __tablename__ = "properties"
     __table_args__ = (

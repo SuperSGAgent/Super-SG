@@ -167,6 +167,11 @@ def test_worker_waits_and_keeps_polling_when_queue_is_empty(monkeypatch) -> None
     monkeypatch.setattr(worker.settings, "ACQUISITION_POLL_SECONDS", 0.25)
     monkeypatch.setattr(
         worker,
+        "heartbeat_if_due",
+        lambda **kwargs: events.append(("heartbeat", kwargs["service_name"])) or True,
+    )
+    monkeypatch.setattr(
+        worker,
         "run_workflow_once",
         lambda **kwargs: (
             events.append(("workflow.poll", kwargs.get("tool_names"))) or False
@@ -182,6 +187,7 @@ def test_worker_waits_and_keeps_polling_when_queue_is_empty(monkeypatch) -> None
     with pytest.raises(RuntimeError, match="stop test loop"):
         worker.run()
     assert events == [
+        ("heartbeat", "acquisition_worker"),
         (
             "workflow.poll",
             {"preferences.snapshot", "listings.enrich_amenities"},
