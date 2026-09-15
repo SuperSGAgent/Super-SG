@@ -45,6 +45,12 @@ class JobMode(StrEnum):
     INVENTORY_RECONCILIATION = "inventory_reconciliation"
 
 
+APPROVED_SOURCE_DOMAINS = {
+    "shichengzufang": "www.shichengzufang.com",
+    "propertyguru_rss": "www.propertyguru.com.sg",
+}
+
+
 class SourceSnapshot(BaseModel):
     model_config = ConfigDict(frozen=True)
 
@@ -59,11 +65,20 @@ class SourceSnapshot(BaseModel):
     @classmethod
     def start_url_is_bounded(cls, value: str) -> str:
         parsed = urlparse(value)
-        if parsed.scheme != "https" or parsed.hostname != "www.shichengzufang.com":
-            raise ValueError("start URL must use https on www.shichengzufang.com")
+        if parsed.scheme != "https":
+            raise ValueError("start URL must use https")
         if parsed.username or parsed.password or parsed.port:
             raise ValueError("start URL must not contain credentials or a custom port")
         return value
+
+    @model_validator(mode="after")
+    def source_origin_is_registered(self) -> "SourceSnapshot":
+        domain = APPROVED_SOURCE_DOMAINS.get(self.adapter_key)
+        if domain is None:
+            raise ValueError("adapter key is not registered")
+        if self.allowed_domain != domain or urlparse(self.start_url).hostname != domain:
+            raise ValueError("adapter domain and start URL must match the registered source")
+        return self
 
 
 class JobParameters(BaseModel):

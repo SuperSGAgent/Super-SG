@@ -15,6 +15,12 @@ class SourceCreate(BaseModel):
     enabled: bool = True
 
 
+class PropertyGuruRssImport(BaseModel):
+    filename: str = Field(min_length=1, max_length=255)
+    content: str = Field(min_length=1, max_length=2_000_000)
+    acknowledge_noncommercial: Literal[True]
+
+
 class JobCreate(BaseModel):
     source_id: str
     snapshot: SourceSnapshot

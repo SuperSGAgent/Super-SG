@@ -146,7 +146,7 @@ def test_claim_transaction_closes_before_processing_transaction(monkeypatch) -> 
     monkeypatch.setattr(worker, "SessionFactory", Sessions())
     monkeypatch.setattr(worker, "AcquisitionRepository", Repository)
     monkeypatch.setattr(worker, "AcquisitionRunner", Runner)
-    monkeypatch.setattr(worker, "ShichengzufangAdapter", lambda **_kwargs: object())
+    monkeypatch.setattr(worker, "network_adapter_for", lambda *_args, **_kwargs: object())
     monkeypatch.setattr(worker, "HttpExecutor", lambda: object())
     monkeypatch.setattr(worker, "SupabaseObjectStorage", lambda *_args: object())
 

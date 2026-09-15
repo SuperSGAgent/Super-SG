@@ -3,7 +3,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
-from api.acquisition.adapters.shichengzufang import ShichengzufangAdapter
+from api.acquisition.adapters import network_adapter_for
+from api.acquisition.feed_import import PropertyGuruRssImportService
 from api.acquisition.repository import AcquisitionRepository, ReviewConflictError
 from api.acquisition.schemas import (
     ApproveCommand,
@@ -14,6 +15,7 @@ from api.acquisition.schemas import (
     CoreListingUpdate,
     JobControl,
     JobCreate,
+    PropertyGuruRssImport,
     RejectCommand,
     SourceCreate,
     SourceScheduleUpdate,
@@ -90,6 +92,11 @@ def update_source_schedule(
     _principal: Acquirer,
     repository: Repo,
 ) -> dict[str, Any]:
+    if repository.source_adapter_key(str(source_id)) == "propertyguru_rss":
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "ACQUISITION.IMPORT_ONLY_SOURCE"},
+        )
     result = repository.update_source_schedule(str(source_id), **command.model_dump())
     if result is None:
         raise HTTPException(
@@ -102,7 +109,7 @@ def update_source_schedule(
 def create_job(
     command: JobCreate, principal: Acquirer, repository: Repo
 ) -> dict[str, Any]:
-    ShichengzufangAdapter().validate_snapshot(command.snapshot)
+    network_adapter_for(command.snapshot).validate_snapshot(command.snapshot)
     try:
         return repository.create_job(
             source_id=command.source_id,
@@ -113,6 +120,37 @@ def create_job(
     except LookupError as exc:
         raise HTTPException(
             status_code=404, detail={"code": "ACQUISITION.SOURCE_NOT_FOUND"}
+        ) from exc
+
+
+@router.post("/imports/propertyguru-rss", status_code=status.HTTP_201_CREATED)
+def import_propertyguru_rss(
+    command: PropertyGuruRssImport,
+    principal: Acquirer,
+    repository: Repo,
+) -> dict[str, Any]:
+    if settings.APP_ENV.strip().lower() not in {"local", "development", "test"}:
+        raise HTTPException(
+            status_code=403,
+            detail={"code": "ACQUISITION.LOCAL_IMPORT_DISABLED"},
+        )
+    try:
+        return PropertyGuruRssImportService(
+            repository,
+            SupabaseObjectStorage(
+                settings.ACQUISITION_STORAGE_URL,
+                settings.ACQUISITION_STORAGE_SERVICE_KEY,
+            ),
+            bucket=settings.ACQUISITION_STAGING_BUCKET,
+        ).import_feed(
+            command.content.encode("utf-8"),
+            filename=command.filename,
+            requested_by=principal.subject,
+        )
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "ACQUISITION.RSS_INVALID", "message": str(exc)},
         ) from exc
 
 

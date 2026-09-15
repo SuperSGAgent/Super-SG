@@ -4,6 +4,7 @@ import test from "node:test";
 
 const source = readFileSync(new URL("./acquisition-api.ts", import.meta.url), "utf8");
 const jobs = readFileSync(new URL("../components/admin/acquisition/acquisition-jobs.tsx", import.meta.url), "utf8");
+const sources = readFileSync(new URL("../components/admin/acquisition/acquisition-sources.tsx", import.meta.url), "utf8");
 
 test("acquisition requests are authenticated and isolated under the admin API", () => {
   assert.match(source, /Authorization: `Bearer \$\{API_TOKEN\}`/);
@@ -28,6 +29,15 @@ test("source automation persists both collection cadences", () => {
   assert.match(source, /updateAcquisitionSourceSchedule/);
   assert.match(source, /incremental_interval_minutes/);
   assert.match(source, /reconciliation_interval_hours/);
+});
+
+test("PropertyGuru is an acknowledged local RSS upload, never a network crawl", () => {
+  assert.match(source, /importPropertyGuruRss/);
+  assert.match(source, /acknowledge_noncommercial: true/);
+  assert.match(source, /\/imports\/propertyguru-rss/);
+  assert.match(sources, /PropertyGuru RSS · local learning import/);
+  assert.match(sources, /Maximum 2 MB \/ 500 items/);
+  assert.match(sources, /detail-page crawling and image collection are unavailable/);
 });
 
 test("manual collection defaults to a rolling day with no page or item cap", () => {
