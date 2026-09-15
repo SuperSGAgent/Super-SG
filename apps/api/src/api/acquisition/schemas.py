@@ -28,17 +28,6 @@ class SourceCreate(BaseModel):
         return self
 
 
-class Authorized99coImport(BaseModel):
-    filename: str = Field(min_length=1, max_length=255)
-    content: str = Field(min_length=1, max_length=5_000_000)
-    authorization_reference: str = Field(
-        min_length=3,
-        max_length=500,
-        pattern=r"^[A-Za-z0-9][A-Za-z0-9 ._:/#-]*$",
-    )
-    acknowledge_authorized: Literal[True]
-
-
 class JobCreate(BaseModel):
     source_id: str
     snapshot: SourceSnapshot

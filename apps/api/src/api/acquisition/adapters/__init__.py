@@ -17,11 +17,6 @@ def network_adapter_for(
         return RentInSingaporeAdapter()
     if snapshot.adapter_key == "hozuko":
         return HozukoAdapter()
-    if snapshot.adapter_key == "99co_authorized":
-        raise AcquisitionError(
-            "ADAPTER.IMPORT_ONLY",
-            "99.co accepts rights-cleared administrator-uploaded files only",
-        )
     raise AcquisitionError("ADAPTER.CONFIG_INVALID", "adapter is not registered")
 
 

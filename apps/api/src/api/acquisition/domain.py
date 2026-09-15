@@ -47,7 +47,6 @@ class JobMode(StrEnum):
 
 APPROVED_SOURCE_DOMAINS = {
     "shichengzufang": "www.shichengzufang.com",
-    "99co_authorized": "www.99.co",
     "rentinsingapore": "rentinsingapore.com.sg",
     "hozuko": "www.hozuko.com",
 }

@@ -5,7 +5,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   createAcquisitionJob,
-  import99coAuthorized,
   listAcquisitionSources,
   sourceJobDefaults,
   updateAcquisitionSourceSchedule,
@@ -33,16 +32,12 @@ export function AcquisitionSources({ onError, onJobCreated }: { onError: (messag
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [pendingSchedule, setPendingSchedule] = useState<string | null>(null);
-  const [authorizedFile, setAuthorizedFile] = useState<File | null>(null);
-  const [authorizationReference, setAuthorizationReference] = useState("");
-  const [authorizedAcknowledged, setAuthorizedAcknowledged] = useState(false);
-  const [authorizedPending, setAuthorizedPending] = useState(false);
 
   const load = () => {
     setLoading(true); setError(null);
     listAcquisitionSources().then((value) => {
       setSources(value);
-      setDrafts(Object.fromEntries(value.filter((source) => source.adapterKey !== "99co_authorized").map((source) => [source.id, sourceJobDefaults(source)])));
+      setDrafts(Object.fromEntries(value.map((source) => [source.id, sourceJobDefaults(source)])));
       setScheduleDrafts(Object.fromEntries(value.map((source) => [source.id, { enabled: source.scheduleEnabled ?? false, incrementalIntervalMinutes: source.incrementalIntervalMinutes ?? 30, reconciliationIntervalHours: source.reconciliationIntervalHours ?? 24 }])));
     }).catch((cause: unknown) => {
       const message = cause instanceof Error ? cause.message : "Sources could not be loaded.";
@@ -74,35 +69,12 @@ export function AcquisitionSources({ onError, onJobCreated }: { onError: (messag
     finally { setPendingSchedule(null); }
   }
 
-  async function upload99coAuthorized() {
-    if (!authorizedFile || !authorizedAcknowledged || authorizationReference.trim().length < 3) return;
-    setAuthorizedPending(true); setError(null);
-    try {
-      if (authorizedFile.size > 5_000_000) throw new Error("Import file must be 5 MB or smaller.");
-      const job = await import99coAuthorized(authorizedFile.name, await authorizedFile.text(), authorizationReference.trim());
-      onJobCreated(job); setAuthorizedFile(null); setAuthorizationReference(""); setAuthorizedAcknowledged(false); load();
-    } catch (cause) {
-      const message = cause instanceof Error ? cause.message : "99.co authorized file could not be imported.";
-      setError(message); onError(message);
-    } finally { setAuthorizedPending(false); }
-  }
-
   if (loading) return <p role="status">Loading approved sources…</p>;
   return <section aria-labelledby="sources-heading" className="space-y-5">
     <div className="max-w-3xl"><h2 id="sources-heading" className="text-xl font-semibold">Collection plan</h2><p className="mt-1 text-sm leading-6 text-muted-foreground">Collect a publication window for new inventory, or run a complete reconciliation to detect unavailable listings safely.</p></div>
-    <Card className="overflow-hidden border-amber-500/30">
-      <CardHeader className="border-b bg-amber-500/5"><CardTitle>99.co · authorized file import</CardTitle><CardDescription>Upload a CSV or JSON snapshot only when you have prior written permission or contractual data rights. Super SG never accesses 99.co over the network.</CardDescription></CardHeader>
-      <CardContent className="space-y-4 p-4 sm:p-6">
-        <label className="block text-sm font-medium">Authorized CSV or JSON<input aria-label="99.co authorized file" className="mt-2 block w-full rounded-md border bg-background px-3 py-2 text-sm" type="file" accept=".csv,.json,text/csv,application/json" onChange={(event) => setAuthorizedFile(event.target.files?.[0] ?? null)} /></label>
-        <label className="block text-sm font-medium">Authorization reference<input aria-label="99.co authorization reference" className="mt-2 block w-full rounded-md border bg-background px-3 py-2 text-sm" value={authorizationReference} maxLength={500} placeholder="Agreement, ticket, or written-permission reference (never enter credentials)" onChange={(event) => setAuthorizationReference(event.target.value)} /></label>
-        <label className="flex items-start gap-2 text-sm leading-6"><input className="mt-1.5" type="checkbox" checked={authorizedAcknowledged} onChange={(event) => setAuthorizedAcknowledged(event.target.checked)} /><span>I confirm I have prior written permission or contractual rights to import this data and have reviewed the <a className="underline" href="https://www.99.co/terms" target="_blank" rel="noreferrer">99.co Terms</a>.</span></label>
-        <div className="rounded-lg border bg-muted/20 p-3 text-xs leading-5 text-muted-foreground">Required columns: listing_url, title, address. Contact, agent and media fields are rejected. Description contact lines are removed. Maximum 5 MB / 500 listings; every record remains pending Review.</div>
-        <div className="flex justify-end"><Button disabled={!authorizedFile || authorizationReference.trim().length < 3 || !authorizedAcknowledged || authorizedPending} onClick={upload99coAuthorized}>{authorizedPending ? "Importing…" : "Import authorized snapshot"}</Button></div>
-      </CardContent>
-    </Card>
     {error && <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error} <Button variant="link" onClick={load}>Retry</Button></div>}
     {!error && sources.length === 0 && <p>No acquisition sources are configured.</p>}
-    <div className="grid gap-5">{sources.map((source) => { const draft = drafts[source.id]; if (source.adapterKey === "99co_authorized") return <Card key={source.id} className="overflow-hidden"><CardHeader className="border-b bg-muted/30"><CardTitle>{source.name}</CardTitle><CardDescription>{source.allowedDomain} · authorized upload only · network access disabled</CardDescription></CardHeader><CardContent className="p-4 text-sm leading-6 text-muted-foreground sm:p-6">Use the authorized file panel above. Scheduled jobs, page crawling, image collection and contact ingestion are unavailable for this source.</CardContent></Card>; const localOnly = source.adapterKey === "rentinsingapore" || source.adapterKey === "hozuko"; return <Card key={source.id} className="overflow-hidden">
+    <div className="grid gap-5">{sources.map((source) => { const draft = drafts[source.id]; const localOnly = source.adapterKey === "rentinsingapore" || source.adapterKey === "hozuko"; return <Card key={source.id} className="overflow-hidden">
       <CardHeader className="border-b bg-muted/30"><div className="flex flex-wrap items-start justify-between gap-3"><div><CardTitle>{source.name}</CardTitle><CardDescription className="mt-1">{source.allowedDomain} · {source.adapterKey}</CardDescription></div><div className="rounded-full border bg-background px-3 py-1 text-xs font-medium">{source.enabled ? "Source active" : "Source disabled"}</div></div></CardHeader>
       <CardContent className="space-y-5 p-4 sm:p-6">{draft && <>
         {localOnly && <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm leading-6"><p className="font-medium">Local learning source</p><p className="text-muted-foreground">Only approved public pages are collected at a minimum 2-second interval. Login, user profiles, contact endpoints, APIs and premium content are never accessed. Review is required before database import.{source.adapterKey === "rentinsingapore" && <> See the <a className="underline" href="https://info.rentinsingapore.com.sg/terms/" target="_blank" rel="noreferrer">source terms</a>.</>}</p></div>}

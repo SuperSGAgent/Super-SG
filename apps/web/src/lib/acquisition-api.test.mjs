@@ -31,15 +31,11 @@ test("source automation persists both collection cadences", () => {
   assert.match(source, /reconciliation_interval_hours/);
 });
 
-test("99.co accepts rights-cleared files only and never enters the crawler", () => {
-  assert.match(source, /import99coAuthorized/);
-  assert.match(source, /acknowledge_authorized: true/);
-  assert.match(source, /authorization_reference/);
-  assert.match(source, /\/imports\/99co-authorized/);
-  assert.match(sources, /99\.co · authorized file import/);
-  assert.match(sources, /Maximum 5 MB \/ 500 listings/);
-  assert.match(sources, /Contact, agent and media fields are rejected/);
-  assert.match(sources, /Scheduled jobs, page crawling, image collection and contact ingestion are unavailable/);
+test("only registered direct network sources are exposed", () => {
+  assert.doesNotMatch(source, /99co|99\.co/i);
+  assert.doesNotMatch(sources, /99co|99\.co/i);
+  assert.match(source, /"rentinsingapore"/);
+  assert.match(source, /"hozuko"/);
 });
 
 test("RentInSingapore is visibly local-only and rate limited", () => {
