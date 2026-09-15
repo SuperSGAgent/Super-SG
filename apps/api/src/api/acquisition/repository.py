@@ -265,7 +265,7 @@ class AcquisitionRepository:
             item_limit = int(item_limit) if item_limit is not None else None
             page_limit = int(page_limit) if page_limit is not None else None
             request_interval = int(configuration.get("requestIntervalMs", 1000))
-            if row["adapter_key"] == "rentinsingapore":
+            if row["adapter_key"] in {"rentinsingapore", "hozuko"}:
                 request_interval = max(request_interval, 2_000)
             next_incremental = row["next_incremental_at"]
             next_reconciliation = row["next_reconciliation_at"]

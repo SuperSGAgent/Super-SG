@@ -4,6 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from api.acquisition.adapters import network_adapter_for
+from api.acquisition.domain import AcquisitionError
 from api.acquisition.feed_import import PropertyGuruRssImportService
 from api.acquisition.repository import AcquisitionRepository, ReviewConflictError
 from api.acquisition.schemas import (
@@ -72,9 +73,7 @@ def list_sources(_principal: Acquirer, repository: Repo) -> list[dict[str, Any]]
 
 
 @router.get("/listing-sources")
-def list_listing_sources(
-    _principal: Reader, repository: Repo
-) -> list[dict[str, Any]]:
+def list_listing_sources(_principal: Reader, repository: Repo) -> list[dict[str, Any]]:
     return repository.list_listing_sources()
 
 
@@ -98,7 +97,15 @@ def update_source_schedule(
             status_code=409,
             detail={"code": "ACQUISITION.IMPORT_ONLY_SOURCE"},
         )
-    if adapter_key == "rentinsingapore" and settings.APP_ENV.strip().lower() not in {
+    if adapter_key == "hozuko":
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "ACQUISITION.MANUAL_ONLY_SOURCE"},
+        )
+    if adapter_key in {
+        "rentinsingapore",
+        "hozuko",
+    } and settings.APP_ENV.strip().lower() not in {
         "local",
         "development",
         "test",
@@ -119,7 +126,7 @@ def update_source_schedule(
 def create_job(
     command: JobCreate, principal: Acquirer, repository: Repo
 ) -> dict[str, Any]:
-    if command.snapshot.adapter_key == "rentinsingapore":
+    if command.snapshot.adapter_key in {"rentinsingapore", "hozuko"}:
         if settings.APP_ENV.strip().lower() not in {"local", "development", "test"}:
             raise HTTPException(
                 status_code=403,
@@ -130,7 +137,24 @@ def create_job(
                 status_code=422,
                 detail={"code": "ACQUISITION.RATE_LIMIT_TOO_LOW"},
             )
-    network_adapter_for(command.snapshot).validate_snapshot(command.snapshot)
+    if command.snapshot.adapter_key == "hozuko" and (
+        command.parameters.mode != "incremental"
+        or command.parameters.item_limit is None
+        or command.parameters.item_limit > 20
+        or command.parameters.page_limit != 1
+        or command.parameters.strict_publication_window
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail={"code": "ACQUISITION.SITEMAP_SOURCE_MUST_BE_BOUNDED"},
+        )
+    try:
+        network_adapter_for(command.snapshot).validate_snapshot(command.snapshot)
+    except AcquisitionError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={"code": exc.code},
+        ) from exc
     try:
         return repository.create_job(
             source_id=command.source_id,

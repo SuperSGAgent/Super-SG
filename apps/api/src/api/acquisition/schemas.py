@@ -9,8 +9,10 @@ from api.acquisition.domain import JobParameters, SourceSnapshot
 
 class SourceCreate(BaseModel):
     name: str = Field(min_length=1, max_length=120)
-    adapter_key: Literal["shichengzufang", "rentinsingapore"]
-    allowed_domain: Literal["www.shichengzufang.com", "rentinsingapore.com.sg"]
+    adapter_key: Literal["shichengzufang", "rentinsingapore", "hozuko"]
+    allowed_domain: Literal[
+        "www.shichengzufang.com", "rentinsingapore.com.sg", "www.hozuko.com"
+    ]
     configuration: dict[str, Any] = Field(default_factory=dict)
     enabled: bool = True
 
@@ -19,6 +21,7 @@ class SourceCreate(BaseModel):
         expected = {
             "shichengzufang": "www.shichengzufang.com",
             "rentinsingapore": "rentinsingapore.com.sg",
+            "hozuko": "www.hozuko.com",
         }[self.adapter_key]
         if self.allowed_domain != expected:
             raise ValueError("adapter and domain must match the registered source")
