@@ -17,12 +17,18 @@ def network_adapter_for(
         return RentInSingaporeAdapter()
     if snapshot.adapter_key == "hozuko":
         return HozukoAdapter()
-    if snapshot.adapter_key == "propertyguru_rss":
+    if snapshot.adapter_key == "99co_authorized":
         raise AcquisitionError(
             "ADAPTER.IMPORT_ONLY",
-            "PropertyGuru RSS accepts administrator-uploaded files only",
+            "99.co accepts rights-cleared administrator-uploaded files only",
         )
     raise AcquisitionError("ADAPTER.CONFIG_INVALID", "adapter is not registered")
 
 
-__all__ = ["HozukoAdapter", "RentInSingaporeAdapter", "ShichengzufangAdapter", "SiteAdapter", "network_adapter_for"]
+__all__ = [
+    "HozukoAdapter",
+    "RentInSingaporeAdapter",
+    "ShichengzufangAdapter",
+    "SiteAdapter",
+    "network_adapter_for",
+]

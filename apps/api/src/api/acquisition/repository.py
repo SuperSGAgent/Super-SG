@@ -56,8 +56,13 @@ class AcquisitionRepository:
         )
         return dict(row)
 
-    def create_propertyguru_rss_import(
-        self, *, requested_by: str, filename: str, item_count: int
+    def create_99co_authorized_import(
+        self,
+        *,
+        requested_by: str,
+        filename: str,
+        item_count: int,
+        authorization_reference: str,
     ) -> tuple[str, str]:
         import json
 
@@ -66,8 +71,8 @@ class AcquisitionRepository:
                 INSERT INTO acquisition_sources(
                   name,adapter_key,allowed_domain,configuration,enabled,schedule_enabled
                 ) VALUES (
-                  'PropertyGuru RSS (local learning)','propertyguru_rss',
-                  'www.propertyguru.com.sg',
+                  '99.co (authorized import)','99co_authorized',
+                  'www.99.co',
                   CAST(:configuration AS jsonb),true,false
                 )
                 ON CONFLICT (adapter_key,name) DO UPDATE SET
@@ -80,21 +85,22 @@ class AcquisitionRepository:
                 "configuration": json.dumps(
                     {
                         "adapterVersion": "1.0.0",
-                        "parserVersion": "propertyguru-rss-v1",
-                        "startUrl": "https://www.propertyguru.com.sg/rss/rent",
+                        "parserVersion": "99co-authorized-v1",
+                        "startUrl": "https://www.99.co/",
                         "executorMode": "http",
                         "importOnly": True,
                         "localOnly": True,
+                        "authorizedOnly": True,
                     }
                 )
             },
         ).scalar_one()
         snapshot = {
-            "adapter_key": "propertyguru_rss",
+            "adapter_key": "99co_authorized",
             "adapter_version": "1.0.0",
-            "parser_version": "propertyguru-rss-v1",
-            "allowed_domain": "www.propertyguru.com.sg",
-            "start_url": "https://www.propertyguru.com.sg/rss/rent",
+            "parser_version": "99co-authorized-v1",
+            "allowed_domain": "www.99.co",
+            "start_url": "https://www.99.co/",
             "executor_mode": "http",
         }
         parameters = {
@@ -130,13 +136,15 @@ class AcquisitionRepository:
             "job.created",
             {
                 "requested_by": requested_by,
-                "import_mode": "administrator_uploaded_official_rss",
+                "import_mode": "administrator_uploaded_authorized_snapshot",
                 "filename": filename,
+                "authorization_reference": authorization_reference,
+                "network_access": False,
             },
         )
         return source_id, job_id
 
-    def complete_propertyguru_rss_import(
+    def complete_99co_authorized_import(
         self, job_id: str, checkpoint: dict[str, Any]
     ) -> None:
         import json
@@ -151,7 +159,7 @@ class AcquisitionRepository:
             {"job": job_id, "checkpoint": json.dumps(checkpoint)},
         )
         if changed.rowcount != 1:
-            raise RuntimeError("RSS import job state changed unexpectedly")
+            raise RuntimeError("authorized import job state changed unexpectedly")
         self.add_event(job_id, "job.completed", {"code": None, "detail": None})
 
     def list_sources(self) -> list[dict[str, Any]]:
@@ -203,7 +211,7 @@ class AcquisitionRepository:
                       next_reconciliation_at=CASE WHEN :enabled THEN COALESCE(next_reconciliation_at,now()) ELSE NULL END,
                       updated_at=now()
                     WHERE id=CAST(:source AS uuid)
-                      AND adapter_key <> 'propertyguru_rss'
+                      AND adapter_key <> '99co_authorized'
                     RETURNING id::text,schedule_enabled,incremental_interval_minutes,
                       reconciliation_interval_hours,next_incremental_at,next_reconciliation_at
                 """),
@@ -869,8 +877,9 @@ class AcquisitionRepository:
                 "published_to": published_to,
             },
         )
-        row = self.session.execute(
-            text("""
+        row = (
+            self.session.execute(
+                text("""
                 SELECT
                   count(*) FILTER (
                     WHERE COALESCE(item.review_reason,'')<>'high_similarity_duplicate'
@@ -894,13 +903,16 @@ class AcquisitionRepository:
                   AND revision.source_published_at>=:published_from
                   AND revision.source_published_at<:published_to
             """),
-            {
-                "job": job_id,
-                "source": source_id,
-                "published_from": published_from,
-                "published_to": published_to,
-            },
-        ).mappings().one()
+                {
+                    "job": job_id,
+                    "source": source_id,
+                    "published_from": published_from,
+                    "published_to": published_to,
+                },
+            )
+            .mappings()
+            .one()
+        )
         return {
             "retained_count": int(row["retained_count"] or 0),
             "duplicate_count": int(row["duplicate_count"] or 0),
@@ -934,8 +946,9 @@ class AcquisitionRepository:
         self, sha256: str, content_type: str
     ) -> StoredObject | None:
         """Reuse storage proven by committed acquisition evidence."""
-        row = self.session.execute(
-            text("""
+        row = (
+            self.session.execute(
+                text("""
                 SELECT bucket,object_path,sha256,byte_size,mime_type
                 FROM acquisition_media
                 WHERE sha256=:sha AND mime_type=:content_type
@@ -945,8 +958,11 @@ class AcquisitionRepository:
                 WHERE raw_sha256=:sha AND raw_content_type=:content_type
                 LIMIT 1
             """),
-            {"sha": sha256, "content_type": content_type},
-        ).mappings().first()
+                {"sha": sha256, "content_type": content_type},
+            )
+            .mappings()
+            .first()
+        )
         if row is None:
             return None
         return StoredObject(
@@ -960,14 +976,18 @@ class AcquisitionRepository:
     def latest_media_objects(
         self, source_id: str, external_id: str
     ) -> dict[str, StoredObject] | None:
-        item = self.session.execute(
-            text("""
+        item = (
+            self.session.execute(
+                text("""
                 SELECT id::text,latest_revision_id::text
                 FROM acquisition_items
                 WHERE source_id=CAST(:source AS uuid) AND external_id=:external
             """),
-            {"source": source_id, "external": external_id},
-        ).mappings().one_or_none()
+                {"source": source_id, "external": external_id},
+            )
+            .mappings()
+            .one_or_none()
+        )
         if item is None or item["latest_revision_id"] is None:
             return None
         rows = self.session.execute(
@@ -1505,20 +1525,28 @@ class AcquisitionRepository:
               (item_id,revision_id,decision,reviewer_subject,reason,promotion_result)
             SELECT id,CAST(:revision AS uuid),:decision,:reviewer,:reason,CAST(:result AS jsonb)
             FROM changed RETURNING id
-        """), {
-            "item": candidate["item_id"], "revision": candidate["revision_id"],
-            "decision": decision, "reviewer": reviewer, "reason": reason,
-            "listing_id": promotion_result.get("listing_id"),
-            "result": json.dumps(promotion_result, default=str),
-        }).scalar_one_or_none()
+        """),
+            {
+                "item": candidate["item_id"],
+                "revision": candidate["revision_id"],
+                "decision": decision,
+                "reviewer": reviewer,
+                "reason": reason,
+                "listing_id": promotion_result.get("listing_id"),
+                "result": json.dumps(promotion_result, default=str),
+            },
+        ).scalar_one_or_none()
         if result is None:
             raise ReviewConflictError("review state changed during promotion")
 
     def mark_media_promoted(self, revision_id: str) -> None:
-        self.session.execute(text("""
+        self.session.execute(
+            text("""
             UPDATE acquisition_media SET status='promoted'
             WHERE revision_id=CAST(:revision AS uuid) AND status='staged'
-        """), {"revision": revision_id})
+        """),
+            {"revision": revision_id},
+        )
 
     def mark_listing_draft(self, listing_id: str) -> None:
         self.session.execute(
@@ -1694,8 +1722,9 @@ class AcquisitionRepository:
             "unit_number",
             "floor",
         }
-        latest = self.session.execute(
-            text("""
+        latest = (
+            self.session.execute(
+                text("""
                 SELECT asking_rent,currency,available_from,availability_text,
                        max_occupants,status,bedrooms,bathrooms,
                        area_sqft,floor,unit_number,furnishing,lease_term,listing_url,
@@ -1705,8 +1734,11 @@ class AcquisitionRepository:
                 WHERE listing_id=CAST(:listing AS uuid)
                 ORDER BY observed_at DESC,created_at DESC,id DESC LIMIT 1
             """),
-            {"listing": listing_id},
-        ).mappings().one_or_none()
+                {"listing": listing_id},
+            )
+            .mappings()
+            .one_or_none()
+        )
         values = dict(latest or {})
         for field in observation_fields & changes.keys():
             values[field] = changes[field]
@@ -1781,12 +1813,17 @@ class AcquisitionRepository:
                 {"listing": listing_id, **listing_values},
             )
         identity_fields = {
-            "property_name", "address", "postal_code", "property_type",
-            "unit_number", "floor",
+            "property_name",
+            "address",
+            "postal_code",
+            "property_type",
+            "unit_number",
+            "floor",
         }
         if identity_fields & changes.keys():
-            identity = self.session.execute(
-                text("""
+            identity = (
+                self.session.execute(
+                    text("""
                     SELECT p.id::text AS property_id,p.name AS property_name,p.address,
                            p.postal_code,p.property_type,p.latitude,p.longitude,
                            u.id::text AS unit_id,u.unit_number,u.floor,u.bedrooms,
@@ -1795,8 +1832,11 @@ class AcquisitionRepository:
                     JOIN properties p ON p.id=u.property_id
                     WHERE l.id=CAST(:listing AS uuid)
                 """),
-                {"listing": listing_id},
-            ).mappings().one_or_none()
+                    {"listing": listing_id},
+                )
+                .mappings()
+                .one_or_none()
+            )
             if identity is not None:
                 old_unit_id = identity["unit_id"]
                 old_property_id = identity["property_id"]
@@ -1811,8 +1851,12 @@ class AcquisitionRepository:
                     {
                         "name": changes.get("property_name", identity["property_name"]),
                         "address": changes.get("address", identity["address"]),
-                        "postal_code": changes.get("postal_code", identity["postal_code"]),
-                        "property_type": changes.get("property_type", identity["property_type"]),
+                        "postal_code": changes.get(
+                            "postal_code", identity["postal_code"]
+                        ),
+                        "property_type": changes.get(
+                            "property_type", identity["property_type"]
+                        ),
                         "latitude": identity["latitude"],
                         "longitude": identity["longitude"],
                     },
@@ -1827,7 +1871,9 @@ class AcquisitionRepository:
                     """),
                     {
                         "property": new_property_id,
-                        "unit_number": changes.get("unit_number", identity["unit_number"]),
+                        "unit_number": changes.get(
+                            "unit_number", identity["unit_number"]
+                        ),
                         "floor": changes.get("floor", identity["floor"]),
                         "bedrooms": changes.get("bedrooms", identity["bedrooms"]),
                         "bathrooms": changes.get("bathrooms", identity["bathrooms"]),
@@ -1835,15 +1881,21 @@ class AcquisitionRepository:
                     },
                 ).scalar_one()
                 self.session.execute(
-                    text("UPDATE listings SET unit_id=CAST(:unit AS uuid),updated_at=now() WHERE id=CAST(:listing AS uuid)"),
+                    text(
+                        "UPDATE listings SET unit_id=CAST(:unit AS uuid),updated_at=now() WHERE id=CAST(:listing AS uuid)"
+                    ),
                     {"unit": new_unit_id, "listing": listing_id},
                 )
                 self.session.execute(
-                    text("DELETE FROM units WHERE id=CAST(:unit AS uuid) AND NOT EXISTS (SELECT 1 FROM listings WHERE unit_id=CAST(:unit AS uuid))"),
+                    text(
+                        "DELETE FROM units WHERE id=CAST(:unit AS uuid) AND NOT EXISTS (SELECT 1 FROM listings WHERE unit_id=CAST(:unit AS uuid))"
+                    ),
                     {"unit": old_unit_id},
                 )
                 self.session.execute(
-                    text("DELETE FROM properties WHERE id=CAST(:property AS uuid) AND NOT EXISTS (SELECT 1 FROM units WHERE property_id=CAST(:property AS uuid))"),
+                    text(
+                        "DELETE FROM properties WHERE id=CAST(:property AS uuid) AND NOT EXISTS (SELECT 1 FROM units WHERE property_id=CAST(:property AS uuid))"
+                    ),
                     {"property": old_property_id},
                 )
         after = self._core_listing_snapshot(listing_id)
@@ -1864,15 +1916,23 @@ class AcquisitionRepository:
         before = self._core_listing_snapshot(listing_id, for_update=True)
         if before is None:
             return None
-        identity = self.session.execute(
-            text("SELECT unit_id::text FROM listings WHERE id=CAST(:listing AS uuid)"),
-            {"listing": listing_id},
-        ).mappings().one()
+        identity = (
+            self.session.execute(
+                text(
+                    "SELECT unit_id::text FROM listings WHERE id=CAST(:listing AS uuid)"
+                ),
+                {"listing": listing_id},
+            )
+            .mappings()
+            .one()
+        )
         unit_id = identity["unit_id"]
         property_id = None
         if unit_id:
             property_id = self.session.execute(
-                text("SELECT property_id::text FROM units WHERE id=CAST(:unit AS uuid)"),
+                text(
+                    "SELECT property_id::text FROM units WHERE id=CAST(:unit AS uuid)"
+                ),
                 {"unit": unit_id},
             ).scalar_one_or_none()
         self._record_listing_admin_audit(
@@ -1911,7 +1971,9 @@ class AcquisitionRepository:
         )
         self.session.execute(text("SET LOCAL app.admin_hard_delete = 'on'"))
         self.session.execute(
-            text("DELETE FROM listing_observations WHERE listing_id=CAST(:listing AS uuid)"),
+            text(
+                "DELETE FROM listing_observations WHERE listing_id=CAST(:listing AS uuid)"
+            ),
             {"listing": listing_id},
         )
         self.session.execute(
@@ -1941,7 +2003,8 @@ class AcquisitionRepository:
     ) -> dict[str, Any] | None:
         suffix = " FOR UPDATE OF l" if for_update else ""
         row = self.session.execute(
-            text("""
+            text(
+                """
                 SELECT jsonb_build_object(
                   'id',l.id::text,'external_listing_id',l.external_listing_id,
                   'source_url',l.source_url,'listing_type',l.listing_type,
@@ -1961,7 +2024,9 @@ class AcquisitionRepository:
                   )
                 ) AS snapshot
                 FROM listings l WHERE l.id=CAST(:listing AS uuid)
-            """ + suffix),
+            """
+                + suffix
+            ),
             {"listing": listing_id},
         ).scalar_one_or_none()
         return dict(row) if row is not None else None
@@ -2041,10 +2106,12 @@ class AcquisitionRepository:
               (item_id,revision_id,decision,reviewer_subject,reason,promotion_result)
             SELECT id,latest_revision_id,'import_failed',:reviewer,:reason,CAST(:result AS jsonb)
             FROM changed RETURNING id
-        """), {
-            "item": item_id,
-            "reviewer": reviewer,
-            "reason": detail[:1000],
-            "result": json.dumps({"error": detail[:1000]}),
-        }).scalar_one_or_none()
+        """),
+            {
+                "item": item_id,
+                "reviewer": reviewer,
+                "reason": detail[:1000],
+                "result": json.dumps({"error": detail[:1000]}),
+            },
+        ).scalar_one_or_none()
         return result is not None

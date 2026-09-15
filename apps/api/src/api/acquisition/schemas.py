@@ -28,10 +28,15 @@ class SourceCreate(BaseModel):
         return self
 
 
-class PropertyGuruRssImport(BaseModel):
+class Authorized99coImport(BaseModel):
     filename: str = Field(min_length=1, max_length=255)
-    content: str = Field(min_length=1, max_length=2_000_000)
-    acknowledge_noncommercial: Literal[True]
+    content: str = Field(min_length=1, max_length=5_000_000)
+    authorization_reference: str = Field(
+        min_length=3,
+        max_length=500,
+        pattern=r"^[A-Za-z0-9][A-Za-z0-9 ._:/#-]*$",
+    )
+    acknowledge_authorized: Literal[True]
 
 
 class JobCreate(BaseModel):
@@ -94,9 +99,9 @@ class CoreListingUpdate(BaseModel):
     available_from: date | None = None
     availability_text: str | None = Field(default=None, max_length=120)
     max_occupants: int | None = Field(default=None, ge=1, le=99)
-    property_type: Literal[
-        "condominium", "apartment", "hdb_block", "landed", "other"
-    ] | None = None
+    property_type: (
+        Literal["condominium", "apartment", "hdb_block", "landed", "other"] | None
+    ) = None
     bedrooms: int | None = Field(default=None, ge=0, le=99)
     bathrooms: Decimal | None = Field(default=None, ge=0, le=99)
     area_sqft: Decimal | None = Field(default=None, ge=0)
