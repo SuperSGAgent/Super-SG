@@ -140,6 +140,30 @@ def resolve_agent_release(
     return resolved
 
 
+def resolve_agent_release_plan(
+    session: Session,
+    *,
+    user_id: str,
+    task_id: uuid.UUID,
+):
+    """Resolve a task's served and optional shadow release.
+
+    Explicit task pins always win. Rollouts are limited to administrator-authorized
+    task IDs and never alter the durable task pin.
+    """
+    baseline = resolve_agent_release(session, user_id=user_id, task_id=task_id)
+    task = session.scalar(
+        select(UserTask).where(UserTask.id == task_id, UserTask.user_id == user_id)
+    )
+    if task is None or task.agent_release_id is not None:
+        from api.services.rollouts import RolloutSelection
+
+        return RolloutSelection(served=baseline)
+    from api.services.rollouts import select_for_task
+
+    return select_for_task(session, task_id=task_id, baseline=baseline)
+
+
 def _resolved(release: AgentRelease) -> ResolvedAgentRelease:
     return ResolvedAgentRelease(
         id=release.id,

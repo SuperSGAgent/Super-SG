@@ -34,6 +34,8 @@ def test_distinct_domain_and_runtime_configuration_tables_exist() -> None:
         "agent_releases",
         "agent_release_audit",
         "agent_evaluation_runs",
+        "agent_rollouts",
+        "agent_rollout_observations",
         "agent_runtime_controls",
         "admin_governance_audit",
         "user_tasks",

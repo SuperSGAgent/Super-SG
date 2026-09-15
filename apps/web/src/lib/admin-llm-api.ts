@@ -8,10 +8,11 @@ export interface LLMProfileInput { name: string; providerType: LLMProviderType; 
 export interface LLMProfile extends LLMProfileInput { id: string; keyConfigured: boolean; isActive: boolean; createdBy: string; updatedBy: string; createdAt: string; updatedAt: string }
 export type VersionedProfile = { id: string; name: string; version: number; configuration: Record<string, unknown>; createdBy: string; createdAt: string };
 export type AgentReleaseStatus = "draft" | "evaluated" | "staged" | "active" | "retired";
-export type AgentRelease = { id: string; name: string; version: number; status: AgentReleaseStatus; isDefault: boolean; model: string; providerType: string; fallbackModel: string | null; behaviorProfile: { name: string; version: number }; policyProfile: { name: string; version: number }; protocolVersion: string; evaluationSummary: Record<string, unknown>; createdAt: string };
+export type AgentRelease = { id: string; name: string; version: number; status: AgentReleaseStatus; isDefault: boolean; model: string; providerType: string; fallbackModel: string | null; behaviorProfile: { name: string; version: number }; policyProfile: { name: string; version: number }; protocolVersion: string; evaluationSummary: Record<string, unknown>; activatedAt: string | null; createdAt: string };
 export type AgentReleaseAudit = { id: string; releaseId: string; action: string; actor: string; reason: string; details: Record<string, unknown>; createdAt: string };
 export type AgentEvaluation = { id: string; releaseId: string; datasetVersion: string; artifactSha256: string; thresholdVersion: string; status: "passed" | "failed"; metrics: Record<string, number>; failures: string[]; createdBy: string; createdAt: string };
 export type EvaluationMetrics = { scenarioCount: number; requirementRetentionRate: number; structuredSuccessRate: number; toolSuccessRate: number; hardViolationRate: number; unsupportedClaimRate: number; p95LatencyMs: number; estimatedCostMicrousd: number; evaluationBudgetMicrousd: number };
+export type AgentRollout = { id: string; releaseId: string; baselineReleaseId: string; phase: "shadow" | "canary" | "production" | "completed" | "rolled_back"; status: "running" | "paused" | "completed" | "rolled_back"; authorizedTaskIds: string[]; shadowPercent: number; canaryPercent: number; minimumSamples: number; metrics: Record<string, unknown>; sourceSha: string; databaseRevision: string; provider: string; createdBy: string; reason: string; phaseStartedAt: string; createdAt: string; completedAt: string | null };
 
 function camelize(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(camelize);
@@ -55,3 +56,16 @@ export function retireAgentRelease(id: string, reason: string): Promise<AgentRel
 export function listAgentEvaluations(): Promise<AgentEvaluation[]> { return request("/evaluations"); }
 export function assignTaskAgentRelease(releaseId: string, taskId: string, reason: string): Promise<{ taskId: string; releaseId: string; effectiveNextTurn: boolean }> { return request(`/releases/${encodeURIComponent(releaseId)}/assign-task`, { method: "POST", body: JSON.stringify({ task_id: taskId, reason }) }); }
 export function listAgentReleaseAudit(): Promise<AgentReleaseAudit[]> { return request("/release-audit"); }
+
+async function rolloutRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  if (!API_TOKEN) throw new Error("Administrator API token is not configured.");
+  const response = await fetch(`${API_BASE_URL}/api/v1/admin/rollouts${path}`, { ...init, headers: { "Content-Type": "application/json", Authorization: `Bearer ${API_TOKEN}`, ...init?.headers }, cache: "no-store" });
+  if (response.status === 401 || response.status === 403) throw new Error("You are not authorized to manage releases.");
+  if (!response.ok) { const payload = await response.json().catch(() => null) as { detail?: { code?: string; failures?: string[] } } | null; throw new Error([payload?.detail?.code ?? `Rollout API failed (${response.status}).`, ...(payload?.detail?.failures ?? [])].join(" ")); }
+  return camelize(await response.json()) as T;
+}
+
+export function listAgentRollouts(): Promise<AgentRollout[]> { return rolloutRequest(""); }
+export function createAgentRollout(input: { releaseId: string; authorizedTaskIds: string[]; shadowPercent: number; canaryPercent: number; minimumSamples: number; reason: string }): Promise<AgentRollout> { return rolloutRequest("", { method: "POST", body: JSON.stringify({ release_id: input.releaseId, authorized_task_ids: input.authorizedTaskIds, shadow_percent: input.shadowPercent, canary_percent: input.canaryPercent, minimum_samples: input.minimumSamples, reason: input.reason }) }); }
+export function advanceAgentRollout(id: string, reason: string): Promise<AgentRollout> { return rolloutRequest(`/${encodeURIComponent(id)}/advance`, { method: "POST", body: JSON.stringify({ reason }) }); }
+export function rollbackAgentRollout(id: string, reason: string): Promise<AgentRollout> { return rolloutRequest(`/${encodeURIComponent(id)}/rollback`, { method: "POST", body: JSON.stringify({ reason }) }); }

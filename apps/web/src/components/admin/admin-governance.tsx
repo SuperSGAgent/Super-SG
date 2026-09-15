@@ -5,6 +5,7 @@ import { RefreshCw, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getDataQuality, getGovernanceUsage, listAuditedTurns, listGovernanceAudit, listRuntimeControls, replayRun, rerunReadOnly, updateRuntimeControl, type AuditedTurn, type DataQuality, type GovernanceAudit, type RuntimeControl, type UsageSummary } from "@/lib/admin-governance-api";
+import { AdminRollouts } from "@/components/admin/admin-rollouts";
 
 export function AdminGovernance() {
   const [controls, setControls] = useState<RuntimeControl[]>([]);
@@ -44,5 +45,6 @@ export function AdminGovernance() {
     <Card><CardHeader><CardTitle>Privacy-bounded turn audit</CardTitle></CardHeader><CardContent className="space-y-3">{turns.map((turn) => <div key={turn.turnId} className="min-w-0 rounded border p-3 text-sm"><div className="flex flex-wrap justify-between gap-2"><strong>Turn {turn.sequence} · {turn.runStatus ?? "unknown"}</strong><span>{turn.latencyMs ?? "—"} ms</span></div><p className="mt-1 break-all font-mono text-xs">Run {turn.workflowRunId ?? "none"}</p><p className="mt-1">Fields: {turn.changedFields.join(", ") || "none"} · Model: {turn.model} · Tokens: {turn.usage.total_tokens ?? "unknown"}</p><p className="mt-1 text-xs text-muted-foreground">Tools: {turn.tools.map((item) => `${item.name}:${item.status}`).join(", ") || "none"}. Raw messages and prompts are intentionally excluded.</p>{turn.workflowRunId && <div className="mt-2 flex flex-wrap gap-2"><Button variant="outline" onClick={() => void showReplay(turn.workflowRunId!)}>View recorded replay</Button><Button variant="outline" disabled={pending || reason.trim().length < 8} onClick={() => void rerun(turn.workflowRunId!)}>Create read-only rerun</Button></div>}</div>)}{!turns.length && <p className="text-sm text-muted-foreground">No accepted rental turns are available.</p>}</CardContent></Card>
     {replay && <Card><CardHeader><CardTitle>Read-only replay</CardTitle></CardHeader><CardContent><pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words text-xs">{replay}</pre></CardContent></Card>}
     <Card><CardHeader><CardTitle>Governance audit</CardTitle></CardHeader><CardContent className="space-y-3">{audit.map((item) => <div key={item.id} className="rounded border p-3 text-sm"><div className="flex flex-wrap justify-between gap-2"><strong>{item.action.replaceAll("_", " ")}</strong><span className="text-xs">{new Date(item.createdAt).toLocaleString()}</span></div><p className="mt-1 break-words">{item.reason}</p><p className="mt-1 break-all font-mono text-xs text-muted-foreground">{item.targetType} · {item.targetId} · {item.actor}</p></div>)}{!audit.length && <p className="text-sm text-muted-foreground">No governance changes yet.</p>}</CardContent></Card>
+    <AdminRollouts />
   </div>;
 }

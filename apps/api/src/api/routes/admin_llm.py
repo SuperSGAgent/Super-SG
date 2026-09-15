@@ -29,6 +29,7 @@ from api.persistence.models import (
     AgentEvaluationRun,
     AgentRelease,
     AgentReleaseAudit,
+    AgentRollout,
     LLMBehaviorProfile,
     LLMPolicyProfile,
     LLMProviderConfig,
@@ -731,6 +732,14 @@ def activate_agent_release(
     item = session.get(AgentRelease, release_id)
     if not item or item.status != ReleaseStatus.STAGED.value:
         raise HTTPException(status_code=404, detail={"code": "LLM.RELEASE_NOT_FOUND"})
+    completed_rollout = session.scalar(
+        select(AgentRollout).where(
+            AgentRollout.release_id == release_id,
+            AgentRollout.status == "completed",
+        )
+    )
+    if item.activated_at is None and completed_rollout is None:
+        raise HTTPException(status_code=409, detail={"code": "LLM.ROLLOUT_REQUIRED"})
     for snapshot in (
         item.model_profile_snapshot,
         item.fallback_model_profile_snapshot,

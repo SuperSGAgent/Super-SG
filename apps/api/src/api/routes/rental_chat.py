@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from datetime import UTC, datetime
+from time import monotonic
 from typing import Annotated
 from uuid import UUID, uuid4
 
@@ -30,7 +31,7 @@ from api.domain.workflows import (
     WorkflowTransitionError,
 )
 from api.llm.contracts import LLMRuntimeError
-from api.llm.releases import resolve_agent_release
+from api.llm.releases import resolve_agent_release, resolve_agent_release_plan
 from api.llm.runtime import AgentRuntime, http_status_for
 from api.persistence.session import SessionFactory
 from api.security.auth import (
@@ -47,6 +48,7 @@ from api.services.rental_preferences import (
     RentalPreferenceValidationError,
 )
 from api.services.rental_search import search_request_for_preferences
+from api.services.rollouts import record_observation
 from api.services.search import search_listings
 from api.services.workflows import RentalWorkflowService
 
@@ -302,6 +304,8 @@ def _authoritative_rental_chat(
     assert request.base_preference_revision is not None
     assert request.message is not None
     workflow_run_id: UUID | None = None
+    rollout_selection = None
+    generation_started: float | None = None
     lease_owner = f"api:{uuid4()}"
     try:
         with SessionFactory.begin() as session:
@@ -317,9 +321,10 @@ def _authoritative_rental_chat(
                 return RentalChatResponse.model_validate(
                     {**prepared.replay_response, "replayed": True}
                 )
-            release = resolve_agent_release(
+            rollout_selection = resolve_agent_release_plan(
                 session, user_id=principal.subject, task_id=request.task_id
             )
+            release = rollout_selection.served
             started = RentalWorkflowService(session).start(
                 user_id=principal.subject,
                 task_id=request.task_id,
@@ -349,6 +354,7 @@ def _authoritative_rental_chat(
             "日期字段使用 {earliest: YYYY-MM-DD|null, latest: YYYY-MM-DD|null}；"
             "没有明确日期边界时必须 clarification。"
         )
+        generation_started = monotonic()
         generated = AgentRuntime(release).generate_structured(
             role="rental_intake",
             prompt_role="preference_patch",
@@ -361,12 +367,82 @@ def _authoritative_rental_chat(
             schema_name="rental_preference_patch",
             temperature=0,
         )
+        generation_latency_ms = round((monotonic() - generation_started) * 1000)
         output = RentalPatchModelOutput.model_validate(generated.value)
+        rollout_observation: dict[str, object] | None = None
+        if rollout_selection.rollout_id and rollout_selection.mode == "canary":
+            rollout_observation = {
+                "release_id": release.id,
+                "mode": "canary",
+                "model": generated.generation.model,
+                "success": True,
+                "latency_ms": generation_latency_ms,
+                "total_tokens": generated.generation.usage.total_tokens,
+                "input_tokens": generated.generation.usage.input_tokens,
+                "output_tokens": generated.generation.usage.output_tokens,
+                "error_code": None,
+            }
+        elif rollout_selection.rollout_id and rollout_selection.shadow is not None:
+            shadow_started = monotonic()
+            try:
+                shadow_result = AgentRuntime(rollout_selection.shadow).generate_structured(
+                    role="rental_intake",
+                    prompt_role="preference_patch",
+                    messages=[
+                        {"role": "system", "content": context},
+                        *prepared.recent_messages,
+                        {"role": "user", "content": request.message},
+                    ],
+                    response_model=RentalPatchModelOutput,
+                    schema_name="rental_preference_patch",
+                    temperature=0,
+                )
+                rollout_observation = {
+                    "release_id": rollout_selection.shadow.id,
+                    "mode": "shadow",
+                    "model": shadow_result.generation.model,
+                    "success": True,
+                    "latency_ms": round((monotonic() - shadow_started) * 1000),
+                    "total_tokens": shadow_result.generation.usage.total_tokens,
+                    "input_tokens": shadow_result.generation.usage.input_tokens,
+                    "output_tokens": shadow_result.generation.usage.output_tokens,
+                    "error_code": None,
+                }
+            except LLMRuntimeError as shadow_error:
+                rollout_observation = {
+                    "release_id": rollout_selection.shadow.id,
+                    "mode": "shadow",
+                    "model": rollout_selection.shadow.primary.model,
+                    "success": False,
+                    "latency_ms": round((monotonic() - shadow_started) * 1000),
+                    "total_tokens": None,
+                    "input_tokens": None,
+                    "output_tokens": None,
+                    "error_code": shadow_error.code.value,
+                }
         with SessionFactory.begin() as session:
             workflow_service = RentalWorkflowService(session)
             run = workflow_service.owned_run(
                 user_id=principal.subject, run_id=workflow_run_id, lock=True
             )
+            if rollout_observation and rollout_selection.rollout_id:
+                release_id = rollout_observation["release_id"]
+                if release_id is not None:
+                    record_observation(
+                        session,
+                        rollout_id=rollout_selection.rollout_id,
+                        workflow_run_id=workflow_run_id,
+                        task_id=request.task_id,
+                        release_id=release_id,
+                        mode=str(rollout_observation["mode"]),
+                        model=str(rollout_observation["model"]),
+                        success=bool(rollout_observation["success"]),
+                        latency_ms=int(rollout_observation["latency_ms"]),
+                        total_tokens=rollout_observation["total_tokens"],
+                        input_tokens=rollout_observation["input_tokens"],
+                        output_tokens=rollout_observation["output_tokens"],
+                        error_code=rollout_observation["error_code"],
+                    )
             workflow_service.record_model_result(
                 run,
                 model=generated.generation.model,
@@ -522,6 +598,37 @@ def _authoritative_rental_chat(
             status_code=422, detail={"code": "PREFERENCE.PATCH_REJECTED"}
         ) from exc
     except LLMRuntimeError as exc:
+        if (
+            rollout_selection is not None
+            and rollout_selection.rollout_id is not None
+            and rollout_selection.mode == "canary"
+            and workflow_run_id is not None
+        ):
+            try:
+                with SessionFactory.begin() as session:
+                    record_observation(
+                        session,
+                        rollout_id=rollout_selection.rollout_id,
+                        workflow_run_id=workflow_run_id,
+                        task_id=request.task_id,
+                        release_id=rollout_selection.served.id,
+                        mode="canary",
+                        model=rollout_selection.served.primary.model,
+                        success=False,
+                        structured_success=False,
+                        tool_success=False,
+                        latency_ms=round(
+                            (monotonic() - generation_started) * 1000
+                        )
+                        if generation_started is not None
+                        else 0,
+                        input_tokens=None,
+                        output_tokens=None,
+                        total_tokens=None,
+                        error_code=exc.code.value,
+                    )
+            except SQLAlchemyError:
+                pass
         _fail_workflow(
             principal.subject,
             workflow_run_id,
