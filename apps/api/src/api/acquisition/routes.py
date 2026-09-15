@@ -25,6 +25,8 @@ from api.persistence.session import SessionFactory
 from api.security.auth import (
     AuthenticatedPrincipal,
     _permissions,
+    authorize_admin_audit,
+    authorize_admin_data,
     authorize_listing_acquisition,
     authorize_listing_review,
     verify_access_token,
@@ -41,6 +43,8 @@ def _repository():
 Repo = Annotated[AcquisitionRepository, Depends(_repository)]
 Acquirer = Annotated[AuthenticatedPrincipal, Depends(authorize_listing_acquisition)]
 Reviewer = Annotated[AuthenticatedPrincipal, Depends(authorize_listing_review)]
+DataAdmin = Annotated[AuthenticatedPrincipal, Depends(authorize_admin_data)]
+AuditAdmin = Annotated[AuthenticatedPrincipal, Depends(authorize_admin_audit)]
 
 
 def authorize_acquisition_read(
@@ -309,7 +313,7 @@ def list_core_listings(
 def update_core_listing(
     listing_id: UUID,
     command: CoreListingUpdate,
-    principal: Reviewer,
+    principal: DataAdmin,
     repository: Repo,
 ) -> dict[str, Any]:
     values = command.model_dump(exclude_unset=True, exclude={"reason"})
@@ -334,7 +338,7 @@ def update_core_listing(
 def delete_core_listing(
     listing_id: UUID,
     command: CoreListingDelete,
-    principal: Reviewer,
+    principal: DataAdmin,
     repository: Repo,
 ) -> dict[str, Any]:
     if command.confirmation != str(listing_id):
@@ -354,7 +358,7 @@ def delete_core_listing(
 
 @router.get("/listing-audit")
 def list_listing_admin_audit(
-    _principal: Reviewer,
+    _principal: AuditAdmin,
     repository: Repo,
     limit: int = Query(100, ge=1, le=500),
 ) -> list[dict[str, Any]]:

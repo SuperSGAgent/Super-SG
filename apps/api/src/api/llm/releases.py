@@ -17,6 +17,7 @@ from api.llm.prompts import (
     RENTAL_SYSTEM_PROMPT,
 )
 from api.persistence.models import AgentRelease, LLMProviderConfig, UserTask
+from api.services.governance import assert_runtime_available
 
 DEFAULT_CAPABILITIES = {
     "structured_output": True,
@@ -106,30 +107,37 @@ def resolve_agent_release(
                     LLMProviderConfig.is_active.is_(True),
                 )
             )
-            return (
+            resolved = (
                 _legacy_profile_release(legacy_profile)
                 if legacy_profile
                 else environment_release()
             )
+            assert_runtime_available(session, resolved.primary.provider_type)
+            return resolved
     if release is None:
         release = session.scalar(
             select(AgentRelease).where(
-                AgentRelease.status == "published", AgentRelease.is_default.is_(True)
+                AgentRelease.status.in_(("active", "published")),
+                AgentRelease.is_default.is_(True),
             )
         )
     if release is not None:
-        return _resolved(release)
+        resolved = _resolved(release)
+        assert_runtime_available(session, resolved.primary.provider_type)
+        return resolved
     legacy_profile = session.scalar(
         select(LLMProviderConfig).where(
             LLMProviderConfig.enabled.is_(True),
             LLMProviderConfig.is_active.is_(True),
         )
     )
-    return (
+    resolved = (
         _legacy_profile_release(legacy_profile)
         if legacy_profile
         else environment_release()
     )
+    assert_runtime_available(session, resolved.primary.provider_type)
+    return resolved
 
 
 def _resolved(release: AgentRelease) -> ResolvedAgentRelease:

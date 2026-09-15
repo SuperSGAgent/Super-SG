@@ -506,7 +506,7 @@ def test_admin_cancel_endpoint_requires_permission(postgres_engine: Engine) -> N
         "JWT_TRUSTED_AUDIENCE": settings.JWT_TRUSTED_AUDIENCE,
         "JWT_SIGNATURE_ALGORITHM": settings.JWT_SIGNATURE_ALGORITHM,
         "JWT_VERIFICATION_KEY": settings.JWT_VERIFICATION_KEY,
-        "LISTING_ACQUIRE_PERMISSION": settings.LISTING_ACQUIRE_PERMISSION,
+        "ADMIN_AUDIT_PERMISSION": settings.ADMIN_AUDIT_PERMISSION,
     }
 
     def session_override() -> Iterator[Session]:
@@ -517,7 +517,7 @@ def test_admin_cancel_endpoint_requires_permission(postgres_engine: Engine) -> N
     settings.JWT_TRUSTED_AUDIENCE = AUDIENCE
     settings.JWT_SIGNATURE_ALGORITHM = "HS256"
     settings.JWT_VERIFICATION_KEY = KEY
-    settings.LISTING_ACQUIRE_PERMISSION = "listing:acquire"
+    settings.ADMIN_AUDIT_PERMISSION = "admin:audit"
     app.dependency_overrides[workflow_routes.workflow_session] = session_override
     try:
         client = TestClient(app)
@@ -529,7 +529,7 @@ def test_admin_cancel_endpoint_requires_permission(postgres_engine: Engine) -> N
         cancelled = client.post(
             f"/api/v1/admin/rental-workflows/tool-runs/{tool_run_id}/cancel",
             headers={
-                "Authorization": f"Bearer {_token('admin-user', ['listing:acquire'])}"
+                "Authorization": f"Bearer {_token('admin-user', ['admin:audit'])}"
             },
         )
         assert cancelled.status_code == 200

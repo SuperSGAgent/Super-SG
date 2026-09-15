@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Activity, ArrowRight, Cpu, Database, Waypoints } from "lucide-react";
+import { Activity, ArrowRight, Cpu, Database, ShieldCheck, Waypoints } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 const areas = [
@@ -30,6 +30,13 @@ const areas = [
     href: "/admin/models",
     label: "Open AI models",
     icon: Cpu,
+  },
+  {
+    title: "Quality & governance",
+    description: "Inspect data quality, usage and privacy-safe run evidence; control model budgets and emergency provider switches.",
+    href: "/admin/governance",
+    label: "Open governance",
+    icon: ShieldCheck,
   },
 ] as const;
 

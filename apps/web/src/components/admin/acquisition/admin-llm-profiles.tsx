@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { activateLLMProfile, createLLMProfile, listLLMProfiles, updateLLMProfile, type LLMProfile, type LLMProfileInput, type LLMProviderType } from "@/lib/admin-llm-api";
 
 const DEFAULT_CAPABILITIES = { structuredOutput: true, jsonObject: true, jsonSchema: false, tools: false, stream: false, vision: false, contextWindow: null };
-const EMPTY: LLMProfileInput = { name: "", providerType: "openai", baseUrl: "https://api.openai.com/v1", model: "gpt-5", apiKeyEnv: "OPENAI_API_KEY", enabled: true, capabilities: DEFAULT_CAPABILITIES, dataEgressPolicy: "configured_endpoint" };
+const EMPTY: LLMProfileInput = { name: "", providerType: "openai", baseUrl: "https://api.openai.com/v1", model: "gpt-5", apiKeyEnv: "OPENAI_API_KEY", enabled: true, capabilities: DEFAULT_CAPABILITIES, pricing: {}, dataEgressPolicy: "configured_endpoint" };
 const PRESETS: Record<LLMProviderType, Pick<LLMProfileInput, "baseUrl" | "apiKeyEnv">> = {
   openai: { baseUrl: "https://api.openai.com/v1", apiKeyEnv: "OPENAI_API_KEY" },
   grok: { baseUrl: "https://api.x.ai/v1", apiKeyEnv: "XAI_API_KEY" },
@@ -27,7 +27,7 @@ export function AdminLLMProfiles({ onError }: { onError: (message: string | null
   useEffect(() => { const timer = window.setTimeout(() => void load(), 0); return () => window.clearTimeout(timer); }, [load]);
 
   function chooseProvider(providerType: LLMProviderType) { setDraft((current) => ({ ...current, providerType, ...PRESETS[providerType] })); }
-  function edit(profile: LLMProfile) { setEditingId(profile.id); setDraft({ name: profile.name, providerType: profile.providerType, baseUrl: profile.baseUrl, model: profile.model, apiKeyEnv: profile.apiKeyEnv, enabled: profile.enabled, capabilities: profile.capabilities, dataEgressPolicy: profile.dataEgressPolicy }); }
+  function edit(profile: LLMProfile) { setEditingId(profile.id); setDraft({ name: profile.name, providerType: profile.providerType, baseUrl: profile.baseUrl, model: profile.model, apiKeyEnv: profile.apiKeyEnv, enabled: profile.enabled, capabilities: profile.capabilities, pricing: profile.pricing, dataEgressPolicy: profile.dataEgressPolicy }); }
   async function save() {
     setPending(true);
     try { if (editingId) await updateLLMProfile(editingId, draft); else await createLLMProfile(draft); setEditingId(null); setDraft(EMPTY); await load(); }
@@ -51,6 +51,8 @@ export function AdminLLMProfiles({ onError }: { onError: (message: string | null
       <label className="text-sm">Model<input className="mt-1 w-full rounded border px-3 py-2" value={draft.model} onChange={(event) => setDraft({ ...draft, model: event.target.value })} /></label>
       <label className="text-sm">API key environment variable<input className="mt-1 w-full rounded border px-3 py-2" value={draft.apiKeyEnv ?? ""} onChange={(event) => setDraft({ ...draft, apiKeyEnv: event.target.value || null })} placeholder="Not required for some local models" /></label>
       <label className="text-sm">Data egress<select className="mt-1 w-full rounded border px-3 py-2" value={draft.dataEgressPolicy} onChange={(event) => setDraft({ ...draft, dataEgressPolicy: event.target.value as LLMProfileInput["dataEgressPolicy"] })}><option value="configured_endpoint">Configured endpoint</option><option value="local_only">Local only</option></select></label>
+      <label className="text-sm">Input price (µUSD / 1M tokens)<input type="number" min="0" className="mt-1 w-full rounded border px-3 py-2" value={draft.pricing.inputMicrousdPerMillionTokens ?? ""} onChange={(event) => setDraft({ ...draft, pricing: { ...draft.pricing, inputMicrousdPerMillionTokens: event.target.value ? Number(event.target.value) : undefined } })} /></label>
+      <label className="text-sm">Output price (µUSD / 1M tokens)<input type="number" min="0" className="mt-1 w-full rounded border px-3 py-2" value={draft.pricing.outputMicrousdPerMillionTokens ?? ""} onChange={(event) => setDraft({ ...draft, pricing: { ...draft.pricing, outputMicrousdPerMillionTokens: event.target.value ? Number(event.target.value) : undefined } })} /></label>
       <div className="space-y-2 text-sm sm:col-span-2"><p className="font-medium">Declared capabilities</p><div className="flex flex-wrap gap-4">{(["structuredOutput", "jsonObject", "jsonSchema", "tools", "stream", "vision"] as const).map((key) => <label key={key} className="flex items-center gap-2"><input type="checkbox" checked={Boolean(draft.capabilities[key])} onChange={(event) => setDraft({ ...draft, capabilities: { ...draft.capabilities, [key]: event.target.checked } })} />{key}</label>)}</div></div>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.enabled} onChange={(event) => setDraft({ ...draft, enabled: event.target.checked })} />Enabled</label>
       <div className="flex justify-end gap-2"><Button variant="outline" onClick={() => { setEditingId(null); setDraft(EMPTY); }}>Reset</Button><Button disabled={pending || !draft.name || !draft.baseUrl || !draft.model} onClick={() => void save()}>Save profile</Button></div>

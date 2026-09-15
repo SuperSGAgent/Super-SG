@@ -5,6 +5,7 @@ from typing import Any
 
 from sqlalchemy import (
     CHAR,
+    BigInteger,
     Boolean,
     CheckConstraint,
     Date,
@@ -570,6 +571,9 @@ class LLMProviderConfig(TimestampMixin, Base):
     capabilities: Mapped[dict[str, Any]] = mapped_column(
         JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
     )
+    pricing: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
     data_egress_policy: Mapped[str] = mapped_column(
         Text,
         nullable=False,
@@ -614,7 +618,8 @@ class AgentRelease(TimestampMixin, Base):
     __tablename__ = "agent_releases"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('draft','published','retired')", name="ck_agent_release_status"
+            "status IN ('draft','evaluated','staged','active','retired')",
+            name="ck_agent_release_status",
         ),
         UniqueConstraint("name", "version", name="uq_agent_release_name_version"),
         Index(
@@ -629,7 +634,7 @@ class AgentRelease(TimestampMixin, Base):
     )
     name: Mapped[str] = mapped_column(Text, nullable=False)
     version: Mapped[int] = mapped_column(Integer, nullable=False)
-    status: Mapped[str] = mapped_column(Text, nullable=False, default="published")
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="draft")
     is_default: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     model_profile_snapshot: Mapped[dict[str, Any]] = mapped_column(
         JSONB, nullable=False
@@ -668,6 +673,61 @@ class AgentReleaseAudit(Base):
     action: Mapped[str] = mapped_column(Text, nullable=False)
     actor: Mapped[str] = mapped_column(Text, nullable=False)
     reason: Mapped[str] = mapped_column(Text, nullable=False)
+    details: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class AgentEvaluationRun(Base):
+    __tablename__ = "agent_evaluation_runs"
+    __table_args__ = (
+        CheckConstraint("status IN ('passed','failed')", name="ck_agent_evaluation_status"),
+        Index("ix_agent_evaluation_release_created", "release_id", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    release_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("agent_releases.id", ondelete="RESTRICT"), nullable=False
+    )
+    dataset_version: Mapped[str] = mapped_column(Text, nullable=False)
+    artifact_sha256: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    threshold_version: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+    metrics: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    failures: Mapped[list[str]] = mapped_column(
+        JSONB, nullable=False, default=list, server_default=text("'[]'::jsonb")
+    )
+    created_by: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class AgentRuntimeControl(TimestampMixin, Base):
+    __tablename__ = "agent_runtime_controls"
+    control_key: Mapped[str] = mapped_column(Text, primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    monthly_token_budget: Mapped[int | None] = mapped_column(BigInteger)
+    monthly_cost_microusd_budget: Mapped[int | None] = mapped_column(BigInteger)
+    updated_by: Mapped[str] = mapped_column(Text, nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class AdminGovernanceAudit(Base):
+    __tablename__ = "admin_governance_audit"
+    __table_args__ = (Index("ix_admin_governance_audit_created", "created_at"),)
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    action: Mapped[str] = mapped_column(Text, nullable=False)
+    actor: Mapped[str] = mapped_column(Text, nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    target_type: Mapped[str] = mapped_column(Text, nullable=False)
+    target_id: Mapped[str] = mapped_column(Text, nullable=False)
     details: Mapped[dict[str, Any]] = mapped_column(
         JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
     )

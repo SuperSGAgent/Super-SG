@@ -14,12 +14,19 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from api.config import settings
+from api.domain.governance import (
+    EvaluationMetrics,
+    ReleaseStatus,
+    evaluate_metrics,
+    validate_artifact_sha256,
+)
 from api.llm.prompts import (
     INTENT_SYSTEM_PROMPT,
     OWNER_SYSTEM_PROMPT,
     RENTAL_SYSTEM_PROMPT,
 )
 from api.persistence.models import (
+    AgentEvaluationRun,
     AgentRelease,
     AgentReleaseAudit,
     LLMBehaviorProfile,
@@ -28,10 +35,18 @@ from api.persistence.models import (
     UserTask,
 )
 from api.persistence.session import SessionFactory
-from api.security.auth import AuthenticatedPrincipal, authorize_listing_acquisition
+from api.security.auth import (
+    AuthenticatedPrincipal,
+    authorize_admin_audit,
+    authorize_admin_model,
+    authorize_admin_release,
+)
+from api.services.governance import assert_runtime_available
 
 router = APIRouter(prefix="/api/v1/admin/llm-profiles", tags=["admin-llm"])
-Admin = Annotated[AuthenticatedPrincipal, Depends(authorize_listing_acquisition)]
+ModelAdmin = Annotated[AuthenticatedPrincipal, Depends(authorize_admin_model)]
+ReleaseAdmin = Annotated[AuthenticatedPrincipal, Depends(authorize_admin_release)]
+AuditAdmin = Annotated[AuthenticatedPrincipal, Depends(authorize_admin_audit)]
 
 
 def db_session():
@@ -61,6 +76,13 @@ class LLMProfileInput(BaseModel):
             "context_window": None,
         }
     )
+    pricing: dict[
+        Literal[
+            "input_microusd_per_million_tokens",
+            "output_microusd_per_million_tokens",
+        ],
+        int,
+    ] = Field(default_factory=dict)
     data_egress_policy: Literal["configured_endpoint", "local_only"] = (
         "configured_endpoint"
     )
@@ -103,6 +125,19 @@ class LLMProfileInput(BaseModel):
             raise ValueError("api_key_env must be an uppercase environment variable")
         return cleaned
 
+    @field_validator("pricing")
+    @classmethod
+    def validate_pricing(cls, value: dict[str, int]) -> dict[str, int]:
+        if not value:
+            return value
+        required = {
+            "input_microusd_per_million_tokens",
+            "output_microusd_per_million_tokens",
+        }
+        if set(value) != required or any(rate < 0 for rate in value.values()):
+            raise ValueError("pricing requires both non-negative token rates")
+        return value
+
     @model_validator(mode="after")
     def require_remote_key_reference(self) -> LLMProfileInput:
         if self.provider_type in {"openai", "grok"} and not self.api_key_env:
@@ -132,6 +167,7 @@ def _response(profile: LLMProviderConfig) -> dict[str, object]:
         "key_configured": _key_configured(profile.api_key_env),
         "enabled": profile.enabled,
         "capabilities": dict(profile.capabilities or {}),
+        "pricing": dict(profile.pricing or {}),
         "data_egress_policy": profile.data_egress_policy,
         "is_active": profile.is_active,
         "created_by": profile.created_by,
@@ -142,7 +178,7 @@ def _response(profile: LLMProviderConfig) -> dict[str, object]:
 
 
 @router.get("")
-def list_profiles(_principal: Admin, session: Db) -> list[dict[str, object]]:
+def list_profiles(_principal: ModelAdmin, session: Db) -> list[dict[str, object]]:
     profiles = session.scalars(
         select(LLMProviderConfig).order_by(
             LLMProviderConfig.is_active.desc(), LLMProviderConfig.name
@@ -153,7 +189,7 @@ def list_profiles(_principal: Admin, session: Db) -> list[dict[str, object]]:
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 def create_profile(
-    command: LLMProfileInput, principal: Admin, session: Db
+    command: LLMProfileInput, principal: ModelAdmin, session: Db
 ) -> dict[str, object]:
     profile = LLMProviderConfig(
         **command.model_dump(),
@@ -175,7 +211,7 @@ def create_profile(
 
 @router.put("/{profile_id}")
 def update_profile(
-    profile_id: uuid.UUID, command: LLMProfileInput, principal: Admin, session: Db
+    profile_id: uuid.UUID, command: LLMProfileInput, principal: ModelAdmin, session: Db
 ) -> dict[str, object]:
     profile = session.get(LLMProviderConfig, profile_id)
     if profile is None:
@@ -198,7 +234,7 @@ def update_profile(
 
 @router.post("/{profile_id}/activate")
 def activate_profile(
-    profile_id: uuid.UUID, principal: Admin, session: Db
+    profile_id: uuid.UUID, principal: ModelAdmin, session: Db
 ) -> dict[str, object]:
     profile = session.get(LLMProviderConfig, profile_id)
     if profile is None:
@@ -257,7 +293,23 @@ class AgentReleaseInput(BaseModel):
     fallback_model_profile_id: uuid.UUID | None = None
     behavior_profile_id: uuid.UUID
     policy_profile_id: uuid.UUID
-    evaluation_summary: dict[str, Any]
+
+
+class ReleaseTransitionInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: str = Field(min_length=8, max_length=500)
+
+
+class AgentEvaluationInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    dataset_version: str = Field(min_length=3, max_length=120)
+    artifact_sha256: str
+    metrics: EvaluationMetrics
+
+    @field_validator("artifact_sha256")
+    @classmethod
+    def artifact_digest(cls, value: str) -> str:
+        return validate_artifact_sha256(value)
 
 
 class TaskReleaseMigrationInput(BaseModel):
@@ -328,7 +380,7 @@ def _release_response(item: AgentRelease) -> dict[str, object]:
 
 
 @router.get("/behaviors")
-def list_behavior_profiles(_principal: Admin, session: Db) -> list[dict[str, object]]:
+def list_behavior_profiles(_principal: ModelAdmin, session: Db) -> list[dict[str, object]]:
     return [
         _behavior_response(item)
         for item in session.scalars(
@@ -341,7 +393,7 @@ def list_behavior_profiles(_principal: Admin, session: Db) -> list[dict[str, obj
 
 @router.post("/behaviors", status_code=201)
 def create_behavior_profile(
-    command: BehaviorProfileInput, principal: Admin, session: Db
+    command: BehaviorProfileInput, principal: ModelAdmin, session: Db
 ) -> dict[str, object]:
     prompts = {
         "intent": INTENT_SYSTEM_PROMPT,
@@ -371,7 +423,7 @@ def create_behavior_profile(
 
 
 @router.get("/policies")
-def list_policy_profiles(_principal: Admin, session: Db) -> list[dict[str, object]]:
+def list_policy_profiles(_principal: ModelAdmin, session: Db) -> list[dict[str, object]]:
     return [
         _policy_response(item)
         for item in session.scalars(
@@ -384,7 +436,7 @@ def list_policy_profiles(_principal: Admin, session: Db) -> list[dict[str, objec
 
 @router.post("/policies", status_code=201)
 def create_policy_profile(
-    command: PolicyProfileInput, principal: Admin, session: Db
+    command: PolicyProfileInput, principal: ModelAdmin, session: Db
 ) -> dict[str, object]:
     item = LLMPolicyProfile(
         name=command.name,
@@ -407,12 +459,13 @@ def _model_snapshot(profile: LLMProviderConfig) -> dict[str, object]:
         "model": profile.model,
         "api_key_env": profile.api_key_env,
         "capabilities": dict(profile.capabilities or {}),
+        "pricing": dict(profile.pricing or {}),
         "data_egress_policy": profile.data_egress_policy,
     }
 
 
 @router.get("/releases")
-def list_agent_releases(_principal: Admin, session: Db) -> list[dict[str, object]]:
+def list_agent_releases(_principal: ReleaseAdmin, session: Db) -> list[dict[str, object]]:
     return [
         _release_response(item)
         for item in session.scalars(
@@ -423,7 +476,7 @@ def list_agent_releases(_principal: Admin, session: Db) -> list[dict[str, object
 
 @router.get("/release-audit")
 def list_agent_release_audit(
-    _principal: Admin, session: Db
+    _principal: AuditAdmin, session: Db
 ) -> list[dict[str, object]]:
     items = session.scalars(
         select(AgentReleaseAudit)
@@ -446,7 +499,7 @@ def list_agent_release_audit(
 
 @router.post("/releases", status_code=201)
 def create_agent_release(
-    command: AgentReleaseInput, principal: Admin, session: Db
+    command: AgentReleaseInput, principal: ReleaseAdmin, session: Db
 ) -> dict[str, object]:
     model = session.get(LLMProviderConfig, command.model_profile_id)
     fallback = (
@@ -479,10 +532,6 @@ def create_agent_release(
             and not _key_configured(candidate.api_key_env)
         ):
             raise HTTPException(status_code=409, detail={"code": "LLM.API_KEY_MISSING"})
-    if command.evaluation_summary.get("qualified") is not True:
-        raise HTTPException(
-            status_code=409, detail={"code": "LLM.RELEASE_EVALUATION_REQUIRED"}
-        )
     if fallback and fallback.data_egress_policy != model.data_egress_policy:
         raise HTTPException(
             status_code=409, detail={"code": "LLM.FALLBACK_EGRESS_MISMATCH"}
@@ -495,7 +544,7 @@ def create_agent_release(
     item = AgentRelease(
         name=command.name,
         version=_next_version(session, AgentRelease, command.name),
-        status="published",
+        status=ReleaseStatus.DRAFT.value,
         is_default=False,
         model_profile_snapshot=_model_snapshot(model),
         fallback_model_profile_snapshot=_model_snapshot(fallback) if fallback else None,
@@ -509,7 +558,7 @@ def create_agent_release(
             "version": policy.version,
             **dict(policy.configuration),
         },
-        evaluation_summary=command.evaluation_summary,
+        evaluation_summary={},
         created_by=principal.subject,
     )
     session.add(item)
@@ -517,10 +566,154 @@ def create_agent_release(
     session.add(
         AgentReleaseAudit(
             release_id=item.id,
-            action="published",
+            action="draft_created",
             actor=principal.subject,
-            reason="qualified release published",
-            details={"evaluation_summary": command.evaluation_summary},
+            reason="immutable release draft created",
+            details={},
+        )
+    )
+    session.commit()
+    session.refresh(item)
+    return _release_response(item)
+
+
+def _evaluation_response(item: AgentEvaluationRun) -> dict[str, object]:
+    return {
+        "id": str(item.id),
+        "release_id": str(item.release_id),
+        "dataset_version": item.dataset_version,
+        "artifact_sha256": item.artifact_sha256,
+        "threshold_version": item.threshold_version,
+        "status": item.status,
+        "metrics": item.metrics,
+        "failures": item.failures,
+        "created_by": item.created_by,
+        "created_at": item.created_at,
+    }
+
+
+@router.get("/evaluations")
+def list_evaluations(
+    _principal: AuditAdmin, session: Db, limit: int = 100
+) -> list[dict[str, object]]:
+    items = session.scalars(
+        select(AgentEvaluationRun)
+        .order_by(AgentEvaluationRun.created_at.desc())
+        .limit(min(max(limit, 1), 200))
+    ).all()
+    return [_evaluation_response(item) for item in items]
+
+
+@router.post("/releases/{release_id}/evaluations", status_code=201)
+def evaluate_agent_release(
+    release_id: uuid.UUID,
+    command: AgentEvaluationInput,
+    principal: ReleaseAdmin,
+    session: Db,
+) -> dict[str, object]:
+    item = session.get(AgentRelease, release_id)
+    if item is None or item.status not in {
+        ReleaseStatus.DRAFT.value,
+        ReleaseStatus.EVALUATED.value,
+    }:
+        raise HTTPException(status_code=409, detail={"code": "LLM.RELEASE_NOT_EVALUATABLE"})
+    result = evaluate_metrics(command.metrics)
+    evaluation = AgentEvaluationRun(
+        release_id=item.id,
+        dataset_version=command.dataset_version.strip(),
+        artifact_sha256=command.artifact_sha256,
+        threshold_version=result.threshold_version,
+        status="passed" if result.passed else "failed",
+        metrics=command.metrics.model_dump(mode="json"),
+        failures=list(result.failures),
+        created_by=principal.subject,
+    )
+    session.add(evaluation)
+    session.flush()
+    if result.passed:
+        item.status = ReleaseStatus.EVALUATED.value
+        item.evaluation_summary = {
+            "qualified": True,
+            "evaluation_id": str(evaluation.id),
+            "dataset_version": evaluation.dataset_version,
+            "artifact_sha256": evaluation.artifact_sha256,
+            "threshold_version": evaluation.threshold_version,
+            "metrics": evaluation.metrics,
+        }
+    session.add(
+        AgentReleaseAudit(
+            release_id=item.id,
+            action="evaluation_passed" if result.passed else "evaluation_failed",
+            actor=principal.subject,
+            reason="server-computed evaluation gate",
+            details={
+                "evaluation_id": str(evaluation.id),
+                "dataset_version": evaluation.dataset_version,
+                "threshold_version": evaluation.threshold_version,
+                "failures": list(result.failures),
+            },
+        )
+    )
+    session.commit()
+    session.refresh(evaluation)
+    return _evaluation_response(evaluation)
+
+
+@router.post("/releases/{release_id}/stage")
+def stage_agent_release(
+    release_id: uuid.UUID,
+    command: ReleaseTransitionInput,
+    principal: ReleaseAdmin,
+    session: Db,
+) -> dict[str, object]:
+    item = session.get(AgentRelease, release_id)
+    if item is None or item.status != ReleaseStatus.EVALUATED.value:
+        raise HTTPException(status_code=409, detail={"code": "LLM.RELEASE_NOT_EVALUATED"})
+    latest = session.scalar(
+        select(AgentEvaluationRun)
+        .where(AgentEvaluationRun.release_id == item.id)
+        .order_by(AgentEvaluationRun.created_at.desc())
+        .limit(1)
+    )
+    if latest is None or latest.status != "passed":
+        raise HTTPException(status_code=409, detail={"code": "LLM.RELEASE_EVALUATION_REQUIRED"})
+    item.status = ReleaseStatus.STAGED.value
+    session.add(
+        AgentReleaseAudit(
+            release_id=item.id,
+            action="staged",
+            actor=principal.subject,
+            reason=command.reason,
+            details={"evaluation_id": str(latest.id)},
+        )
+    )
+    session.commit()
+    session.refresh(item)
+    return _release_response(item)
+
+
+@router.post("/releases/{release_id}/retire")
+def retire_agent_release(
+    release_id: uuid.UUID,
+    command: ReleaseTransitionInput,
+    principal: ReleaseAdmin,
+    session: Db,
+) -> dict[str, object]:
+    item = session.get(AgentRelease, release_id)
+    if item is None:
+        raise HTTPException(status_code=404, detail={"code": "LLM.RELEASE_NOT_FOUND"})
+    if item.is_default or item.status == ReleaseStatus.ACTIVE.value:
+        raise HTTPException(status_code=409, detail={"code": "LLM.RELEASE_ACTIVE"})
+    if item.status == ReleaseStatus.RETIRED.value:
+        raise HTTPException(status_code=409, detail={"code": "LLM.RELEASE_ALREADY_RETIRED"})
+    item.status = ReleaseStatus.RETIRED.value
+    session.add(
+        AgentReleaseAudit(
+            release_id=item.id,
+            action="retired",
+            actor=principal.subject,
+            reason=command.reason,
+            details={},
         )
     )
     session.commit()
@@ -530,10 +723,13 @@ def create_agent_release(
 
 @router.post("/releases/{release_id}/activate")
 def activate_agent_release(
-    release_id: uuid.UUID, principal: Admin, session: Db
+    release_id: uuid.UUID,
+    command: ReleaseTransitionInput,
+    principal: ReleaseAdmin,
+    session: Db,
 ) -> dict[str, object]:
     item = session.get(AgentRelease, release_id)
-    if not item or item.status != "published":
+    if not item or item.status != ReleaseStatus.STAGED.value:
         raise HTTPException(status_code=404, detail={"code": "LLM.RELEASE_NOT_FOUND"})
     for snapshot in (
         item.model_profile_snapshot,
@@ -542,8 +738,36 @@ def activate_agent_release(
         key_env = str((snapshot or {}).get("api_key_env") or "").strip()
         if key_env and not _key_configured(key_env):
             raise HTTPException(status_code=409, detail={"code": "LLM.API_KEY_MISSING"})
-    session.execute(update(AgentRelease).values(is_default=False))
+    try:
+        assert_runtime_available(
+            session, str(item.model_profile_snapshot.get("provider_type") or "")
+        )
+    except Exception as exc:
+        from api.llm.contracts import LLMRuntimeError
+
+        if isinstance(exc, LLMRuntimeError):
+            raise HTTPException(
+                status_code=409, detail={"code": "LLM.RUNTIME_CONTROL_BLOCKED"}
+            ) from exc
+        raise
+    previous = session.scalar(
+        select(AgentRelease).where(AgentRelease.is_default.is_(True)).with_for_update()
+    )
+    if previous is not None and previous.id != item.id:
+        previous.is_default = False
+        previous.status = ReleaseStatus.STAGED.value
+        session.add(
+            AgentReleaseAudit(
+                release_id=previous.id,
+                action="deactivated",
+                actor=principal.subject,
+                reason=command.reason,
+                details={"replacement_release_id": str(item.id)},
+            )
+        )
+    session.execute(update(AgentRelease).where(AgentRelease.id != item.id).values(is_default=False))
     item.is_default = True
+    item.status = ReleaseStatus.ACTIVE.value
     item.activated_by = principal.subject
     item.activated_at = datetime.now(UTC)
     session.add(
@@ -551,7 +775,7 @@ def activate_agent_release(
             release_id=item.id,
             action="activated",
             actor=principal.subject,
-            reason="selected as default for new tasks",
+            reason=command.reason,
             details={},
         )
     )
@@ -564,12 +788,12 @@ def activate_agent_release(
 def assign_task_release(
     release_id: uuid.UUID,
     command: TaskReleaseMigrationInput,
-    principal: Admin,
+    principal: ReleaseAdmin,
     session: Db,
 ) -> dict[str, object]:
     item = session.get(AgentRelease, release_id)
     task = session.get(UserTask, command.task_id)
-    if not item or item.status != "published":
+    if not item or item.status != ReleaseStatus.ACTIVE.value:
         raise HTTPException(status_code=404, detail={"code": "LLM.RELEASE_NOT_FOUND"})
     if not task:
         raise HTTPException(status_code=404, detail={"code": "USER_TASK.NOT_FOUND"})

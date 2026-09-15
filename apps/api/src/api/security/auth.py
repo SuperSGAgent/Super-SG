@@ -149,3 +149,35 @@ def authorize_listing_review(
     return _authorize_permission(
         principal, settings.LISTING_REVIEW_PERMISSION, "AUTH.REVIEW_FORBIDDEN"
     )
+
+
+def authorize_admin_data(
+    principal: Annotated[AuthenticatedPrincipal, Depends(verify_access_token)],
+) -> AuthenticatedPrincipal:
+    return _authorize_permission(
+        principal, settings.ADMIN_DATA_PERMISSION, "AUTH.ADMIN_DATA_FORBIDDEN"
+    )
+
+
+def authorize_admin_model(
+    principal: Annotated[AuthenticatedPrincipal, Depends(verify_access_token)],
+) -> AuthenticatedPrincipal:
+    return _authorize_permission(
+        principal, settings.ADMIN_MODEL_PERMISSION, "AUTH.ADMIN_MODEL_FORBIDDEN"
+    )
+
+
+def authorize_admin_release(
+    principal: Annotated[AuthenticatedPrincipal, Depends(verify_access_token)],
+) -> AuthenticatedPrincipal:
+    return _authorize_permission(
+        principal, settings.ADMIN_RELEASE_PERMISSION, "AUTH.ADMIN_RELEASE_FORBIDDEN"
+    )
+
+
+def authorize_admin_audit(
+    principal: Annotated[AuthenticatedPrincipal, Depends(verify_access_token)],
+) -> AuthenticatedPrincipal:
+    return _authorize_permission(
+        principal, settings.ADMIN_AUDIT_PERMISSION, "AUTH.ADMIN_AUDIT_FORBIDDEN"
+    )
