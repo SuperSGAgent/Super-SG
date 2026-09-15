@@ -16,6 +16,8 @@ from api.routes.listing_conversation import router as listing_conversation_route
 from api.routes.listing_intake import router as listing_intake_router
 from api.routes.listing_screening import router as listing_screening_router
 from api.routes.listing_search import router as listing_search_router
+from api.routes.operations import admin_router as admin_operations_router
+from api.routes.operations import public_router as operations_router
 from api.routes.owner_listing import router as owner_listing_router
 from api.routes.recommendations import router as recommendations_router
 from api.routes.rental_chat import router as rental_chat_router
@@ -56,6 +58,8 @@ app.include_router(user_tasks_router)
 app.include_router(acquisition_router)
 app.include_router(admin_llm_router)
 app.include_router(rollout_router)
+app.include_router(operations_router)
+app.include_router(admin_operations_router)
 app.include_router(workflow_router)
 app.include_router(admin_workflow_router)
 app.include_router(enrichment_router)

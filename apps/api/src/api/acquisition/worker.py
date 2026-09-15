@@ -9,6 +9,7 @@ from api.acquisition.service import AcquisitionRunner, failure_status
 from api.acquisition.storage import SupabaseObjectStorage
 from api.config import settings
 from api.persistence.session import SessionFactory
+from api.services.operations import heartbeat_if_due
 from api.workflows.worker import run_once as run_workflow_once
 
 
@@ -68,6 +69,11 @@ def run() -> None:
     """Continuously consume queued jobs; process supervision may restart this loop."""
     poll_seconds = max(settings.ACQUISITION_POLL_SECONDS, 0.1)
     while True:
+        heartbeat_if_due(
+            service_name="acquisition_worker",
+            instance_id=settings.ACQUISITION_WORKER_ID,
+            details={"queues": ["acquisition", "preferences", "amenities"]},
+        )
         workflow_worked = run_workflow_once(
             tool_names={"preferences.snapshot", "listings.enrich_amenities"}
         )
