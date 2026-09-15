@@ -28,6 +28,10 @@ print(jwt.encode({
         "listing:intake",
         "listing:screening",
         "shortlist:write",
+        "admin:data",
+        "admin:model",
+        "admin:release",
+        "admin:audit",
     ],
 }, os.environ["JWT_VERIFICATION_KEY"], algorithm=os.environ.get("JWT_SIGNATURE_ALGORITHM", "HS256")))
 PY

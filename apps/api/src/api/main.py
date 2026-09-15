@@ -11,6 +11,7 @@ from api.config import settings
 from api.routes.admin_llm import router as admin_llm_router
 from api.routes.commutes import router as commute_router
 from api.routes.enrichment import router as enrichment_router
+from api.routes.governance import router as governance_router
 from api.routes.listing_conversation import router as listing_conversation_router
 from api.routes.listing_intake import router as listing_intake_router
 from api.routes.listing_screening import router as listing_screening_router
@@ -46,6 +47,7 @@ app.include_router(listing_search_router)
 app.include_router(owner_listing_router)
 app.include_router(rental_chat_router)
 app.include_router(recommendations_router)
+app.include_router(governance_router)
 app.include_router(shortlist_router)
 app.include_router(listing_conversation_router)
 app.include_router(speech_router)

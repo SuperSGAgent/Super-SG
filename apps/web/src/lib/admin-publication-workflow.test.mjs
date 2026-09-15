@@ -82,8 +82,9 @@ test("administrators can switch server-side LLM profiles without browser secrets
   assert.match(api, /api_key_env/);
   assert.doesNotMatch(api, /api_key:/);
   assert.match(models, /AgentReleaseControl/);
-  assert.match(releases, /Publish immutable release/);
-  assert.match(releases, /existing tasks keep their assigned release/);
+  assert.match(releases, /Create immutable draft/);
+  assert.match(releases, /draft → evaluated → staged → active → retired/);
+  assert.match(releases, /changing the active release affects new tasks only/);
   assert.match(api, /\/releases/);
 });
 

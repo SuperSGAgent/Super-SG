@@ -16,7 +16,7 @@ from api.persistence.models import RentalWorkflowRun, RentalWorkflowToolRun
 from api.persistence.session import SessionFactory
 from api.security.auth import (
     AuthenticatedPrincipal,
-    authorize_listing_acquisition,
+    authorize_admin_audit,
     authorize_listing_search,
 )
 from api.services.workflows import RentalWorkflowService
@@ -34,7 +34,7 @@ def workflow_session() -> Iterator[Session]:
 
 Db = Annotated[Session, Depends(workflow_session)]
 User = Annotated[AuthenticatedPrincipal, Depends(authorize_listing_search)]
-Admin = Annotated[AuthenticatedPrincipal, Depends(authorize_listing_acquisition)]
+Admin = Annotated[AuthenticatedPrincipal, Depends(authorize_admin_audit)]
 
 
 def _run_response(run: RentalWorkflowRun) -> dict[str, Any]:
