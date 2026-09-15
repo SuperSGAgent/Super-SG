@@ -543,6 +543,11 @@ class AcquisitionRunner:
                     {"external_id": detail.external_id, "source_url": detail_url},
                 )
                 self.repository.commit()
+            page_was_truncated = (
+                job.parameters.item_limit is not None
+                and item_count >= job.parameters.item_limit
+                and any(url not in processed for url in discovery.listing_urls)
+            )
             current_pass_pages.add(page_url)
             visited_pages.add(page_url)
             page_url = discovery.next_page_url
@@ -565,6 +570,9 @@ class AcquisitionRunner:
             if page_url:
                 self.sleep(job.parameters.request_interval_ms / 1000)
 
+            if page_url is None and page_was_truncated:
+                coverage_termination = "bounded_or_partial"
+                break
             if page_url is None:
                 if required_stable_passes == 1:
                     coverage_complete = True

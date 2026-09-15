@@ -45,8 +45,17 @@ test("RentInSingapore is visibly local-only and rate limited", () => {
   assert.match(source, /"rentinsingapore\.com\.sg"/);
   assert.match(sources, /Local learning source/);
   assert.match(sources, /minimum 2-second interval/);
-  assert.match(sources, /Login, user profiles, contact-number endpoints, APIs and premium content are never accessed/);
+  assert.match(sources, /Login, user profiles, contact endpoints, APIs and premium content are never accessed/);
   assert.match(sources, /min=\{localOnly \? 2000 : 250\}/);
+});
+
+test("Hozuko is a bounded manual sitemap-only local source", () => {
+  assert.match(source, /"hozuko"/);
+  assert.match(source, /"www\.hozuko\.com"/);
+  assert.match(source, /strictPublicationWindow: source\.adapterKey !== "hozuko"/);
+  assert.match(sources, /Published sitemap only/);
+  assert.match(sources, /Search, API, login, registration, profiles and contact actions are blocked/);
+  assert.match(sources, /Inventory reconciliation and disappearance decisions are disabled/);
 });
 
 test("manual collection defaults to a rolling day with no page or item cap", () => {

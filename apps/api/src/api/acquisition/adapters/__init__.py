@@ -1,4 +1,5 @@
 from api.acquisition.adapters.base import SiteAdapter
+from api.acquisition.adapters.hozuko import HozukoAdapter
 from api.acquisition.adapters.rentinsingapore import RentInSingaporeAdapter
 from api.acquisition.adapters.shichengzufang import ShichengzufangAdapter
 from api.acquisition.domain import AcquisitionError, SourceSnapshot
@@ -14,6 +15,8 @@ def network_adapter_for(
         return ShichengzufangAdapter(property_type_resolver=property_type_resolver)
     if snapshot.adapter_key == "rentinsingapore":
         return RentInSingaporeAdapter()
+    if snapshot.adapter_key == "hozuko":
+        return HozukoAdapter()
     if snapshot.adapter_key == "propertyguru_rss":
         raise AcquisitionError(
             "ADAPTER.IMPORT_ONLY",
@@ -22,4 +25,4 @@ def network_adapter_for(
     raise AcquisitionError("ADAPTER.CONFIG_INVALID", "adapter is not registered")
 
 
-__all__ = ["RentInSingaporeAdapter", "ShichengzufangAdapter", "SiteAdapter", "network_adapter_for"]
+__all__ = ["HozukoAdapter", "RentInSingaporeAdapter", "ShichengzufangAdapter", "SiteAdapter", "network_adapter_for"]
