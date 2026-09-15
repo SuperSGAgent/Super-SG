@@ -1,5 +1,4 @@
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
-const API_TOKEN = process.env.NEXT_PUBLIC_API_TOKEN;
+import { authorizedUserFetch } from "@/lib/auth-client";
 
 export type WorkflowEvent = {
   id: string;
@@ -10,15 +9,8 @@ export type WorkflowEvent = {
   created_at: string;
 };
 
-function workflowHeaders(extra: Record<string, string> = {}) {
-  if (!API_TOKEN) throw new Error("API token is not configured.");
-  return { Authorization: `Bearer ${API_TOKEN}`, ...extra };
-}
-
 export async function getWorkflowEvents(runId: string, after = 0): Promise<WorkflowEvent[]> {
-  const response = await fetch(`${API_BASE_URL}/api/v1/rental-workflows/${encodeURIComponent(runId)}/events?after=${after}`, {
-    headers: workflowHeaders(),
-  });
+  const response = await authorizedUserFetch(`/api/v1/rental-workflows/${encodeURIComponent(runId)}/events?after=${after}`);
   if (!response.ok) throw new Error(`Workflow events unavailable (${response.status}).`);
   const payload = await response.json() as { items: WorkflowEvent[] };
   return payload.items;
@@ -30,8 +22,8 @@ export async function streamWorkflowEvents(
   onEvent: (event: WorkflowEvent) => void,
   signal?: AbortSignal,
 ): Promise<number> {
-  const response = await fetch(`${API_BASE_URL}/api/v1/rental-workflows/${encodeURIComponent(runId)}/events/stream`, {
-    headers: workflowHeaders({ "Last-Event-ID": String(after) }),
+  const response = await authorizedUserFetch(`/api/v1/rental-workflows/${encodeURIComponent(runId)}/events/stream`, {
+    headers: { "Last-Event-ID": String(after) },
     signal,
   });
   if (!response.ok || !response.body) throw new Error(`Workflow stream unavailable (${response.status}).`);

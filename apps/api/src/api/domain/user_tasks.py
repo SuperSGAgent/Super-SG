@@ -49,6 +49,8 @@ class UserTaskItem(UserTaskModel):
     conversation_turn_sequence: int = Field(default=0, ge=0)
     conversation_messages: tuple[TaskConversationMessage, ...] = ()
     preference_constraints: tuple[dict[str, Any], ...] = ()
+    is_guest: bool = False
+    retention_expires_at: datetime | None = None
 
 
 class UserTaskList(UserTaskModel):

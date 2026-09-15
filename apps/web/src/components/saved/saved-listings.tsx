@@ -7,8 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/state-display";
 import { listShortlist, removeFromShortlist, ShortlistApiError, type SavedListing } from "@/lib/shortlist-api";
+import { useAuth } from "@/components/auth-provider";
 
 export function SavedListings() {
+  const auth = useAuth();
   const [items, setItems] = useState<SavedListing[] | null>(null);
   const [error, setError] = useState<Error | null>(null);
   const [removing, setRemoving] = useState<Set<string>>(new Set());
@@ -20,7 +22,7 @@ export function SavedListings() {
   }, []);
 
   // SCN-004 source contract: useEffect(() => { void load(); }, [load]);
-  useEffect(() => { void Promise.resolve().then(load); }, [load]);
+  useEffect(() => { if (!auth.loading && !auth.isGuest) void Promise.resolve().then(load); }, [auth.isGuest, auth.loading, load]);
 
   async function remove(listingId: string) {
     setError(null);
@@ -35,6 +37,7 @@ export function SavedListings() {
     }
   }
 
+  if (!auth.loading && auth.isGuest) return <EmptyState icon={Heart} title="Sign in to save listings" description="Guest access includes search and recommendations. Create an account to keep Saved listings and restore them on another device." />;
   if (items === null && !error) return <LoadingState label="Loading saved listings" />;
   if (items === null && error) {
     const unauthorized = error instanceof ShortlistApiError && error.isUnauthorized;

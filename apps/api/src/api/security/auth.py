@@ -4,10 +4,12 @@ from typing import Annotated, Any
 import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from jwt import PyJWKClient
 
 from api.config import settings
 
 bearer_scheme = HTTPBearer(auto_error=False)
+_jwks_clients: dict[str, PyJWKClient] = {}
 
 
 @dataclass(frozen=True)
@@ -24,6 +26,13 @@ def _authentication_error(code: str) -> HTTPException:
     )
 
 
+def _verification_unavailable() -> HTTPException:
+    return HTTPException(
+        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+        detail={"code": "AUTH.VERIFICATION_UNAVAILABLE"},
+    )
+
+
 def verify_access_token(
     credentials: Annotated[
         HTTPAuthorizationCredentials | None, Depends(bearer_scheme)
@@ -36,26 +45,42 @@ def verify_access_token(
         settings.JWT_TRUSTED_ISSUER,
         settings.JWT_TRUSTED_AUDIENCE,
         settings.JWT_SIGNATURE_ALGORITHM,
-        settings.JWT_VERIFICATION_KEY,
     )
     if not all(value.strip() for value in configuration) or (
         settings.JWT_SIGNATURE_ALGORITHM.strip().lower() == "none"
     ):
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail={"code": "AUTH.VERIFICATION_UNAVAILABLE"},
-        )
+        raise _verification_unavailable()
 
+    return principal_from_token(credentials.credentials)
+
+
+def principal_from_token(token: str) -> AuthenticatedPrincipal:
+    """Verify an access token without coupling callers to HTTP bearer parsing."""
     try:
+        header = jwt.get_unverified_header(token)
+        algorithm = header.get("alg")
+        if algorithm == settings.JWT_SIGNATURE_ALGORITHM:
+            if not settings.JWT_VERIFICATION_KEY.strip():
+                raise _verification_unavailable()
+            key = settings.JWT_VERIFICATION_KEY
+        elif algorithm in {"ES256", "RS256"}:
+            issuer = settings.JWT_TRUSTED_ISSUER.rstrip("/")
+            jwks_url = f"{issuer}/.well-known/jwks.json"
+            client = _jwks_clients.setdefault(jwks_url, PyJWKClient(jwks_url, cache_keys=True))
+            key = client.get_signing_key_from_jwt(token).key
+        else:
+            raise _authentication_error("AUTH.INVALID_TOKEN")
         claims = jwt.decode(
-            credentials.credentials,
-            settings.JWT_VERIFICATION_KEY,
-            algorithms=[settings.JWT_SIGNATURE_ALGORITHM],
+            token,
+            key,
+            algorithms=[algorithm],
             audience=settings.JWT_TRUSTED_AUDIENCE,
             issuer=settings.JWT_TRUSTED_ISSUER,
             options={"require": ["exp", "iss", "aud", "sub"]},
         )
-    except jwt.PyJWTError as exc:
+    except HTTPException:
+        raise
+    except (jwt.PyJWTError, OSError, ValueError) as exc:
         raise _authentication_error("AUTH.INVALID_TOKEN") from exc
 
     subject = claims.get("sub")
@@ -67,12 +92,34 @@ def verify_access_token(
 def _permissions(claims: dict[str, Any]) -> set[str]:
     permissions = claims.get("permissions", ())
     if isinstance(permissions, str):
-        return set(permissions.split())
-    if isinstance(permissions, list) and all(
+        result = set(permissions.split())
+    elif isinstance(permissions, list) and all(
         isinstance(permission, str) for permission in permissions
     ):
-        return set(permissions)
-    return set()
+        result = set(permissions)
+    else:
+        result = set()
+
+    # Supabase Auth signs these claims with the same trusted issuer/key. Keep
+    # administrator permissions explicit while deriving only bounded user
+    # capabilities from the authenticated role.
+    if claims.get("role") == "authenticated":
+        result.add(settings.LISTING_SEARCH_PERMISSION.strip())
+        if claims.get("is_anonymous") is not True:
+            result.update(
+                {
+                    settings.SHORTLIST_PERMISSION.strip(),
+                    settings.LISTING_INTAKE_PERMISSION.strip(),
+                    settings.LISTING_SCREENING_PERMISSION.strip(),
+                }
+            )
+    return {permission for permission in result if permission}
+
+
+def is_anonymous_principal(principal: AuthenticatedPrincipal) -> bool:
+    return principal.claims.get("role") == "authenticated" and principal.claims.get(
+        "is_anonymous"
+    ) is True
 
 
 def permissions_for(principal: AuthenticatedPrincipal) -> set[str]:

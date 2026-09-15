@@ -876,6 +876,12 @@ class UserTask(TimestampMixin, Base):
             "conversation_turn_sequence >= 0",
             name="ck_user_tasks_conversation_turn_sequence",
         ),
+        CheckConstraint(
+            "(is_guest AND retention_expires_at IS NOT NULL) OR "
+            "(NOT is_guest AND retention_expires_at IS NULL)",
+            name="ck_user_tasks_guest_retention",
+        ),
+        Index("ix_user_tasks_guest_retention", "is_guest", "retention_expires_at"),
     )
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
@@ -911,6 +917,29 @@ class UserTask(TimestampMixin, Base):
     )
     conversation_turn_sequence: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default="0"
+    )
+    is_guest: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    retention_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
+
+
+class GuestAccountClaim(Base):
+    __tablename__ = "guest_account_claims"
+    __table_args__ = (
+        CheckConstraint(
+            "guest_user_id <> account_user_id", name="ck_guest_account_claim_distinct"
+        ),
+        Index("ix_guest_account_claim_account_created", "account_user_id", "created_at"),
+    )
+    guest_user_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    account_user_id: Mapped[str] = mapped_column(Text, nullable=False)
+    actor_user_id: Mapped[str] = mapped_column(Text, nullable=False)
+    task_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
     )
 
 

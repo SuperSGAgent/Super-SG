@@ -6,6 +6,7 @@ import { Bot, History, ImagePlus, LoaderCircle, Plus, Send, Upload } from "lucid
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { VoiceInputButton } from "@/components/voice-input-button";
+import { useAuth } from "@/components/auth-provider";
 import { ownerChat, publishOwnerListing, uploadListingMedia } from "@/lib/owner-api";
 import type { OwnerListingDraft } from "@/lib/owner-api";
 import { clearTaskCache, loadTaskCache, saveTaskCache } from "@/lib/task-cache";
@@ -26,6 +27,7 @@ type OwnerTaskState = Record<string, unknown> & {
 const openingMessage = "你好，我来帮你发布房源。请先告诉我是整租还是单间/合租，以及房源地址或项目名称。";
 
 export function OwnerListingIntake({ initialUserMessage }: { initialUserMessage?: string }) {
+  const auth = useAuth();
   const [messages, setMessages] = useState<Message[]>([{ role: "assistant", content: openingMessage }]);
   const [input, setInput] = useState("");
   const [media, setMedia] = useState<Media[]>([]);
@@ -170,7 +172,9 @@ export function OwnerListingIntake({ initialUserMessage }: { initialUserMessage?
     initialSent.current = true;
   }
 
-  if (!hydrated) return <div className="flex min-h-64 items-center justify-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />正在恢复对话和发布进度…</div>;
+  if (!hydrated || auth.loading) return <div className="flex min-h-64 items-center justify-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />正在恢复对话和发布进度…</div>;
+
+  if (auth.isGuest) return <Card className="mx-auto max-w-xl"><CardHeader><CardTitle>Sign in to publish a property</CardTitle></CardHeader><CardContent className="space-y-3 text-sm text-muted-foreground"><p>Guest access supports rental search and recommendations. A registered account is required to save owner drafts, upload media, and publish a listing.</p><p>Use <span className="font-medium text-foreground">Guest · Sign in</span> in the header to sign in or create an account.</p></CardContent></Card>;
 
   return <div className="mx-auto grid max-w-5xl gap-5 lg:grid-cols-[1fr_20rem]">
     <Card><CardHeader><div className="flex items-start justify-between gap-3"><CardTitle className="flex items-center gap-2"><Bot className="size-5" />发布房源</CardTitle><div className="flex gap-2"><Link href="/tasks" className={buttonVariants({ variant: "ghost", size: "sm" })}><History />记录</Link><Button variant="outline" size="sm" onClick={startNewTask}><Plus />新任务</Button></div></div></CardHeader><CardContent className="space-y-4">

@@ -14,7 +14,7 @@ from api.persistence.session import SessionFactory
 from api.security.auth import AuthenticatedPrincipal, authorize_admin_audit
 from api.services.operations import source_sha
 
-EXPECTED_DATABASE_REVISION = "20260915_0030"
+EXPECTED_DATABASE_REVISION = "20260915_0031"
 WORKER_FRESHNESS_SECONDS = 45
 
 public_router = APIRouter(tags=["operations"])
@@ -121,6 +121,10 @@ def operations_status(_principal: AuditAdmin, session: Db) -> dict[str, Any]:
         launch_blockers.append("llm_provider_not_configured")
     if not route_configured:
         launch_blockers.append("route_provider_not_configured")
+    if not settings.AUTH_CAPTCHA_CONFIGURED:
+        launch_blockers.append("auth_captcha_not_configured")
+    if not settings.AUTH_EMAIL_DELIVERY_CONFIGURED:
+        launch_blockers.append("auth_email_delivery_not_configured")
     healthy = (
         revisions == [EXPECTED_DATABASE_REVISION]
         and queue["acquisition_stale"] == 0
@@ -140,6 +144,8 @@ def operations_status(_principal: AuditAdmin, session: Db) -> dict[str, Any]:
             "acquisition_storage_configured": storage_configured,
             "llm_provider_configured": llm_configured,
             "route_provider_configured": route_configured,
+            "auth_captcha_configured": settings.AUTH_CAPTCHA_CONFIGURED,
+            "auth_email_delivery_configured": settings.AUTH_EMAIL_DELIVERY_CONFIGURED,
         },
         "backup": {
             "status": "operator_verification_required",

@@ -9,7 +9,7 @@ const component = readFileSync(join(root, "../components/listing-conversation.ts
 const client = readFileSync(join(root, "listing-conversation-api.ts"), "utf8");
 
 test("SPEC-012 chat UI sends an authenticated multi-turn draft", () => {
-  assert.match(client, /Authorization: `Bearer \$\{API_TOKEN\}`/);
+  assert.match(client, /authorizedUserFetch/);
   assert.match(client, /conversation_id: conversationId/);
   assert.match(client, /message, draft/);
   assert.match(component, /setDraft\(next\.draft\)/);

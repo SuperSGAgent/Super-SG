@@ -29,7 +29,7 @@ def test_operations_status_exposes_only_configuration_presence() -> None:
 
 def test_expected_revision_tracks_active_migration_head() -> None:
     operations_source = (ROOT / "apps/api/src/api/routes/operations.py").read_text()
-    assert EXPECTED_DATABASE_REVISION == "20260915_0030"
+    assert EXPECTED_DATABASE_REVISION == "20260915_0031"
     assert "service_heartbeats" in operations_source
 
 

@@ -39,6 +39,7 @@ def test_distinct_domain_and_runtime_configuration_tables_exist() -> None:
         "agent_runtime_controls",
         "admin_governance_audit",
         "service_heartbeats",
+        "guest_account_claims",
         "user_tasks",
         "rental_preference_turns",
         "rental_recommendation_snapshots",

@@ -15,7 +15,11 @@ from api.domain.user_tasks import (
     UserTaskUpdate,
 )
 from api.persistence.session import SessionFactory
-from api.security.auth import AuthenticatedPrincipal, verify_access_token
+from api.security.auth import (
+    AuthenticatedPrincipal,
+    is_anonymous_principal,
+    verify_access_token,
+)
 from api.services.user_tasks import (
     UserTaskNotFoundError,
     UserTaskRevisionConflictError,
@@ -37,7 +41,9 @@ def create_user_task(
     session: Annotated[Session, Depends(user_task_session)],
 ) -> UserTaskItem:
     try:
-        item = UserTaskService(session).create(principal.subject, request)
+        item = UserTaskService(session).create(
+            principal.subject, request, is_guest=is_anonymous_principal(principal)
+        )
         session.commit()
         return item
     except SQLAlchemyError:

@@ -14,7 +14,7 @@ test("conversation cache survives route unmounts and browser refreshes", () => {
 test("task API persists authenticated snapshots in the backend", () => {
   const api = read("user-task-api.ts");
   assert.match(api, /\/api\/v1\/user-tasks/);
-  assert.match(api, /Authorization: `Bearer \$\{API_TOKEN\}`/);
+  assert.match(api, /authorizedUserFetch/);
   assert.match(api, /expected_revision/);
 });
 

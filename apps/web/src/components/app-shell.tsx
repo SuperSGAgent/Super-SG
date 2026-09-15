@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, ArrowLeft, Bot, ClipboardList, Cpu, Database, Heart, LayoutDashboard, Menu, Search, ShieldCheck, Waypoints } from "lucide-react";
+import { Activity, ArrowLeft, Bot, ClipboardList, Cpu, Database, Heart, LayoutDashboard, Search, ShieldCheck, Waypoints } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { hasAcquisitionPermission } from "@/lib/admin-auth";
+import { AccountMenu } from "@/components/account-menu";
 
 const navigation = [
   { label: "Super concierge", href: "/rentals", icon: Bot },
@@ -72,8 +73,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <a href="#main-content" className="fixed left-4 top-2 z-50 -translate-y-20 rounded-md bg-primary px-3 py-2 text-sm text-primary-foreground focus:translate-y-0">Skip to content</a>
     <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b bg-card/95 px-4 backdrop-blur sm:px-6">
       <Link href="/" className="flex items-center gap-3 rounded-md"><span className="grid size-9 place-items-center rounded-xl bg-primary text-sm font-bold text-primary-foreground">S</span><span><span className="block text-sm font-semibold leading-tight">Super Agent</span><span className="block text-xs text-muted-foreground">Rental workspace</span></span></Link>
-      <span className="hidden rounded-full border bg-background px-3 py-1 text-xs text-muted-foreground sm:block">Rental workspace</span>
-      <span className="sm:hidden" aria-label="Navigation below"><Menu className="size-5" aria-hidden="true" /></span>
+      <AccountMenu />
     </header>
     <div className="mx-auto flex max-w-[1600px]">
       <aside className="sticky top-16 hidden h-[calc(100dvh-4rem)] w-60 shrink-0 border-r bg-sidebar p-4 md:block"><NavLinks /><AdminLink /></aside>

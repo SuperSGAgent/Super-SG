@@ -1,15 +1,9 @@
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
-const API_TOKEN = process.env.NEXT_PUBLIC_API_TOKEN;
-
-function headers() {
-  if (!API_TOKEN) throw new Error("API token is not configured.");
-  return { "Content-Type": "application/json", Authorization: `Bearer ${API_TOKEN}` };
-}
+import { authorizedUserFetch } from "@/lib/auth-client";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}/api/v1/commutes${path}`, {
+  const response = await authorizedUserFetch(`/api/v1/commutes${path}`, {
     ...init,
-    headers: { ...headers(), ...(init?.headers ?? {}) },
+    headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
