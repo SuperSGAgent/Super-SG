@@ -264,7 +264,7 @@ export async function getRentalChatReply(message: string, taskId: string, client
 export async function getCurrentRecommendation(taskId: string): Promise<RecommendationExperience | null> {
   if (!API_TOKEN) throw new Error("API token is not configured.");
   const response = await fetch(`${API_BASE_URL}/api/v1/recommendations/current?task_id=${encodeURIComponent(taskId)}`, { headers: { Authorization: `Bearer ${API_TOKEN}` } });
-  if (response.status === 404) return null;
+  if (response.status === 204) return null;
   if (!response.ok) throw new Error(`Recommendation restore failed (${response.status}).`);
   return response.json() as Promise<RecommendationExperience>;
 }
