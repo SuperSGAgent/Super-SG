@@ -265,6 +265,8 @@ class AcquisitionRepository:
             item_limit = int(item_limit) if item_limit is not None else None
             page_limit = int(page_limit) if page_limit is not None else None
             request_interval = int(configuration.get("requestIntervalMs", 1000))
+            if row["adapter_key"] == "rentinsingapore":
+                request_interval = max(request_interval, 2_000)
             next_incremental = row["next_incremental_at"]
             next_reconciliation = row["next_reconciliation_at"]
             if next_incremental is None or next_incremental <= now:
@@ -358,11 +360,15 @@ class AcquisitionRepository:
             INSERT INTO acquisition_jobs(source_id, requested_by, source_snapshot, parameters)
             SELECT id, :requested_by, CAST(:snapshot AS jsonb), CAST(:parameters AS jsonb)
             FROM acquisition_sources WHERE id = CAST(:source_id AS uuid) AND enabled
+              AND adapter_key = :adapter_key
+              AND allowed_domain = :allowed_domain
             RETURNING id::text, source_id::text, requested_by, status, source_snapshot, parameters, checkpoint, created_at
         """),
                 {
                     "source_id": source_id,
                     "requested_by": requested_by,
+                    "adapter_key": snapshot.adapter_key,
+                    "allowed_domain": snapshot.allowed_domain,
                     "snapshot": json.dumps(snapshot.model_dump(mode="json")),
                     "parameters": json.dumps(parameters.model_dump(mode="json")),
                 },
