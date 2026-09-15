@@ -47,7 +47,7 @@ class JobMode(StrEnum):
 
 APPROVED_SOURCE_DOMAINS = {
     "shichengzufang": "www.shichengzufang.com",
-    "propertyguru_rss": "www.propertyguru.com.sg",
+    "99co_authorized": "www.99.co",
     "rentinsingapore": "rentinsingapore.com.sg",
     "hozuko": "www.hozuko.com",
 }
@@ -79,7 +79,9 @@ class SourceSnapshot(BaseModel):
         if domain is None:
             raise ValueError("adapter key is not registered")
         if self.allowed_domain != domain or urlparse(self.start_url).hostname != domain:
-            raise ValueError("adapter domain and start URL must match the registered source")
+            raise ValueError(
+                "adapter domain and start URL must match the registered source"
+            )
         return self
 
 
@@ -189,9 +191,7 @@ class ListingSourceDetails(BaseModel):
     max_occupants: int | None = Field(default=None, ge=1, le=99)
     furnishing: str | None = None
     fact_evidence: dict[str, dict[str, Any]] = Field(default_factory=dict)
-    policy_evidence: dict[str, tuple[dict[str, Any], ...]] = Field(
-        default_factory=dict
-    )
+    policy_evidence: dict[str, tuple[dict[str, Any], ...]] = Field(default_factory=dict)
     evidence_conflicts: tuple[dict[str, Any], ...] = ()
 
 

@@ -8,19 +8,6 @@
 
 The search endpoint reads active persisted listings, selects the latest observation, and returns normalized listing fields plus deterministic screening results. It does not crawl portals or create listings.
 
-## Local rental inventory
-
-Import the bounded, idempotent PropertyGuru development snapshot:
-
-```bash
-./.venv/bin/python scripts/import_propertyguru_snapshot.py
-./.venv/bin/python scripts/import_shared_room_snapshot.py
-```
-
-The snapshots contain ten whole-unit and ten shared-room public rental listings
-captured on 2026-09-03. They are for local functional testing only; availability
-and pricing must be verified at the source before use.
-
 ## Voice input
 
 Voice transcription defaults to `qwen3-asr-flash` and reuses

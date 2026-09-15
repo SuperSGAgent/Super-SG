@@ -5,10 +5,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from api.acquisition.adapters import network_adapter_for
 from api.acquisition.domain import AcquisitionError
-from api.acquisition.feed_import import PropertyGuruRssImportService
+from api.acquisition.feed_import import Authorized99coImportService
 from api.acquisition.repository import AcquisitionRepository, ReviewConflictError
 from api.acquisition.schemas import (
     ApproveCommand,
+    Authorized99coImport,
     BulkApproveCommand,
     BulkPublishCommand,
     BulkRejectCommand,
@@ -16,7 +17,6 @@ from api.acquisition.schemas import (
     CoreListingUpdate,
     JobControl,
     JobCreate,
-    PropertyGuruRssImport,
     RejectCommand,
     SourceCreate,
     SourceScheduleUpdate,
@@ -92,7 +92,7 @@ def update_source_schedule(
     repository: Repo,
 ) -> dict[str, Any]:
     adapter_key = repository.source_adapter_key(str(source_id))
-    if adapter_key == "propertyguru_rss":
+    if adapter_key == "99co_authorized":
         raise HTTPException(
             status_code=409,
             detail={"code": "ACQUISITION.IMPORT_ONLY_SOURCE"},
@@ -168,9 +168,9 @@ def create_job(
         ) from exc
 
 
-@router.post("/imports/propertyguru-rss", status_code=status.HTTP_201_CREATED)
-def import_propertyguru_rss(
-    command: PropertyGuruRssImport,
+@router.post("/imports/99co-authorized", status_code=status.HTTP_201_CREATED)
+def import_99co_authorized(
+    command: Authorized99coImport,
     principal: Acquirer,
     repository: Repo,
 ) -> dict[str, Any]:
@@ -180,22 +180,26 @@ def import_propertyguru_rss(
             detail={"code": "ACQUISITION.LOCAL_IMPORT_DISABLED"},
         )
     try:
-        return PropertyGuruRssImportService(
+        return Authorized99coImportService(
             repository,
             SupabaseObjectStorage(
                 settings.ACQUISITION_STORAGE_URL,
                 settings.ACQUISITION_STORAGE_SERVICE_KEY,
             ),
             bucket=settings.ACQUISITION_STAGING_BUCKET,
-        ).import_feed(
+        ).import_file(
             command.content.encode("utf-8"),
             filename=command.filename,
             requested_by=principal.subject,
+            authorization_reference=command.authorization_reference,
         )
     except ValueError as exc:
         raise HTTPException(
             status_code=422,
-            detail={"code": "ACQUISITION.RSS_INVALID", "message": str(exc)},
+            detail={
+                "code": "ACQUISITION.AUTHORIZED_IMPORT_INVALID",
+                "message": str(exc),
+            },
         ) from exc
 
 
