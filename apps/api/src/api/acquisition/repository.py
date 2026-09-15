@@ -56,118 +56,12 @@ class AcquisitionRepository:
         )
         return dict(row)
 
-    def create_99co_authorized_import(
-        self,
-        *,
-        requested_by: str,
-        filename: str,
-        item_count: int,
-        authorization_reference: str,
-    ) -> tuple[str, str]:
-        import json
-
-        source_id = self.session.execute(
-            text("""
-                INSERT INTO acquisition_sources(
-                  name,adapter_key,allowed_domain,configuration,enabled,schedule_enabled
-                ) VALUES (
-                  '99.co (authorized import)','99co_authorized',
-                  'www.99.co',
-                  CAST(:configuration AS jsonb),true,false
-                )
-                ON CONFLICT (adapter_key,name) DO UPDATE SET
-                  allowed_domain=EXCLUDED.allowed_domain,
-                  configuration=EXCLUDED.configuration,
-                  enabled=true,schedule_enabled=false,updated_at=now()
-                RETURNING id::text
-            """),
-            {
-                "configuration": json.dumps(
-                    {
-                        "adapterVersion": "1.0.0",
-                        "parserVersion": "99co-authorized-v1",
-                        "startUrl": "https://www.99.co/",
-                        "executorMode": "http",
-                        "importOnly": True,
-                        "localOnly": True,
-                        "authorizedOnly": True,
-                    }
-                )
-            },
-        ).scalar_one()
-        snapshot = {
-            "adapter_key": "99co_authorized",
-            "adapter_version": "1.0.0",
-            "parser_version": "99co-authorized-v1",
-            "allowed_domain": "www.99.co",
-            "start_url": "https://www.99.co/",
-            "executor_mode": "http",
-        }
-        parameters = {
-            "item_limit": item_count,
-            "page_limit": 1,
-            "request_interval_ms": 250,
-            "mode": "incremental",
-            "published_from": None,
-            "published_to": None,
-            "overlap_hours": 0,
-            "strict_publication_window": False,
-            "stability_passes": 2,
-        }
-        job_id = self.session.execute(
-            text("""
-                INSERT INTO acquisition_jobs(
-                  source_id,requested_by,status,source_snapshot,parameters,
-                  checkpoint,started_at,heartbeat_at,attempt_count
-                ) VALUES (
-                  CAST(:source AS uuid),:requested_by,'running',CAST(:snapshot AS jsonb),
-                  CAST(:parameters AS jsonb),'{}'::jsonb,now(),now(),1
-                ) RETURNING id::text
-            """),
-            {
-                "source": source_id,
-                "requested_by": requested_by,
-                "snapshot": json.dumps(snapshot),
-                "parameters": json.dumps(parameters),
-            },
-        ).scalar_one()
-        self.add_event(
-            job_id,
-            "job.created",
-            {
-                "requested_by": requested_by,
-                "import_mode": "administrator_uploaded_authorized_snapshot",
-                "filename": filename,
-                "authorization_reference": authorization_reference,
-                "network_access": False,
-            },
-        )
-        return source_id, job_id
-
-    def complete_99co_authorized_import(
-        self, job_id: str, checkpoint: dict[str, Any]
-    ) -> None:
-        import json
-
-        changed = self.session.execute(
-            text("""
-                UPDATE acquisition_jobs SET status='completed',
-                  checkpoint=CAST(:checkpoint AS jsonb),completed_at=now(),
-                  lease_owner=NULL,lease_expires_at=NULL,updated_at=now()
-                WHERE id=CAST(:job AS uuid) AND status='running'
-            """),
-            {"job": job_id, "checkpoint": json.dumps(checkpoint)},
-        )
-        if changed.rowcount != 1:
-            raise RuntimeError("authorized import job state changed unexpectedly")
-        self.add_event(job_id, "job.completed", {"code": None, "detail": None})
-
     def list_sources(self) -> list[dict[str, Any]]:
         return [
             dict(row)
             for row in self.session.execute(
                 text(
-                    "SELECT id::text, name, adapter_key, allowed_domain, configuration, enabled, discovery_watermark, last_complete_reconciliation_at, schedule_enabled, incremental_interval_minutes, reconciliation_interval_hours, next_incremental_at, next_reconciliation_at, created_at FROM acquisition_sources ORDER BY created_at, id"
+                    "SELECT id::text, name, adapter_key, allowed_domain, configuration, enabled, discovery_watermark, last_complete_reconciliation_at, schedule_enabled, incremental_interval_minutes, reconciliation_interval_hours, next_incremental_at, next_reconciliation_at, created_at FROM acquisition_sources WHERE enabled ORDER BY created_at, id"
                 )
             ).mappings()
         ]
@@ -210,8 +104,7 @@ class AcquisitionRepository:
                       next_incremental_at=CASE WHEN :enabled THEN COALESCE(next_incremental_at,now()) ELSE NULL END,
                       next_reconciliation_at=CASE WHEN :enabled THEN COALESCE(next_reconciliation_at,now()) ELSE NULL END,
                       updated_at=now()
-                    WHERE id=CAST(:source AS uuid)
-                      AND adapter_key <> '99co_authorized'
+                    WHERE id=CAST(:source AS uuid) AND enabled
                     RETURNING id::text,schedule_enabled,incremental_interval_minutes,
                       reconciliation_interval_hours,next_incremental_at,next_reconciliation_at
                 """),

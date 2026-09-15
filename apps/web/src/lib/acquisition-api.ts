@@ -9,8 +9,8 @@ export type JobControlAction = "pause" | "resume" | "cancel";
 export type JobMode = "incremental" | "inventory_reconciliation";
 
 export interface AcquisitionSourceConfiguration { adapterVersion?: string; parserVersion?: string; startUrl?: string; executorMode?: ExecutorMode; itemLimit?: number | null; pageLimit?: number | null; requestIntervalMs?: number }
-export type AcquisitionAdapterKey = "shichengzufang" | "99co_authorized" | "rentinsingapore" | "hozuko";
-export interface AcquisitionSource { id: string; name: string; adapterKey: AcquisitionAdapterKey; enabled: boolean; allowedDomain: "www.shichengzufang.com" | "www.99.co" | "rentinsingapore.com.sg" | "www.hozuko.com"; configuration: AcquisitionSourceConfiguration & { importOnly?: boolean; localOnly?: boolean; sitemapOnly?: boolean; authorizedOnly?: boolean }; discoveryWatermark?: string | null; lastCompleteReconciliationAt?: string | null; scheduleEnabled?: boolean; incrementalIntervalMinutes?: number; reconciliationIntervalHours?: number; nextIncrementalAt?: string | null; nextReconciliationAt?: string | null; createdAt: string }
+export type AcquisitionAdapterKey = "shichengzufang" | "rentinsingapore" | "hozuko";
+export interface AcquisitionSource { id: string; name: string; adapterKey: AcquisitionAdapterKey; enabled: boolean; allowedDomain: "www.shichengzufang.com" | "rentinsingapore.com.sg" | "www.hozuko.com"; configuration: AcquisitionSourceConfiguration & { localOnly?: boolean; sitemapOnly?: boolean }; discoveryWatermark?: string | null; lastCompleteReconciliationAt?: string | null; scheduleEnabled?: boolean; incrementalIntervalMinutes?: number; reconciliationIntervalHours?: number; nextIncrementalAt?: string | null; nextReconciliationAt?: string | null; createdAt: string }
 export interface SourceScheduleInput { enabled: boolean; incrementalIntervalMinutes: number; reconciliationIntervalHours: number }
 export interface SourceSnapshot { adapterKey: AcquisitionAdapterKey; adapterVersion: string; parserVersion: string; allowedDomain: AcquisitionSource["allowedDomain"]; startUrl: string; executorMode: ExecutorMode }
 export interface JobParameters { itemLimit: number | null; pageLimit: number | null; requestIntervalMs: number; mode: JobMode; publishedFrom?: string | null; publishedTo?: string | null; overlapHours: number; strictPublicationWindow: boolean; stabilityPasses: number }
@@ -109,12 +109,6 @@ export async function listAcquisitionSources(): Promise<AcquisitionSource[]> { r
 export async function updateAcquisitionSourceSchedule(sourceId: string, input: SourceScheduleInput): Promise<AcquisitionSource> { return request(`/sources/${encodeURIComponent(sourceId)}/schedule`, { method: "PUT", body: JSON.stringify({ enabled: input.enabled, incremental_interval_minutes: input.incrementalIntervalMinutes, reconciliation_interval_hours: input.reconciliationIntervalHours }) }); }
 export async function createAcquisitionJob(input: CreateJobInput): Promise<AcquisitionJob> {
   return request("/jobs", { method: "POST", body: JSON.stringify({ source_id: input.sourceId, snapshot: { adapter_key: input.snapshot.adapterKey, adapter_version: input.snapshot.adapterVersion, parser_version: input.snapshot.parserVersion, allowed_domain: input.snapshot.allowedDomain, start_url: input.snapshot.startUrl, executor_mode: input.snapshot.executorMode }, parameters: { item_limit: input.parameters.itemLimit, page_limit: input.parameters.pageLimit, request_interval_ms: input.parameters.requestIntervalMs, mode: input.parameters.mode, published_from: input.parameters.mode === "incremental" ? input.parameters.publishedFrom : null, published_to: input.parameters.mode === "incremental" ? input.parameters.publishedTo : null, overlap_hours: input.parameters.overlapHours, strict_publication_window: input.parameters.strictPublicationWindow, stability_passes: input.parameters.stabilityPasses } }) });
-}
-export async function import99coAuthorized(filename: string, content: string, authorizationReference: string): Promise<AcquisitionJob> {
-  return request("/imports/99co-authorized", {
-    method: "POST",
-    body: JSON.stringify({ filename, content, authorization_reference: authorizationReference, acknowledge_authorized: true }),
-  });
 }
 export async function getAcquisitionJob(jobId: string): Promise<AcquisitionJob> { return request(`/jobs/${encodeURIComponent(jobId)}`); }
 export async function listAcquisitionJobs(limit = 50): Promise<AcquisitionJob[]> { return request(`/jobs?limit=${limit}`); }

@@ -5,11 +5,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 
 from api.acquisition.adapters import network_adapter_for
 from api.acquisition.domain import AcquisitionError
-from api.acquisition.feed_import import Authorized99coImportService
 from api.acquisition.repository import AcquisitionRepository, ReviewConflictError
 from api.acquisition.schemas import (
     ApproveCommand,
-    Authorized99coImport,
     BulkApproveCommand,
     BulkPublishCommand,
     BulkRejectCommand,
@@ -92,11 +90,6 @@ def update_source_schedule(
     repository: Repo,
 ) -> dict[str, Any]:
     adapter_key = repository.source_adapter_key(str(source_id))
-    if adapter_key == "99co_authorized":
-        raise HTTPException(
-            status_code=409,
-            detail={"code": "ACQUISITION.IMPORT_ONLY_SOURCE"},
-        )
     if adapter_key == "hozuko":
         raise HTTPException(
             status_code=409,
@@ -165,41 +158,6 @@ def create_job(
     except LookupError as exc:
         raise HTTPException(
             status_code=404, detail={"code": "ACQUISITION.SOURCE_NOT_FOUND"}
-        ) from exc
-
-
-@router.post("/imports/99co-authorized", status_code=status.HTTP_201_CREATED)
-def import_99co_authorized(
-    command: Authorized99coImport,
-    principal: Acquirer,
-    repository: Repo,
-) -> dict[str, Any]:
-    if settings.APP_ENV.strip().lower() not in {"local", "development", "test"}:
-        raise HTTPException(
-            status_code=403,
-            detail={"code": "ACQUISITION.LOCAL_IMPORT_DISABLED"},
-        )
-    try:
-        return Authorized99coImportService(
-            repository,
-            SupabaseObjectStorage(
-                settings.ACQUISITION_STORAGE_URL,
-                settings.ACQUISITION_STORAGE_SERVICE_KEY,
-            ),
-            bucket=settings.ACQUISITION_STAGING_BUCKET,
-        ).import_file(
-            command.content.encode("utf-8"),
-            filename=command.filename,
-            requested_by=principal.subject,
-            authorization_reference=command.authorization_reference,
-        )
-    except ValueError as exc:
-        raise HTTPException(
-            status_code=422,
-            detail={
-                "code": "ACQUISITION.AUTHORIZED_IMPORT_INVALID",
-                "message": str(exc),
-            },
         ) from exc
 
 
