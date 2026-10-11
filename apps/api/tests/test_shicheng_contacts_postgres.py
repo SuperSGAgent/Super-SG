@@ -24,9 +24,57 @@ from api.acquisition.repository import AcquisitionRepository
 @pytest.fixture(scope="module")
 def engine():
     url = make_url(os.environ["TEST_DATABASE_URL"])
-    assert url.host == "127.0.0.1" and url.port == 55322
-    assert url.database.startswith("acceptance_contacts_tests_")
+    validate_test_database(url, os.environ)
     yield from migrated_engine.__wrapped__()
+
+
+def validate_test_database(url, environ):
+    # CI's PostgreSQL service is disposable; local runs retain the stricter
+    # acceptance port/name guard. Both paths still use a unique migrated schema.
+    local = url.port == 55322 and url.database.startswith("acceptance_contacts_tests_")
+    github_service = (
+        environ.get("GITHUB_ACTIONS") == "true"
+        and environ.get("CI") == "true"
+        and url.port == 5432
+        and url.database == "postgres"
+        and url.username == "postgres"
+    )
+    assert url.host == "127.0.0.1" and (local or github_service)
+
+
+@pytest.mark.parametrize(
+    "url,environ,allowed",
+    [
+        (
+            "postgresql://fixture@127.0.0.1:55322/acceptance_contacts_tests_unit",
+            {},
+            True,
+        ),
+        (
+            "postgresql://postgres@127.0.0.1:5432/postgres",
+            {"CI": "true", "GITHUB_ACTIONS": "true"},
+            True,
+        ),
+        ("postgresql://postgres@127.0.0.1:5432/postgres", {}, False),
+        (
+            "postgresql://postgres@127.0.0.1:54322/postgres",
+            {"CI": "true", "GITHUB_ACTIONS": "true"},
+            False,
+        ),
+        ("postgresql://fixture@127.0.0.1:55322/postgres", {}, False),
+        (
+            "postgresql://postgres@business.example:5432/postgres",
+            {"CI": "true", "GITHUB_ACTIONS": "true"},
+            False,
+        ),
+    ],
+)
+def test_database_guard(url, environ, allowed):
+    if allowed:
+        validate_test_database(make_url(url), environ)
+    else:
+        with pytest.raises(AssertionError):
+            validate_test_database(make_url(url), environ)
 
 
 def test_contacts_versioned_idempotent_restricted_and_never_in_public_projection(

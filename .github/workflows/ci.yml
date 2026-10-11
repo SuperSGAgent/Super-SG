@@ -47,6 +47,50 @@ jobs:
           python-version: "3.13"
       - working-directory: apps/api
         run: uv sync --locked
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Start disposable Supabase Storage for integration tests
+        env:
+          OPENAI_API_KEY: ""
+        run: |
+          mkdir -p "$RUNNER_TEMP/super-sg-ci/supabase"
+          cp supabase/config.toml "$RUNNER_TEMP/super-sg-ci/supabase/config.toml"
+          touch "$RUNNER_TEMP/super-sg-ci/supabase/seed.sql"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          path = Path(os.environ["RUNNER_TEMP"]) / "super-sg-ci/supabase/config.toml"
+          config = path.read_text().replace('project_id = "super-sg-agent"', 'project_id = "super-sg-ci"')
+          config = config.replace('[storage.vector]\nenabled = true', '[storage.vector]\nenabled = false')
+          path.write_text(config)
+          PY
+          npx supabase start --workdir "$RUNNER_TEMP/super-sg-ci" -x realtime,studio,mailpit,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta > "$RUNNER_TEMP/super-sg-ci-start.log" 2>&1
+          python3 - <<'PY'
+          import json
+          import os
+          import subprocess
+          keys = json.loads(subprocess.check_output([
+              "node_modules/.bin/supabase", "status", "--workdir",
+              os.environ["RUNNER_TEMP"] + "/super-sg-ci", "-o", "json",
+          ], text=True))
+          mapping = {
+              "TEST_STORAGE_URL": "API_URL",
+              "TEST_STORAGE_SERVICE_KEY": "SERVICE_ROLE_KEY",
+              "TEST_STORAGE_ANON_KEY": "ANON_KEY",
+              "TEST_STORAGE_JWT_SECRET": "JWT_SECRET",
+          }
+          with open(os.environ["GITHUB_ENV"], "a") as output:
+              for name, source in mapping.items():
+                  value = keys[source]
+                  if not value or "\n" in value:
+                      raise ValueError("Missing or invalid ephemeral storage configuration")
+                  if source != "API_URL":
+                      print(f"::add-mask::{value}")
+                  output.write(f"{name}={value}\n")
+          PY
       - working-directory: apps/api
         env:
           APP_ENV: test
@@ -55,6 +99,12 @@ jobs:
           FRONTEND_ORIGIN: http://localhost:3000
           OPENAI_API_KEY: ""
         run: uv run ruff check . && uv run pytest
+      - name: Stop disposable Supabase
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/super-sg-ci/supabase/config.toml" ]; then
+            npx supabase stop --workdir "$RUNNER_TEMP/super-sg-ci" --no-backup
+          fi
 
   frontend:
     runs-on: ubuntu-latest
