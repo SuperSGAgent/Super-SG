@@ -11,7 +11,7 @@ import { PageHeader } from "@/components/page-header";
 import { VoiceInputButton } from "@/components/voice-input-button";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { getCurrentRecommendation, getRentalChatReply, saveSearchSession, searchSessionFromRecommendation } from "@/lib/search-api";
+import { isHistoricalSearchSession, getCurrentRecommendation, getRentalChatReply, saveSearchSession, searchSessionFromRecommendation } from "@/lib/search-api";
 import type { SearchSession } from "@/lib/search-api";
 import type { RentalConstraint } from "@/lib/listing-types";
 import { clearTaskCache, loadTaskCache, saveTaskCache } from "@/lib/task-cache";
@@ -40,6 +40,7 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
   const [task, setTask] = useState<UserTask<RentalTaskState> | null>(null);
   const [hydrated, setHydrated] = useState(false);
   const [saveWarning, setSaveWarning] = useState<string | null>(null);
+  const historical = isHistoricalSearchSession(searchSession);
   const initialSent = useRef(false);
   const taskRef = useRef<UserTask<RentalTaskState> | null>(null);
 
@@ -208,6 +209,8 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
             </div>)}
             {sending && <div className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />正在为你筛选房源…</div>}
             {searchSession && <div className="space-y-3" aria-label="聊天推荐房源">
+              {historical && <div role="status" className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"><p>历史推荐 · 请重新匹配。以下结果未按当前规则验证，不能视为当前确认匹配。</p><Button type="button" variant="outline" size="sm" disabled={sending} onClick={() => sendMessage(undefined, "请按当前需求重新匹配并推荐房源")}>按当前需求重新匹配</Button></div>}
+              {!historical && searchSession.recommendation && <p className="text-sm">确认匹配 {searchSession.recommendation.confirmed_matches.length} · 待确认 {searchSession.recommendation.needs_confirmation.length}</p>}
               {searchSession.recommendation?.high_impact_disclosures.map((item) => <div key={item} className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800"><AlertTriangle className="mt-0.5 size-4 shrink-0" /><span>{item}</span></div>)}
               {searchSession.recommendation?.relaxation_proposals.length ? <div className="space-y-2 rounded-lg border p-3"><p className="text-sm font-medium">可选择的放宽建议（不会自动应用）</p>{searchSession.recommendation.relaxation_proposals.map((proposal) => <Button key={proposal.proposal_id} type="button" variant="outline" size="sm" onClick={() => sendMessage(undefined, proposal.acceptance_message)} disabled={sending}>{proposal.label}</Button>)}</div> : null}
               {searchSession.searchWasBroadened && <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800"><AlertTriangle className="mt-0.5 size-4 shrink-0" /><span>这些是扩大搜索范围后的候选，不代表已满足目标地点或通勤要求。</span></div>}
@@ -219,13 +222,15 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
                 })
                 .slice(0, 3)
                 .map((listing) => {
-                  const confirmed = searchSession.recommendation?.confirmed_matches.some((item) => item.listing.listing_id === listing.id);
+                  const confirmed = !historical && searchSession.recommendation?.confirmed_matches.some((item) => item.listing.listing_id === listing.id);
                   return <Card key={listing.id} className="overflow-hidden border-primary/20">
                   {listing.media?.length ? <div className="grid grid-cols-2 gap-1 bg-muted">
                     {listing.media.slice(0, 2).map((media, index) => <ProtectedMedia key={`${media.mediaId}-${index}`} id={media.mediaId} type={media.type} alt={`${listing.title} 房源图片 ${index + 1}`} className="aspect-video h-full w-full object-cover" />)}
                   </div> : <div className="flex aspect-[2/1] items-center justify-center gap-2 bg-muted text-sm text-muted-foreground"><ImageIcon className="size-5" />暂无可验证图片</div>}
                   <CardContent className="space-y-2 p-4">
-                    <div className="flex items-start justify-between gap-3"><div><p className="font-semibold">{listing.title}</p><p className="text-sm text-muted-foreground">{listing.area}</p><p className={cn("mt-1 text-xs font-medium", confirmed ? "text-emerald-700" : "text-amber-700")}>{confirmed ? "确认匹配" : "待确认 · 部分硬条件缺少证据"}</p></div><p className="shrink-0 font-semibold">S${listing.price.toLocaleString()}/月</p></div>
+                    <div className="flex items-start justify-between gap-3"><div><p className="font-semibold">{listing.title}</p><p className="text-sm text-muted-foreground">{listing.area}</p><p className={cn("mt-1 text-xs font-medium", confirmed ? "text-emerald-700" : "text-amber-700")}>{historical ? "历史推荐 · 请重新匹配" : confirmed ? "确认匹配" : "待确认 · 部分硬条件缺少证据"}</p></div><p className="shrink-0 font-semibold">S${listing.price.toLocaleString()}/月</p></div>
+                    {!historical && listing.screening?.decisions.filter((decision) => ["UNKNOWN", "UNSUPPORTED", "SOFT_MISS"].includes(decision.status)).map((decision) => <p key={decision.criterionId} className="text-xs text-amber-800">{decision.explanation}</p>)}
+                    {!historical && searchSession.normalizedListings.find((item) => item.listing_id === listing.id)?.match_reasons.filter((reason) => reason.code === "SOFT_LOCATION_MATCHED").map((reason) => <p key={reason.code} className="text-xs text-muted-foreground">{reason.explanation}</p>)}
                     {listing.media?.some((media) => media.scope === "development") && <p className="text-xs text-amber-700">含项目/建筑参考图，不代表该出租单元室内实拍。</p>}
                     <div className="flex flex-wrap gap-2">
                       {listing.sourceUrl && <a className={cn(buttonVariants({ variant: "outline", size: "sm" }))} href={listing.sourceUrl} target="_blank" rel="noreferrer">核对房源来源<ExternalLink className="size-3" /></a>}

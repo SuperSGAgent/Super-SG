@@ -8,14 +8,13 @@ from api.domain.search import SEARCH_RULE_SET_VERSION, ListingSearchRequest
 def search_request_for_preferences(state: PreferenceState) -> ListingSearchRequest:
     criteria: list[ScreeningCriterion] = []
     locations: list[str] = []
+    soft_locations: list[str] = []
     rental_mode: str | None = None
     require_media = False
 
     for item in state.values:
         kind = (
-            CriterionKind.HARD
-            if item.strength.value == "hard"
-            else CriterionKind.SOFT
+            CriterionKind.HARD if item.strength.value == "hard" else CriterionKind.SOFT
         )
         if item.field == PreferenceField.BUDGET_MAX_MONTHLY_SGD:
             criteria.append(
@@ -36,21 +35,26 @@ def search_request_for_preferences(state: PreferenceState) -> ListingSearchReque
                 )
             )
         elif item.field == PreferenceField.FURNISHING:
-            furnishing = str(item.value).strip().lower().replace(" ", "_")
-            aliases = {
-                "partial": "partially_furnished",
-                "partially": "partially_furnished",
-            }
-            canonical = aliases.get(furnishing, furnishing)
-            if canonical in {"furnished", "partially_furnished", "unfurnished"}:
-                criteria.append(
-                    ScreeningCriterion(
-                        criterion_id="preference:furnishing",
-                        kind=kind,
-                        type=CriterionType.ACCEPTED_FURNISHED_STATUSES,
-                        target=(canonical,),
-                    )
+            criteria.append(
+                ScreeningCriterion(
+                    criterion_id="preference:furnishing",
+                    kind=kind,
+                    type="furnishing_requirement",
+                    target=item.value,
                 )
+            )
+        elif item.field in {
+            PreferenceField.TRANSIT_MRT,
+            PreferenceField.COMMUTE_MAX_MINUTES,
+        }:
+            criteria.append(
+                ScreeningCriterion(
+                    criterion_id=f"preference:{item.field.value}",
+                    kind=kind,
+                    type=item.field.value,
+                    target=item.value,
+                )
+            )
         elif item.field == PreferenceField.HOUSEHOLD_OCCUPANTS:
             criteria.append(
                 ScreeningCriterion(
@@ -88,7 +92,9 @@ def search_request_for_preferences(state: PreferenceState) -> ListingSearchReque
             PreferenceField.DESTINATION_SCHOOL,
             PreferenceField.DESTINATION_WORKPLACE,
         }:
-            locations.append(str(item.value))
+            (locations if kind == CriterionKind.HARD else soft_locations).append(
+                str(item.value)
+            )
         elif item.field == PreferenceField.RENTAL_MODE:
             value = str(item.value)
             if value in {"shared", "whole_unit"}:
@@ -99,6 +105,7 @@ def search_request_for_preferences(state: PreferenceState) -> ListingSearchReque
     return ListingSearchRequest(
         criteria=tuple(criteria),
         locations=tuple(dict.fromkeys(locations)),
+        soft_locations=tuple(dict.fromkeys(soft_locations)),
         rental_mode=rental_mode,
         require_media=require_media,
         limit=50,

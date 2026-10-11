@@ -9,6 +9,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from api.domain.furnishing import furnishing_literal, normalize_furnishing
+
 
 class PreferenceModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -39,6 +41,29 @@ class PreferenceField(StrEnum):
 class PreferenceStrength(StrEnum):
     HARD = "hard"
     SOFT = "soft"
+
+
+def requirement_clause(message: str, evidence: str) -> str:
+    return next(
+        (
+            part.strip()
+            for part in re.split(r"[，,。；;!?！？\n]", message)
+            if _normalized(evidence) in _normalized(part)
+        ),
+        evidence,
+    )
+
+
+def explicit_strength(clause: str) -> tuple[PreferenceStrength | None, bool]:
+    soft = bool(
+        re.search(
+            r"最好|优先|尽量|\b(?:prefer|preferably|ideally)\b", clause, re.IGNORECASE
+        )
+    )
+    hard = bool(re.search(r"必须|只能|\b(?:must|only)\b", clause, re.IGNORECASE))
+    return (
+        PreferenceStrength.SOFT if soft else PreferenceStrength.HARD if hard else None
+    ), soft and hard
 
 
 class RentalProfile(StrEnum):
@@ -334,8 +359,48 @@ def apply_preference_patch(
                 if operation.source_message_id != client_message_id
                 else "ungrounded_evidence",
             )
+        if operation.op == "set" and operation.field in {
+            PreferenceField.LOCATION_AREA,
+            PreferenceField.DESTINATION_SCHOOL,
+            PreferenceField.DESTINATION_WORKPLACE,
+            PreferenceField.FURNISHING,
+            PreferenceField.TRANSIT_MRT,
+            PreferenceField.COMMUTE_MAX_MINUTES,
+        }:
+            clause = requirement_clause(user_message, operation.evidence_text)
+            strength, conflict = explicit_strength(clause)
+            if conflict or (strength is not None and operation.strength != strength):
+                raise PreferencePatchError(
+                    "explicit requirement strength disagrees",
+                    path=f"patch.operations.{index}.strength",
+                    reason="explicit_strength_mismatch",
+                )
+            if operation.field == PreferenceField.FURNISHING:
+                action, literal = furnishing_literal(clause)
+                if action in {"remove", "clarify"} or (
+                    action == "set"
+                    and normalize_furnishing(str(operation.value))
+                    != normalize_furnishing(literal)
+                ):
+                    raise PreferencePatchError(
+                        "furnishing evidence disagrees",
+                        path=f"patch.operations.{index}.value",
+                        reason="furnishing_evidence_mismatch",
+                    )
         pending.pop(operation.field, None)
         if operation.op == "remove":
+            if (
+                operation.field == PreferenceField.FURNISHING
+                and furnishing_literal(
+                    requirement_clause(user_message, operation.evidence_text)
+                )[0]
+                != "remove"
+            ):
+                raise PreferencePatchError(
+                    "furnishing cancellation is ambiguous",
+                    path=f"patch.operations.{index}.evidence_text",
+                    reason="ambiguous_furnishing_cancellation",
+                )
             if not _REMOVAL_MARKERS.search(operation.evidence_text):
                 raise PreferencePatchError(
                     "remove requires explicit cancellation evidence",

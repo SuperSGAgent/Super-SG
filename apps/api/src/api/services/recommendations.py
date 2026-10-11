@@ -154,7 +154,9 @@ class RecommendationService:
         )
         if row is None:
             raise RentalPreferenceNotFoundError
-        return RecommendationExperience.model_validate(restore_recommendation_media(self.session, row.response_payload))
+        return RecommendationExperience.model_validate(
+            restore_recommendation_media(self.session, row.response_payload)
+        )
 
     def _routes(
         self, *, user_id: str, task_id: UUID, revision: int
@@ -201,6 +203,13 @@ class RecommendationService:
     @staticmethod
     def _disclosures(search_result, candidates) -> tuple[str, ...]:
         items: list[str] = []
+        if any(
+            item.status == "ambiguous"
+            for item in search_result.soft_location_resolutions
+        ):
+            items.append(
+                "地点软偏好仍有歧义，未据此排除房源或认定地点匹配，请明确期望区域。"
+            )
         if search_result.location_resolution.status == "ambiguous":
             items.append(
                 search_result.location_resolution.explanation

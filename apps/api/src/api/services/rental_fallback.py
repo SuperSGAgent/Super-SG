@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from api.domain.furnishing import furnishing_literal
 from api.domain.preferences import (
     PreferenceClarification,
     PreferenceField,
@@ -11,8 +12,14 @@ from api.domain.preferences import (
     PreferenceState,
     PreferenceStrength,
     RentalProfile,
+    explicit_strength,
+    requirement_clause,
 )
-from api.services.search import AREA_CATALOG, resolve_search_locations
+from api.services.search import (
+    AMBIGUOUS_LOCATION_TERMS,
+    AREA_CATALOG,
+    resolve_search_locations,
+)
 
 
 @dataclass(frozen=True)
@@ -124,14 +131,7 @@ def _count(value: str) -> int | None:
 
 
 def _clause(message: str, evidence: str) -> str:
-    return next(
-        (
-            part.strip()
-            for part in re.split(r"[，,。；;!?！？\n]", message)
-            if evidence in part
-        ),
-        evidence,
-    )
+    return requirement_clause(message, evidence)
 
 
 def _uncertain_clause(message: str, evidence: str) -> bool:
@@ -150,18 +150,6 @@ def evidence_only_preference_fallback(
     school_matches = list(_SCHOOL.finditer(message))
     schools = {item.group(0).upper() for item in school_matches}
     school = school_matches[0] if len(schools) == 1 else None
-    if school is not None and not _uncertain_clause(message, school.group()):
-        evidence = school.group(0)
-        operations.append(
-            _set(
-                PreferenceField.DESTINATION_SCHOOL,
-                evidence.upper(),
-                PreferenceStrength.HARD,
-                client_message_id,
-                evidence,
-            )
-        )
-
     clarifications: list[PreferenceClarification] = []
 
     def ambiguous(field: PreferenceField, evidence: str) -> None:
@@ -186,8 +174,77 @@ def evidence_only_preference_fallback(
     ) -> None:
         operations.append(_set(field, value, strength, client_message_id, evidence))
 
-    if school is not None and _uncertain_clause(message, school.group()):
-        ambiguous(PreferenceField.DESTINATION_SCHOOL, _clause(message, school.group()))
+    def location(field: PreferenceField, value: str, evidence: str) -> None:
+        clause = _clause(message, evidence)
+        strength, conflict = explicit_strength(clause)
+        if conflict or _uncertain_clause(message, evidence):
+            ambiguous(field, clause)
+        else:
+            accept(
+                field,
+                value,
+                clause if strength else evidence,
+                strength or PreferenceStrength.HARD,
+            )
+
+    # Retain explicit transit requirements even when structured extraction fails.
+    # These are requirements only, never verified distance or route facts.
+    for field, marker in (
+        (PreferenceField.TRANSIT_MRT, r"\bMRT\b|地铁"),
+        (PreferenceField.COMMUTE_MAX_MINUTES, r"通勤|\bcommut\w*\b"),
+    ):
+        clauses = [
+            part.strip()
+            for part in re.split(r"[，,。；;!?！？\n]", message)
+            if re.search(marker, part, re.IGNORECASE)
+        ]
+        if not clauses:
+            continue
+        clause = clauses[0]
+        strength, conflict = explicit_strength(clause)
+        cancelled = re.search(
+            r"取消.{0,12}(?:要求|限制)|不再要求|不需要.{0,12}(?:要求|限制)|(?:remove|cancel).{0,30}(?:requirement|limit)",
+            clause,
+            re.IGNORECASE,
+        )
+        if len(clauses) != 1 or conflict or len(clause) > 240:
+            ambiguous(field, clause)
+        elif cancelled:
+            operations.append(
+                PreferenceOperation(
+                    op="remove",
+                    field=field,
+                    source_message_id=client_message_id,
+                    evidence_text=clause,
+                )
+            )
+        elif _uncertain_clause(message, clause):
+            ambiguous(field, clause)
+        elif field == PreferenceField.TRANSIT_MRT:
+            if re.search(r"靠近|附近|近|\bnear\b|\bclose\b", clause, re.IGNORECASE):
+                accept(field, clause, clause, strength or PreferenceStrength.HARD)
+            else:
+                ambiguous(field, clause)
+        else:
+            limit = re.search(
+                r"(?:最多|不超过|不能超过|至多|上限|within|at most|max(?:imum)?)\s*([0-9]{1,3})\s*(?:分钟|minutes?|mins?)",
+                clause,
+                re.IGNORECASE,
+            )
+            if limit and 1 <= int(limit.group(1)) <= 240:
+                accept(
+                    field,
+                    int(limit.group(1)),
+                    clause,
+                    strength or PreferenceStrength.HARD,
+                )
+            else:
+                ambiguous(field, clause)
+
+    if school is not None:
+        location(
+            PreferenceField.DESTINATION_SCHOOL, school.group().upper(), school.group()
+        )
     elif len(schools) > 1:
         ambiguous(PreferenceField.DESTINATION_SCHOOL, message)
 
@@ -213,7 +270,51 @@ def evidence_only_preference_fallback(
         if len(areas) != 1 or _uncertain_clause(message, evidence):
             ambiguous(PreferenceField.LOCATION_AREA, message)
         else:
-            accept(PreferenceField.LOCATION_AREA, evidence, evidence)
+            location(PreferenceField.LOCATION_AREA, evidence, evidence)
+    elif not school_matches:
+        # Preserve an explicit ambiguous region as such; never resolve its centre.
+        for region in sorted(AMBIGUOUS_LOCATION_TERMS, key=len, reverse=True):
+            pattern = (
+                re.escape(region)
+                if not region.isascii()
+                else rf"\b{re.escape(region)}\b"
+            )
+            if match := re.search(pattern, message, re.IGNORECASE):
+                location(PreferenceField.LOCATION_AREA, match.group(), match.group())
+                break
+
+    furniture_clauses = [
+        part.strip()
+        for part in re.split(r"[，,。；;!?！？\n]", message)
+        if re.search(r"家具|furnish", part, re.IGNORECASE)
+    ]
+    if furniture_clauses:
+        clause = furniture_clauses[0]
+        action, literal = furnishing_literal(clause)
+        strength, conflict = explicit_strength(clause)
+        if (
+            len(furniture_clauses) != 1
+            or conflict
+            or len(clause) > 500
+            or action == "clarify"
+        ):
+            ambiguous(PreferenceField.FURNISHING, message)
+        elif action == "remove":
+            operations.append(
+                PreferenceOperation(
+                    op="remove",
+                    field=PreferenceField.FURNISHING,
+                    source_message_id=client_message_id,
+                    evidence_text=clause,
+                )
+            )
+        elif action == "set":
+            accept(
+                PreferenceField.FURNISHING,
+                literal,
+                clause,
+                strength or PreferenceStrength.HARD,
+            )
 
     budgets = list(_BUDGET.finditer(message))
     if budgets:
