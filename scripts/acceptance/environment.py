@@ -199,6 +199,10 @@ def start_apps():
             {},
         ),
     }
+    if (ROOT / "acquisition-enabled.json").exists():
+        from acquisition import worker_command
+
+        commands["acquisition"] = worker_command(env)
     # Do not inherit business settings or provider secrets from the invoking shell.
     base = {
         key: os.environ[key]
@@ -240,11 +244,16 @@ def start_apps():
         print(f"Started {name} (PID {process.pid})")
 
 
-def stop_apps():
+def stop_apps(names: tuple[str, ...] | None = None):
     import time
 
     guard()
-    saved = json.loads((ROOT / "pids.json").read_text())
+    all_saved = json.loads((ROOT / "pids.json").read_text())
+    saved = {
+        name: record
+        for name, record in all_saved.items()
+        if names is None or name in names
+    }
     for name, record in saved.items():
         if not running(record["pid"]):
             continue
@@ -261,8 +270,13 @@ def stop_apps():
                 "Acceptance processes still stopping; retry after inspecting PIDs"
             )
         time.sleep(0.1)
-    save(ROOT / "pids.json", {})
-    print("Acceptance app processes stopped; database and objects retained.")
+    save(
+        ROOT / "pids.json",
+        {name: record for name, record in all_saved.items() if name not in saved},
+    )
+    print(
+        f"Stopped acceptance processes: {', '.join(saved)}; data and objects retained."
+    )
 
 
 def renew_roles():

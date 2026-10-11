@@ -19,7 +19,7 @@
 - 初始应用源码快照 `008554aecb21`，独立源码、环境变量文件和构建目录；后续视觉修复仅同步下文列明的服务、DTO、路由及房东界面文件。
 - 原 `.env`、`.env.local`、`supabase/config.toml` 哈希和 DB/Auth/Storage 容器身份、启动时间保持不变。
 - 只读复制现有模型配置到验收后端；真实 AI 对话使用原模型账户额度。未复制业务房源或用户数据。
-- 不启动采集、清理、工作流 worker；历史 migration 内置采集源也已在测试库禁用。
+- 初始环境不启动采集、清理、工作流 worker；后续已按用户授权启用下文列明的手动采集，清理和工作流处理仍关闭。
 
 ## 测试账户与权限
 
@@ -46,8 +46,8 @@
 这个入口由仅验收前台配置的 `NEXT_PUBLIC_ACCEPTANCE_ADMIN_URL` 开启，默认未配置时不显示。
 这不是账号角色授权改造，`reviewer` 的密码登录仍不自动授予管理权限。
 
-后台 `No acquisition sources are configured` 表示测试库没有启用采集源，并非入口缺失。
-本次修复没有启动 worker、启用采集源或定时任务，也没有采集、审核或写入任何房源。
+入口修复当时的 `No acquisition sources are configured` 表示测试库没有启用采集源，并非入口缺失。
+入口修复本身没有启动 worker；后续手动采集启用状态及操作见下一节。
 
 Git 基线 `codex/baseline-acceptance-admin-entry-20261011` → `e7e5ff8`，
 分支 `codex/fix-acceptance-admin-entry`；范围及验收记录见
@@ -70,7 +70,59 @@ apps/api/.venv/bin/python scripts/acceptance/admin_entry_update.py rollback
 git revert <本轮导航修复提交SHA>
 ```
 
-当前配置不涉及业务网页、业务数据库或业务桶。实际采集的写入目标仍需用户明确选择。
+当前配置不涉及业务网页、业务数据库或业务桶。
+
+### 手动采集已启用 — 2026-10-11
+
+用户随后明确选择 3101 隔离环境。现启用 RentInSingapore 和 Hozuko，专用 worker
+只连接测试 PostgreSQL 55322、Storage 55321；两个私有桶仍为 `acquisition-staging`
+和 `listing-media`。没有给 3100 增加管理令牌，也没有改原 3000/8000 环境。
+
+所有定时开关保持关闭。这个验收 worker 还在执行层禁用定时入队，不处理工作流或访客清理。
+99.co 已按 SPEC-033 退役，离线 fixture 非真实来源，均保持停用。原有来源参数保持：
+
+| 来源 | 默认条数 | 默认页数 | 间隔 |
+| --- | --- | --- | --- |
+| RentInSingapore | 20 | 2 | 3000 ms |
+| Hozuko | 最多 20 | 固定 1 个 sitemap | 3000 ms |
+
+操作步骤：
+
+1. 刷新 http://127.0.0.1:3101/admin/acquisition，进入 **Sources**，确认两个来源显示 **Source active**。
+2. 首次可展开 **Crawl safety and source details**，把 Item safety limit 设为 5；保持间隔 3000 ms。
+   RIS 可把 Page safety limit 设为 1，并检查 Publication window 的起止时间；Hozuko 页数固定为 1。
+3. 保持 **Continuous collection → Enabled** 不勾选。点击所选来源的 **Collect publication window**。
+4. 页面转到 **Jobs**，查看 queued/running/completed 或明确失败原因；活动任务每两秒刷新。
+   原来已有的一条 completed 记录是离线媒体样本，不是新抓取结果；不要重复执行这个旧样本。
+5. 完成后点击 **View results** 或进入 **Review** 审核。批准后进入 draft，发布是独立操作；
+   所有操作只写入验收库和测试桶，不同步原业务库。
+
+本轮没有代用户创建任何采集任务，也未验证真实来源当前的网络返回。
+验证了按钮可用、Jobs 列表、私有桶、worker 心跳、手动模式、回退/重启和权限/隔离配置。
+Jobs 曾因离线样本缺少 executor 字段报错，已改为显示 `Executor not recorded`，样本数据未改。
+
+Git 基线 `codex/baseline-acceptance-acquisition-20261011` → `df5b9f4`，
+分支 `codex/enable-acceptance-acquisition`；记录见 SPEC-014 `acceptance-enable-review.md`。
+检查结果：54 项后端采集测试、20 项验收工具测试、126 项前端测试、Ruff、ESLint、独立 Next 构建通过。
+
+重启已有验收服务（已启用标记存在时会一并启动采集 worker）：
+
+```sh
+apps/api/.venv/bin/python scripts/acceptance/environment.py start
+```
+
+仅停用本轮采集并恢复来源开关和相关运行文件，保留采集任务/证据/房源，再撤销 Git 提交：
+
+```sh
+apps/api/.venv/bin/python scripts/acceptance/acquisition.py disable
+git revert <本轮手动采集启用提交SHA>
+```
+
+代码仍在时，可执行 `apps/api/.venv/bin/python scripts/acceptance/acquisition.py enable` 重新启用。
+这个初始化启用命令会拒绝已有 runnable 任务或未知配置变动；普通重启使用 `environment.py start`。
+修改其他验收后端配置或回退旧修复前，先停用本轮采集，避免覆盖或混用配置。
+运行目录中的 `acquisition-before.json`、`acquisition-worker-before.py` 和
+`acquisition-enabled.json` 提供配置/源码追溯；凭据不提交 Git。
 
 ## 样本与操作步骤
 

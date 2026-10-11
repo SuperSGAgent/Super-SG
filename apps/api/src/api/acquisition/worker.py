@@ -14,11 +14,11 @@ from api.services.user_auth import purge_expired_guest_tasks
 from api.workflows.worker import run_once as run_workflow_once
 
 
-def run_once() -> bool:
+def run_once(*, enqueue_scheduled: bool = True) -> bool:
     with SessionFactory.begin() as session:
         repository = AcquisitionRepository(session)
         enqueue_due = getattr(repository, "enqueue_due_scheduled_jobs", None)
-        if enqueue_due is not None:
+        if enqueue_scheduled and enqueue_due is not None:
             enqueue_due()
         job = repository.claim_job(
             worker_id=settings.ACQUISITION_WORKER_ID,

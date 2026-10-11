@@ -1,10 +1,24 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import vm from "node:vm";
+import ts from "typescript";
 
 const source = readFileSync(new URL("./acquisition-api.ts", import.meta.url), "utf8");
 const jobs = readFileSync(new URL("../components/admin/acquisition/acquisition-jobs.tsx", import.meta.url), "utf8");
 const sources = readFileSync(new URL("../components/admin/acquisition/acquisition-sources.tsx", import.meta.url), "utf8");
+
+test("legacy offline job snapshots render without inventing an executor", () => {
+  const testModule = { exports: {} };
+  const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
+  vm.runInNewContext(code, { exports: testModule.exports, process: { env: {} } });
+  const label = testModule.exports.acquisitionExecutorLabel;
+  const legacyJob = { sourceSnapshot: {}, parameters: {} };
+  assert.equal(label(legacyJob.sourceSnapshot.executorMode), "Executor not recorded");
+  for (const value of [null, 42, {}, "unknown"]) assert.equal(label(value), "Executor not recorded");
+  assert.equal(label("http"), "HTTP");
+  assert.equal(label("browser"), "BROWSER");
+});
 
 test("acquisition requests are authenticated and isolated under the admin API", () => {
   assert.match(source, /Authorization: `Bearer \$\{API_TOKEN\}`/);

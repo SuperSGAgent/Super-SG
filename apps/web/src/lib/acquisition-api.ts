@@ -2,6 +2,9 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8
 const API_TOKEN = process.env.NEXT_PUBLIC_API_TOKEN;
 
 export type ExecutorMode = "http" | "browser";
+export function acquisitionExecutorLabel(mode: unknown): string {
+  return mode === "http" ? "HTTP" : mode === "browser" ? "BROWSER" : "Executor not recorded";
+}
 export type JobStatus = "queued" | "running" | "paused" | "retryable" | "completed" | "failed" | "cancelled";
 export type ReviewStatus = "pending_review" | "approved" | "rejected" | "import_failed";
 export type ReviewResultStatus = ReviewStatus | "conflict" | "failed";
