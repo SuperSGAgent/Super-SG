@@ -104,8 +104,10 @@ in-flight/uncommitted uploads, and is never deletion authorization. Acquisition 
    images, reviewer staging/drafts, history reload, logout, unavailable/retry and mobile layout.
 5. Do not delete source files or candidate orphans as part of cutover.
 
-For this local-only delivery, `git revert <SPEC-035 implementation commit>` reverses code while retaining
-history; locate the commit in the SPEC review record. The pre-item-2 tag is
+For this local-only delivery, `git revert <SPEC-035 evidence-only commit>` followed by
+`git revert de0eb9f` reverses this delivery while retaining history. The evidence-only commit is named
+`docs(spec-035): record local acceptance and rollback`; revert it first because both commits update the
+review/state documents. The implementation SHA is `de0eb9f895df6549a40c8d3553d7df5b36342fba`. The pre-item-2 tag is
 `codex/baseline-media-access-20261011` at `829723cd0490fb7cb9a19ee655d649f419ea0d63`.
 Use a new inspection/recovery branch from that tag to examine the previous state; do not reset the shared
 checkout destructively. No business DB rollback is needed for this delivery because none was changed.

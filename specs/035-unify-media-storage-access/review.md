@@ -116,7 +116,7 @@ No other scope exception is intended.
 See [media-storage-access.md](../../docs/runbooks/media-storage-access.md) for read-only configuration checks,
 reviewed manifest commands, separate runtime authorization, cutover ordering, test reproduction and limits.
 
-For this local-only implementation, use `git revert <implementation SHA recorded in final evidence>` to
+For this local-only implementation, use `git revert <evidence-only commit>` followed by `git revert de0eb9f` to
 undo the implementation while retaining audit history. Inspect/recover the pre-item-2 version on a new
 branch from `codex/baseline-media-access-20261011`; do not use destructive reset or force push. Existing
 business DB/storage need no rollback because they were not changed. After any future runtime cutover,
@@ -130,4 +130,7 @@ storage-pointer changes, and public access is not the default fallback.
 - Final API lint/format, web lint/build/tests and git diff --check passed.
 - Cleanup verified: zero remaining SPEC-035 disposable databases or Storage buckets. Browser test tab,
   viewport override and local fixture server were closed/reset.
-- Implementation commit SHA and an evidence-only follow-up are recorded immediately after committing.
+- Implementation commit: `de0eb9f895df6549a40c8d3553d7df5b36342fba` (`feat(spec-035): unify private media storage and authorized access`).
+- The following `docs(spec-035): record local acceptance and rollback` commit changes only this review,
+  state evidence and the runbook. Revert that evidence commit first, then `de0eb9f`, to avoid overlapping
+  documentation conflicts. Planning/approval commits and the item-1 baseline remain available.
