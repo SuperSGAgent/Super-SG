@@ -65,15 +65,16 @@ def runtime():
     return environment, env
 
 
-def check_files(root, backup, manifest, desired, candidate_root):
-    if set(manifest["files"]) != set(targets()):
+def check_files(root, backup, manifest, desired, candidate_root, source_targets=None):
+    mapping = targets() if source_targets is None else source_targets
+    if set(manifest["files"]) != set(mapping):
         raise SystemExit("Unexpected source allowlist")
     allowed = (
         ("before", "after")
         if manifest["state"] == "transition"
         else (manifest["state"],)
     )
-    for target, source in targets().items():
+    for target, source in mapping.items():
         hashes = manifest["files"][target]
         if not (root / target).resolve().is_relative_to(root.resolve()):
             raise SystemExit("Target escaped the acceptance root")
@@ -90,18 +91,29 @@ def check_files(root, backup, manifest, desired, candidate_root):
             )
 
 
-def update(action):
+def update(
+    action,
+    *,
+    source_targets=None,
+    baseline=BASELINE,
+    backup_name="spec036-before",
+    label="SPEC-036",
+    services=("api", "web", "admin"),
+):
     environment, _ = runtime()
     root = environment.ROOT
-    backup = root / "spec036-before"
+    mapping = targets() if source_targets is None else source_targets
+    backup = root / backup_name
+    if backup.parent != root:
+        raise SystemExit("Backup must be inside the retained acceptance root")
     journal = backup / "manifest.json"
     if not journal.exists():
         if action != "apply":
             raise SystemExit("No SPEC-036 baseline journal")
         baseline_files = {}
-        for target, source in targets().items():
+        for target, source in mapping.items():
             result = subprocess.run(
-                ["git", "show", f"{BASELINE}:{source}"],
+                ["git", "show", f"{baseline}:{source}"],
                 cwd=SOURCE_REPO,
                 capture_output=True,
                 check=False,
@@ -128,7 +140,7 @@ def update(action):
         environment.save(
             journal,
             {
-                "baseline": BASELINE,
+                "baseline": baseline,
                 "state": "before",
                 "environment_hash": digest(root / "backend-env.json"),
                 "business_before": environment.business_snapshot(),
@@ -145,17 +157,17 @@ def update(action):
     desired = "after" if action == "apply" else "before"
     if desired == "after" and manifest["state"] == "before":
         # A checked rollback permits a new candidate without replacing the baseline.
-        for target, source in targets().items():
+        for target, source in mapping.items():
             manifest["files"][target]["after"] = digest(SOURCE_REPO / source)
-    check_files(root, backup, manifest, desired, SOURCE_REPO)
+    check_files(root, backup, manifest, desired, SOURCE_REPO, mapping)
     if manifest["state"] == desired:
         environment.start_apps()
         print("Requested source state already present")
         return
-    environment.stop_apps(("api", "web", "admin"))
+    environment.stop_apps(services)
     manifest["state"] = "transition"
     environment.save(journal, manifest)
-    for target, source in targets().items():
+    for target, source in mapping.items():
         destination = root / target
         if desired == "before" and manifest["files"][target]["before"] is None:
             destination.unlink(missing_ok=True)
@@ -168,13 +180,16 @@ def update(action):
         {
             "at": datetime.now(UTC).isoformat(),
             "action": action,
-            "hashes": {target: digest(root / target) for target in targets()},
+            "source_sha": subprocess.check_output(
+                ["git", "rev-parse", "HEAD"], cwd=SOURCE_REPO, text=True
+            ).strip(),
+            "hashes": {target: digest(root / target) for target in mapping},
         }
     )
     environment.save(journal, manifest)
     environment.start_apps()
     print(
-        f"SPEC-036 {action} complete; data, buckets, configuration and worker retained"
+        f"{label} {action} complete; data, buckets, configuration and worker retained"
     )
 
 
@@ -272,7 +287,7 @@ def seed():
     print("Six new synthetic fixtures retained; no existing records changed")
 
 
-def test_postgres():
+def test_postgres(extra_test_files=()):
     _, env = runtime()
     from sqlalchemy import create_engine, text
     from sqlalchemy.engine import make_url
@@ -311,6 +326,10 @@ def test_postgres():
                 str(
                     SOURCE_REPO
                     / "apps/api/tests/test_rental_chat_malformed_fallback.py"
+                ),
+                *(
+                    str(SOURCE_REPO / "apps/api/tests" / name)
+                    for name in extra_test_files
                 ),
             ],
             cwd="/tmp",

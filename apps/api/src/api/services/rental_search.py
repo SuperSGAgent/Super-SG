@@ -46,6 +46,7 @@ def search_request_for_preferences(state: PreferenceState) -> ListingSearchReque
         elif item.field in {
             PreferenceField.TRANSIT_MRT,
             PreferenceField.COMMUTE_MAX_MINUTES,
+            PreferenceField.LEASE_TERM,
         }:
             criteria.append(
                 ScreeningCriterion(

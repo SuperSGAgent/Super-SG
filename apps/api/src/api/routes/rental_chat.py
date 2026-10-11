@@ -12,9 +12,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from api.config import settings
 from api.domain.preferences import (
-    PreferencePatchError,
     PreferenceState,
-    apply_preference_patch,
 )
 from api.domain.recommendations import RecommendationExperience
 from api.domain.search import ListingSearchResult
@@ -44,6 +42,7 @@ from api.services.rental_extraction import (
     RentalPatchModelOutput,
     preference_model_context,
     record_extraction_failure,
+    recover_model_preferences,
 )
 from api.services.rental_fallback import evidence_only_preference_fallback
 from api.services.rental_preferences import (
@@ -385,31 +384,11 @@ def _authoritative_rental_chat(
                 {"path": "$", "reason": "invalid_response"},
             )
         if model_error_code is None:
-            try:
-                apply_preference_patch(
-                    prepared.state,
-                    output.patch,
-                    client_message_id=request.client_message_id,
-                    user_message=request.message,
-                    proposed_profile=output.profile,
-                )
-            except ValueError as exc:
-                model_issues = (
-                    (exc.issue,)
-                    if isinstance(exc, PreferencePatchError)
-                    else ({"path": "patch", "reason": "invalid_value"},)
-                )
-                fallback = evidence_only_preference_fallback(
-                    message=request.message,
-                    client_message_id=request.client_message_id,
-                    state=prepared.state,
-                )
-                output = RentalPatchModelOutput(
-                    reply=fallback.reply,
-                    profile=fallback.profile,
-                    patch=fallback.patch,
-                    ready=fallback.ready,
-                )
+            output, model_issues = recover_model_preferences(
+                output, state=prepared.state, message=request.message,
+                client_message_id=request.client_message_id,
+            )
+            if model_issues:
                 generation_fallback_used = True
                 model_error_code = "PREFERENCE.PATCH_REJECTED"
         if model_error_code is not None:

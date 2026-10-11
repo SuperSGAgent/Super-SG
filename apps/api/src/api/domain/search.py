@@ -16,7 +16,7 @@ class SearchModel(BaseModel):
 
 
 SEARCH_RULE_SET_VERSION = "m05-search-v1"
-SEARCH_SCORE_VERSION = "m05-score-v2"
+SEARCH_SCORE_VERSION = "m05-score-v3"
 
 
 class GeoCircle(SearchModel):

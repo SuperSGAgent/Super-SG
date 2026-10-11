@@ -443,6 +443,9 @@ def project_constraints(state: PreferenceState) -> list[dict[str, Any]]:
         elif item.field == PreferenceField.COMMUTE_MAX_MINUTES:
             numeric = item.value
             value = f"最多 {item.value:g} 分钟"
+            if item.strength == PreferenceStrength.SOFT:
+                label = "通勤偏好"
+                value = f"期望约 {item.value:g} 分钟（可商量）"
         elif item.field == PreferenceField.MOVE_IN_DATE_RANGE:
             window = DateRange.model_validate(item.value)
             value = _date_range_label(window)

@@ -62,8 +62,8 @@ export type SearchSession = {
 // Presentation guard only: never re-screen or rewrite a historical snapshot.
 export function isHistoricalSearchSession(session: SearchSession | null): boolean {
   if (!session) return false;
-  if (session.recommendation) return session.recommendation.binding.score_version !== "m05-score-v2";
-  return session.normalizedListings.some((listing) => listing.score_version !== "m05-score-v2");
+  if (session.recommendation) return session.recommendation.binding.score_version !== "m05-score-v3";
+  return session.normalizedListings.some((listing) => listing.score_version !== "m05-score-v3");
 }
 
 function criterionFor(constraint: RentalConstraint, index: number): BackendCriterion | null {
@@ -87,6 +87,7 @@ function criterionFor(constraint: RentalConstraint, index: number): BackendCrite
   }
   if (constraint.kind === "moveIn" && /^\d{4}-\d{2}-\d{2}$/.test(constraint.value)) return { criterion_id: `constraint-${index}`, kind, type: "latest_acceptable_availability_date", target: constraint.value };
   if (constraint.kind === "furnishing") return { criterion_id: `constraint-${index}`, kind, type: "furnishing_requirement", target: constraint.value };
+  if (constraint.kind === "lease") return { criterion_id: `constraint-${index}`, kind, type: "lease.term", target: constraint.value };
   if (constraint.kind === "mrt" || constraint.kind === "commute") return { criterion_id: `constraint-${index}`, kind, type: constraint.kind === "mrt" ? "transit.mrt" : "commute.max_minutes", target: constraint.numericValue ?? constraint.value };
   return null;
 }

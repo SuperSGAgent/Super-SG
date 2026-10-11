@@ -10,6 +10,14 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from api.domain.furnishing import furnishing_literal, normalize_furnishing
+from api.domain.rental_language import (
+    AMBIGUOUS_DURATION,
+    DURATION,
+    LEASE_DURATION,
+    RANGE_OR_MINIMUM,
+    commute_minutes,
+    lease_literal,
+)
 
 
 class PreferenceModel(BaseModel):
@@ -54,13 +62,27 @@ def requirement_clause(message: str, evidence: str) -> str:
     )
 
 
-def explicit_strength(clause: str) -> tuple[PreferenceStrength | None, bool]:
+def explicit_strength(
+    clause: str, *, approximate: bool = False
+) -> tuple[PreferenceStrength | None, bool]:
     soft = bool(
         re.search(
-            r"最好|优先|尽量|\b(?:prefer|preferably|ideally)\b", clause, re.IGNORECASE
+            r"最好|优先|尽量|希望|倾向|尽可能|\b(?:prefer|preferably|ideally|hope)\b|would like",
+            clause,
+            re.IGNORECASE,
         )
     )
     hard = bool(re.search(r"必须|只能|\b(?:must|only)\b", clause, re.IGNORECASE))
+    if (
+        approximate
+        and not hard
+        and re.search(
+            r"左右|大约|大概|约|\b(?:around|about|approximately)\b",
+            clause,
+            re.IGNORECASE,
+        )
+    ):
+        soft = True
     return (
         PreferenceStrength.SOFT if soft else PreferenceStrength.HARD if hard else None
     ), soft and hard
@@ -320,9 +342,24 @@ _PROFILE_MARKERS = {
 class PreferencePatchError(ValueError):
     """Static diagnostics only; never includes evidence or a proposed value."""
 
-    def __init__(self, message: str, *, path: str, reason: str):
+    def __init__(
+        self,
+        message: str,
+        *,
+        path: str,
+        reason: str,
+        field: PreferenceField | None = None,
+        expected_strength: PreferenceStrength | None = None,
+        actual_strength: PreferenceStrength | None = None,
+    ):
         super().__init__(message)
         self.issue = {"path": path, "reason": reason}
+        if field is not None:
+            self.issue["field"] = field.value
+        if expected_strength is not None:
+            self.issue["expected_strength"] = expected_strength.value
+        if actual_strength is not None:
+            self.issue["actual_strength"] = actual_strength.value
 
 
 def apply_preference_patch(
@@ -366,15 +403,44 @@ def apply_preference_patch(
             PreferenceField.FURNISHING,
             PreferenceField.TRANSIT_MRT,
             PreferenceField.COMMUTE_MAX_MINUTES,
+            PreferenceField.LEASE_TERM,
         }:
             clause = requirement_clause(user_message, operation.evidence_text)
-            strength, conflict = explicit_strength(clause)
+            strength, conflict = explicit_strength(
+                clause,
+                approximate=operation.field == PreferenceField.COMMUTE_MAX_MINUTES,
+            )
             if conflict or (strength is not None and operation.strength != strength):
                 raise PreferencePatchError(
                     "explicit requirement strength disagrees",
                     path=f"patch.operations.{index}.strength",
                     reason="explicit_strength_mismatch",
+                    field=operation.field,
+                    expected_strength=strength if not conflict else None,
+                    actual_strength=operation.strength,
                 )
+            if operation.field in {
+                PreferenceField.COMMUTE_MAX_MINUTES,
+                PreferenceField.LEASE_TERM,
+            }:
+                is_commute = operation.field == PreferenceField.COMMUTE_MAX_MINUTES
+                pattern = DURATION if is_commute else LEASE_DURATION
+                if pattern.search(clause):
+                    literal = (
+                        commute_minutes(clause) if is_commute else lease_literal(clause)
+                    )
+                    ambiguous = AMBIGUOUS_DURATION.search(
+                        clause
+                    ) or RANGE_OR_MINIMUM.search(clause)
+                    if ambiguous or literal is None or operation.value != literal:
+                        raise PreferencePatchError(
+                            "duration evidence disagrees",
+                            path=f"patch.operations.{index}.value",
+                            reason="ambiguous_duration"
+                            if ambiguous or literal is None
+                            else "duration_value_mismatch",
+                            field=operation.field,
+                        )
             if operation.field == PreferenceField.FURNISHING:
                 action, literal = furnishing_literal(clause)
                 if action in {"remove", "clarify"} or (

@@ -53,17 +53,28 @@ test('soft unknowns cannot override backend eligible status or invent a score', 
   assert.equal(projected.listings[0].recommendationScore, 63);
 });
 
-test('old snapshot restore is historical without fetching or modifying payload; v2 is current', () => {
+test('old snapshot restore is historical without fetching or modifying payload; v3 is current', () => {
   const api = load(() => assert.fail('restoring must not trigger matching'));
-  for (const version of ['m05-score-v1', 'm05-score-v2']) {
+  for (const version of ['m05-score-v1', 'm05-score-v2', 'm05-score-v3']) {
     const recommendation = { binding: { score_version: version, task_id: 'task', preference_revision: 1 }, search_result: { listings: [listing()] }, confirmed_matches: [], needs_confirmation: [] };
     const before = JSON.stringify(recommendation);
     const session = api.searchSessionFromRecommendation(recommendation, [], 'general');
-    assert.equal(api.isHistoricalSearchSession(session), version !== 'm05-score-v2');
+    assert.equal(api.isHistoricalSearchSession(session), version !== 'm05-score-v3');
     assert.equal(JSON.stringify(recommendation), before);
   }
   const legacy = api.searchSessionFromBackend({ listings: [{ ...listing(), score_version: 'm05-score-v1' }] }, [], 'general');
   assert.equal(api.isHistoricalSearchSession(legacy), true);
+});
+
+test('lease is sent unchanged on initial and paginated searches', async () => {
+  const requests = [];
+  const api = load(async (_path, options) => {
+    requests.push(JSON.parse(options.body));
+    return Response.json({ listings: [listing()], total: 2, next_cursor: requests.length === 1 ? 'next' : null });
+  });
+  const session = await api.runSearch([constraint('lease', '一年')]);
+  await api.loadMoreSearch(session);
+  for (const request of requests) assert.deepEqual(request.criteria.map((x) => [x.type, x.target, x.kind]), [['lease.term', '一年', 'HARD']]);
 });
 
 test('both UI surfaces gate current badges on version and expose backend explanations', () => {

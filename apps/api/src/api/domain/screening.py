@@ -317,6 +317,7 @@ def evaluate_listing_screening(
             unresolved = {
                 "transit.mrt": "MRT 要求待确认：尚无与该要求绑定的可验证距离或步行证据。",
                 "commute.max_minutes": "通勤要求待确认：尚无与该要求的目的地和出行时刻绑定的验证结果。",
+                "lease.term": "租期要求待确认：已记录你的租期，但当前房源尚无可验证的租约期限依据。",
                 "furnishing": "家具要求待确认：该表达无法可靠对应到全家具、部分家具或无家具。",
             }
             evidence = ScreeningEvidence(

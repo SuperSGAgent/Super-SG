@@ -15,6 +15,7 @@ from api.domain.preferences import (
     explicit_strength,
     requirement_clause,
 )
+from api.domain.rental_language import SHARED_ROOM, commute_minutes, lease_literal
 from api.services.search import (
     AMBIGUOUS_LOCATION_TERMS,
     AREA_CATALOG,
@@ -51,7 +52,7 @@ _BUDGET = re.compile(
     r"(?:SGD|S\$|\$)?\s*([0-9]{3,6})(?![0-9])(?:\s*(?:新币|元|sgd))?(?:\s*(?:左右|上下))?",
     re.IGNORECASE,
 )
-_SHARED = re.compile(r"合租|单间|租房间|shared|room\s+rent", re.IGNORECASE)
+_SHARED = SHARED_ROOM
 _WHOLE_UNIT = re.compile(
     r"整租|整套|whole\s+unit|entire\s+(?:unit|home)", re.IGNORECASE
 )
@@ -176,7 +177,9 @@ def evidence_only_preference_fallback(
 
     def location(field: PreferenceField, value: str, evidence: str) -> None:
         clause = _clause(message, evidence)
-        strength, conflict = explicit_strength(clause)
+        strength, conflict = explicit_strength(
+            clause, approximate=field == PreferenceField.COMMUTE_MAX_MINUTES
+        )
         if conflict or _uncertain_clause(message, evidence):
             ambiguous(field, clause)
         else:
@@ -201,7 +204,9 @@ def evidence_only_preference_fallback(
         if not clauses:
             continue
         clause = clauses[0]
-        strength, conflict = explicit_strength(clause)
+        strength, conflict = explicit_strength(
+            clause, approximate=field == PreferenceField.COMMUTE_MAX_MINUTES
+        )
         cancelled = re.search(
             r"取消.{0,12}(?:要求|限制)|不再要求|不需要.{0,12}(?:要求|限制)|(?:remove|cancel).{0,30}(?:requirement|limit)",
             clause,
@@ -226,20 +231,53 @@ def evidence_only_preference_fallback(
             else:
                 ambiguous(field, clause)
         else:
-            limit = re.search(
-                r"(?:最多|不超过|不能超过|至多|上限|within|at most|max(?:imum)?)\s*([0-9]{1,3})\s*(?:分钟|minutes?|mins?)",
-                clause,
-                re.IGNORECASE,
-            )
-            if limit and 1 <= int(limit.group(1)) <= 240:
+            limit = commute_minutes(clause)
+            if limit is not None:
                 accept(
                     field,
-                    int(limit.group(1)),
+                    limit,
                     clause,
                     strength or PreferenceStrength.HARD,
                 )
             else:
                 ambiguous(field, clause)
+
+    lease_clauses = [
+        part.strip()
+        for part in re.split(r"[，,。；;!?！？\n]", message)
+        if re.search(
+            r"租期|(?:租|lease|rent).*?(?:年|月|year|month)|\b(?:year|month)s?\b.*?\blease\b",
+            part,
+            re.IGNORECASE,
+        )
+    ]
+    for clause in lease_clauses[:1]:
+        strength, conflict = explicit_strength(clause)
+        literal = lease_literal(clause)
+        if len(lease_clauses) > 1 or len(clause) > 240 or conflict:
+            ambiguous(PreferenceField.LEASE_TERM, clause)
+        elif re.search(
+            r"(?:取消|不再要求)租期(?:要求|限制)?|(?:remove|cancel).{0,12}lease.{0,12}(?:requirement|limit)",
+            clause,
+            re.IGNORECASE,
+        ):
+            operations.append(
+                PreferenceOperation(
+                    op="remove",
+                    field=PreferenceField.LEASE_TERM,
+                    source_message_id=client_message_id,
+                    evidence_text=clause,
+                )
+            )
+        elif _uncertain_clause(message, clause) or literal is None:
+            ambiguous(PreferenceField.LEASE_TERM, clause)
+        else:
+            accept(
+                PreferenceField.LEASE_TERM,
+                literal,
+                clause,
+                strength or PreferenceStrength.HARD,
+            )
 
     if school is not None:
         location(
@@ -348,6 +386,21 @@ def evidence_only_preference_fallback(
         (PreferenceField.BEDROOMS_MINIMUM, _BEDROOMS),
     ):
         matches = list(pattern.finditer(message))
+        if (
+            field == PreferenceField.BEDROOMS_MINIMUM
+            and _SHARED.search(message)
+            and not _WHOLE_UNIT.search(message)
+        ):
+            # Renting one bedroom in a shared flat does not set apartment size.
+            matches = [
+                m
+                for m in matches
+                if not re.search(
+                    r"\b(?:rent|looking).{0,12}" + re.escape(m.group()),
+                    _clause(message, m.group()),
+                    re.IGNORECASE,
+                )
+            ]
         if not matches:
             continue
         evidence = matches[0].group()
