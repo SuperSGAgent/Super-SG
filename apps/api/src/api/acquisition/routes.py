@@ -1,7 +1,7 @@
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from api.acquisition.adapters import network_adapter_for
 from api.acquisition.domain import AcquisitionError
@@ -16,6 +16,7 @@ from api.acquisition.schemas import (
     JobControl,
     JobCreate,
     RejectCommand,
+    RevisionContacts,
     SourceCreate,
     SourceScheduleUpdate,
 )
@@ -63,6 +64,23 @@ def authorize_acquisition_read(
 
 
 Reader = Annotated[AuthenticatedPrincipal, Depends(authorize_acquisition_read)]
+
+
+@router.get("/items/{item_id}/contacts", response_model=RevisionContacts)
+def get_revision_contacts(
+    item_id: UUID,
+    revision_id: UUID,
+    response: Response,
+    _principal: Acquirer,
+    repository: Repo,
+) -> RevisionContacts:
+    result = repository.revision_contacts(str(item_id), str(revision_id))
+    if result is None:
+        raise HTTPException(
+            status_code=404, detail={"code": "ACQUISITION.REVISION_NOT_FOUND"}
+        )
+    response.headers["Cache-Control"] = "private, no-store"
+    return RevisionContacts.model_validate(result)
 
 
 @router.get("/sources")

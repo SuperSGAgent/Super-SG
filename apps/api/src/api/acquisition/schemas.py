@@ -1,10 +1,18 @@
 from datetime import date
 from decimal import Decimal
 from typing import Any, Literal
+from uuid import UUID
 
 from pydantic import BaseModel, Field, model_validator
 
-from api.acquisition.domain import JobParameters, SourceSnapshot
+from api.acquisition.domain import ContactData, JobParameters, SourceSnapshot
+
+
+class RevisionContacts(BaseModel):
+    item_id: UUID
+    revision_id: UUID
+    parser_version: str
+    contact: ContactData
 
 
 class SourceCreate(BaseModel):

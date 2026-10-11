@@ -31,7 +31,7 @@ SHICHENG_BEFORE = ROOT / "shicheng-source-before.json"
 SHICHENG_CONFIGURATION = {
     "startUrl": "https://www.shichengzufang.com/",
     "executorMode": "http",
-    "parserVersion": "shichengzufang-html-v5",
+    "parserVersion": "shichengzufang-html-v6",
     "adapterVersion": "1.1.0",
     "requestIntervalMs": 250,
 }

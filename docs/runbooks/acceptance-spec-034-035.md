@@ -375,3 +375,34 @@ git revert <本轮找房修复提交SHA>
 保留上一轮视觉修复。若别的工具改过源码、配置或备份，脚本会拒绝覆盖。Git 回退本身不会更新
 仓库外运行快照。若只演练了运行回退且仍保留本轮代码，可用 `rental_update.py apply` 重新应用。
 本轮已实际演练回退和重新应用；最终保留正常运行的修复版供验收。
+
+## 狮城租房联系方式修复（2026-10-11）
+
+已在保留的隔离环境使用 `shichengzufang-html-v6`，分别采集电话、WhatsApp 和微信；
+仅 `listing:acquire` 管理员可以在采集证据中按需查看。租客端、搜索、公开描述和 AI
+输入不包含这些联系方式。详情见 [SPEC-014 变更记录](../../specs/014-web-listing-acquisition/acceptance-enable-review.md)。
+
+操作：
+
+1. 打开 `http://127.0.0.1:3101/admin/acquisition`，刷新页面。
+2. 在 Sources 中找到 Shichengzufang，设置日期范围，手动点击 Collect publication window。
+   旧任务的快照仍为 v5；升级后应从 Sources 新建任务，不用旧任务的 Repeat exact window。
+3. 完成后 Jobs → View results → Review evidence → 查看联系方式。
+   三类分别保存；网页没有提供的字段显示“未提供”，不会把 WhatsApp 猜作电话。
+4. Review 中保留 `CONTACT ACCEPTANCE - synthetic room`，可直接查看三个合成字段及隐藏按钮；
+   此项仅用于验收，不是真实房源，不需要批准或发布。
+
+旧记录不会自动补全。需要更新时手动新建覆盖相应房源的采集任务；保留历史版本，并生成新的
+联系方式版本。定时采集继续关闭。数据库、桶、账户均保留供验收。
+
+本轮基线 tag `codex/baseline-shicheng-contacts-20261011` 指向 `78555a6`，分支为
+`codex/fix-shicheng-contacts-20261011`。回退前完成或取消未结束的验收采集任务，在仓库根目录执行：
+
+```sh
+apps/api/.venv/bin/python scripts/acceptance/contact_update.py rollback
+git revert <本轮联系方式修复提交SHA>
+```
+
+先恢复运行快照和验收来源的 parserVersion，再撤销代码。回退不会删除新旧采集记录、
+原始证据或联系方式，不使用 `reset --hard`。如其他工具已修改运行文件、来源配置或环境配置，
+工具会拒绝覆盖，需要先检查差异。

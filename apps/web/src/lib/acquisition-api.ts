@@ -89,7 +89,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   if (!API_TOKEN) throw new Error("Administrator API token is not configured.");
   const response = await fetch(`${API_BASE_URL}/api/v1/acquisition${path}`, { ...init, headers: { "Content-Type": "application/json", Authorization: `Bearer ${API_TOKEN}`, ...init?.headers }, cache: "no-store" });
   if (response.status === 401 || response.status === 403) throw new Error("You are not authorized for this acquisition operation.");
-  if (!response.ok) { let detail = ""; try { detail = apiDetail((await response.json() as { detail?: unknown }).detail); } catch { /* response may not be JSON */ } throw new Error(detail || `Acquisition API failed (${response.status}).`); }
+  if (!response.ok) { let detail = ""; try { detail = apiDetail((await response.json() as { detail?: unknown }).detail); } catch { /* response may not be JSON */ } throw new Error(detail === "ADAPTER.VERSION_MISMATCH" ? "解析器已升级，请从采集源新建任务；旧任务快照保留用于追溯。" : detail || `Acquisition API failed (${response.status}).`); }
   if (response.status === 204) return undefined as T;
   return camelize(await response.json()) as T;
 }
@@ -106,7 +106,7 @@ export function sourceJobDefaults(source: AcquisitionSource): CreateJobInput {
   const watermark = source.discoveryWatermark ? new Date(source.discoveryWatermark) : null;
   const publishedFrom = new Date((watermark ?? now).getTime() - 24 * 60 * 60 * 1000).toISOString();
   const publishedTo = now.toISOString();
-  return { sourceId: source.id, snapshot: { adapterKey: source.adapterKey, adapterVersion: configuration.adapterVersion ?? "1.1.0", parserVersion: configuration.parserVersion ?? "shichengzufang-html-v5", allowedDomain: source.allowedDomain, startUrl: configuration.startUrl ?? `https://${source.allowedDomain}/`, executorMode: configuration.executorMode ?? "http" }, parameters: { itemLimit: configuration.itemLimit ?? null, pageLimit: configuration.pageLimit ?? null, requestIntervalMs: configuration.requestIntervalMs ?? 1000, mode: "incremental", publishedFrom, publishedTo, overlapHours: 24, strictPublicationWindow: source.adapterKey !== "hozuko", stabilityPasses: 2 } };
+  return { sourceId: source.id, snapshot: { adapterKey: source.adapterKey, adapterVersion: configuration.adapterVersion ?? "1.1.0", parserVersion: configuration.parserVersion ?? "shichengzufang-html-v6", allowedDomain: source.allowedDomain, startUrl: configuration.startUrl ?? `https://${source.allowedDomain}/`, executorMode: configuration.executorMode ?? "http" }, parameters: { itemLimit: configuration.itemLimit ?? null, pageLimit: configuration.pageLimit ?? null, requestIntervalMs: configuration.requestIntervalMs ?? 1000, mode: "incremental", publishedFrom, publishedTo, overlapHours: 24, strictPublicationWindow: source.adapterKey !== "hozuko", stabilityPasses: 2 } };
 }
 export async function listAcquisitionSources(): Promise<AcquisitionSource[]> { return request("/sources"); }
 export async function updateAcquisitionSourceSchedule(sourceId: string, input: SourceScheduleInput): Promise<AcquisitionSource> { return request(`/sources/${encodeURIComponent(sourceId)}/schedule`, { method: "PUT", body: JSON.stringify({ enabled: input.enabled, incremental_interval_minutes: input.incrementalIntervalMinutes, reconciliation_interval_hours: input.reconciliationIntervalHours }) }); }
@@ -181,3 +181,13 @@ export async function deleteCoreListing(listingId: string, reason: string): Prom
 export async function listListingAdminAudit(limit = 100): Promise<ListingAdminAudit[]> { return request(`/listing-audit?limit=${limit}`); }
 export async function publishListingDraft(listingId: string): Promise<PublishedListing> { return request(`/drafts/${encodeURIComponent(listingId)}/publish`, { method: "POST" }); }
 export async function publishListingDrafts(listingIds: string[]): Promise<BulkPublishResult[]> { return request("/drafts/bulk-publish", { method: "POST", body: JSON.stringify({ listing_ids: listingIds }) }); }
+
+export interface RevisionContacts {
+  itemId: string;
+  revisionId: string;
+  parserVersion: string;
+  contact: { name: string | null; phone: string | null; whatsapp: string | null; wechat: string | null };
+}
+export function getRevisionContacts(itemId: string, revisionId: string): Promise<RevisionContacts> {
+  return request(`/items/${encodeURIComponent(itemId)}/contacts?revision_id=${encodeURIComponent(revisionId)}`);
+}

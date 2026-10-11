@@ -98,3 +98,70 @@ Validation:
 Retained evidence: `shicheng-repair-before.json`, `shicheng-source-before.json`,
 `shicheng-source-verification.json`, `shicheng-source-enabled.png` and
 `logs/shicheng-source-tests.log`, all outside Git in the acceptance directory.
+
+## Shichengzufang contact repair — 2026-10-11
+
+User authorization: retain the landlord's phone, WhatsApp and WeChat when acquiring
+Shichengzufang listings. This repairs SPEC-014 INV-007/012 within the retained
+acceptance environment. It does not change SPEC-030/031's no-contact policy for
+RentInSingapore/Hozuko. No schema, architecture, dependencies or permission grants.
+
+- Clean baseline `78555a6`; tag `codex/baseline-shicheng-contacts-20261011`;
+  branch `codex/fix-shicheng-contacts-20261011`. Root/web AGENTS, SPEC-014/033/035,
+  and installed Next.js client/server guidance were checked.
+- The current page's WhatsApp anchor displays only `WhatsApp`; v5 interpreted this
+  label as both phone and WhatsApp and ignored `tel:`. Current WeChat markup uses
+  `data-contact-method=wechat` rather than the legacy class. The previous global
+  scan could select a related ad. The referenced stored revision actually retained
+  WeChat but had `WhatsApp` in both telephone fields.
+- Parser v6 reads validated `tel:` / `wa.me` / `api.whatsapp.com/send` targets and
+  WeChat clipboard/method markers, scoped to the current details card. Legacy
+  explicit contact markers remain supported; absent phone is not fabricated from
+  WhatsApp. No links are followed or contact actions performed.
+- Contacts stay in immutable `acquisition_contacts`; title/description/address/tags
+  are cleaned before fact extraction, AI context or promotion. No raw contact
+  values are added to job events, material diffs or ordinary review responses.
+- The unchanged shortcut now checks both parser version and restricted contact
+  snapshot. New collection creates a new immutable revision after parser/contact
+  changes (including removal), while identical repeats remain idempotent. Existing
+  rows are not modified or backfilled. Parser-only/contact-only revisions do not
+  create material review changes unless the public content itself changes.
+- A separate typed, revision-pinned GET endpoint requires `listing:acquire` and
+  returns `Cache-Control: private, no-store`. Renter, review-only and data-only
+  roles cannot read it. Review evidence reveals contacts only on request, with
+  hide/error/empty/legacy-version states. Switching selected revisions resets UI
+  state. Old job replay reports that a new task is needed after the parser upgrade.
+- `contact_update.py` journals runtime before-images and the one owned acceptance
+  source configuration; checks credentials, exact DB55322/Storage55321, file/config
+  drift and idle jobs; changes only parserVersion v5→v6; restarts retained services
+  with manual-only worker. Rollback restores runtime/config and retains all data.
+  Unknown changes and active/paused jobs block it; interrupted transitions resume.
+
+Validation:
+
+- 110 backend acquisition/contact regressions; one actual PostgreSQL test exercises
+  four immutable versions, contact-only change/removal, idempotency, revision/item
+  binding, public projection isolation and immutability. Disposable test DB removed.
+- 33 acceptance-tool tests including apply/rollback/retry/interrupted update, drift
+  rejection, job-idle guard and existing source/isolation regressions. Temporary DB
+  removed. 16 frontend API tests pass; targeted ESLint and Ruff pass; new Python
+  files pass formatter; isolated TypeScript/Next.js production build passes.
+  Framework validation and all 42 qualification tests pass.
+- Read-only reparse of stored raw evidence for source 161476 identifies distinct
+  numeric phone/WhatsApp and WeChat; public payload excludes those values. No
+  historical reparse result is saved and no real acquisition task is started.
+- Actual 8100 API returns the synthetic contact fields only with the admin token;
+  anonymous request is rejected. Browser 3101 Review → Review evidence → 查看联系方式
+  displays the three distinct fields, hides and reopens correctly. A synthetic
+  `CONTACT ACCEPTANCE - synthetic room` fixture is retained in staging for review;
+  it is not approved/published. Its completed offline job uses the already-disabled
+  acceptance fixture source, never the live crawl worker.
+- Before/after fixture checks preserve all 4 existing jobs, 228 items, 229 revisions,
+  226 contacts, 229 listings, 377 listing_media rows and 229 observations. All three
+  live-source schedules remain off. Business configuration/container isolation
+  checks pass; no business DB/bucket/config writes, history backfill, push, merge or
+  deployment.
+
+Private runtime evidence stays outside Git: `contact-repair-before/manifest.json`,
+`contact-verification-before.json`, `contact-fixture.json`, `contact-admin-verified.png`,
+`logs/contact-build.log`. Fixture contacts committed with tests are synthetic.

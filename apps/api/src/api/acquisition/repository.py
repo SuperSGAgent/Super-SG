@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 
 from api.acquisition.domain import (
     ClaimedJob,
+    ContactData,
     JobMode,
     JobParameters,
     SourceSnapshot,
@@ -153,7 +154,7 @@ class AcquisitionRepository:
                 adapter_key=row["adapter_key"],
                 adapter_version=configuration.get("adapterVersion", "1.1.0"),
                 parser_version=configuration.get(
-                    "parserVersion", "shichengzufang-html-v5"
+                    "parserVersion", "shichengzufang-html-v6"
                 ),
                 allowed_domain=row["allowed_domain"],
                 start_url=configuration.get(
@@ -834,6 +835,38 @@ class AcquisitionRepository:
         if revision_id is None:
             raise RuntimeError("accepted acquisition item has no latest revision")
         return revision_id
+
+    def contact_snapshot_matches(
+        self, source_id: str, external_id: str, parser_version: str, contact: ContactData
+    ) -> bool:
+        row = self.session.execute(
+            text("""
+            SELECT r.parser_version, c.contact_payload
+            FROM acquisition_items i
+            JOIN acquisition_revisions r ON r.id=i.latest_revision_id
+            LEFT JOIN acquisition_contacts c ON c.revision_id=r.id
+            WHERE i.source_id=CAST(:source AS uuid) AND i.external_id=:external
+            """),
+            {"source": source_id, "external": external_id},
+        ).mappings().one_or_none()
+        return bool(
+            row is not None
+            and row["parser_version"] == parser_version
+            and ContactData.model_validate(row["contact_payload"] or {}) == contact
+        )
+
+    def revision_contacts(self, item_id: str, revision_id: str) -> dict[str, Any] | None:
+        row = self.session.execute(
+            text("""
+            SELECT r.item_id::text, r.id::text AS revision_id, r.parser_version,
+                   COALESCE(c.contact_payload, '{}'::jsonb) AS contact
+            FROM acquisition_revisions r
+            LEFT JOIN acquisition_contacts c ON c.revision_id=r.id
+            WHERE r.item_id=CAST(:item AS uuid) AND r.id=CAST(:revision AS uuid)
+            """),
+            {"item": item_id, "revision": revision_id},
+        ).mappings().one_or_none()
+        return dict(row) if row is not None else None
 
     def known_stored_object(
         self, sha256: str, content_type: str

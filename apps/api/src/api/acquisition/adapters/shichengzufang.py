@@ -9,7 +9,6 @@ from zoneinfo import ZoneInfo
 
 from api.acquisition.domain import (
     AcquisitionError,
-    ContactData,
     DiscoveryPage,
     ImageReference,
     ListingDetail,
@@ -17,6 +16,7 @@ from api.acquisition.domain import (
     SourceSnapshot,
 )
 from api.acquisition.property_type import PropertyTypeResolver
+from api.acquisition.shicheng_contacts import extract_contacts, redact_contacts
 
 
 @dataclass(frozen=True)
@@ -126,7 +126,7 @@ class _Document(HTMLParser):
 class ShichengzufangAdapter:
     key = "shichengzufang"
     adapter_version = "1.1.0"
-    parser_version = "shichengzufang-html-v5"
+    parser_version = "shichengzufang-html-v6"
     allowed_domain = "www.shichengzufang.com"
     _listing_path = re.compile(
         r"/(?:((?:house|room|listing|zufang)/(?:detail/)?)([A-Za-z0-9_-]+)(?:\.html)?|([0-9]+))/?$"
@@ -270,20 +270,16 @@ class ShichengzufangAdapter:
             required=False,
         )
         images = self._images(document, structured, detail_url)
-        phone = self._first(
-            document, {}, ("contact-phone", "phone", "mobile"), (), required=False
-        ) or self._whatsapp_phone(document)
-        name = self._first(
-            document,
-            {},
-            ("contact-name", "agent-name", "landlord-name"),
-            (),
-            required=False,
+        contact = extract_contacts(
+            document.text_by_attr,
+            has_details_card=document.has_marker("node-details-card"),
         )
-        wechat = self._contact_attribute(document, "wechat")
-        category = self._labeled(document, "分类")
-        mrt = self._labeled(document, "地铁")
-        tags = self._listing_tags(document)
+        title = redact_contacts(title, contact)
+        address = redact_contacts(address, contact)
+        description = redact_contacts(description, contact)
+        category = redact_contacts(self._labeled(document, "分类"), contact)
+        mrt = redact_contacts(self._labeled(document, "地铁"), contact)
+        tags = tuple(redact_contacts(tag, contact) for tag in self._listing_tags(document))
         source_published_at = self._timestamp(
             document,
             structured,
@@ -427,7 +423,7 @@ class ShichengzufangAdapter:
                 ("updated-at", "update-time", "modified"),
             ),
             images=images,
-            contact=ContactData(name=name, phone=phone, whatsapp=phone, wechat=wechat),
+            contact=contact,
             evidence={
                 "title": title,
                 "address": address,
@@ -1017,23 +1013,6 @@ class ShichengzufangAdapter:
                     result = value[len(label):].strip()
                     if result:
                         return result
-        return None
-
-    @staticmethod
-    def _whatsapp_phone(document: _Document) -> str | None:
-        for attrs, value in document.links:
-            parsed = urlparse(attrs.get("href", ""))
-            if parsed.hostname == "wa.me":
-                return value.strip() or parsed.path.lstrip("/") or None
-        return None
-
-    @staticmethod
-    def _contact_attribute(document: _Document, marker: str) -> str | None:
-        for attrs, _ in document.text_by_attr:
-            if marker in attrs.get("class", "").lower() and attrs.get(
-                "data-clipboard-text"
-            ):
-                return attrs["data-clipboard-text"].strip() or None
         return None
 
     @staticmethod

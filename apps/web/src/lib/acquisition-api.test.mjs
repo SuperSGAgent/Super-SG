@@ -113,3 +113,26 @@ test("review requests can include read-only first-pass availability warnings", (
   assert.match(source, /includeAvailabilityWarnings/);
   assert.match(source, /include_availability_warnings/);
 });
+
+test("contact reads pin item/revision, authenticate, bypass caches, and surface denial", async () => {
+  const calls = [];
+  let denied = false;
+  const testModule = { exports: {} };
+  const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
+  vm.runInNewContext(code, {
+    exports: testModule.exports,
+    process: { env: { NEXT_PUBLIC_API_BASE_URL: "http://acceptance.test", NEXT_PUBLIC_API_TOKEN: "synthetic-admin" } },
+    fetch: async (url, options) => {
+      calls.push({ url, options });
+      return { status: denied ? 403 : 200, ok: !denied, json: async () => ({ item_id: "item", revision_id: "revision", contact: { phone: "synthetic-phone" } }) };
+    },
+  });
+  const result = await testModule.exports.getRevisionContacts("item", "revision");
+  assert.equal(calls[0].url, "http://acceptance.test/api/v1/acquisition/items/item/contacts?revision_id=revision");
+  assert.equal(calls[0].options.cache, "no-store");
+  assert.equal(calls[0].options.headers.Authorization, "Bearer synthetic-admin");
+  assert.equal(result.revisionId, "revision");
+  assert.equal(result.contact.phone, "synthetic-phone");
+  denied = true;
+  await assert.rejects(() => testModule.exports.getRevisionContacts("item", "revision"), /not authorized/);
+});
