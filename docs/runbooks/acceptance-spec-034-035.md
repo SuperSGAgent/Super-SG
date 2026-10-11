@@ -424,3 +424,8 @@ git revert <本轮联系方式修复提交SHA>
 API 工作目录重跑通过；127 个前端测试通过；CI YAML 解析和 Git 空白检查通过。
 临时测试数据库和临时测试桶已清理，现有业务和保留验收服务未改动。
 实际远端 CI 与合并结果以关联 PR 为准；不通过关闭检查、管理员绕过或强制推送完成合并。
+
+首次远端 CI 已通过 framework/frontend/security；backend 的完整迁移初始化暴露出
+原 PostgreSQL CI 服务没有 Supabase `anon` / `authenticated` 角色。仅在该临时 CI 服务
+初始化两个 NOLOGIN 角色，使既有 REVOKE 迁移真实执行；不删减迁移或权限断言，不改变
+业务数据库角色。修复提交后重跑全部必需检查。
