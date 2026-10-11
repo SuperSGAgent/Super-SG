@@ -1,10 +1,10 @@
 {
   "version": "0.3.0",
   "spec_id": "SPEC-036",
-  "lifecycle": "BUILDING",
-  "gate": null,
+  "lifecycle": "REVIEW",
+  "gate": "READY_FOR_HUMAN_REVIEW",
   "current_blocker": null,
-  "head_sha": "3802d86722ca064c157837757dab24816cc11df5",
+  "head_sha": "b88732e608966b1b6eb4ba78ae253dc5fbf5a5fd",
   "semantic_input_digest": "1be81597cae41616a69bcbbb5fecb578d8b18797358114910ab7fdb4a789a306",
   "contract_freeze": {
     "decision": "APPROVED",
@@ -130,6 +130,75 @@
       "merge": false,
       "deploy": false,
       "historical_backfill": false
+    },
+    "implementation": {
+      "code_commit": "b88732e608966b1b6eb4ba78ae253dc5fbf5a5fd",
+      "branch": "codex/spec036-implementation",
+      "worktree": "/Users/rookie/.codex/worktrees/spec036-implementation/super-sg-agent",
+      "execution": "User-authorized local implementation in one serial managed worktree; no remote provider pipeline or independent review claimed",
+      "tasks_completed": [
+        "BUILD-001",
+        "BUILD-002",
+        "BUILD-003",
+        "QA-001"
+      ],
+      "score_version": "m05-score-v2",
+      "primary_checkout_source_unchanged": true
+    },
+    "local_validation": {
+      "backend_tests": {
+        "passed": 262,
+        "failed": 0
+      },
+      "postgres_tests": {
+        "passed": 12,
+        "failed": 0,
+        "database": "Disposable acceptance_spec036_tests_<uuid> on guarded 127.0.0.1:55322; dropped after tests"
+      },
+      "acceptance_guard_tests": {
+        "passed": 7,
+        "failed": 0
+      },
+      "web_tests": {
+        "passed": 131,
+        "failed": 0
+      },
+      "framework_qualification": {
+        "passed": 42,
+        "failed": 0
+      },
+      "backend_ruff": "PASS src tests",
+      "web_eslint": "PASS",
+      "web_typescript": "PASS standalone and production build",
+      "web_build": "PASS next build --webpack (14 routes)",
+      "contract_digest_unchanged": true,
+      "diff_check": "PASS",
+      "remote_ci": "NOT RUN; no push authorized"
+    },
+    "acceptance": {
+      "web": "http://127.0.0.1:3100/rentals",
+      "admin": "http://127.0.0.1:3101/admin/acquisition",
+      "api": "http://127.0.0.1:8100",
+      "fixtures": "Six new synthetic listings; existing inventory retained; no fixture media or bucket changes",
+      "task_id": "6eeeb45d-1683-4881-84d9-38b5f686af0b",
+      "first_turn": {
+        "extraction": "rules after LLM output_truncated",
+        "confirmed": 0,
+        "pending": 5
+      },
+      "explicit_transit_cancellation": {
+        "extraction": "model",
+        "confirmed": 2,
+        "pending": 3
+      },
+      "historical_ui": "v1 visibly historical on chat and full results; no automatic rematch",
+      "history_replay": "Identical request returned stored recommendation; all existing turn/snapshot/workflow hashes unchanged",
+      "foreign_task_snapshot_media_denied": true,
+      "schedule_enabled_count": 0,
+      "worker_restarted": false,
+      "business_configuration_and_container_fingerprints_unchanged": true,
+      "guarded_rollback_exercised": true,
+      "evidence_directory": "/Users/rookie/Projects/super-sg-acceptance-034-035/spec036-evidence"
     }
   },
   "provider_calls": [],
@@ -163,6 +232,13 @@
       "actor": "repository owner",
       "authority": "Explicit user confirmation in this chat: 确认 SPEC-036，按方案实施这三项修复。",
       "semantic_input_digest": "1be81597cae41616a69bcbbb5fecb578d8b18797358114910ab7fdb4a789a306"
+    },
+    {
+      "id": "d71b173e-dfbc-4834-88f9-0be82dc61103",
+      "at": "2026-10-11T16:13:37.735814+00:00",
+      "type": "LOCAL_IMPLEMENTATION_AND_ACCEPTANCE_COMPLETE",
+      "code_commit": "b88732e608966b1b6eb4ba78ae253dc5fbf5a5fd",
+      "remote_actions": false
     }
   ],
   "merge": null,
