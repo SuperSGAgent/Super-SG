@@ -1,13 +1,7 @@
 from __future__ import annotations
 
-import base64
-import json
-import os
 import uuid
 from typing import Annotated, Literal
-from urllib.error import HTTPError, URLError
-from urllib.request import Request as UrlRequest
-from urllib.request import urlopen
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field
@@ -34,65 +28,10 @@ from api.security.auth import (
     authorize_listing_search,
 )
 from api.services.media import store_upload, validate_upload
+from api.services.media_analysis import analyze_media
 from api.services.owner_listings import assess_owner_draft, publish_owner_listing
 
 router = APIRouter(prefix="/api/v1", tags=["owner-listing"])
-
-
-MEDIA_PROMPT = """你正在核对用户上传的新加坡出租房源媒体。只描述画面中可直接观察到的事实，例如房间类型、家具、采光、装修、设施和明显状况；视频可概括不同镜头。不要猜测地址、价格、面积、楼层或画面外设施，也不要做人脸识别。用简洁中文输出，若无法辨认请明确说明。"""
-
-
-def analyze_media(
-    content: bytes, content_type: str, media_type: str
-) -> tuple[str | None, str]:
-    if len(content) > settings.MEDIA_ANALYSIS_MAX_BYTES:
-        return None, "skipped_too_large"
-    key_name = settings.LLM_API_KEY_ENV.strip()
-    api_key = (
-        (getattr(settings, key_name, "") or os.getenv(key_name)) if key_name else ""
-    )
-    if not api_key or not settings.LLM_API_BASE_URL:
-        return None, "unavailable"
-    data_url = f"data:{content_type};base64,{base64.b64encode(content).decode('ascii')}"
-    visual = (
-        {"type": "image_url", "image_url": {"url": data_url}}
-        if media_type == "image"
-        else {"type": "video_url", "video_url": {"url": data_url, "fps": 0.5}}
-    )
-    payload = {
-        "model": settings.LLM_VISION_MODEL,
-        "messages": [
-            {
-                "role": "user",
-                "content": [visual, {"type": "text", "text": MEDIA_PROMPT}],
-            }
-        ],
-        "temperature": 0.1,
-        "max_tokens": 300,
-    }
-    try:
-        upstream = UrlRequest(
-            f"{settings.LLM_API_BASE_URL.rstrip('/')}/chat/completions",
-            data=json.dumps(payload).encode(),
-            headers={
-                "Authorization": f"Bearer {api_key}",
-                "Content-Type": "application/json",
-            },
-            method="POST",
-        )
-        with urlopen(upstream, timeout=settings.LLM_TIMEOUT_SECONDS) as response:
-            result = json.load(response)["choices"][0]["message"]["content"]
-        return str(result).strip(), "completed"
-    except (
-        HTTPError,
-        URLError,
-        TimeoutError,
-        KeyError,
-        TypeError,
-        ValueError,
-        json.JSONDecodeError,
-    ):
-        return None, "failed"
 
 
 class ChatMessage(BaseModel):
@@ -241,7 +180,7 @@ async def upload_media(
         content = b"".join(parts)
 
         def persist_media() -> MediaUploadResult:
-            analysis, analysis_status = analyze_media(content, content_type, media_type)
+            analysis = analyze_media(content, content_type, media_type)
             with SessionFactory.begin() as session:
                 asset = store_upload(
                     session,
@@ -250,13 +189,14 @@ async def upload_media(
                     content=content,
                     content_type=content_type,
                     filename=x_filename,
-                    analysis=analysis,
+                    analysis=analysis.analysis,
                 )
                 result = MediaUploadResult(
                     id=asset.id,
                     media_type=asset.media_type,
-                    analysis=analysis,
-                    analysis_status=analysis_status,
+                    analysis=analysis.analysis,
+                    analysis_status=analysis.analysis_status,
+                    analysis_error_code=analysis.analysis_error_code,
                 )
             return result
 

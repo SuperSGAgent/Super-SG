@@ -14,7 +14,7 @@ engine = owner_engine
 case = owner_case
 
 from api.config import settings
-from api.domain.media import MediaError, MediaReadRequest
+from api.domain.media import MediaAnalysisResult, MediaError, MediaReadRequest
 from api.main import app
 from api.persistence.models import Listing, ListingMedia
 from api.routes import media as routes
@@ -243,13 +243,28 @@ def test_read_api_requires_auth_no_store_and_no_static_mount(case, monkeypatch):
         app.dependency_overrides.clear()
 
 
-def test_upload_http_bounds_and_success(case, monkeypatch):
+@pytest.mark.parametrize(
+    "analysis",
+    [
+        MediaAnalysisResult(analysis="可见沙发", analysis_status="completed"),
+        MediaAnalysisResult(
+            analysis_status="failed", analysis_error_code="model_unavailable"
+        ),
+        MediaAnalysisResult(
+            analysis_status="unavailable", analysis_error_code="not_configured"
+        ),
+        MediaAnalysisResult(analysis_status="skipped_too_large"),
+    ],
+)
+def test_upload_http_bounds_and_success(case, monkeypatch, analysis):
     # A normal sessionmaker.begin context yields the Session, not a SessionTransaction.
     from sqlalchemy.orm import sessionmaker
 
     monkeypatch.setattr(owner_listing, "SessionFactory", sessionmaker(case.engine))
     monkeypatch.setattr(
-        owner_listing, "analyze_media", lambda *a: (None, "unavailable")
+        owner_listing,
+        "analyze_media",
+        lambda *a: analysis,
     )
     monkeypatch.setattr("api.services.media.storage_client", Storage)
     monkeypatch.setattr(settings, "MEDIA_MAX_BYTES", 32)
@@ -267,6 +282,11 @@ def test_upload_http_bounds_and_success(case, monkeypatch):
             "/api/v1/listing-media", headers=headers, content=b"fixture"
         )
         assert response.status_code == 200 and response.json()["url"] is None
+        assert response.json()["analysis_status"] == analysis.analysis_status
+        assert response.json()["analysis_error_code"] == analysis.analysis_error_code
+        with Session(case.engine) as session:
+            asset = session.get(ListingMedia, response.json()["id"])
+            assert asset is not None and asset.analysis == analysis.analysis
         assert (
             client.post(
                 "/api/v1/listing-media", headers=headers, content=b"x" * 33

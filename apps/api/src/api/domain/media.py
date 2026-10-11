@@ -73,9 +73,25 @@ class MediaReadResult(MediaModel):
     items: list[MediaReadGrant]
 
 
-class MediaUploadResult(MediaModel):
+MediaAnalysisStatus = Literal["completed", "skipped_too_large", "unavailable", "failed"]
+MediaAnalysisErrorCode = Literal[
+    "not_configured",
+    "model_unavailable",
+    "authentication_failed",
+    "rate_limited",
+    "timeout",
+    "provider_unavailable",
+    "invalid_response",
+]
+
+
+class MediaAnalysisResult(MediaModel):
+    analysis: str | None = Field(default=None, max_length=4000)
+    analysis_status: MediaAnalysisStatus
+    analysis_error_code: MediaAnalysisErrorCode | None = None
+
+
+class MediaUploadResult(MediaAnalysisResult):
     id: UUID
     media_type: Literal["image", "video"]
     url: None = None  # Compatibility field; a read grant is requested separately.
-    analysis: str | None = None
-    analysis_status: Literal["completed", "skipped_too_large", "unavailable", "failed"]

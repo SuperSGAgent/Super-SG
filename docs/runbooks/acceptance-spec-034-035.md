@@ -16,7 +16,7 @@
 - 独立 Supabase 项目 `super-sg-acceptance-034-035`，拥有自己的容器、网络、持久卷、Auth 用户和数据库。
 - PostgreSQL 端口 55322；Auth / Storage 端口 55321。该实例内的 `listing-media`（50 MiB）、`acquisition-staging`（20 MiB）均为私有桶，不与业务实例共享对象。
 - 运行目录：`/Users/rookie/Projects/super-sg-acceptance-034-035`，仅当前用户可访问。
-- 应用源码快照 `008554aecb21`，独立源码、环境变量文件和构建目录。没有为验收改写产品行为。
+- 初始应用源码快照 `008554aecb21`，独立源码、环境变量文件和构建目录；后续视觉修复仅同步下文列明的服务、DTO、路由及房东界面文件。
 - 原 `.env`、`.env.local`、`supabase/config.toml` 哈希和 DB/Auth/Storage 容器身份、启动时间保持不变。
 - 只读复制现有模型配置到验收后端；真实 AI 对话使用原模型账户额度。未复制业务房源或用户数据。
 - 不启动采集、清理、工作流 worker；历史 migration 内置采集源也已在测试库禁用。
@@ -79,9 +79,9 @@ apps/api/.venv/bin/python scripts/acceptance/environment.py check-isolation
 浏览器验证了真实登录、登出、账户切换、历史恢复、图片加载、视频解码播放、聊天、文件上传、确认发布、
 Guest 浏览、管理员草稿及 staging 图片预览。
 
-浏览器首次发布出现一次 `Failed to fetch`，保留同一会话重试后成功，数据库只有一条对应发布回执。
-Qwen 文本对话成功；本轮视觉描述没有返回。AI 文案仍可能追问入住日期、租期等可选字段，
-服务端已按 SPEC-034 允许必要字段齐全后发布。本轮不把视觉/聊天质量记为通过，也不扩展修改这些产品行为。
+初次验收的浏览器发布出现一次 `Failed to fetch`，保留同一会话重试后成功，数据库只有一条对应发布回执。
+当时 Qwen 文本对话成功、视觉描述未返回；下述限定修复已解决视觉模型调用与失败提示。
+AI 文案仍可能追问可选字段、要求真实照片；本轮不扩展修改发布规则或声称完成聊天质量评估。
 
 证据保存在运行目录：`verification.json`、`logs/regression.log`、`logs/storage-check.log`、
 `logs/web-build.log`、`ui-publication.png`、`ui-acceptance.png`。凭据、签名 URL 不提交 Git。
@@ -126,3 +126,67 @@ apps/api/.venv/bin/python scripts/acceptance/environment.py renew-roles
 `provision.py`、`environment.py start`、`seed.py`、`verify.py`（均在 `scripts/acceptance/` 下）。
 禁止对保留环境重复初始化或 seed；脚本拒绝覆盖已完成环境。
 数据库迁移明确使用规范链 `20261011_0036`，没有合并历史 Alembic 分支。
+
+## 视觉描述限定修复 — 2026-10-11
+
+用户已明确批准诊断后的限定方案。基线 tag `codex/baseline-vision-analysis-20261011` → `5e34e0f`，
+独立分支 `codex/fix-vision-analysis`。变更及批准记录见 SPEC-035 `review.md`，冻结的原合同未改写。
+
+原因：原配置与验收配置均未显式设置视觉模型，默认 `qwen-vl-max` 在当前接口返回
+`404 model_not_found`。当前账户的 `/models` 列出 `qwen3-vl-plus`，真实图片/视频对照调用均成功。
+现在仅验收目录 `backend-env.json` 显式设置 `LLM_VISION_MODEL=qwen3-vl-plus`；业务 `.env`、
+全局默认值、文本模型、密钥、DB/Auth/Storage 配置保持不变。
+
+代码把视觉调用移入服务层，返回有界 Pydantic 状态及 `analysis_error_code`，拒绝将空值、非字符串、
+畸形/超长响应视为成功；视频 `fps=0.5` 放在 `video_url` 同级。失败日志仅含安全模型名、媒体类型、
+HTTP 状态、白名单上游错误码、内部类别和耗时，不记录密钥、媒体、完整 URL、异常正文或描述。
+页面显示每个文件的分析状态，可展开描述；分析失败仍保留已上传文件，状态随新任务快照保存。
+没有新增分析重试接口、历史描述回填、数据库迁移或自动任务。
+
+### 本轮验证与保留样本
+
+- 后端相关回归 **151 passed**；环境更新/回退工具 **4 passed**。
+- 前端全部现有测试及新增反馈测试 **118 passed**；Ruff、ESLint、TypeScript/Next 生产构建通过。
+- 冻结合同校验通过且摘要不变；开发框架资格检查 **42 passed**。
+- 隔离环境真实 HTTP/Auth/Storage **77 checks passed**，原访问权限矩阵保持通过。
+- 网页真实登录房东 A、上传 PNG 和 4 秒 MP4：均返回非空中文描述，进入后续对话，刷新可恢复。
+  视频完成解码（960px 宽、4 秒）；成功任务名为“视觉验收：图片和视频成功”。
+- 短暂在验收后端用原不可用模型复现真实 404：上传文件保留，页面显示模型不可用，日志含
+  `model_not_found`。随后恢复 `qwen3-vl-plus`；任务名为“视觉验收：模型失败提示（故障已恢复）”。
+  该任务保留当时的失败状态作为证据，不自动重新分析；新任务上传会使用已恢复的模型。
+- 原有 **13 条媒体描述哈希全部不变**，只新增本轮 3 个测试上传；未发布新的房源。
+- 实际执行运行目录的 rollback → apply，恢复过程保留数据/对象；最终仍运行修复版本。
+  业务配置哈希及 DB/Auth/Storage 容器身份、启动时间核验通过。
+- 故障测试的一次后续聊天任务同步出现 `Failed to fetch`；刷新后文件及失败状态仍从任务恢复。
+  不将这次同步失败记为通过，也未扩大修改历史已有的任务同步行为。
+- 后端有两条现有依赖弃用警告（Starlette TestClient、Alembic path_separator）；无失败或跳过。
+
+用既有房东 A 账户进入 Task history，选择上述任务的 Resume；也可点“新任务”上传 `fixtures/`
+中的图片/视频进行新验收。本轮样本明确标注为合成图，因此 AI 可能提醒并非真实房源照片；
+它们用于验证传输、描述返回和状态展示，不用于证明真实房源判断质量。
+
+证据位于验收目录：`vision-verification.json`、`vision-success.png`、`vision-failure.png`、
+`logs/vision-regression.log`、`logs/vision-web-tests.log`、`logs/vision-web-build.log`、
+`logs/vision-permissions.log` 和 `logs/api.log`。凭据及运行备份留在仓库外，不提交 Git。
+
+### 本轮回退（先运行环境，再 Git）
+
+在仓库目录、尚未撤销本轮提交时执行：
+
+```sh
+apps/api/.venv/bin/python scripts/acceptance/vision_update.py rollback
+git revert <本轮视觉修复提交SHA>
+```
+
+第一步使用验收目录 `vision-repair-before/` 中的精确备份，恢复受影响的源码文件和原视觉模型设置，
+重启三个验收应用；不写数据库或 Storage，不删除上传或历史任务。若其他工具已改过这些文件/模型，
+脚本会拒绝覆盖。回退会恢复原先视觉模型不可用的问题；不会为了恢复预览而公开任何桶。
+第二步保留 Git 追溯记录，不使用 reset。单独 `git revert` 不会自动更新仓库外的运行快照。
+
+若只演练了第一步且仍保留本轮代码，可重新应用：
+
+```sh
+apps/api/.venv/bin/python scripts/acceptance/vision_update.py apply
+```
+
+本轮保留环境，未修改业务数据、业务桶或业务配置，未回填历史描述，未推送、合并、部署或开始下一项。

@@ -9,13 +9,13 @@ import { VoiceInputButton } from "@/components/voice-input-button";
 import { ProtectedMedia } from "@/components/protected-media";
 import { withoutMediaUrls } from "@/lib/media-api";
 import { useAuth } from "@/components/auth-provider";
-import { describeOwnerPublication, ownerChat, publishOwnerListing, uploadListingMedia } from "@/lib/owner-api";
-import type { OwnerListingDraft } from "@/lib/owner-api";
+import { describeMediaAnalysis, describeOwnerPublication, ownerChat, publishOwnerListing, uploadListingMedia } from "@/lib/owner-api";
+import type { MediaAnalysis, OwnerListingDraft } from "@/lib/owner-api";
 import { clearTaskCache, loadTaskCache, saveTaskCache } from "@/lib/task-cache";
 import { createUserTask, getUserTask, listUserTasks, updateUserTask, type UserTask } from "@/lib/user-task-api";
 
 type Message = { role: "user" | "assistant"; content: string };
-type Media = { id: string; type: "image" | "video"; name: string; analysis: string | null };
+type Media = MediaAnalysis & { id: string; type: "image" | "video"; name: string };
 type OwnerTaskState = Record<string, unknown> & {
   messages: Message[];
   input: string;
@@ -134,7 +134,7 @@ export function OwnerListingIntake({ initialUserMessage }: { initialUserMessage?
       const added: Media[] = [];
       for (const file of Array.from(files).slice(0, 10)) {
         const uploaded = await uploadListingMedia(file, uploadSessionId);
-        added.push({ id: uploaded.id, type: uploaded.media_type, name: file.name, analysis: uploaded.analysis });
+        added.push({ id: uploaded.id, type: uploaded.media_type, name: file.name, analysis: uploaded.analysis, analysis_status: uploaded.analysis_status, analysis_error_code: uploaded.analysis_error_code });
       }
       setMedia((current) => [...current, ...added]);
       const visualFacts = added.filter((item) => item.analysis).map((item) => `${item.name}：${item.analysis}`).join("\n");
@@ -188,7 +188,12 @@ export function OwnerListingIntake({ initialUserMessage }: { initialUserMessage?
     </CardContent></Card>
     <Card className="h-fit"><CardHeader><CardTitle>图片与视频</CardTitle></CardHeader><CardContent className="space-y-3">
       <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed p-4 text-sm"><ImagePlus className="size-4" />上传图片/视频<input className="hidden" type="file" accept="image/jpeg,image/png,image/webp,image/heic,video/mp4,video/webm,video/quicktime" multiple disabled={busy || Boolean(result)} onChange={(event) => void addMedia(event.target.files)} /></label>
-      <div className="grid grid-cols-2 gap-2">{media.map((item) => <ProtectedMedia key={item.id} id={item.id} type={item.type} alt={item.name} className="aspect-square rounded object-cover" />)}</div>
+      <div className="grid grid-cols-2 gap-2">{media.map((item) => <div key={item.id} className="min-w-0 space-y-2">
+        <ProtectedMedia id={item.id} type={item.type} alt={item.name} className="aspect-square rounded object-cover" />
+        <p className="break-all text-xs text-muted-foreground">{item.name}</p>
+        <p role="status" className={`text-xs ${item.analysis_status && item.analysis_status !== "completed" ? "text-amber-800" : "text-muted-foreground"}`}>{describeMediaAnalysis(item)}</p>
+        {item.analysis && <details className="text-xs"><summary className="cursor-pointer">查看视觉描述</summary><p className="mt-2 whitespace-pre-wrap break-words">{item.analysis}</p></details>}
+      </div>)}</div>
       <Button className="w-full" onClick={() => void publish()} disabled={busy || Boolean(result) || !ready || !draft || !media.some((item) => item.type === "image")}><Upload className="size-4" />确认并写入数据库</Button>
       <p className="text-xs text-muted-foreground">至少需要一张图片。单个文件最大 50MB。</p>
     </CardContent></Card>

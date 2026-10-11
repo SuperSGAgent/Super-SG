@@ -1,5 +1,51 @@
 # SPEC-035 local implementation and verification
 
+## Approved visual-analysis repair — 2026-10-11
+
+The user explicitly approved the diagnosed repair: only the isolated acceptance runtime selects
+`qwen3-vl-plus`; add bounded error feedback/logs and correct video FPS placement. This narrow
+post-acceptance repair supersedes the original plan's “retain current media analysis” restriction
+only for those behaviors. The frozen spec/plan/tasks and their digest remain historical evidence;
+this approval does not authorize the next optimization item or a new release/merge gate.
+
+- Baseline: `5e34e0f`, annotated tag `codex/baseline-vision-analysis-20261011`.
+- Independent branch: `codex/fix-vision-analysis`; initial working tree clean.
+- Read root/web AGENTS.md, SPEC-012/034/035 and ADR-0001; installed Next client-component guide.
+- Service owns visual provider calls and bounded Pydantic results; route retains auth/upload transaction.
+- Add optional `analysis_error_code`; keep existing four analysis statuses and uploaded file on analysis failure.
+- UI retains per-file status in new task snapshots; old tasks stay readable without inventing a result.
+- Logs include safe model/type, HTTP status, allowlisted provider code, local error category and duration;
+  no secrets, full URLs, raw provider bodies, media or exception text.
+- Correct `fps` to the sibling of `video_url` per
+  [official provider documentation](https://www.alibabacloud.com/help/en/model-studio/vision).
+- Acceptance-only configuration and source snapshot backup/rollback; global model default unchanged.
+- No schema changes, historical description backfill, business data/bucket/config changes, workers,
+  push, merge, deployment or next item. Lifecycle stays REVIEW. Validation evidence follows below.
+
+Validation completed on the repair candidate:
+
+| Check | Result |
+| --- | --- |
+| Media analysis/access/PostgreSQL + owner domain/publication regressions | 151 passed, 0 failed/skipped; 2 existing dependency warnings |
+| Acceptance apply/rollback/isolation guard tests | 4 passed |
+| All web regression tests | 118 passed |
+| API/tools Ruff, web ESLint, Next production build / TypeScript | PASS; build uses separate acceptance-only directory |
+| Retained real Auth/API/Storage permission checks | 77 passed |
+| Real browser synthetic PNG / MP4 upload | Both completed with nonempty Chinese descriptions, private previews, video decoded, reload preserved results |
+| Real model_not_found fault injection | File saved, explicit UI warning, safe 404/model_not_found log; qwen3-vl-plus restored afterwards |
+| Runtime rollback and reapply | Both actually executed; sources/config restored without DB/Storage writes |
+| Existing acceptance media descriptions | All 13 unchanged by SHA-256 comparison |
+| Business isolation | Configuration hashes and business container identities/start times unchanged |
+| Contract / framework validation | Frozen digest unchanged; 42 qualification tests passed |
+
+Only three new synthetic uploads and two new owner tasks were retained; no new listing publication.
+The failure test's second task sync briefly returned `Failed to fetch`; after reload the uploaded file
+and failure status remained available. This existing task-sync limitation was not hidden or broadened
+into the vision repair. Model output correctly notes synthetic test content; semantic accuracy and
+chat follow-up policy are not newly certified by this transport/status repair.
+See the [updated runbook](../../docs/runbooks/acceptance-spec-034-035.md) for repeatable steps,
+evidence paths and the required runtime-first, Git-second rollback sequence.
+
 ## Retained isolated acceptance environment — 2026-10-11
 
 User authorized a separate local acceptance stack for SPEC-034/035. Baseline tag

@@ -86,3 +86,32 @@ test("owner chat exposes partial unknown facts and server field issues", async (
   assert.equal(response.listing.monthly_rent_sgd, null);
   assert.equal(response.field_issues[0].field, "monthly_rent_sgd");
 });
+
+for (const [status, code, expected] of [
+  ["completed", null, /视觉分析完成/],
+  ["skipped_too_large", null, /文件已保存.*超过.*未进行分析/],
+  ["unavailable", "not_configured", /文件已保存.*暂不可用/],
+  ["failed", "model_unavailable", /文件已保存.*模型暂不可用/],
+  ["failed", "authentication_failed", /文件已保存.*授权失败/],
+  ["failed", "rate_limited", /文件已保存.*繁忙/],
+  ["failed", "timeout", /文件已保存.*超时/],
+  ["failed", "provider_unavailable", /文件已保存.*连接失败/],
+  ["failed", "invalid_response", /文件已保存.*未返回有效描述/],
+  ["failed", "unknown-secret", /文件已保存.*视觉分析失败/],
+]) {
+  test(`media upload retains ${status}/${code} for honest per-file feedback`, async () => {
+    const body = { id: "media-1", media_type: "image", analysis: status === "completed" ? "可见沙发" : null, analysis_status: status, analysis_error_code: code };
+    const { api } = client(() => Response.json(body));
+    const result = await api.uploadListingMedia({ name: "photo.png", type: "image/png" }, "session-1");
+    assert.deepEqual(result, body);
+    assert.match(api.describeMediaAnalysis(result), expected);
+    assert.doesNotMatch(api.describeMediaAnalysis(result), /unknown-secret|上传失败/);
+  });
+}
+
+test("legacy and empty analysis are not presented as newly completed", () => {
+  const { api } = client(() => Response.json({}));
+  assert.equal(api.describeMediaAnalysis({ analysis: null }), "未记录视觉分析结果");
+  assert.equal(api.describeMediaAnalysis({ analysis: "旧的有效描述" }), "视觉分析完成");
+  assert.doesNotMatch(api.describeMediaAnalysis({ analysis: " ", analysis_status: "completed" }), /分析完成/);
+});

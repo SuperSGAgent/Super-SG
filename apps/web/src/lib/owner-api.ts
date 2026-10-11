@@ -85,10 +85,36 @@ export async function ownerChat(messages: Array<{ role: "user" | "assistant"; co
   return response.json() as Promise<{ reply: string; model: string; ready: boolean; listing: OwnerListingDraft | null; field_issues: OwnerFieldIssue[] }>;
 }
 
+export type MediaAnalysis = {
+  analysis: string | null;
+  // Optional only for restored tasks created before analysis status was retained.
+  analysis_status?: "completed" | "skipped_too_large" | "unavailable" | "failed";
+  analysis_error_code?: "not_configured" | "model_unavailable" | "authentication_failed" | "rate_limited" | "timeout" | "provider_unavailable" | "invalid_response" | null;
+};
+
+export function describeMediaAnalysis(media: MediaAnalysis): string {
+  if ((!media.analysis_status || media.analysis_status === "completed") && media.analysis?.trim()) return "视觉分析完成";
+  if (!media.analysis_status) return "未记录视觉分析结果";
+  if (media.analysis_status === "skipped_too_large") return "文件已保存；文件超过视觉分析大小限制，未进行分析。可继续手动填写房源。";
+  if (media.analysis_status === "unavailable") return "文件已保存；视觉分析暂不可用。可继续手动填写房源。";
+  const reasons = {
+    not_configured: "视觉分析暂不可用",
+    model_unavailable: "视觉模型暂不可用",
+    authentication_failed: "视觉服务授权失败",
+    rate_limited: "视觉服务繁忙",
+    timeout: "视觉分析超时",
+    provider_unavailable: "视觉服务连接失败",
+    invalid_response: "视觉服务未返回有效描述",
+  };
+  const reason = media.analysis_error_code && Object.hasOwn(reasons, media.analysis_error_code)
+    ? reasons[media.analysis_error_code] : "视觉分析失败";
+  return `文件已保存；${reason}。可继续手动填写房源。`;
+}
+
 export async function uploadListingMedia(file: File, uploadSessionId: string) {
   const response = await authorizedUserFetch("/api/v1/listing-media", { method: "POST", headers: { "Content-Type": file.type, "X-Upload-Session-Id": uploadSessionId, "X-Filename": encodeURIComponent(file.name) }, body: file });
   if (!response.ok) throw new Error(`Media upload failed (${response.status}).`);
-  return response.json() as Promise<{ id: string; media_type: "image" | "video"; url: null; analysis: string | null; analysis_status: "completed" | "skipped_too_large" | "unavailable" | "failed" }>;
+  return response.json() as Promise<MediaAnalysis & { id: string; media_type: "image" | "video"; url: null }>;
 }
 
 export async function publishOwnerListing(uploadSessionId: string, mediaIds: string[], listing: OwnerListingDraft) {
