@@ -12,7 +12,7 @@ Current approval and delivery evidence live in state.json and this record.
 - Annotated tag created before edits: `codex/baseline-owner-intake-20261011`.
 - Branch: `feature/SPEC-034-unify-owner-listing-intake` (framework naming requirement).
 - Planning commit: `f0151fc`; approval/freeze commit: `c854582`.
-- Implementation commit: `fix(owner-intake): unify normalized publication and durable replay`; exact SHA will be bound in the subsequent local evidence commit.
+- Implementation commit: `881c260094e9d82a5b7701b0c8d0405282edf0a9` — `fix(owner-intake): unify normalized publication and durable replay`.
 - Frozen digest: `15f4f020aa934a66f4ceecefe37dee0d937114ac1de802a7b905b8301a2062fc`.
 - `main` and baseline tag remain at the original SHA. No push, remote PR, merge or deployment.
 
@@ -122,7 +122,7 @@ requires a separately authorized migration/deployment, outside this local delive
 
 ## Rollback
 
-- Prefer `git revert <implementation-sha>` for the implementation commit bound in state.json.
+- Prefer `git revert 881c260094e9d82a5b7701b0c8d0405282edf0a9` for the implementation commit bound in state.json.
   The later evidence-only commit can remain as history. Do not reset --hard or force-push.
 - No application database rollback is needed now. If revision 0036 is applied later, old code can
   coexist with the additive receipt table. Code revert does not undo database writes and restores

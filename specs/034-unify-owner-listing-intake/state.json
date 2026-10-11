@@ -1,10 +1,10 @@
 {
   "version": "0.3.0",
   "spec_id": "SPEC-034",
-  "lifecycle": "BUILDING",
+  "lifecycle": "REVIEW",
   "gate": null,
   "current_blocker": null,
-  "head_sha": "61944e8e4c4f7a3459bc6e8f4d2c427819f4de5a",
+  "head_sha": "881c260094e9d82a5b7701b0c8d0405282edf0a9",
   "semantic_input_digest": "15f4f020aa934a66f4ceecefe37dee0d937114ac1de802a7b905b8301a2062fc",
   "contract_freeze": {
     "decision": "APPROVED",
@@ -123,6 +123,86 @@
       "merge": false,
       "deploy": false,
       "next_item": false
+    },
+    "local_implementation": {
+      "commit": "881c260094e9d82a5b7701b0c8d0405282edf0a9",
+      "completed_tasks": [
+        "BUILD-001",
+        "BUILD-002",
+        "QA-001"
+      ],
+      "mode": "Direct implementation in the user-authorized current Codex chat; no framework provider dispatch or independent reviewer",
+      "contract_digest_unchanged": true,
+      "allowed_paths_verified": true,
+      "review_record": "specs/034-unify-owner-listing-intake/review.md"
+    },
+    "local_validation": {
+      "implementation_sha": "881c260094e9d82a5b7701b0c8d0405282edf0a9",
+      "backend_lint": "PASS",
+      "owner_python_format": "PASS",
+      "backend_tests": {
+        "passed": 460,
+        "failed": 0,
+        "skipped": 0,
+        "owner_cases": 63
+      },
+      "frontend_lint": {
+        "result": "PASS",
+        "errors": 0,
+        "existing_warnings": 4
+      },
+      "frontend_tests": {
+        "passed": 96,
+        "failed": 0,
+        "owner_cases": 13
+      },
+      "frontend_build": "PASS",
+      "framework_qualification": {
+        "passed": 42,
+        "failed": 0,
+        "providers": "simulated"
+      },
+      "framework_validate": "PASS",
+      "contract_schema_dag_scope": "PASS",
+      "diff_check": "PASS",
+      "postgres": {
+        "version": "17.6",
+        "isolated_database": "spec034_test_558a9a0bf8a2",
+        "isolated_owner_schemas": true,
+        "separate_connection_concurrency": "PASS",
+        "transactional_failure_recovery": "PASS",
+        "explicit_alembic_upgrade": "20261011_0036 PASS",
+        "migration_roundtrip_preserves_core": "PASS",
+        "application_database_modified": false,
+        "preexisting_limitation": "Two Alembic heads; unqualified upgrade head is ambiguous. Exact revision upgrade passed."
+      },
+      "browser": {
+        "result": "PASS",
+        "real_component_and_client": true,
+        "mocked_boundaries": [
+          "authentication",
+          "saved-task API",
+          "network"
+        ],
+        "scenarios": [
+          "created and disabled controls",
+          "archived duplicate",
+          "conflict",
+          "invalid rent",
+          "lost response and browser refresh retry with identical payload"
+        ],
+        "screenshot": "/Users/rookie/.codex/visualizations/2026/10/11/01a12a2d-c5b2-7df0-96ef-60fef8dc9666/spec034-owner-retry.jpg",
+        "live_auth_llm_end_to_end": "NOT RUN"
+      },
+      "independent_review": "NOT RUN",
+      "remote_ci": "NOT RUN"
+    },
+    "local_rollback": {
+      "code": "git revert 881c260094e9d82a5b7701b0c8d0405282edf0a9",
+      "baseline_tag": "codex/baseline-owner-intake-20261011",
+      "application_database_rollback_required_now": false,
+      "later_database_downgrade_target": "20260915_0035",
+      "preserve_receipts_by_default": true
     }
   },
   "provider_calls": [],
@@ -149,8 +229,37 @@
       "actor": "Project owner (current chat user)",
       "authority": "Explicit user message: 确认 SPEC-034，按方案实施第1项。 Local implementation and commits only; no push, merge or deployment.",
       "semantic_input_digest": "15f4f020aa934a66f4ceecefe37dee0d937114ac1de802a7b905b8301a2062fc"
+    },
+    {
+      "id": "66fa35fa-1ea8-4bab-9bcb-0fbb58f6a2a5",
+      "at": "2026-10-11T09:34:09.306Z",
+      "type": "LOCAL_IMPLEMENTATION_VERIFIED",
+      "implementation_sha": "881c260094e9d82a5b7701b0c8d0405282edf0a9",
+      "tasks": [
+        "BUILD-001",
+        "BUILD-002",
+        "QA-001"
+      ],
+      "checks": "Local product, PostgreSQL, browser fixture and deterministic framework checks passed"
+    },
+    {
+      "id": "bf8d4d0d-b097-4c75-8bf5-5be9147184ce",
+      "at": "2026-10-11T09:34:09.307Z",
+      "type": "LIFECYCLE_TRANSITION",
+      "from": "BUILDING",
+      "to": "REVIEW",
+      "reason": "Authorized local delivery complete. No remote CI, independent candidate approval, PR, merge or deployment requested."
     }
   ],
   "merge": null,
-  "cleanup": []
+  "cleanup": [
+    {
+      "at": "2026-10-11T09:34:09.307Z",
+      "scope": "local test fixtures",
+      "test_database": "spec034_test_558a9a0bf8a2",
+      "database_removed": true,
+      "temporary_browser_server_stopped": true,
+      "application_database_untouched": true
+    }
+  ]
 }
