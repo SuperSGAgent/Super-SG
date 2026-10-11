@@ -75,6 +75,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <Link href="/" className="flex items-center gap-3 rounded-md"><span className="grid size-9 place-items-center rounded-xl bg-primary text-sm font-bold text-primary-foreground">S</span><span><span className="block text-sm font-semibold leading-tight">Super Agent</span><span className="block text-xs text-muted-foreground">Rental workspace</span></span></Link>
       <AccountMenu />
     </header>
+    {process.env.NEXT_PUBLIC_ACCEPTANCE_ADMIN_URL && <nav aria-label="验收环境导航" className="border-b bg-primary/5 px-4 py-3 sm:px-6">
+      <div className="mx-auto flex max-w-[1552px] flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground">验收环境 · 管理后台已单独配置</p>
+        <a href={process.env.NEXT_PUBLIC_ACCEPTANCE_ADMIN_URL} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2">
+          <Database className="size-4" aria-hidden="true" />数据采集后台<span className="sr-only">（新标签页）</span>
+        </a>
+      </div>
+    </nav>}
     <div className="mx-auto flex max-w-[1600px]">
       <aside className="sticky top-16 hidden h-[calc(100dvh-4rem)] w-60 shrink-0 border-r bg-sidebar p-4 md:block"><NavLinks /><AdminLink /></aside>
       <main id="main-content" className="min-w-0 flex-1 px-4 py-6 sm:px-6 md:px-8 md:py-8"><div className="mx-auto max-w-6xl">{children}</div></main>

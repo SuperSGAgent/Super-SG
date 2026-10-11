@@ -39,6 +39,39 @@
 在 3100 登录 reviewer 邮箱不会自动开启管理后台。本轮不验证或改造管理员登录/RBAC。
 两个角色令牌有效期 7 天；续期命令见下文。Storage 服务密钥和模型密钥仅存于后端运行文件，未进入网页或 Git。
 
+### 从找房前台进入采集后台（2026-10-11 修复）
+
+刷新 3100 `/rentals`，在顶部“验收环境”栏点击 **数据采集后台**，会在新标签页打开
+3101 `/admin/acquisition`。桌面与窄屏均显示；前台原有账户和聊天不切换、不复制管理员令牌。
+这个入口由仅验收前台配置的 `NEXT_PUBLIC_ACCEPTANCE_ADMIN_URL` 开启，默认未配置时不显示。
+这不是账号角色授权改造，`reviewer` 的密码登录仍不自动授予管理权限。
+
+后台 `No acquisition sources are configured` 表示测试库没有启用采集源，并非入口缺失。
+本次修复没有启动 worker、启用采集源或定时任务，也没有采集、审核或写入任何房源。
+
+Git 基线 `codex/baseline-acceptance-admin-entry-20261011` → `e7e5ff8`，
+分支 `codex/fix-acceptance-admin-entry`；范围及验收记录见
+`specs/007-ui-foundation-application-shell/acceptance-entry-review.md`。
+125 项前端测试、ESLint、独立 Next/TypeScript 构建、Ruff 和业务隔离检查通过。
+实测 390/1280 像素布局、点击打开新标签页、API 权限边界以及回退后重新应用。
+
+仅同步 3100 的 `app-shell.tsx` 和本地环境文件中的公开导航 URL；Next dev 自动重载，
+无须重启 API 或后台。备份和哈希留在验收目录 `admin-entry-before/`，发现他人修改会拒绝覆盖。
+重新应用已记录的版本：
+
+```sh
+apps/api/.venv/bin/python scripts/acceptance/admin_entry_update.py apply
+```
+
+回退时先恢复运行环境，再撤销对应 Git 提交（保留此前找房和视觉修复）：
+
+```sh
+apps/api/.venv/bin/python scripts/acceptance/admin_entry_update.py rollback
+git revert <本轮导航修复提交SHA>
+```
+
+当前配置不涉及业务网页、业务数据库或业务桶。实际采集的写入目标仍需用户明确选择。
+
 ## 样本与操作步骤
 
 初始库有 5 套核心房源：`TEST A - Published image and video`、`TEST B - Published apartment`、
