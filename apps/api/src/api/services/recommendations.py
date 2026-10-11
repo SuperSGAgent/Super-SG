@@ -27,6 +27,7 @@ from api.persistence.models import (
     RentalRecommendationSnapshot,
     UserTask,
 )
+from api.services.media import restore_recommendation_media
 from api.services.rental_preferences import RentalPreferenceNotFoundError
 
 
@@ -153,7 +154,7 @@ class RecommendationService:
         )
         if row is None:
             raise RentalPreferenceNotFoundError
-        return RecommendationExperience.model_validate(row.response_payload)
+        return RecommendationExperience.model_validate(restore_recommendation_media(self.session, row.response_payload))
 
     def _routes(
         self, *, user_id: str, task_id: UUID, revision: int

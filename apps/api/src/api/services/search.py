@@ -12,7 +12,6 @@ from typing import Any
 from sqlalchemy import Select, and_, func, or_, select, text
 from sqlalchemy.orm import Session
 
-from api.config import settings
 from api.domain.normalization import FieldStatus
 from api.domain.screening import (
     SUPPORTED_RULES,
@@ -505,18 +504,11 @@ def _media_for(
         media_type = asset.media_type or (
             "video" if asset.content_type.startswith("video/") else "image"
         )
-        if asset.storage_backend == "local_dev":
-            media_url = f"/media/{asset.storage_path}"
-        else:
-            base_url = settings.ACQUISITION_STORAGE_URL.rstrip("/")
-            media_url = (
-                f"{base_url}/storage/v1/object/public/"
-                f"{asset.storage_bucket}/{asset.storage_path}"
-            )
         media_by_listing.setdefault(asset.listing_id, []).append(
             SearchMedia(
                 media_type=media_type,
-                url=media_url,
+                media_id=asset.id,
+                url=None,
                 media_scope=asset.media_scope,
                 source_url=asset.source_url,
             )

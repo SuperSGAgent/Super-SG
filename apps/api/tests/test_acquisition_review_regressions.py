@@ -393,7 +393,7 @@ def test_acquirer_and_reviewer_have_read_access_but_renter_does_not(
     assert denied.value.status_code == 403
 
 
-def test_review_items_include_short_lived_media_preview_urls(monkeypatch) -> None:
+def test_review_items_return_identity_without_persistable_signed_urls(monkeypatch) -> None:
     item = {
         "id": "item-1",
         "media": [
@@ -421,11 +421,12 @@ def test_review_items_include_short_lived_media_preview_urls(monkeypatch) -> Non
     monkeypatch.setattr(routes, "SupabaseObjectStorage", Storage)
     result = routes.list_items(object(), Repository(), review_status="pending_review")
     assert (
-        result[0]["media"][0]["preview_url"] == "https://storage.example/signed-preview"
+        result[0]["media"][0]["preview_url"] is None
     )
 
 
 def test_signed_media_url_uses_service_key_only_server_side(monkeypatch) -> None:
+    monkeypatch.setattr(SupabaseObjectStorage, "require_private", lambda self, bucket: None)
     captured = {}
 
     class Response:

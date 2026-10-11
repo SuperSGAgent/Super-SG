@@ -15,6 +15,7 @@ from api.domain.user_tasks import (
     UserTaskUpdate,
 )
 from api.persistence.models import AgentRelease, RentalPreferenceTurn, UserTask
+from api.services.media import scrub_media_state
 from api.services.rental_preferences import migrate_legacy_state, project_constraints
 
 
@@ -43,7 +44,7 @@ class UserTaskService:
             task_type=request.task_type,
             status="active",
             title=request.title,
-            state=request.state,
+            state=scrub_media_state(request.state),
             agent_release_id=release.id if release else None,
             agent_release_assigned_at=datetime.now(UTC) if release else None,
             preference_state=(
@@ -94,7 +95,7 @@ class UserTaskService:
             task.title = request.title
         if request.status is not None:
             task.status = request.status
-        task.state = request.state
+        task.state = scrub_media_state(request.state)
         task.revision += 1
         self.session.flush()
         self.session.refresh(task)
@@ -150,7 +151,7 @@ class UserTaskService:
             task_type=task.task_type,
             status=task.status,
             title=task.title,
-            state=dict(task.state or {}),
+            state=scrub_media_state(task.state or {}),
             revision=task.revision,
             created_at=task.created_at,
             updated_at=task.updated_at,

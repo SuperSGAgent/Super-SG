@@ -1,4 +1,11 @@
+import pytest
+
 from api.acquisition.storage import SupabaseObjectStorage
+
+
+@pytest.fixture(autouse=True)
+def private_buckets(monkeypatch):
+    monkeypatch.setattr(SupabaseObjectStorage, "require_private", lambda self, bucket: None)
 
 
 class DuplicateResponse:

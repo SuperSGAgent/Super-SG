@@ -1,5 +1,6 @@
 "use client";
 
+import { ProtectedMedia } from "@/components/protected-media";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ExternalLink, ImageIcon, MapPin, Pencil, RefreshCw, Save, Trash2, X } from "lucide-react";
 import { AcquisitionDrafts } from "@/components/admin/acquisition/acquisition-drafts";
@@ -21,11 +22,7 @@ function displayRent(listing: CoreListing) {
   return listing.askingRent == null ? "Rent unavailable" : `${listing.currency ?? "SGD"} ${Number(listing.askingRent).toLocaleString()}/month`;
 }
 
-function DatabaseImage({ src, alt, className }: { src: string; alt: string; className: string }) {
-  // Signed object-storage URLs are dynamic and intentionally bypass Next image optimization.
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img src={src} alt={alt} className={className} />;
-}
+
 
 export function AdminListings() {
   const [view, setView] = useState<DatabaseView>("inventory");
@@ -92,7 +89,7 @@ export function AdminListings() {
       <div className="grid min-w-0 gap-4 lg:grid-cols-2">{filtered.map((listing) => <Card key={listing.id} className="min-w-0 overflow-hidden">
         <div className="grid min-w-0 sm:grid-cols-[160px_minmax(0,1fr)]">
           <button type="button" onClick={() => setSelected(listing)} className="relative min-h-36 overflow-hidden bg-muted text-left focus-visible:outline-2" aria-label={`Inspect ${listing.title ?? listing.externalListingId ?? listing.id}`}>
-            {listing.media[0]?.previewUrl ? <DatabaseImage src={listing.media[0].previewUrl} alt="" className="absolute inset-0 size-full object-cover" /> : <span className="absolute inset-0 grid place-items-center text-muted-foreground"><ImageIcon className="size-7" aria-hidden="true" /></span>}
+            {listing.media[0]?.id ? <ProtectedMedia retryable={false} admin id={listing.media[0].id} alt="" className="absolute inset-0 size-full object-cover" /> : <span className="absolute inset-0 grid place-items-center text-muted-foreground"><ImageIcon className="size-7" aria-hidden="true" /></span>}
           </button>
           <div className="min-w-0"><CardHeader className="space-y-3"><div className="flex flex-wrap gap-2"><span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${statusClass(listing.publicationStatus)}`}>{listing.publicationStatus}</span><span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${statusClass(listing.status)}`}>{listing.status ?? "unknown"}</span></div><CardTitle className="break-words text-base">{listing.title ?? listing.externalListingId ?? listing.id}</CardTitle></CardHeader><CardContent className="space-y-2 text-sm"><p className="font-medium">{displayRent(listing)}</p><p className="break-words text-muted-foreground">{listing.address ?? listing.propertyName ?? "Address unavailable"}</p><p className="truncate text-xs text-muted-foreground" title={listing.sourceName}>{listing.sourceName} · {listing.media.length} photo{listing.media.length === 1 ? "" : "s"}</p><Button variant="outline" size="sm" onClick={() => setSelected(listing)}>View database record</Button></CardContent></div>
         </div>
@@ -170,7 +167,7 @@ function ListingRecordDialog({ listing, onClose, onChanged }: { listing: CoreLis
       <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b bg-background/95 p-4 backdrop-blur sm:p-6"><div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-wide text-primary">Core listing record</p><h2 className="mt-1 break-words text-xl font-semibold">{listing.title ?? listing.externalListingId ?? listing.id}</h2><p className="mt-1 break-all font-mono text-xs text-muted-foreground">{listing.id}</p></div><div className="flex shrink-0 gap-1"><Button variant="outline" size="sm" onClick={() => setEditing((value) => !value)}><Pencil className="size-4" />{editing ? "Cancel edit" : "Edit"}</Button><Button variant="ghost" size="icon" onClick={onClose} aria-label="Close listing record"><X className="size-5" /></Button></div></div>
       <div className="space-y-6 p-4 sm:p-6">
         {dialogError && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{dialogError}</p>}
-        {listing.media.length > 0 && <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{listing.media.map((media, index) => media.previewUrl && <a key={media.id} href={media.previewUrl} target="_blank" rel="noreferrer" className="overflow-hidden rounded-xl border bg-muted"><DatabaseImage src={media.previewUrl} alt={`Listing photo ${index + 1}`} className="aspect-[4/3] size-full object-cover" /></a>)}</div>}
+        {listing.media.length > 0 && <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{listing.media.map((media, index) => <ProtectedMedia admin key={media.id} id={media.id} type={media.mimeType.startsWith("video/") ? "video" : "image"} alt={`Listing photo ${index + 1}`} className="aspect-[4/3] size-full rounded-xl border object-cover" />)}</div>}
         <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[auto_1fr_auto_1fr]"><dt className="font-medium">Publication</dt><dd>{listing.publicationStatus}</dd><dt className="font-medium">Lifecycle</dt><dd>{listing.status ?? "NA"}</dd><dt className="font-medium">Rent</dt><dd>{displayRent(listing)}</dd><dt className="font-medium">Availability</dt><dd>{listing.availabilityText ?? "NA"}</dd><dt className="font-medium">Max occupants</dt><dd>{listing.maxOccupants == null ? "NA" : `${listing.maxOccupants} pax`}</dd><dt className="font-medium">Property type</dt><dd>{listing.propertyType?.replace("_", " ") ?? "NA"}</dd><dt className="font-medium">Rental mode</dt><dd>{listing.listingType.replace("_", " ")}</dd><dt className="font-medium">Bedrooms</dt><dd>{listing.bedrooms ?? "NA"}</dd><dt className="font-medium">Area</dt><dd>{listing.areaSqft ? `${listing.areaSqft} sqft` : "NA"}</dd><dt className="font-medium">Furnishing</dt><dd>{listing.furnishing?.replace("_", " ") ?? "NA"}</dd><dt className="font-medium">Source</dt><dd className="break-words sm:col-span-3">{listing.sourceName}{listing.sourcePlatform ? ` · ${listing.sourcePlatform}` : ""}</dd><dt className="font-medium">Address</dt><dd className="break-words sm:col-span-3">{listing.address ?? listing.propertyName ?? "NA"}</dd></dl>
         {listing.description && <div><h3 className="font-medium">Description</h3><p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-muted-foreground">{listing.description}</p></div>}
         {(tags.length > 0 || featureCodes.length > 0 || tenantCodes.length > 0) && <div className="space-y-3"><h3 className="font-medium">Source details</h3>{tags.length > 0 && <div className="flex flex-wrap gap-2">{tags.map((tag) => <span key={tag} className="rounded-full border bg-muted px-2.5 py-1 text-xs">{tag}</span>)}</div>}<dl className="grid gap-2 text-sm sm:grid-cols-[auto_1fr]"><dt className="font-medium">Features</dt><dd className="break-words text-muted-foreground">{featureCodes.join(", ") || "—"}</dd><dt className="font-medium">Tenant requirements</dt><dd className="break-words text-muted-foreground">{tenantCodes.join(", ") || "—"}</dd></dl></div>}

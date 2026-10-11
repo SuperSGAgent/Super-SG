@@ -1,5 +1,6 @@
 "use client";
 
+import { ProtectedMedia } from "@/components/protected-media";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
@@ -220,9 +221,7 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
                   const confirmed = searchSession.recommendation?.confirmed_matches.some((item) => item.listing.listing_id === listing.id);
                   return <Card key={listing.id} className="overflow-hidden border-primary/20">
                   {listing.media?.length ? <div className="grid grid-cols-2 gap-1 bg-muted">
-                    {listing.media.slice(0, 2).map((media, index) => media.type === "image"
-                      ? <img key={`${media.url}-${index}`} src={media.url} alt={`${listing.title} 房源图片 ${index + 1}`} className="aspect-video h-full w-full object-cover" />
-                      : <video key={`${media.url}-${index}`} src={media.url} controls preload="metadata" className="aspect-video h-full w-full object-cover" />)}
+                    {listing.media.slice(0, 2).map((media, index) => <ProtectedMedia key={`${media.mediaId}-${index}`} id={media.mediaId} type={media.type} alt={`${listing.title} 房源图片 ${index + 1}`} className="aspect-video h-full w-full object-cover" />)}
                   </div> : <div className="flex aspect-[2/1] items-center justify-center gap-2 bg-muted text-sm text-muted-foreground"><ImageIcon className="size-5" />暂无可验证图片</div>}
                   <CardContent className="space-y-2 p-4">
                     <div className="flex items-start justify-between gap-3"><div><p className="font-semibold">{listing.title}</p><p className="text-sm text-muted-foreground">{listing.area}</p><p className={cn("mt-1 text-xs font-medium", confirmed ? "text-emerald-700" : "text-amber-700")}>{confirmed ? "确认匹配" : "待确认 · 部分硬条件缺少证据"}</p></div><p className="shrink-0 font-semibold">S${listing.price.toLocaleString()}/月</p></div>

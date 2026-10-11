@@ -1,11 +1,9 @@
 from __future__ import annotations
 
 import base64
-import hashlib
 import json
 import os
 import uuid
-from pathlib import Path
 from typing import Annotated, Literal
 from urllib.error import HTTPError, URLError
 from urllib.request import Request as UrlRequest
@@ -15,8 +13,10 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from api.config import settings
+from api.domain.media import MediaError, MediaUploadResult
 from api.domain.owner_listing import (
     FinalizeRequest,
     OwnerDraft,
@@ -27,25 +27,16 @@ from api.domain.owner_listing import (
 from api.llm.contracts import LLMRuntimeError
 from api.llm.releases import resolve_agent_release
 from api.llm.runtime import AgentRuntime, http_status_for
-from api.persistence.models import ListingMedia
 from api.persistence.session import SessionFactory
 from api.security.auth import (
     AuthenticatedPrincipal,
     authorize_listing_intake,
     authorize_listing_search,
 )
+from api.services.media import store_upload, validate_upload
 from api.services.owner_listings import assess_owner_draft, publish_owner_listing
 
 router = APIRouter(prefix="/api/v1", tags=["owner-listing"])
-ALLOWED_MEDIA = {
-    "image/jpeg": "image",
-    "image/png": "image",
-    "image/webp": "image",
-    "image/heic": "image",
-    "video/mp4": "video",
-    "video/webm": "video",
-    "video/quicktime": "video",
-}
 
 
 MEDIA_PROMPT = """你正在核对用户上传的新加坡出租房源媒体。只描述画面中可直接观察到的事实，例如房间类型、家具、采光、装修、设施和明显状况；视频可概括不同镜头。不要猜测地址、价格、面积、楼层或画面外设施，也不要做人脸识别。用简洁中文输出，若无法辨认请明确说明。"""
@@ -229,51 +220,55 @@ def owner_chat(
         ) from exc
 
 
-@router.post("/listing-media")
+@router.post("/listing-media", response_model=MediaUploadResult)
 async def upload_media(
     request: Request,
     principal: Annotated[AuthenticatedPrincipal, Depends(authorize_listing_intake)],
     x_upload_session_id: Annotated[uuid.UUID, Header()],
     x_filename: Annotated[str, Header()],
-) -> dict[str, object]:
+) -> MediaUploadResult:
     content_type = request.headers.get("content-type", "").split(";", 1)[0].lower()
-    media_type = ALLOWED_MEDIA.get(content_type)
-    if media_type is None:
-        raise HTTPException(status_code=415, detail={"code": "MEDIA.UNSUPPORTED_TYPE"})
-    content = await request.body()
-    if not content or len(content) > settings.MEDIA_MAX_BYTES:
-        raise HTTPException(status_code=413, detail={"code": "MEDIA.INVALID_SIZE"})
-    media_id = uuid.uuid4()
-    suffix = Path(x_filename).suffix.lower()[:10]
-    relative = Path(str(x_upload_session_id)) / f"{media_id}{suffix}"
-    root = Path(settings.MEDIA_ROOT).resolve()
-    target = root / relative
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_bytes(content)
-    analysis, analysis_status = analyze_media(content, content_type, media_type)
-    with SessionFactory.begin() as session:
-        asset = ListingMedia(
-            id=media_id,
-            upload_session_id=x_upload_session_id,
-            uploader_user_id=principal.subject,
-            media_type=media_type,
-            content_type=content_type,
-            original_filename=Path(x_filename).name[:255],
-            storage_backend="local_dev",
-            storage_bucket="listing-media",
-            storage_path=str(relative),
-            sha256=hashlib.sha256(content).hexdigest(),
-            byte_size=len(content),
-            analysis=analysis,
-        )
-        session.add(asset)
-    return {
-        "id": str(media_id),
-        "media_type": media_type,
-        "url": f"/media/{relative.as_posix()}",
-        "analysis": analysis,
-        "analysis_status": analysis_status,
-    }
+    try:
+        media_type, _ = validate_upload(content_type, x_filename)
+        parts, size = [], 0
+        async for chunk in request.stream():
+            size += len(chunk)
+            if size > settings.MEDIA_MAX_BYTES:
+                raise MediaError("MEDIA.INVALID_SIZE", 413)
+            parts.append(chunk)
+        if not size:
+            raise MediaError("MEDIA.INVALID_SIZE", 413)
+        content = b"".join(parts)
+
+        def persist_media() -> MediaUploadResult:
+            analysis, analysis_status = analyze_media(content, content_type, media_type)
+            with SessionFactory.begin() as session:
+                asset = store_upload(
+                    session,
+                    owner=principal.subject,
+                    upload_session_id=x_upload_session_id,
+                    content=content,
+                    content_type=content_type,
+                    filename=x_filename,
+                    analysis=analysis,
+                )
+                result = MediaUploadResult(
+                    id=asset.id,
+                    media_type=asset.media_type,
+                    analysis=analysis,
+                    analysis_status=analysis_status,
+                )
+            return result
+
+        return await run_in_threadpool(persist_media)
+    except MediaError as exc:
+        raise HTTPException(
+            status_code=exc.status_code, detail={"code": exc.code}
+        ) from exc
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=503, detail={"code": "MEDIA.UNAVAILABLE"}
+        ) from exc
 
 
 @router.post("/owner-listings", response_model=OwnerPublishResult)

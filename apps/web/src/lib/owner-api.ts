@@ -88,7 +88,7 @@ export async function ownerChat(messages: Array<{ role: "user" | "assistant"; co
 export async function uploadListingMedia(file: File, uploadSessionId: string) {
   const response = await authorizedUserFetch("/api/v1/listing-media", { method: "POST", headers: { "Content-Type": file.type, "X-Upload-Session-Id": uploadSessionId, "X-Filename": encodeURIComponent(file.name) }, body: file });
   if (!response.ok) throw new Error(`Media upload failed (${response.status}).`);
-  return response.json() as Promise<{ id: string; media_type: "image" | "video"; url: string; analysis: string | null; analysis_status: "completed" | "skipped_too_large" | "unavailable" | "failed" }>;
+  return response.json() as Promise<{ id: string; media_type: "image" | "video"; url: null; analysis: string | null; analysis_status: "completed" | "skipped_too_large" | "unavailable" | "failed" }>;
 }
 
 export async function publishOwnerListing(uploadSessionId: string, mediaIds: string[], listing: OwnerListingDraft) {

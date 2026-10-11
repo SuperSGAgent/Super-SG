@@ -1,10 +1,10 @@
 {
   "version": "0.3.0",
   "spec_id": "SPEC-035",
-  "lifecycle": "BUILDING",
+  "lifecycle": "REVIEW",
   "gate": null,
   "current_blocker": null,
-  "head_sha": "829723cd0490fb7cb9a19ee655d649f419ea0d63",
+  "head_sha": "541eb36644e43faae33ec44fbcccb04e4ca0077f",
   "semantic_input_digest": "6d269398dc2de41fa26d73445721a132cbbba569251ca7429a789e13fdda18c9",
   "contract_freeze": {
     "decision": "APPROVED",
@@ -139,6 +139,41 @@
       "deploy": false,
       "business_media_migration": false,
       "next_item": false
+    },
+    "local_implementation": {
+      "backend_tests": {
+        "passed": 512,
+        "failed": 0,
+        "skipped": 0
+      },
+      "real_storage_tests": 3,
+      "frontend_tests": {
+        "passed": 107,
+        "failed": 0,
+        "skipped": 0
+      },
+      "lint": "PASS",
+      "frontend_build": "PASS; TypeScript and 14 static pages",
+      "browser_fixture": "PASS; production components with synthetic auth/API; not production E2E",
+      "business_data_changed": false,
+      "business_bucket_metadata_unchanged": true,
+      "application_schema_changed": false,
+      "storage_rls_changed": false,
+      "scope_exception": "One QA assertion in apps/web/src/lib/listing-photo-experience.test.mjs updated from previewUrl to stable staged media ID; frozen contract unchanged.",
+      "independent_candidate_review": "NOT RUN",
+      "remote_ci": "NOT RUN",
+      "framework_qualification": {
+        "passed": 42,
+        "failed": 0
+      },
+      "state_schema": "PASS",
+      "git_diff_check": "PASS",
+      "cleanup": {
+        "remaining_test_databases": 0,
+        "remaining_test_buckets": 0,
+        "browser_fixture_closed": true
+      },
+      "verification_scope": "Local working tree; exact implementation SHA bound in the following evidence-only commit."
     }
   },
   "provider_calls": [],
@@ -173,6 +208,14 @@
       "actor": "Project owner (current chat user)",
       "authority": "Explicit user message: 确认 SPEC-035，按方案实施第2项。 Local implementation/checks/commits only; no business data migration, runtime business bucket changes, push, merge, deployment or next item.",
       "semantic_input_digest": "6d269398dc2de41fa26d73445721a132cbbba569251ca7429a789e13fdda18c9"
+    },
+    {
+      "id": "3a0fe08a-2c55-40bd-b609-7f8ac4ff9c46",
+      "at": "2026-10-11T10:06:28.317201+00:00",
+      "type": "LOCAL_IMPLEMENTATION_VERIFIED",
+      "from": "BUILDING",
+      "to": "REVIEW",
+      "authority": "User-authorized local implementation/checks/commits; no runtime business migration, bucket change, push, merge, deploy or next item."
     }
   ],
   "merge": null,

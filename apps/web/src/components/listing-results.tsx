@@ -1,5 +1,6 @@
 "use client";
 
+import { ProtectedMedia } from "@/components/protected-media";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -108,7 +109,7 @@ function ListingCard({
       )}
     >
       <CardHeader className="space-y-3">
-        {listing.media?.length ? <div><div className="grid grid-cols-3 gap-2">{listing.media.slice(0, 3).map((item, index) => item.type === "image" ? <img key={`${item.url}-${index}`} src={item.url} alt={`${listing.title} ${index + 1}`} className="aspect-video w-full rounded-lg object-cover" /> : <video key={`${item.url}-${index}`} src={item.url} controls className="aspect-video w-full rounded-lg object-cover" />)}</div>{listing.media.some((item) => item.scope === "development") && <p className="mt-1 text-[11px] text-muted-foreground">部分图片为项目/建筑参考图，并非该出租单元室内实拍；请打开来源核对。</p>}{listing.media.find((item) => item.sourceUrl)?.sourceUrl && <a className="mt-1 inline-block text-[11px] text-primary underline" href={listing.media.find((item) => item.sourceUrl)?.sourceUrl ?? "#"} target="_blank" rel="noreferrer">查看媒体来源</a>}</div> : null}
+        {listing.media?.length ? <div><div className="grid grid-cols-3 gap-2">{listing.media.slice(0, 3).map((item, index) => <ProtectedMedia key={`${item.mediaId}-${index}`} id={item.mediaId} type={item.type} alt={`${listing.title} ${index + 1}`} className="aspect-video w-full rounded-lg object-cover" />)}</div>{listing.media.some((item) => item.scope === "development") && <p className="mt-1 text-[11px] text-muted-foreground">部分图片为项目/建筑参考图，并非该出租单元室内实拍；请打开来源核对。</p>}{listing.media.find((item) => item.sourceUrl)?.sourceUrl && <a className="mt-1 inline-block text-[11px] text-primary underline" href={listing.media.find((item) => item.sourceUrl)?.sourceUrl ?? "#"} target="_blank" rel="noreferrer">查看媒体来源</a>}</div> : null}
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">

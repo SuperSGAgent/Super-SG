@@ -1,25 +1,17 @@
 """Import a bounded public listing plus attributed media for local testing."""
 
-import hashlib
-import mimetypes
-import uuid
 from datetime import UTC, date, datetime
 from decimal import Decimal
-from pathlib import Path
-from urllib.request import Request, urlopen
 
 from sqlalchemy import select
 
-from api.config import settings
 from api.persistence.models import (
     Listing,
-    ListingMedia,
     ListingObservation,
     ListingSource,
     Property,
     Unit,
 )
-from api.persistence.session import SessionFactory
 
 CAPTURED_AT = datetime(2026, 9, 3, 7, 30, tzinfo=UTC)
 TAP_PAGE = "https://www.theassemblyplace.com/properties/18-penhas/"
@@ -225,60 +217,7 @@ def ensure_tap_luxe_listing(session, lite: Listing) -> Listing:
 
 
 def main() -> None:
-    root = Path(settings.MEDIA_ROOT).resolve()
-    created = skipped = 0
-    with SessionFactory.begin() as session:
-        lite = ensure_tap_listing(session)
-        ensure_tap_luxe_listing(session, lite)
-        for position, item in enumerate(MEDIA):
-            listing = session.scalar(
-                select(Listing).where(Listing.external_listing_id == item["listing_id"])
-            )
-            if listing is None:
-                continue
-            media_id = uuid.uuid5(uuid.NAMESPACE_URL, str(item["url"]))
-            if session.get(ListingMedia, media_id):
-                skipped += 1
-                continue
-            request = Request(
-                str(item["url"]),
-                headers={"User-Agent": "SuperSGAgent/0.1 development snapshot"},
-            )
-            with urlopen(request, timeout=30) as response:
-                content = response.read(settings.MEDIA_MAX_BYTES + 1)
-                content_type = response.headers.get_content_type()
-            if (
-                not content
-                or len(content) > settings.MEDIA_MAX_BYTES
-                or not content_type.startswith("image/")
-            ):
-                continue
-            suffix = mimetypes.guess_extension(content_type) or ".jpg"
-            relative = Path("public-snapshots") / f"{media_id}{suffix}"
-            target = root / relative
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(content)
-            session.add(
-                ListingMedia(
-                    id=media_id,
-                    listing_id=listing.id,
-                    upload_session_id=uuid.uuid5(uuid.NAMESPACE_URL, str(item["page"])),
-                    uploader_user_id="public-snapshot",
-                    media_type="image",
-                    content_type=content_type,
-                    original_filename=Path(str(item["url"]).split("?", 1)[0]).name,
-                    storage_backend="local_dev",
-                    storage_bucket="listing-media",
-                    storage_path=str(relative),
-                    sha256=hashlib.sha256(content).hexdigest(),
-                    byte_size=len(content),
-                    position=position,
-                    media_scope=item["scope"],
-                    source_url=item["page"],
-                )
-            )
-            created += 1
-    print({"media_created": created, "media_skipped": skipped, "source": TAP_PAGE})
+    raise SystemExit("Legacy local media writer disabled by SPEC-035. Use the approved intake/storage path; existing files require the dry-run migration tool.")
 
 
 if __name__ == "__main__":

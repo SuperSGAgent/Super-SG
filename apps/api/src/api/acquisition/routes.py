@@ -208,19 +208,9 @@ def list_items(
         include_availability_warnings=include_availability_warnings,
         limit=limit,
     )
-    storage = SupabaseObjectStorage(
-        settings.ACQUISITION_STORAGE_URL,
-        settings.ACQUISITION_STORAGE_SERVICE_KEY,
-    )
     for item in items:
         for media in item.get("media", []):
-            try:
-                media["preview_url"] = storage.create_signed_url(
-                    bucket=media["bucket"], path=media["object_path"]
-                )
-            except (KeyError, ValueError, RuntimeError):
-                # A missing preview must not hide the review evidence or actions.
-                media["preview_url"] = None
+            media["preview_url"] = None
     return items
 
 
@@ -339,18 +329,9 @@ def list_core_listings(
         source_id=str(source_id) if source_id is not None else None,
         limit=limit,
     )
-    storage = SupabaseObjectStorage(
-        settings.ACQUISITION_STORAGE_URL,
-        settings.ACQUISITION_STORAGE_SERVICE_KEY,
-    )
     for listing in listings:
         for media in listing.get("media", []):
-            try:
-                media["preview_url"] = storage.create_signed_url(
-                    bucket=media["bucket"], path=media["object_path"]
-                )
-            except (KeyError, ValueError, RuntimeError):
-                media["preview_url"] = None
+            media["preview_url"] = None
     return listings
 
 

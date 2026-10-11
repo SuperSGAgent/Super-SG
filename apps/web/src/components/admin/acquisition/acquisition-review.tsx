@@ -1,5 +1,6 @@
 "use client";
 
+import { ProtectedMedia } from "@/components/protected-media";
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -74,14 +75,13 @@ export function AcquisitionReview({ onError, refreshKey = 0, jobId = null, onCle
 function ReviewPreview({ item }: { item: ReviewItem }) {
   const previews = [...item.media]
     .sort((left, right) => left.position - right.position)
-    .filter((media) => media.previewUrl)
+    .filter((media) => media.id)
     .slice(0, 3);
   if (previews.length === 0) return null;
   return <div className={`grid aspect-[16/7] gap-px overflow-hidden bg-border ${previews.length > 1 ? "grid-cols-3" : "grid-cols-1"}`}>
     {previews.map((media, index) => <div key={media.id} className={`relative min-w-0 overflow-hidden bg-muted ${index === 0 && previews.length > 1 ? "col-span-2" : ""}`}>
       {/* Signed preview hosts are runtime-configured and cannot use a static next/image allowlist. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className="size-full object-cover" src={media.previewUrl ?? undefined} alt={`Listing preview ${media.position + 1}`} loading="lazy" />
+      <ProtectedMedia admin kind="staged" id={media.id} className="size-full object-cover" alt={`Listing preview ${media.position + 1}`} />
       {index === previews.length - 1 && item.media.length > previews.length && <span className="absolute bottom-2 right-2 rounded-full bg-black/70 px-2 py-1 text-xs font-medium text-white">+{item.media.length - previews.length}</span>}
     </div>)}
   </div>;
@@ -101,10 +101,9 @@ function ReviewDetail({ item, onClose }: { item: ReviewItem; onClose: () => void
     {item.matchResolution && <div className="rounded-lg border bg-muted/20 p-3"><h4 className="font-medium">Similarity decision</h4><p className="mt-1 text-sm">{item.matchResolution.replace("_", " ")}{item.matchScore != null ? ` · ${(Number(item.matchScore) * 100).toFixed(1)}%` : ""}{item.matchListingId ? ` → ${item.matchListingId}` : ""}</p>{item.matchSignals && <p className="mt-1 break-words text-xs text-muted-foreground">{value(item.matchSignals)}</p>}</div>}
     <div><h4 className="font-medium">Material changes</h4>{item.materialDiff.length === 0 ? <p className="text-sm text-muted-foreground">No material change recorded.</p> : <div className="mt-2 overflow-x-auto"><table className="w-full min-w-[32rem] text-left text-sm"><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>{item.materialDiff.map((diff) => <tr key={diff.field}><td>{diff.field}</td><td className="break-words">{value(diff.before)}</td><td className="break-words">{value(diff.after)}</td></tr>)}</tbody></table></div>}</div>
     <div><h4 className="font-medium">Duplicate hints</h4>{item.duplicateHints.length === 0 ? <p className="text-sm text-muted-foreground">None</p> : <ul className="text-sm">{item.duplicateHints.map((hint) => <li key={`${hint.listingId}-${hint.kind}`}>{hint.listingId}: {hint.kind}</li>)}</ul>}</div>
-    <div><h4 className="font-medium">Staged media ({item.media.length})</h4><ol className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3">{[...item.media].sort((a, b) => a.position - b.position).map((media) => <li className="min-w-0" key={media.id}>{media.previewUrl ? <div>
+    <div><h4 className="font-medium">Staged media ({item.media.length})</h4><ol className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3">{[...item.media].sort((a, b) => a.position - b.position).map((media) => <li className="min-w-0" key={media.id}>{media.id ? <div>
       {/* Signed preview hosts are runtime-configured and cannot use a static next/image allowlist. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img className="aspect-square w-full rounded-md border bg-muted object-cover" src={media.previewUrl} alt={`Staged listing image ${media.position + 1}`} loading="lazy" />
+      <ProtectedMedia admin kind="staged" id={media.id} className="aspect-square w-full rounded-md border bg-muted object-cover" alt={`Staged listing image ${media.position + 1}`} />
     </div> : <div className="flex aspect-square items-center justify-center rounded-md border bg-muted p-2 text-center text-xs text-muted-foreground">Preview unavailable</div>}<p className="mt-1 text-xs">{media.position + 1}. {media.mimeType}, {media.byteSize.toLocaleString()} bytes — {media.status}</p><span className="block truncate text-xs text-muted-foreground" title={`${media.bucket}/${media.objectPath} · ${media.sha256}`}>{media.bucket}/{media.objectPath}</span></li>)}</ol></div>
   </aside>;
 }

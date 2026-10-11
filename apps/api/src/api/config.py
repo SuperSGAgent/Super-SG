@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     LLM_TIMEOUT_SECONDS: float = 20.0
     LLM_MAX_OUTPUT_TOKENS: int = 800
     CONVERSATION_DRAFT_SIGNING_KEY: str = ""
+    MEDIA_READ_URL_TTL_SECONDS: int = 300
     MEDIA_ROOT: str = ".media/listing-uploads"
     MEDIA_MAX_BYTES: int = 50 * 1024 * 1024
     MEDIA_ANALYSIS_MAX_BYTES: int = 7 * 1024 * 1024

@@ -82,7 +82,8 @@ class SearchScreening(SearchModel):
 
 class SearchMedia(SearchModel):
     media_type: str
-    url: str
+    media_id: UUID | None = None
+    url: str | None = None
     media_scope: str = "unit"
     source_url: str | None = None
 

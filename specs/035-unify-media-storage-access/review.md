@@ -1,67 +1,133 @@
-# SPEC-035 Human Contract Review
+# SPEC-035 local implementation and verification
 
-Status: CONTRACT REVIEW ONLY. Implementation has not started. User confirmation is required
-for the prepared spec/plan/tasks package; no Contract Freeze approval is inferred from preparation.
+Status: user-approved contract implemented and locally verified; local Git delivery only. Framework
+lifecycle remains REVIEW with no READY_FOR_HUMAN_REVIEW gate: no remote CI, independent candidate review,
+merge or deployment is claimed. This replaces the historical planning-only review record.
 
-## Decision summary
+## Authorization and Git baseline
 
-1. **统一存储**：房东新增图片/视频与已审核采集媒体使用同一个私有 listing-media 桶；
-   staging 保持单独私有。移除公开本机 /media，不再拼接 Storage public URL。
-2. **按当前权限读取**：本人预览自己的未发布媒体；Guest/普通租客只能看 published + active；
-   listing:review 管理员预览采集 staging 和已关联房源的草稿/归档媒体。
-   管理员不会因此获得批量浏览所有用户未关联私人上传的能力。
-3. **短期链接**：后端按媒体 ID 授权签发，最长 5 分钟。归档/登出/撤权后停止新签发；
-   已签发链接在剩余有效期内可能继续访问/被转发，已经下载的字节无法撤回。
-4. **历史与缓存**：持久任务/推荐只保留媒体 ID；展示时刷新临时 URL。恢复旧记录不复用旧公开
-   链接，不改变历史推荐排序/分数。不可恢复或未迁移的媒体明确显示不可用。
-5. **安全迁移**：默认 dry-run，校验本机文件、复制验证后逐条更新存储指针，保留原文件和清单。
-   媒体 ID、上传会话、所属房源、SHA、顺序及 SPEC-034 回执保持不变。不自动删除孤儿文件。
-6. **执行边界**：确认后只实现本地代码/工具并在隔离环境验证。业务桶切换、现有媒体真实迁移、
-   推送/合并/部署须另行授权。本次准备阶段不做这些操作。
+The user explicitly approved SPEC-035 and authorized implementation, checks, changelog and local commits.
+The user explicitly excluded existing business data migration, running business bucket changes, push,
+merge, deployment and the next optimization item. These exclusions were maintained.
 
-## Why these changes are needed
+- Branch: `feature/SPEC-035-unify-media-storage-access` (existing repository task-schema convention).
+- Baseline tag: `codex/baseline-media-access-20261011`.
+- Baseline SHA: `829723cd0490fb7cb9a19ee655d649f419ea0d63`, including SPEC-034 implementation `881c260`.
+- Planning commit: `e0785d5`; approval/freeze commit: `541eb36`.
+- Frozen spec/plan/tasks digest remains `6d269398dc2de41fa26d73445721a132cbbba569251ca7429a789e13fdda18c9`.
+- Root/web AGENTS.md, applicable SPECs and ADR-0001 were followed. No framework, auth model, historical
+  SPEC, application schema migration, Storage RLS policy or infrastructure change was introduced.
 
-Code inspection found local owner uploads behind an unauthenticated StaticFiles mount, a public canonical
-Storage bucket, two different URL builders, and persisted preview URLs in owner/recommendation history.
-Merely changing bucket visibility would break existing UI and old task previews. Therefore this contract
-also covers reference restoration, expiry handling, copy verification and the ordered future cutover.
+## Changes
 
-Details and exact acceptance rules are in [spec.md](spec.md); implementation/file boundaries, official
-Supabase references, commands, migration strategy and rollback are in [plan.md](plan.md) and [tasks.yaml](tasks.yaml).
+1. Extracted the existing Supabase transport into a shared adapter with an acquisition compatibility seam.
+   Every operation rechecks private bucket configuration; paths, signature origin/target, TTLs, timeouts
+   and error content are bounded. Owner uploads now write private objects and commit metadata before
+   returning an ID. Blocking upload/analysis/database work runs outside the async request event loop.
+2. Added typed media-ID read requests, database queries and a service-level permission matrix. Own uploads,
+   published/active renter media and reviewer staging/linked media follow the frozen rules. Raw HTML,
+   unknown backend/bucket, public buckets and unavailable objects fail closed. Removed the public static
+   mount and stopped search/admin public or durable signed URL generation.
+3. Added reusable protected image/video rendering, batched grants, expiry refresh, bounded error retries
+   and account-scoped memory cache. Updated owner, search/chat, browse/gallery and admin review surfaces.
+   Media IDs cross persistence boundaries; owner/renter task state and frontend caches drop legacy URL
+   fields. Historical recommendation references rehydrate from listing IDs without changing scores/facts.
+4. Added default-read-only configuration and bounded legacy migration tools plus a cutover/rollback
+   runbook. Manifests bind database/schema/Storage target and row before-images; source paths use safe file
+   descriptor traversal, bytes are verified after copy, and only storage columns are conditionally changed.
+   Resume preserves IDs, ownership, ordering and SPEC-034 replay. Orphan inventory is partial/read-only.
+5. Canonical TOML configuration is private, 50 MiB and the owner MIME union plus AVIF. Staging stays private
+   with its prior 20 MiB/types. The old public snapshot writer exits without writing new local media.
 
-## Git evidence
+The running business buckets and existing business rows/files were not changed. Editing TOML does not
+complete a runtime privacy cutover. Existing legacy files can display unavailable until separately
+approved migration/configuration/deployment; there is no public fallback.
 
-- Baseline: `829723cd0490fb7cb9a19ee655d649f419ea0d63` (SPEC-034 final local acceptance).
-- Included item 1 implementation: `881c260094e9d82a5b7701b0c8d0405282edf0a9`.
-- Baseline tag, created before edits: `codex/baseline-media-access-20261011`.
-- New branch: `feature/SPEC-035-unify-media-storage-access`.
-- Planning-only commit: locate with `git log --oneline -- specs/035-unify-media-storage-access`.
-- Prior branch, main, item 1 baseline tag and SPEC-034 files remain unchanged.
+## Verification
 
-## Preparation validation
+| Check | Result |
+| --- | --- |
+| API Ruff, full source/scripts/tests | PASS |
+| New/rewritten media Python formatting | PASS |
+| API full pytest suite, explicit disposable PostgreSQL DB | **512 passed**, 0 failed/skipped |
+| Real local Supabase Storage integration | **3 passed** within the 512; only UUID test buckets/synthetic bytes |
+| Web executable/static regression tests | **107 passed**, 0 failed/skipped |
+| Web ESLint | PASS, 0 errors/warnings |
+| Next.js production build | PASS, TypeScript and 14 static pages |
+| Frozen contract validation | PASS, 13 invariants / 15 scenarios, unchanged digest |
+| Task schema/DAG, state schema and framework qualification | PASS; **42 qualification tests** |
+| Git whitespace / changed-path inspection | PASS; one documented test-only allowlist correction |
+| Browser production-component fixture | PASS, detailed boundary below |
 
-- SPEC contract: PASS, 13 invariants and 15 acceptance scenarios.
-- Executable task schema/DAG and pending-state schema: PASS.
-- Framework validate: PASS, existing version 0.3.13.
-- Framework qualification: **42 passed**, 0 failed; simulated providers only.
-- Scoped artifact check and git diff --check: PASS before planning commit.
-- Pending semantic digest: `6d269398dc2de41fa26d73445721a132cbbba569251ca7429a789e13fdda18c9`.
-- Business lint/tests/build, real Storage permission verification, migration and browser acceptance for
-  SPEC-035 have **not run**: product code has not changed. Item 1 test counts are not reused as item 2 evidence.
-- No business DB access/mutation, bucket changes, real media reads/copies, external model calls or deployment.
+Backend uses Python 3.13 and disposable `spec035_test_<uuid>` databases. Existing Alembic revision
+`20261011_0036` is explicitly applied; the repository's older separate head is not modified. Test-specific
+schemas/databases are dropped afterward. No test falls back to a business database URL for media integration.
+Storage tests create only new `spec035-test-<uuid>-core/staging` buckets, clean them in finally, and read-only
+compare business bucket metadata before/after; it remained identical. Synthetic authenticated JWTs do not
+create Auth users. No paid model/API calls were made.
 
-## Scope / rollback
+Known pre-existing notices: Starlette httpx TestClient deprecation, Alembic legacy path separator, and
+Node's module-type warning for listing-evaluation.ts. These are not new test failures.
 
-Only the five SPEC-035 planning artifacts changed. No infrastructure, RLS policy, Alembic migration,
-framework edit or product behavior was implemented. App schema changes are not currently required.
+Development checks caught and repaired a REST-vs-SDK bucket-field naming mismatch, stale private-bucket
+caching, old renter-task URLs at read time, a legacy preview assertion and test fixture/style issues.
+Final results above are after repair. Configuration and migration real integrations were exercised again
+when their assertions were strengthened; broad checks were rerun after material code changes.
 
-Revert the planning-only commit to withdraw this proposal; item 1 remains intact. Do not reset --hard or
-force-push. After a future implementation, maintain private buckets during rollback; returning to old public
-URLs is not the default recovery. Git cannot undo Storage changes or file copies. See plan.md for the
-manifest-based migration/rollback limits and future cutover prerequisites.
+### Contract traceability
 
-## Approval requested
+| Contract / scenarios | Executed evidence |
+| --- | --- |
+| INV-001/003/004; SCN-003/004/005 | Principal permission matrix, own/other/unlinked/reviewer/Guest cases; archived listing stops fresh grants; staging image-only; bounded request IDs and rejected extra fields |
+| INV-002/009; SCN-006 | Real private core/staging: public URL denied, anon/authenticated reads/listing/writes denied, signed read succeeds, tampered/expired links fail; missing object fails; /media returns 404 |
+| INV-005/006; SCN-001/002/010 | Auth before upload analysis/storage; MIME/name/stream size/empty checks; actual 21 MiB video, HEIC/AVIF/WebM/QuickTime writes; private metadata transaction failure and unavailable storage |
+| INV-004/008; SCN-007/008/009 | Production client batch/dedup/expiry/manual refresh/inflight account-change tests; task persistence/read scrubbing; historical media rehydration preserves score; browser refresh/logout/failure |
+| INV-007/010; SCN-013 | SPEC-034 full regression incl. concurrency/replay; existing acquisition promotion regressions; actual staging-to-core copy; legacy migration preserves publish replay |
+| INV-011; SCN-011/012 | PostgreSQL dry-run/apply/resume/conflict/wrong-target/hash/failure cases; symlink/traversal/missing source blocks; real Storage legacy copy verification before row update; retained originals; bounded orphan report |
+| INV-012; SCN-014 | Configuration mismatch/RLS/client bypass/policy checks; real test bucket public fail-close and explicit private apply; unchanged business bucket metadata |
+| INV-013; SCN-015 | Frozen digest and Git boundary; browser owner/browse/admin/image/video/mobile acceptance; no next item or runtime cutover |
 
-Confirm SPEC-035 as a complete package, including the access matrix, the 300-second bearer-link window,
-no-public-fallback behavior for legacy files, and the separate authorization boundary for real migration.
-Until that confirmation, state.json remains PLANNING / CONTRACT_FREEZE_REQUIRED with contract_freeze=null.
+### Browser acceptance and limits
+
+Bundled the actual ProtectedMedia, media-api, owner component/client, browse/search client, task cache,
+admin inventory and acquisition-review components with installed React/Next tooling in a temporary local
+fixture. Auth/API boundaries and UI wrappers were synthetic; production CSS was included. This is browser
+interaction evidence plus separate real backend/Storage integration, not a full connected production E2E.
+
+Verified: owner history image recovery; file chooser upload of a synthetic PNG, immediate preview,
+follow-up and publication success/disabled publish; browser reload requests fresh grants; renter card and
+in-app gallery; reviewer staging card/evidence and canonical draft detail; real decoded synthetic video;
+short-lifetime renewal; broken image produces one automatic retry then stable unavailable state; logout
+removes all old image elements and account switch obtains a fresh grant; denied media leaves text usable.
+At 390×844, owner, browse and video document scroll width equals client width (390); unavailable card
+renders no nested button. Temporary browser viewport override and fixture server are cleaned up afterward.
+
+### Scope accounting
+
+Production paths are within the approved task scopes. One necessary test-only correction was made outside
+the enumerated QA allowlist: `apps/web/src/lib/listing-photo-experience.test.mjs` asserted the replaced
+`media.previewUrl` implementation. Its one assertion now checks staged ProtectedMedia by ID; the other
+regressions are unchanged. This is a maintenance correction required by the approved behavior, not a
+product/architecture extension. It is recorded explicitly instead of silently editing frozen tasks.yaml.
+No other scope exception is intended.
+
+## Runbook and rollback
+
+See [media-storage-access.md](../../docs/runbooks/media-storage-access.md) for read-only configuration checks,
+reviewed manifest commands, separate runtime authorization, cutover ordering, test reproduction and limits.
+
+For this local-only implementation, use `git revert <implementation SHA recorded in final evidence>` to
+undo the implementation while retaining audit history. Inspect/recover the pre-item-2 version on a new
+branch from `codex/baseline-media-access-20261011`; do not use destructive reset or force push. Existing
+business DB/storage need no rollback because they were not changed. After any future runtime cutover,
+keep buckets private and use the manifest-aware recovery procedure; Git cannot undo copied objects or
+storage-pointer changes, and public access is not the default fallback.
+
+## Final local verification record
+
+- Frozen contract and state schema validated; framework qualification: 42/42.
+- Changed-path audit found only the test assertion exception documented above.
+- Final API lint/format, web lint/build/tests and git diff --check passed.
+- Cleanup verified: zero remaining SPEC-035 disposable databases or Storage buckets. Browser test tab,
+  viewport override and local fixture server were closed/reset.
+- Implementation commit SHA and an evidence-only follow-up are recorded immediately after committing.
