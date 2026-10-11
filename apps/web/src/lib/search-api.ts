@@ -1,3 +1,4 @@
+import type { RentalExtractionStatus } from "@/lib/rental-feedback";
 import { withoutMediaUrls } from "@/lib/media-api";
 import type { ConstraintEval, ListingEvaluation, MockListing, RentalConstraint } from "@/lib/listing-types";
 import { authorizedUserFetch } from "@/lib/auth-client";
@@ -243,7 +244,7 @@ export async function loadMoreSearch(session: SearchSession): Promise<SearchSess
   };
 }
 
-export async function getRentalChatReply(message: string, taskId: string, clientMessageId: string, basePreferenceRevision: number): Promise<{ reply: string; model: string; profile: "student" | "professional" | "family" | "general"; ready: boolean; constraints: RentalConstraint[]; preferenceRevision: number; preferenceState: Record<string, unknown>; clientMessageId: string; replayed: boolean; workflowRunId: string | null; searchResult: BackendSearchResponse | null; recommendation: RecommendationExperience | null }> {
+export async function getRentalChatReply(message: string, taskId: string, clientMessageId: string, basePreferenceRevision: number): Promise<{ reply: string; model: string; extractionStatus: RentalExtractionStatus; profile: "student" | "professional" | "family" | "general"; ready: boolean; constraints: RentalConstraint[]; preferenceRevision: number; preferenceState: Record<string, unknown>; clientMessageId: string; replayed: boolean; workflowRunId: string | null; searchResult: BackendSearchResponse | null; recommendation: RecommendationExperience | null }> {
   const request = () => authorizedUserFetch("/api/v1/rental-chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -253,9 +254,9 @@ export async function getRentalChatReply(message: string, taskId: string, client
   try { response = await request(); }
   catch { response = await request(); }
   if (!response.ok) throw new Error(`Rental assistant unavailable (${response.status}).`);
-  const payload = await response.json() as { reply?: string; model?: string; profile?: "student" | "professional" | "family" | "general"; ready?: boolean; constraints?: RentalConstraint[]; preference_revision?: number; preference_state?: Record<string, unknown>; client_message_id?: string; replayed?: boolean; workflow_run_id?: string | null; search_result?: BackendSearchResponse | null; recommendation?: RecommendationExperience | null };
+  const payload = await response.json() as { reply?: string; model?: string; extraction_status?: RentalExtractionStatus; fallback_used?: boolean; profile?: "student" | "professional" | "family" | "general"; ready?: boolean; constraints?: RentalConstraint[]; preference_revision?: number; preference_state?: Record<string, unknown>; client_message_id?: string; replayed?: boolean; workflow_run_id?: string | null; search_result?: BackendSearchResponse | null; recommendation?: RecommendationExperience | null };
   if (!payload.reply || !payload.model || !payload.profile || !Array.isArray(payload.constraints) || typeof payload.ready !== "boolean" || typeof payload.preference_revision !== "number" || !payload.preference_state || !payload.client_message_id) throw new Error("Rental assistant returned an invalid response.");
-  return { reply: payload.reply, model: payload.model, profile: payload.profile, ready: payload.ready, constraints: payload.constraints, preferenceRevision: payload.preference_revision, preferenceState: payload.preference_state, clientMessageId: payload.client_message_id, replayed: payload.replayed === true, workflowRunId: payload.workflow_run_id ?? null, searchResult: payload.search_result ?? null, recommendation: payload.recommendation ?? null };
+  return { reply: payload.reply, model: payload.model, extractionStatus: payload.extraction_status === "rules" || payload.extraction_status === "unparsed" ? payload.extraction_status : payload.fallback_used && !payload.extraction_status ? "rules" : "model", profile: payload.profile, ready: payload.ready, constraints: payload.constraints, preferenceRevision: payload.preference_revision, preferenceState: payload.preference_state, clientMessageId: payload.client_message_id, replayed: payload.replayed === true, workflowRunId: payload.workflow_run_id ?? null, searchResult: payload.search_result ?? null, recommendation: payload.recommendation ?? null };
 }
 
 export async function getCurrentRecommendation(taskId: string): Promise<RecommendationExperience | null> {

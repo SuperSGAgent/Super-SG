@@ -24,6 +24,7 @@ from api.domain.preferences import (
     empty_preference_state,
 )
 from api.persistence.models import RentalPreferenceTurn, UserTask
+from api.services.rental_extraction import ExtractionStatus, extraction_reply
 
 
 class RentalPreferenceNotFoundError(LookupError):
@@ -160,6 +161,7 @@ class RentalPreferenceService:
         model: str,
         release_id: UUID | None,
         fallback_used: bool,
+        extraction_status: ExtractionStatus = "model",
         workflow_run_id: UUID | None = None,
     ) -> dict[str, Any]:
         task = self._owned_task(user_id, task_id, lock=True)
@@ -194,8 +196,28 @@ class RentalPreferenceService:
         _ = proposed_ready
         consultation = consultation_decision(next_state, message=message)
         ready = consultation.ready
-        if consultation.reply is not None:
+        if extraction_status == "unparsed":
+            ready = False
+        elif consultation.reply is not None:
             assistant_reply = consultation.reply
+        if extraction_status != "model" and not ready:
+            previous = self.session.scalar(
+                select(RentalPreferenceTurn)
+                .where(RentalPreferenceTurn.task_id == task_id)
+                .order_by(RentalPreferenceTurn.sequence.desc())
+                .limit(1)
+            )
+            if (
+                previous
+                and previous.fallback_used
+                and previous.user_message.strip() == message.strip()
+            ):
+                assistant_reply = (
+                    "这条信息仍未能完整解析，已确认的条件已保留，我不会继续重复追问。请把尚未识别的条件单独写出，例如“区域：大巴窑”，或稍后重试。"
+                    if _CJK.search(message)
+                    else "I still could not fully parse this message. Confirmed preferences are preserved; I will not repeat the same question. Please state one unrecognized detail at a time, for example: area: Toa Payoh, or try again later."
+                )
+        assistant_reply = extraction_reply(assistant_reply, extraction_status, message)
         response: dict[str, Any] = {
             "reply": assistant_reply,
             "model": model,
@@ -204,6 +226,7 @@ class RentalPreferenceService:
             "ready": ready,
             "release_id": str(release_id) if release_id else None,
             "fallback_used": fallback_used,
+            "extraction_status": extraction_status,
             "preference_revision": next_state.revision,
             "preference_state": next_state.model_dump(mode="json"),
             "client_message_id": client_message_id,
@@ -249,6 +272,11 @@ class RentalPreferenceService:
             raise RentalPreferenceNotFoundError
         response = {**dict(turn.response_payload), **additions}
         if assistant_reply is not None:
+            assistant_reply = extraction_reply(
+                assistant_reply,
+                response.get("extraction_status", "model"),
+                turn.user_message,
+            )
             response["reply"] = assistant_reply
             turn.assistant_reply = assistant_reply
         turn.response_payload = response
@@ -403,6 +431,9 @@ def project_constraints(state: PreferenceState) -> list[dict[str, Any]]:
         if item.field == PreferenceField.BUDGET_MAX_MONTHLY_SGD:
             numeric = item.value
             value = f"S${item.value:g} / 月"
+            if item.strength == PreferenceStrength.SOFT:
+                label = "预算参考"
+                value = f"约 S${item.value:g} / 月（可浮动）"
         elif item.field in {
             PreferenceField.BEDROOMS_MINIMUM,
             PreferenceField.HOUSEHOLD_OCCUPANTS,
@@ -519,9 +550,11 @@ def consultation_decision(
 
     known = {item.field: item for item in state.values}
     acknowledgements: list[str] = []
-    destination = known.get(PreferenceField.DESTINATION_SCHOOL) or known.get(
-        PreferenceField.DESTINATION_WORKPLACE
-    ) or known.get(PreferenceField.LOCATION_AREA)
+    destination = (
+        known.get(PreferenceField.DESTINATION_SCHOOL)
+        or known.get(PreferenceField.DESTINATION_WORKPLACE)
+        or known.get(PreferenceField.LOCATION_AREA)
+    )
     if destination is not None:
         acknowledgements.append(
             f"我先记下靠近 {destination.value}"

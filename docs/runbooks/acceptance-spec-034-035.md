@@ -190,3 +190,66 @@ apps/api/.venv/bin/python scripts/acceptance/vision_update.py apply
 ```
 
 本轮保留环境，未修改业务数据、业务桶或业务配置，未回填历史描述，未推送、合并、部署或开始下一项。
+
+## 找房需求提取限定修复 — 2026-10-11
+
+用户确认四项诊断修复后，按 SPEC-019 实施；批准范围、代码变更和测试记录见
+[SPEC-019 review](../../specs/019-authoritative-preference-state/review.md)。基线 tag
+`codex/baseline-rental-preference-repair-20261011` 指向 `aaffdc2`，独立分支为
+`codex/fix-rental-preference-extraction`。没有改写历史 SPEC 合同或搜索准备条件策略。
+
+修复包括完整字段类型/枚举/范围提示、脱敏的校验错误路径与原因、复用区域目录的保守降级规则、
+人数/卧室数与预算弹性识别，以及可恢复的解析状态提示。约 3000 元显示为“预算参考 / 约
+S$3000 / 月（可浮动）”；明确上限保留“最高月租”。模型格式不合格不会绕过证据校验，
+也不会增加模型重试。否定、多选、数字范围和含歧义的 HDB 房数保留为待确认。
+
+### 手动验收
+
+打开 `http://127.0.0.1:3100/rentals`，继续使用现有房东 A 测试账户。Task history 保留：
+
+- **找房验收：三轮真实模型**：最终真实 `qwen-plus` 三轮原文对话，家庭场景、人数 3、卧室 2、
+  整租、大巴窑和软预算 3000 都已确认；第二轮开始检索，第三轮重复输入不再追问地点。
+- **找房验收：降级与重复失败提示（故障已恢复）**：可查看规则降级提示、识别失败提示、
+  重复失败后的引导，以及刷新后保留的状态。这些是当时故障验收的记录；当前接口已恢复正常模型。
+- **找房验收：三轮真实模型（初次）**：首次对照验证记录，同样不再循环追问；最终版本额外明确
+  “一家三口”到 family 的映射，新对话以最终版本为准。既有对话不回填。
+
+新任务可依次发送：
+
+1. `一家三口想整租两房`
+2. `想住大巴窑附近，预算3000左右`
+3. 再次发送第 2 句，随后刷新页面。
+
+应保留已确认条件，不再追问地点，预算显示可浮动。当前合成库存没有满足这些硬条件的房源，
+应如实显示无匹配，不应凭空推荐。若测试修改条件，可另开新任务并发送“区域改成宏茂桥，最多3500”。
+
+### 验证证据与环境边界
+
+- 后端相关回归 **232 passed**，包含独立临时 PostgreSQL 数据库中的真实 API 测试；临时库已清理。
+- 前端 **125 passed**；运行目录更新/回退工具 **10 passed**；框架资格检查 **42 passed**。
+- Ruff、Python 格式、ESLint、TypeScript/Next.js 生产构建通过。
+- 真实模型三轮网页与故障夹具五轮网页均验证；故障夹具只对带 `【验收降级】` 前缀的新测试消息
+  模拟畸形 JSON，未调用模型供应商。夹具仅存在于临时验收进程中，已停止，应用代码没有故障开关。
+- 原有 **8 个任务、4 条找房对话记录、16 条媒体记录**逐行哈希不变；只新增 3 个本轮测试任务。
+  之前的视觉图片/视频仍可通过授权私有地址读取。业务隔离检查通过。
+- 验收 `backend-env.json` 字节哈希不变，文本模型仍为 `qwen-plus`，视觉模型仍为 `qwen3-vl-plus`。
+  业务数据、业务桶、业务配置未修改，没有历史描述/需求回填，没有推送、合并或部署。
+
+仓库外证据：`rental-verification.json`、`rental-model-success.png`、`rental-fallback-warning.png`、
+`logs/rental-repair-tests.log`、`logs/rental-web-tests.log`、`logs/rental-web-lint.log`、
+`logs/rental-web-build.log`、`logs/rental-framework.log`、`logs/rental-browser-fault.log`。
+这些凭据、任务和运行快照不提交 Git。
+
+### 回退与再次应用
+
+在撤销代码提交前，在仓库根目录执行：
+
+```sh
+apps/api/.venv/bin/python scripts/acceptance/rental_update.py rollback
+git revert <本轮找房修复提交SHA>
+```
+
+第一步从 `rental-repair-before/` 恢复受影响的验收源码，重启验收应用；不修改数据库、对象或配置，
+保留上一轮视觉修复。若别的工具改过源码、配置或备份，脚本会拒绝覆盖。Git 回退本身不会更新
+仓库外运行快照。若只演练了运行回退且仍保留本轮代码，可用 `rental_update.py apply` 重新应用。
+本轮已实际演练回退和重新应用；最终保留正常运行的修复版供验收。

@@ -4,6 +4,7 @@ import { ProtectedMedia } from "@/components/protected-media";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
+import { formatRentalReply } from "@/lib/rental-feedback";
 import { useRouter } from "next/navigation";
 import { AlertTriangle, ArrowRight, Bot, Check, ExternalLink, History, ImageIcon, LoaderCircle, Plus, Send, UserRound } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
@@ -148,7 +149,7 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
         : null;
       if (recommendationSession) saveSearchSession(recommendationSession);
       setSearchSession(recommendationSession);
-      const replyMessage = { id: `${clientMessageId}:assistant`, role: "assistant" as const, text: `${response.reply}\n\n— ${response.model} AI` };
+      const replyMessage = { id: `${clientMessageId}:assistant`, role: "assistant" as const, text: formatRentalReply(response.reply, response.model, response.extractionStatus) };
       const replied = [...chatHistory, replyMessage];
       setMessages(replied);
       await persist(snapshot({ messages: replied, input: "", constraints: incoming, searchSession: recommendationSession }));

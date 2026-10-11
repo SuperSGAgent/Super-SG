@@ -13,6 +13,7 @@ from api.llm.contracts import (
     LLMRuntimeError,
     ModelEndpoint,
 )
+from api.llm.diagnostics import validation_issues
 
 
 class OpenAICompatibleAdapter:
@@ -57,8 +58,16 @@ class OpenAICompatibleAdapter:
         )
         try:
             return response_model.model_validate_json(result.content), result
-        except (ValidationError, TypeError, ValueError, json.JSONDecodeError) as exc:
-            raise LLMRuntimeError(LLMErrorCode.MALFORMED_RESPONSE) from exc
+        except ValidationError as exc:
+            raise LLMRuntimeError(
+                LLMErrorCode.MALFORMED_RESPONSE,
+                validation_issues=validation_issues(exc, response_model),
+            ) from exc
+        except (TypeError, ValueError) as exc:
+            raise LLMRuntimeError(
+                LLMErrorCode.MALFORMED_RESPONSE,
+                validation_issues=({"path": "$", "reason": "invalid_value"},),
+            ) from exc
 
     def generate_text(
         self,
@@ -121,7 +130,15 @@ class OpenAICompatibleAdapter:
             raise LLMRuntimeError(LLMErrorCode.UPSTREAM_FAILED)
         try:
             body = response.json()
-            content = body["choices"][0]["message"]["content"]
+            choice = body["choices"][0]
+            if not isinstance(choice, dict):
+                raise TypeError("invalid choice")
+            if choice.get("finish_reason") == "length":
+                raise LLMRuntimeError(
+                    LLMErrorCode.MALFORMED_RESPONSE,
+                    validation_issues=({"path": "$", "reason": "output_truncated"},),
+                )
+            content = choice["message"]["content"]
             if not isinstance(content, str) or not content.strip():
                 raise ValueError("empty content")
             usage = body.get("usage") or {}
@@ -142,7 +159,12 @@ class OpenAICompatibleAdapter:
             ValueError,
             json.JSONDecodeError,
         ) as exc:
-            raise LLMRuntimeError(LLMErrorCode.MALFORMED_RESPONSE) from exc
+            raise LLMRuntimeError(
+                LLMErrorCode.MALFORMED_RESPONSE,
+                validation_issues=(
+                    {"path": "$", "reason": "invalid_response_envelope"},
+                ),
+            ) from exc
 
 
 def _integer(value: object) -> int | None:

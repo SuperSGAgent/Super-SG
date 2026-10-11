@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import re
 import unicodedata
 from datetime import date
@@ -75,7 +76,7 @@ def validate_preference_value(field: PreferenceField, value: Any) -> Any:
     if field == PreferenceField.BUDGET_MAX_MONTHLY_SGD:
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise ValueError("budget must be numeric")
-        if value <= 0 or value > 100_000:
+        if value <= 0 or value > 100_000 or not math.isfinite(value):
             raise ValueError("budget is outside supported bounds")
         return round(float(value), 2)
     if field in {
@@ -90,7 +91,7 @@ def validate_preference_value(field: PreferenceField, value: Any) -> Any:
     if field == PreferenceField.COMMUTE_MAX_MINUTES:
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise ValueError("commute minutes must be numeric")
-        if value < 1 or value > 240:
+        if value < 1 or value > 240 or not math.isfinite(value):
             raise ValueError("commute minutes are outside supported bounds")
         return round(float(value), 1)
     if field == PreferenceField.MOVE_IN_DATE_RANGE:
@@ -170,7 +171,64 @@ class PreferenceState(PreferenceModel):
         return self
 
 
+def preference_value_schema(field: PreferenceField) -> dict[str, Any]:
+    """The wire contract mirrors validate_preference_value, including JSON types."""
+    if field == PreferenceField.BUDGET_MAX_MONTHLY_SGD:
+        return {"type": "number", "exclusiveMinimum": 0, "maximum": 100_000}
+    if field in {PreferenceField.BEDROOMS_MINIMUM, PreferenceField.HOUSEHOLD_OCCUPANTS}:
+        return {"type": "integer", "minimum": 1, "maximum": 20}
+    if field == PreferenceField.COMMUTE_MAX_MINUTES:
+        return {"type": "number", "minimum": 1, "maximum": 240}
+    if field == PreferenceField.MOVE_IN_DATE_RANGE:
+        return DateRange.model_json_schema()
+    enums = {
+        PreferenceField.RENTAL_MODE: ["whole_unit", "shared", "any"],
+        PreferenceField.PRIORITY: ["price", "comfort", "commute", "flexible"],
+        PreferenceField.PROPERTY_TYPE: [
+            "condominium",
+            "apartment",
+            "hdb_block",
+            "landed",
+            "other",
+            "any",
+        ],
+    }
+    if field in enums:
+        return {"type": "string", "enum": enums[field]}
+    if field == PreferenceField.MEDIA_REQUIRED:
+        return {"type": "boolean"}
+    return {"type": "string", "minLength": 1, "maxLength": 240}
+
+
+def _operation_schema(schema: dict[str, Any]) -> None:
+    # JSON-object providers receive this same schema in their system context.
+    # A generic Any value without field-dependent types is insufficient guidance.
+    schema["oneOf"] = [
+        {
+            "properties": {
+                "op": {"const": "set"},
+                "field": {"const": field.value},
+                "value": preference_value_schema(field),
+                "strength": {"enum": ["hard", "soft"]},
+            },
+            "required": ["op", "field", "value", "strength"],
+        }
+        for field in PreferenceField
+    ] + [
+        {
+            "properties": {
+                "op": {"const": "remove"},
+                "value": {"type": "null"},
+                "strength": {"type": "null"},
+            },
+            "required": ["op", "field"],
+        }
+    ]
+
+
 class PreferenceOperation(PreferenceModel):
+    model_config = ConfigDict(extra="forbid", json_schema_extra=_operation_schema)
+
     op: Literal["set", "remove"]
     field: PreferenceField
     value: Any = None
@@ -234,6 +292,14 @@ _PROFILE_MARKERS = {
 }
 
 
+class PreferencePatchError(ValueError):
+    """Static diagnostics only; never includes evidence or a proposed value."""
+
+    def __init__(self, message: str, *, path: str, reason: str):
+        super().__init__(message)
+        self.issue = {"path": path, "reason": reason}
+
+
 def apply_preference_patch(
     prior: PreferenceState,
     patch: PreferencePatch,
@@ -243,22 +309,39 @@ def apply_preference_patch(
     proposed_profile: RentalProfile | None,
 ) -> PreferenceTransition:
     if patch.base_revision != prior.revision:
-        raise ValueError("stale preference revision")
+        raise PreferencePatchError(
+            "stale preference revision",
+            path="patch.base_revision",
+            reason="stale_revision",
+        )
     values = {item.field: item for item in prior.values}
     pending = {item.field: item for item in prior.pending_clarifications}
     changed = False
-    for operation in patch.operations:
+    for index, operation in enumerate(patch.operations):
         if (
             operation.source_message_id != client_message_id
             or not _evidence_is_grounded(operation.evidence_text, user_message)
         ):
-            raise ValueError(
-                "operation evidence is not grounded in the current message"
+            raise PreferencePatchError(
+                "operation evidence is not grounded in the current message",
+                path=f"patch.operations.{index}."
+                + (
+                    "source_message_id"
+                    if operation.source_message_id != client_message_id
+                    else "evidence_text"
+                ),
+                reason="wrong_message_id"
+                if operation.source_message_id != client_message_id
+                else "ungrounded_evidence",
             )
         pending.pop(operation.field, None)
         if operation.op == "remove":
             if not _REMOVAL_MARKERS.search(operation.evidence_text):
-                raise ValueError("remove requires explicit cancellation evidence")
+                raise PreferencePatchError(
+                    "remove requires explicit cancellation evidence",
+                    path=f"patch.operations.{index}.evidence_text",
+                    reason="missing_cancellation",
+                )
             if operation.field in values:
                 values.pop(operation.field)
                 changed = True
@@ -273,13 +356,22 @@ def apply_preference_patch(
         if values.get(operation.field) != item:
             values[operation.field] = item
             changed = True
-    for clarification in patch.clarifications:
+    for index, clarification in enumerate(patch.clarifications):
         if (
             clarification.source_message_id != client_message_id
             or not _evidence_is_grounded(clarification.evidence_text, user_message)
         ):
-            raise ValueError(
-                "clarification evidence is not grounded in the current message"
+            raise PreferencePatchError(
+                "clarification evidence is not grounded in the current message",
+                path=f"patch.clarifications.{index}."
+                + (
+                    "source_message_id"
+                    if clarification.source_message_id != client_message_id
+                    else "evidence_text"
+                ),
+                reason="wrong_message_id"
+                if clarification.source_message_id != client_message_id
+                else "ungrounded_evidence",
             )
         if pending.get(clarification.field) != clarification:
             pending[clarification.field] = clarification
@@ -287,7 +379,11 @@ def apply_preference_patch(
     profile = prior.profile
     if proposed_profile is not None and proposed_profile != profile:
         if not _PROFILE_MARKERS[proposed_profile].search(user_message):
-            raise ValueError("profile evidence is not grounded in the current message")
+            raise PreferencePatchError(
+                "profile evidence is not grounded in the current message",
+                path="profile",
+                reason="ungrounded_profile",
+            )
         profile = proposed_profile
         changed = True
     return PreferenceTransition(

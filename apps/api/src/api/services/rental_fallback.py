@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass
 
 from api.domain.preferences import (
+    PreferenceClarification,
     PreferenceField,
     PreferenceOperation,
     PreferencePatch,
@@ -11,6 +12,7 @@ from api.domain.preferences import (
     PreferenceStrength,
     RentalProfile,
 )
+from api.services.search import AREA_CATALOG, resolve_search_locations
 
 
 @dataclass(frozen=True)
@@ -38,18 +40,103 @@ _PRICE_PRIORITY = re.compile(
     re.IGNORECASE,
 )
 _BUDGET = re.compile(
-    r"(?:预算|最多|上限|不超过|max(?:imum)?|budget)\s*(?:是|为|约|大概|around|of)?\s*"
-    r"(?:SGD|S\$|\$)?\s*([0-9]{3,5})(?:\s*(?:新币|元|sgd))?",
+    r"(?:预算|最多|上限|不超过|不能超过|max(?:imum)?|budget)\s*(?:是|为|约|大概|至少|最低|around|of|minimum|at least)?\s*"
+    r"(?:SGD|S\$|\$)?\s*([0-9]{3,6})(?![0-9])(?:\s*(?:新币|元|sgd))?(?:\s*(?:左右|上下))?",
     re.IGNORECASE,
 )
 _SHARED = re.compile(r"合租|单间|租房间|shared|room\s+rent", re.IGNORECASE)
-_WHOLE_UNIT = re.compile(r"整租|整套|whole\s+unit|entire\s+(?:unit|home)", re.IGNORECASE)
-_STUDENT = re.compile(r"我是.{0,12}(?:学生|留学生)|I(?:'m| am).{0,12}student", re.IGNORECASE)
+_WHOLE_UNIT = re.compile(
+    r"整租|整套|whole\s+unit|entire\s+(?:unit|home)", re.IGNORECASE
+)
+_STUDENT = re.compile(
+    r"我是.{0,12}(?:学生|留学生)|I(?:'m| am).{0,12}student", re.IGNORECASE
+)
 _LOCATION_FIELDS = {
     PreferenceField.LOCATION_AREA,
     PreferenceField.DESTINATION_SCHOOL,
     PreferenceField.DESTINATION_WORKPLACE,
 }
+
+
+_NUMBER = r"(?:[0-9]{1,2}|[一二两三四五六七八九十]{1,3}|one|two|three|four|five|six|seven|eight|nine|ten)"
+_HOUSEHOLD = re.compile(
+    rf"一家({_NUMBER})口|(?<![A-Za-z0-9])({_NUMBER})\s*(?:人|people\b|occupants\b)|family\s+of\s+({_NUMBER})(?![a-z])",
+    re.IGNORECASE,
+)
+_BEDROOMS = re.compile(
+    rf"(?<![A-Za-z0-9])({_NUMBER})\s*(?:间卧室|卧室|居室|房(?!式)|[- ]?bedrooms?\b)",
+    re.IGNORECASE,
+)
+_NEGATION = re.compile(
+    r"不要|不想|不住|不考虑|排除|不是|不需要|取消|不再|\b(?:not|don't|avoid|exclude|cancel)\b",
+    re.IGNORECASE,
+)
+_ALTERNATIVE = re.compile(r"或者|还是|或|\bor\b|可能|也许|maybe", re.IGNORECASE)
+_HARD_CAP = re.compile(
+    r"最多|上限|不超过|不能超过|必须|至多|maximum|\bmax\b|at most|no more than",
+    re.IGNORECASE,
+)
+_BUDGET_AMBIGUOUS = re.compile(
+    r"取消|不要|不限|无所谓|至少|最低|以上|minimum|at least|或者|或|\bor\b|[0-9]\s*(?:到|至|[-~～])\s*[0-9]|[0-9]\s*[kK]|[0-9]\.[0-9]",
+    re.IGNORECASE,
+)
+_COUNT_RANGE = re.compile(
+    rf"最多|至多|不超过|at most|at least|between|({_NUMBER})\s*(?:到|至|[-~～])\s*({_NUMBER})",
+    re.IGNORECASE,
+)
+
+
+def _count(value: str) -> int | None:
+    words = dict(
+        zip(
+            [
+                "one",
+                "two",
+                "three",
+                "four",
+                "five",
+                "six",
+                "seven",
+                "eight",
+                "nine",
+                "ten",
+            ],
+            range(1, 11),
+        )
+    )
+    digits = {char: n for n, char in enumerate("零一二三四五六七八九")}
+    digits["两"] = 2
+    value = value.lower()
+    if value.isdigit():
+        result = int(value)
+    elif value in words:
+        result = words[value]
+    elif value in digits:
+        result = digits[value]
+    elif "十" in value and value.count("十") == 1:
+        tens, ones = value.split("十")
+        result = (digits.get(tens, 1) if tens else 1) * 10 + (
+            digits.get(ones, 0) if ones else 0
+        )
+    else:
+        return None
+    return result if 1 <= result <= 20 else None
+
+
+def _clause(message: str, evidence: str) -> str:
+    return next(
+        (
+            part.strip()
+            for part in re.split(r"[，,。；;!?！？\n]", message)
+            if evidence in part
+        ),
+        evidence,
+    )
+
+
+def _uncertain_clause(message: str, evidence: str) -> bool:
+    clause = _clause(message, evidence)
+    return bool(_NEGATION.search(clause) or _ALTERNATIVE.search(clause))
 
 
 def evidence_only_preference_fallback(
@@ -63,7 +150,7 @@ def evidence_only_preference_fallback(
     school_matches = list(_SCHOOL.finditer(message))
     schools = {item.group(0).upper() for item in school_matches}
     school = school_matches[0] if len(schools) == 1 else None
-    if school is not None:
+    if school is not None and not _uncertain_clause(message, school.group()):
         evidence = school.group(0)
         operations.append(
             _set(
@@ -75,72 +162,160 @@ def evidence_only_preference_fallback(
             )
         )
 
-    budget = _BUDGET.search(message)
-    budget_value = float(budget.group(1)) if budget else None
-    if budget and budget_value and budget_value <= 100_000:
-        operations.append(
-            _set(
-                PreferenceField.BUDGET_MAX_MONTHLY_SGD,
-                budget_value,
-                PreferenceStrength.HARD,
-                client_message_id,
-                budget.group(0),
+    clarifications: list[PreferenceClarification] = []
+
+    def ambiguous(field: PreferenceField, evidence: str) -> None:
+        clarifications.append(
+            PreferenceClarification(
+                field=field,
+                source_message_id=client_message_id,
+                evidence_text=evidence[:500],
+                reason=(
+                    "这项条件暂时无法可靠确认，请明确你最终希望采用的条件。"
+                    if re.search(r"[\u3400-\u9fff]", message)
+                    else "I could not reliably confirm this requirement. Please state the condition you want to use."
+                ),
             )
         )
+
+    def accept(
+        field: PreferenceField,
+        value: object,
+        evidence: str,
+        strength: PreferenceStrength = PreferenceStrength.HARD,
+    ) -> None:
+        operations.append(_set(field, value, strength, client_message_id, evidence))
+
+    if school is not None and _uncertain_clause(message, school.group()):
+        ambiguous(PreferenceField.DESTINATION_SCHOOL, _clause(message, school.group()))
+    elif len(schools) > 1:
+        ambiguous(PreferenceField.DESTINATION_SCHOOL, message)
+
+    # Catalog matching supplies aliases only. No geocoding, fuzzy locations, or
+    # inferred commute facts. Preserve exact source spelling as the evidence.
+    areas: dict[str, str] = {}
+    for area in AREA_CATALOG:
+        if school_matches and area.key == "nus_zone":
+            continue
+        for alias in area.aliases:
+            pattern = re.escape(alias)
+            if alias.isascii():
+                pattern = r"(?<![A-Za-z0-9])" + pattern + r"(?![A-Za-z0-9])"
+            match = re.search(pattern, message, re.IGNORECASE)
+            if (
+                match
+                and resolve_search_locations((match.group(),)).status == "resolved"
+            ):
+                areas[area.key] = match.group()
+                break
+    if areas:
+        evidence = next(iter(areas.values()))
+        if len(areas) != 1 or _uncertain_clause(message, evidence):
+            ambiguous(PreferenceField.LOCATION_AREA, message)
+        else:
+            accept(PreferenceField.LOCATION_AREA, evidence, evidence)
+
+    budgets = list(_BUDGET.finditer(message))
+    if budgets:
+        budget = budgets[0]
+        evidence = budget.group()
+        value = float(budget.group(1))
+        # Include adjacent range/comparison language when deciding whether the
+        # literal is a usable maximum. Do not turn a range/minimum into a cap.
+        clause = _clause(message, evidence)
+        if len(clause) > 500 or len(budgets) != 1 or _BUDGET_AMBIGUOUS.search(clause):
+            ambiguous(PreferenceField.BUDGET_MAX_MONTHLY_SGD, clause)
+        elif 0 < value <= 100_000:
+            hard = bool(_HARD_CAP.search(clause))
+            accept(
+                PreferenceField.BUDGET_MAX_MONTHLY_SGD,
+                value,
+                clause,
+                PreferenceStrength.HARD if hard else PreferenceStrength.SOFT,
+            )
     elif price := _PRICE_PRIORITY.search(message):
-        operations.append(
-            _set(
+        if not _uncertain_clause(message, price.group()):
+            accept(
                 PreferenceField.PRIORITY,
                 "price",
+                price.group(),
                 PreferenceStrength.SOFT,
-                client_message_id,
-                price.group(0),
             )
-        )
+
+    for field, pattern in (
+        (PreferenceField.HOUSEHOLD_OCCUPANTS, _HOUSEHOLD),
+        (PreferenceField.BEDROOMS_MINIMUM, _BEDROOMS),
+    ):
+        matches = list(pattern.finditer(message))
+        if not matches:
+            continue
+        evidence = matches[0].group()
+        counts = {
+            _count(next(value for value in item.groups() if value)) for item in matches
+        }
+        clause = _clause(message, evidence)
+        if (
+            len(counts) != 1
+            or None in counts
+            or _uncertain_clause(message, evidence)
+            or _COUNT_RANGE.search(clause)
+            or (
+                field == PreferenceField.BEDROOMS_MINIMUM
+                and re.search(r"hdb|组屋", clause, re.IGNORECASE)
+                and evidence.endswith("房")
+            )
+        ):
+            ambiguous(field, clause)
+        else:
+            accept(field, counts.pop(), evidence)
 
     whole_unit = _WHOLE_UNIT.search(message)
     shared = _SHARED.search(message)
     rental_mode = whole_unit or shared
-    if rental_mode and not (whole_unit and shared):
-        operations.append(
-            _set(
+    if rental_mode:
+        if (whole_unit and shared) or _uncertain_clause(message, rental_mode.group()):
+            ambiguous(
+                PreferenceField.RENTAL_MODE, _clause(message, rental_mode.group())
+            )
+        else:
+            accept(
                 PreferenceField.RENTAL_MODE,
                 "whole_unit" if whole_unit else "shared",
-                PreferenceStrength.HARD,
-                client_message_id,
-                rental_mode.group(0),
+                rental_mode.group(),
             )
-        )
 
     profile = RentalProfile.STUDENT if _STUDENT.search(message) else None
+    family = re.search(r"一家|家庭|family", message, re.IGNORECASE)
+    if family and not _uncertain_clause(message, family.group()):
+        profile = RentalProfile.FAMILY
     effective_fields = {item.field for item in state.values}
-    effective_fields.update(
-        item.field for item in operations if item.op == "set"
-    )
+    effective_fields.update(item.field for item in operations if item.op == "set")
     has_location = bool(effective_fields & _LOCATION_FIELDS)
     ready = (
-        has_location
+        not clarifications
+        and has_location
         and PreferenceField.BUDGET_MAX_MONTHLY_SGD in effective_fields
         and PreferenceField.RENTAL_MODE in effective_fields
     )
     is_chinese = bool(re.search(r"[\u3400-\u9fff]", message))
     if operations:
         reply = (
-            "我已按你明确提供的条件继续筛选。补充每月预算上限，以及整租还是合租，可以让结果更准确。"
+            "已记录你明确提供的条件；后续结果以数据库检索为准。"
             if is_chinese
-            else "I kept the requirements you stated and will continue filtering. Add a monthly budget cap and whether you want a whole unit or shared room for more precise results."
+            else "I kept the requirements you stated. Any results will come from the listing database."
         )
     else:
         reply = (
-            "我暂时无法可靠解析这句话中的新条件。请换一种说法告诉我目标区域或学校、预算，以及整租还是合租。"
+            "这句话中的新条件暂时未能可靠识别，已有条件已保留。请分开写明需要新增、修改或取消的条件，例如“区域：大巴窑”。"
             if is_chinese
-            else "I could not reliably parse new requirements from that message. Please rephrase the target area or school, budget, and whether you want a whole unit or shared room."
+            else "I could not reliably parse the new requirements. Existing preferences are preserved. Please state one addition, correction or cancellation at a time, for example: area: Toa Payoh."
         )
     return EvidenceOnlyPreferenceFallback(
         reply=reply,
         patch=PreferencePatch(
             base_revision=state.revision,
             operations=tuple(operations),
+            clarifications=tuple(clarifications),
         ),
         profile=profile,
         ready=ready,
