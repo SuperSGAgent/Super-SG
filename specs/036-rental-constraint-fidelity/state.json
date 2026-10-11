@@ -1,0 +1,121 @@
+{
+  "version": "0.3.0",
+  "spec_id": "SPEC-036",
+  "lifecycle": "PLANNING",
+  "gate": "CONTRACT_FREEZE_REQUIRED",
+  "current_blocker": null,
+  "head_sha": "3802d86722ca064c157837757dab24816cc11df5",
+  "semantic_input_digest": "1be81597cae41616a69bcbbb5fecb578d8b18797358114910ab7fdb4a789a306",
+  "contract_freeze": null,
+  "evidence": {
+    "baseline": {
+      "sha": "3802d86722ca064c157837757dab24816cc11df5",
+      "tag": "codex/baseline-rental-constraint-fidelity-20261011",
+      "branch": "feature/SPEC-036-rental-constraint-fidelity",
+      "initial_worktree_clean": true,
+      "source": "latest fetched origin/main; PR #109 merged"
+    },
+    "pending_contract_review": {
+      "ok": true,
+      "errors": [],
+      "manifest": {
+        "invariants": [
+          "INV-001",
+          "INV-002",
+          "INV-003",
+          "INV-004",
+          "INV-005",
+          "INV-006",
+          "INV-007",
+          "INV-008",
+          "INV-009",
+          "INV-010",
+          "INV-011"
+        ],
+        "scenarios": [
+          "SCN-001",
+          "SCN-002",
+          "SCN-003",
+          "SCN-004",
+          "SCN-005",
+          "SCN-006",
+          "SCN-007",
+          "SCN-008",
+          "SCN-009",
+          "SCN-010"
+        ],
+        "non_goals_present": true,
+        "plan_ready": true,
+        "executable_dag_present": true,
+        "spec_hash": "c0464d42f791cfbf18be2929b63e41a8611e6c8e6e772fdb100ed398ad809f00",
+        "plan_hash": "8f65ac16cee73a4e40a6a861d7c326f02bbe3e7638c0e5ee0fe36941d8af8200",
+        "tasks_hash": "aad7242309da01b98ae29c88a2794d52ed157852b094eaa197143d8817d6bff1"
+      },
+      "semantic_input_digest": "1be81597cae41616a69bcbbb5fecb578d8b18797358114910ab7fdb4a789a306",
+      "approval": "PENDING"
+    },
+    "preparation": {
+      "root_agents_read": true,
+      "web_agents_read": true,
+      "applicable_specs": [
+        "SPEC-019",
+        "SPEC-021",
+        "SPEC-022",
+        "SPEC-023",
+        "SPEC-024",
+        "SPEC-035"
+      ],
+      "product_code_changed": false,
+      "business_environment_accessed": false,
+      "acceptance_runtime_changed": false
+    },
+    "planning_validation": {
+      "contract": "PASS",
+      "task_schema": "PASS",
+      "dag": "PASS",
+      "framework_qualification": {
+        "passed": 42,
+        "failed": 0
+      },
+      "product_tests": "NOT RUN - planning only",
+      "state_schema": "PASS",
+      "framework_validate": "PASS",
+      "product_code_changed": false,
+      "runtime_changed": false
+    },
+    "delivery_boundary": {
+      "planning_only": true,
+      "implementation": false,
+      "push": false,
+      "remote_pr_update": false,
+      "merge": false,
+      "deploy": false,
+      "historical_backfill": false
+    }
+  },
+  "provider_calls": [],
+  "events": [
+    {
+      "id": "1b408046-1188-40a7-914f-b45d4f52a80f",
+      "at": "2026-10-11T15:47:29.389Z",
+      "type": "SPEC_INITIALIZED"
+    },
+    {
+      "id": "6d4a688e-addf-4cd8-8e2d-c74b4b44cd15",
+      "at": "2026-10-11T15:51:00.250Z",
+      "type": "CONTRACT_PACKAGE_PREPARED",
+      "semantic_input_digest": "1be81597cae41616a69bcbbb5fecb578d8b18797358114910ab7fdb4a789a306",
+      "approval": "PENDING"
+    },
+    {
+      "id": "0a7128af-3d27-4106-9bc3-b9dd7c094c3f",
+      "at": "2026-10-11T15:51:30.413Z",
+      "type": "PLANNING_VALIDATION_PASSED",
+      "semantic_input_digest": "1be81597cae41616a69bcbbb5fecb578d8b18797358114910ab7fdb4a789a306",
+      "qualification_passed": 42,
+      "approval": "PENDING"
+    }
+  ],
+  "merge": null,
+  "cleanup": []
+}
