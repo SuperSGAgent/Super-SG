@@ -1,13 +1,67 @@
 import { authorizedUserFetch } from "@/lib/auth-client";
 
 export type OwnerListingDraft = {
-  title: string; address: string; rental_mode: "whole_unit" | "shared";
-  property_type: "condominium" | "apartment" | "hdb_block" | "landed" | "other";
-  monthly_rent_sgd: number; bedrooms: number; bathrooms: number | null;
-  area_sqft: number | null; available_from: string | null;
+  title: string | null; address: string | null; rental_mode: "whole_unit" | "shared" | null;
+  property_type: "condominium" | "apartment" | "hdb_block" | "landed" | "other" | null;
+  monthly_rent_sgd: number | string | null; bedrooms: number | null; bathrooms: number | string | null;
+  area_sqft: number | string | null; available_from: string | null;
   furnishing: "furnished" | "partially_furnished" | "unfurnished" | null;
-  lease_term: string; description: string;
+  lease_term: string | null; description: string | null;
 };
+
+export type OwnerFieldIssue = { field: string; code: string; message: string };
+export type OwnerPublishResult = {
+  listing_id: string; submission_id: string; media_count: number;
+  status: "active" | "unavailable" | null;
+  publication_status: "draft" | "published" | "archived";
+  outcome: "created" | "duplicate"; replayed: boolean;
+};
+
+const ownerFieldLabels: Record<string, string> = {
+  title: "标题", address: "地址", rental_mode: "整租或合租模式", property_type: "房产类型",
+  monthly_rent_sgd: "正数 SGD 月租", bedrooms: "卧室数", bathrooms: "卫浴数", area_sqft: "面积",
+  available_from: "入住日期", furnishing: "家具", lease_term: "租期", description: "描述",
+  media_ids: "上传图片", upload_session_id: "上传会话",
+};
+
+async function ownerPublicationError(response: Response): Promise<Error> {
+  const payload = await response.json().catch(() => null);
+  const code = payload?.detail?.code;
+  const messages: Record<string, string> = {
+    "OWNER_INTAKE.IDEMPOTENCY_CONFLICT": "这次发布已提交，内容随后发生了变化。请查看原结果，或点击“新任务”重新发布。",
+    "OWNER_INTAKE.MEDIA_INVALID": "图片不属于当前上传会话或已被使用，请检查上传内容。",
+    "MEDIA.IMAGE_REQUIRED": "请至少上传一张自己的房源图片。",
+    "INTAKE.SOURCE_NOT_CONFIGURED": "发布服务暂未配置完成，请稍后重试。",
+    "OWNER_INTAKE.PERSISTENCE_UNAVAILABLE": "发布服务暂时不可用，请保留当前任务并重试。相同请求不会重复创建房源。",
+    "OWNER_INTAKE.RESULT_UNAVAILABLE": "原发布结果暂时不可用，请稍后重试。",
+  };
+  if (typeof code === "string" && messages[code]) return new Error(messages[code]);
+  if (response.status === 422) {
+    const fields: string[] = [];
+    for (const issue of payload?.detail?.field_issues ?? []) {
+      fields.push(ownerFieldLabels[issue.field] ?? "房源信息");
+    }
+    for (const issue of payload?.error?.details ?? []) {
+      const field = issue.location?.find((part: unknown) => typeof part === "string" && part in ownerFieldLabels);
+      fields.push(ownerFieldLabels[field] ?? "房源信息");
+    }
+    return new Error(`请检查${[...new Set(fields)].join("、") || "房源信息"}，更正后再发布。`);
+  }
+  if (response.status === 401 || response.status === 403) return new Error("请登录有发布权限的账户后重试。");
+  return new Error(`发布失败（${response.status}），请保留当前任务并重试。`);
+}
+
+export function describeOwnerPublication(result: OwnerPublishResult): string {
+  if (result.replayed) {
+    const original = result.outcome === "duplicate" ? "这次投稿之前已确认重复" : "这次发布之前已成功";
+    return `${original}，已恢复原结果：${result.listing_id}（未重复创建；不代表当前仍在上架）`;
+  }
+  if (result.outcome === "duplicate") {
+    const archived = result.publication_status !== "published" || result.status !== "active";
+    return `已存在相同房源，未重复发布：${result.listing_id}${archived ? "（原房源当前未上架，本次未重新上架）" : ""}`;
+  }
+  return `房源已写入数据库：${result.listing_id}（${result.media_count} 个媒体文件）`;
+}
 
 export async function routeSuperIntent(message: string, taskId?: string | null) {
   const response = await authorizedUserFetch("/api/v1/super-intent", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ message, task_id: taskId ?? null }) });
@@ -28,7 +82,7 @@ export async function transcribeSpeech(audio: Blob) {
 export async function ownerChat(messages: Array<{ role: "user" | "assistant"; content: string }>, taskId?: string | null) {
   const response = await authorizedUserFetch("/api/v1/owner-chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages, task_id: taskId ?? null }) });
   if (!response.ok) throw new Error(`Owner assistant unavailable (${response.status}).`);
-  return response.json() as Promise<{ reply: string; model: string; ready: boolean; listing: OwnerListingDraft | null }>;
+  return response.json() as Promise<{ reply: string; model: string; ready: boolean; listing: OwnerListingDraft | null; field_issues: OwnerFieldIssue[] }>;
 }
 
 export async function uploadListingMedia(file: File, uploadSessionId: string) {
@@ -39,6 +93,6 @@ export async function uploadListingMedia(file: File, uploadSessionId: string) {
 
 export async function publishOwnerListing(uploadSessionId: string, mediaIds: string[], listing: OwnerListingDraft) {
   const response = await authorizedUserFetch("/api/v1/owner-listings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ upload_session_id: uploadSessionId, media_ids: mediaIds, listing }) });
-  if (!response.ok) throw new Error(`Listing publish failed (${response.status}).`);
-  return response.json() as Promise<{ listing_id: string; media_count: number; status: string }>;
+  if (!response.ok) throw await ownerPublicationError(response);
+  return response.json() as Promise<OwnerPublishResult>;
 }

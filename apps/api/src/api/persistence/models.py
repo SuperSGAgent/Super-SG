@@ -334,6 +334,60 @@ class ListingMedia(Base):
     )
 
 
+class OwnerListingSubmission(Base):
+    """Committed owner publication receipt; core history is never cascaded away."""
+
+    __tablename__ = "owner_listing_submissions"
+    __table_args__ = (
+        CheckConstraint(
+            "outcome IN ('created','duplicate')", name="ck_owner_submission_outcome"
+        ),
+        CheckConstraint(
+            "request_hash ~ '^[0-9a-f]{64}$' AND content_fingerprint ~ '^[0-9a-f]{64}$'",
+            name="ck_owner_submission_hashes",
+        ),
+        Index(
+            "uq_owner_submission_operation",
+            "owner_user_id",
+            "upload_session_id",
+            unique=True,
+        ),
+        Index(
+            "uq_owner_submission_content",
+            "owner_user_id",
+            "source_id",
+            "fingerprint_version",
+            "content_fingerprint",
+            unique=True,
+            postgresql_where=text("outcome = 'created'"),
+        ),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), primary_key=True, default=uuid.uuid4
+    )
+    owner_user_id: Mapped[str] = mapped_column(Text, nullable=False)
+    upload_session_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), nullable=False
+    )
+    source_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("listing_sources.id", ondelete="RESTRICT"), nullable=False
+    )
+    request_hash: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    fingerprint_version: Mapped[str] = mapped_column(Text, nullable=False)
+    content_fingerprint: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    outcome: Mapped[str] = mapped_column(Text, nullable=False)
+    listing_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("listings.id", ondelete="RESTRICT"), nullable=False
+    )
+    observation_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("listing_observations.id", ondelete="RESTRICT"), nullable=False
+    )
+    response_payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
 class ListingSearchDocument(Base):
     """Current, rebuildable listing facts used by renter search.
 
