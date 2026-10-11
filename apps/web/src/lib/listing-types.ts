@@ -31,7 +31,7 @@ export interface MockListing {
   isActive?: boolean;
   isLatestObservation?: boolean;
   fieldStatuses?: Record<string, "PRESENT" | "MISSING" | "AMBIGUOUS" | "INVALID">;
-  media?: Array<{ type: "image" | "video"; url: string; scope?: "unit" | "development"; sourceUrl?: string | null }>;
+  media?: Array<{ type: "image" | "video"; mediaId?: string; url?: string | null; scope?: "unit" | "development"; sourceUrl?: string | null }>;
   recommendationScore?: number;
   recommendationReasons?: string[];
   screening?: {

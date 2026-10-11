@@ -8,7 +8,7 @@ const search = readFileSync(new URL("./search-api.ts", import.meta.url), "utf8")
 
 test("review cards show signed staged photos without click-to-enlarge links", () => {
   assert.match(review, /ReviewPreview item=\{item\}/);
-  assert.match(review, /media\.previewUrl/);
+  assert.match(review, /ProtectedMedia admin kind="staged" id=\{media\.id\}/);
   assert.doesNotMatch(review, /href=\{media\.previewUrl/);
   assert.doesNotMatch(review, /Open listing image/);
 });

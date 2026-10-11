@@ -1,3 +1,4 @@
+import { withoutMediaUrls, resetMediaSession } from "@/lib/media-api";
 import type { UserTask, UserTaskType } from "@/lib/user-task-api";
 
 const CACHE_VERSION = 1;
@@ -22,7 +23,7 @@ export function loadTaskCache<TState>(taskType: UserTaskType): CachedTask<TState
     if (!raw) return null;
     const parsed = JSON.parse(raw) as CachedTask<TState>;
     if (parsed.version !== CACHE_VERSION || !parsed.state) return null;
-    return parsed;
+    return withoutMediaUrls(parsed);
   } catch { return null; }
 }
 
@@ -32,7 +33,7 @@ export function saveTaskCache<TState>(taskType: UserTaskType, state: TState, tas
     taskId: task?.id ?? null,
     revision: task?.revision ?? null,
     savedAt: new Date().toISOString(),
-    state,
+    state: withoutMediaUrls(state),
   };
   window.localStorage.setItem(cacheKey(taskType), JSON.stringify(cached));
 }
@@ -42,6 +43,7 @@ export function clearTaskCache(taskType: UserTaskType) {
 }
 
 export function clearUserWorkspaceCaches() {
+  resetMediaSession(null);
   clearTaskCache("find_home");
   clearTaskCache("list_property");
   saveWorkspaceMode(null);
@@ -51,6 +53,7 @@ export function clearUserWorkspaceCaches() {
 export function synchronizeWorkspaceOwner(userId: string, preserve = false) {
   const previous = window.localStorage.getItem(WORKSPACE_OWNER_KEY);
   if (!preserve && previous !== userId) clearUserWorkspaceCaches();
+  resetMediaSession(userId);
   window.localStorage.setItem(WORKSPACE_OWNER_KEY, userId);
 }
 

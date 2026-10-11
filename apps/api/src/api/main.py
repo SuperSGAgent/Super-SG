@@ -1,10 +1,7 @@
-from pathlib import Path
-
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from fastapi.staticfiles import StaticFiles
 
 from api.acquisition.routes import router as acquisition_router
 from api.config import settings
@@ -16,6 +13,7 @@ from api.routes.listing_conversation import router as listing_conversation_route
 from api.routes.listing_intake import router as listing_intake_router
 from api.routes.listing_screening import router as listing_screening_router
 from api.routes.listing_search import router as listing_search_router
+from api.routes.media import router as media_router
 from api.routes.operations import admin_router as admin_operations_router
 from api.routes.operations import public_router as operations_router
 from api.routes.owner_listing import router as owner_listing_router
@@ -49,6 +47,7 @@ app.include_router(listing_intake_router)
 app.include_router(listing_screening_router)
 app.include_router(listing_search_router)
 app.include_router(owner_listing_router)
+app.include_router(media_router)
 app.include_router(rental_chat_router)
 app.include_router(recommendations_router)
 app.include_router(governance_router)
@@ -66,8 +65,6 @@ app.include_router(workflow_router)
 app.include_router(admin_workflow_router)
 app.include_router(enrichment_router)
 app.include_router(commute_router)
-Path(settings.MEDIA_ROOT).mkdir(parents=True, exist_ok=True)
-app.mount("/media", StaticFiles(directory=settings.MEDIA_ROOT), name="media")
 
 
 @app.exception_handler(RequestValidationError)

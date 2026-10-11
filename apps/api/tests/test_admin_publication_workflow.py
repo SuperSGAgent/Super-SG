@@ -56,4 +56,4 @@ def test_admin_listing_inventory_includes_lifecycle_media_and_latest_evidence() 
 def test_canonical_media_bucket_is_separate_from_private_staging() -> None:
     config = source("../../supabase/config.toml")
     assert "[storage.buckets.acquisition-staging]\npublic = false" in config
-    assert "[storage.buckets.listing-media]\npublic = true" in config
+    assert "[storage.buckets.listing-media]\npublic = false" in config

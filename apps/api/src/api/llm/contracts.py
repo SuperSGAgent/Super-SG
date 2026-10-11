@@ -18,10 +18,17 @@ class LLMErrorCode(StrEnum):
 
 
 class LLMRuntimeError(RuntimeError):
-    def __init__(self, code: LLMErrorCode, *, retryable: bool = False):
+    def __init__(
+        self,
+        code: LLMErrorCode,
+        *,
+        retryable: bool = False,
+        validation_issues: tuple[dict[str, str], ...] = (),
+    ):
         super().__init__(code.value)
         self.code = code
         self.retryable = retryable
+        self.validation_issues = validation_issues
 
 
 @dataclass(frozen=True)

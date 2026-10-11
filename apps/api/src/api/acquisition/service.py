@@ -337,6 +337,12 @@ class AcquisitionRunner:
                     not diff
                     and latest_media is not None
                     and preflight_urls == set(latest_media)
+                    and self.repository.contact_snapshot_matches(
+                        job.source_id,
+                        detail.external_id,
+                        self.adapter.parser_version,
+                        detail.contact,
+                    )
                 ):
                     item_id = self.repository.touch_unchanged_item(
                         job_id=job.id,

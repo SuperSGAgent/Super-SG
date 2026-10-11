@@ -12,10 +12,8 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from api.config import settings
 from api.domain.preferences import (
-    PreferenceField,
-    PreferencePatch,
+    PreferencePatchError,
     PreferenceState,
-    RentalProfile,
     apply_preference_patch,
 )
 from api.domain.recommendations import RecommendationExperience
@@ -41,6 +39,12 @@ from api.security.auth import (
     permissions_for,
 )
 from api.services.recommendations import RecommendationService, should_search
+from api.services.rental_extraction import (
+    ExtractionStatus,
+    RentalPatchModelOutput,
+    preference_model_context,
+    record_extraction_failure,
+)
 from api.services.rental_fallback import evidence_only_preference_fallback
 from api.services.rental_preferences import (
     RentalMessageIdConflictError,
@@ -90,13 +94,6 @@ class RentalChatModelOutput(BaseModel):
     ready: bool = False
 
 
-class RentalPatchModelOutput(BaseModel):
-    reply: str = Field(min_length=1, max_length=4000)
-    profile: RentalProfile | None = None
-    patch: PreferencePatch
-    ready: bool = False
-
-
 class RentalChatResponse(BaseModel):
     reply: str
     model: str
@@ -105,6 +102,7 @@ class RentalChatResponse(BaseModel):
     ready: bool = False
     release_id: UUID | None = None
     fallback_used: bool = False
+    extraction_status: ExtractionStatus = "model"
     preference_revision: int | None = None
     preference_state: PreferenceState | None = None
     client_message_id: str | None = None
@@ -344,20 +342,10 @@ def _authoritative_rental_chat(
                 return RentalChatResponse.model_validate(
                     {**started.run.response_payload, "replayed": True}
                 )
-        allowed_fields = [item.value for item in PreferenceField]
-        context = (
-            f"当前日期：{datetime.now(UTC).date().isoformat()}。\n"
-            f"当前权威需求状态：{prepared.state.model_dump_json()}\n"
-            f"当前 preference revision：{prepared.state.revision}。\n"
-            f"当前消息 ID：{request.client_message_id}。\n"
-            f"允许字段：{allowed_fields!r}。\n"
-            "你只能提取当前消息支持的需求 patch 和提出澄清问题。"
-            "不得声称找到房源、候选数量、价格、通勤或匹配结论；这些只能由后端检索与规则引擎生成。\n"
-            "日期字段使用 {earliest: YYYY-MM-DD|null, latest: YYYY-MM-DD|null}；"
-            "没有明确日期边界时必须 clarification。"
-        )
+        context = preference_model_context(prepared.state, request.client_message_id)
         generation_started = monotonic()
         model_error_code: str | None = None
+        model_issues: tuple[dict[str, str], ...] = ()
         try:
             generated = AgentRuntime(release).generate_structured(
                 role="rental_intake",
@@ -393,6 +381,9 @@ def _authoritative_rental_chat(
             generation_usage = GenerationUsage()
             generation_fallback_used = True
             model_error_code = exc.code.value
+            model_issues = exc.validation_issues or (
+                {"path": "$", "reason": "invalid_response"},
+            )
         if model_error_code is None:
             try:
                 apply_preference_patch(
@@ -402,7 +393,12 @@ def _authoritative_rental_chat(
                     user_message=request.message,
                     proposed_profile=output.profile,
                 )
-            except ValueError:
+            except ValueError as exc:
+                model_issues = (
+                    (exc.issue,)
+                    if isinstance(exc, PreferencePatchError)
+                    else ({"path": "patch", "reason": "invalid_value"},)
+                )
                 fallback = evidence_only_preference_fallback(
                     message=request.message,
                     client_message_id=request.client_message_id,
@@ -416,6 +412,8 @@ def _authoritative_rental_chat(
                 )
                 generation_fallback_used = True
                 model_error_code = "PREFERENCE.PATCH_REJECTED"
+        if model_error_code is not None:
+            record_extraction_failure(model_error_code, model_issues)
         generation_latency_ms = round((monotonic() - generation_started) * 1000)
         rollout_observation: dict[str, object] | None = None
         if rollout_selection.rollout_id and rollout_selection.mode == "canary":
@@ -433,7 +431,9 @@ def _authoritative_rental_chat(
         elif rollout_selection.rollout_id and rollout_selection.shadow is not None:
             shadow_started = monotonic()
             try:
-                shadow_result = AgentRuntime(rollout_selection.shadow).generate_structured(
+                shadow_result = AgentRuntime(
+                    rollout_selection.shadow
+                ).generate_structured(
                     role="rental_intake",
                     prompt_role="preference_patch",
                     messages=[
@@ -507,7 +507,8 @@ def _authoritative_rental_chat(
                     "model.fallback_applied",
                     {
                         "error_code": model_error_code,
-                        "strategy": "evidence_only_v1",
+                        "strategy": "evidence_only_v2",
+                        "issues": list(model_issues),
                     },
                 )
             workflow_service.transition(
@@ -541,6 +542,13 @@ def _authoritative_rental_chat(
                 model=generation_model,
                 release_id=release.id,
                 fallback_used=generation_fallback_used,
+                extraction_status=(
+                    "rules"
+                    if output.patch.operations or output.patch.clarifications
+                    else "unparsed"
+                )
+                if model_error_code
+                else "model",
                 workflow_run_id=workflow_run_id,
             )
             workflow_service.succeed_sync_tool(
@@ -556,8 +564,10 @@ def _authoritative_rental_chat(
             )
             state = PreferenceState.model_validate(response["preference_state"])
             fallback_has_evidence = bool(output.patch.operations)
-            if response["ready"] and should_search(state) and (
-                model_error_code is None or fallback_has_evidence
+            if (
+                response["ready"]
+                and should_search(state)
+                and (model_error_code is None or fallback_has_evidence)
             ):
                 workflow_service.transition(
                     run, WorkflowPhase.QUERYING, reason="preferences_ready"
@@ -677,9 +687,7 @@ def _authoritative_rental_chat(
                         success=False,
                         structured_success=False,
                         tool_success=False,
-                        latency_ms=round(
-                            (monotonic() - generation_started) * 1000
-                        )
+                        latency_ms=round((monotonic() - generation_started) * 1000)
                         if generation_started is not None
                         else 0,
                         input_tokens=None,

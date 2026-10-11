@@ -6,14 +6,16 @@ import { Bot, History, ImagePlus, LoaderCircle, Plus, Send, Upload } from "lucid
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { VoiceInputButton } from "@/components/voice-input-button";
+import { ProtectedMedia } from "@/components/protected-media";
+import { withoutMediaUrls } from "@/lib/media-api";
 import { useAuth } from "@/components/auth-provider";
-import { ownerChat, publishOwnerListing, uploadListingMedia } from "@/lib/owner-api";
-import type { OwnerListingDraft } from "@/lib/owner-api";
+import { describeMediaAnalysis, describeOwnerPublication, ownerChat, publishOwnerListing, uploadListingMedia } from "@/lib/owner-api";
+import type { MediaAnalysis, OwnerListingDraft } from "@/lib/owner-api";
 import { clearTaskCache, loadTaskCache, saveTaskCache } from "@/lib/task-cache";
 import { createUserTask, getUserTask, listUserTasks, updateUserTask, type UserTask } from "@/lib/user-task-api";
 
 type Message = { role: "user" | "assistant"; content: string };
-type Media = { id: string; type: "image" | "video"; preview: string; name: string; analysis: string | null };
+type Media = MediaAnalysis & { id: string; type: "image" | "video"; name: string };
 type OwnerTaskState = Record<string, unknown> & {
   messages: Message[];
   input: string;
@@ -50,7 +52,7 @@ export function OwnerListingIntake({ initialUserMessage }: { initialUserMessage?
   function restore(state: OwnerTaskState) {
     if (Array.isArray(state.messages) && state.messages.length) setMessages(state.messages);
     if (typeof state.input === "string") setInput(state.input);
-    if (Array.isArray(state.media)) setMedia(state.media);
+    if (Array.isArray(state.media)) setMedia(withoutMediaUrls({ media: state.media }).media);
     setDraft(state.draft ?? null);
     setReady(Boolean(state.ready));
     setResult(typeof state.result === "string" ? state.result : null);
@@ -102,13 +104,14 @@ export function OwnerListingIntake({ initialUserMessage }: { initialUserMessage?
   }, [hydrated, messages, input, media, draft, ready, result, uploadSessionId, task]);
 
   async function send(text = input) {
-    const value = text.trim(); if (!value || busy) return;
+    const value = text.trim(); if (!value || busy || result) return;
     const next = [...messages, { role: "user" as const, content: value }];
     setMessages(next); setInput(""); setBusy(true); setError(null);
     await persist(snapshot({ messages: next, input: "" }), taskRef.current ? undefined : value.slice(0, 80));
     try {
       const response = await ownerChat(next, taskRef.current?.id);
-      const replied = [...next, { role: "assistant" as const, content: `${response.reply}\n\n— ${response.model} AI` }];
+      const issues = response.field_issues?.map((issue) => issue.message).join("\n");
+      const replied = [...next, { role: "assistant" as const, content: `${response.reply}${issues ? `\n\n${issues}` : ""}\n\n— ${response.model} AI` }];
       setMessages(replied);
       setDraft(response.listing); setReady(response.ready);
       await persist(snapshot({ messages: replied, input: "", draft: response.listing, ready: response.ready }));
@@ -126,12 +129,12 @@ export function OwnerListingIntake({ initialUserMessage }: { initialUserMessage?
   }, [hydrated, initialUserMessage]); // send the routed opening message once after restore
 
   async function addMedia(files: FileList | null) {
-    if (!files?.length) return; setBusy(true); setError(null);
+    if (!files?.length || busy || result) return; setBusy(true); setError(null);
     try {
       const added: Media[] = [];
       for (const file of Array.from(files).slice(0, 10)) {
         const uploaded = await uploadListingMedia(file, uploadSessionId);
-        added.push({ id: uploaded.id, type: uploaded.media_type, preview: uploaded.url, name: file.name, analysis: uploaded.analysis });
+        added.push({ id: uploaded.id, type: uploaded.media_type, name: file.name, analysis: uploaded.analysis, analysis_status: uploaded.analysis_status, analysis_error_code: uploaded.analysis_error_code });
       }
       setMedia((current) => [...current, ...added]);
       const visualFacts = added.filter((item) => item.analysis).map((item) => `${item.name}：${item.analysis}`).join("\n");
@@ -141,7 +144,8 @@ export function OwnerListingIntake({ initialUserMessage }: { initialUserMessage?
       const nextMedia = [...media, ...added];
       await persist(snapshot({ messages: next, media: nextMedia }));
       const response = await ownerChat(next, taskRef.current?.id);
-      const replied = [...next, { role: "assistant" as const, content: `${response.reply}\n\n— ${response.model} AI` }];
+      const issues = response.field_issues?.map((issue) => issue.message).join("\n");
+      const replied = [...next, { role: "assistant" as const, content: `${response.reply}${issues ? `\n\n${issues}` : ""}\n\n— ${response.model} AI` }];
       setMessages(replied);
       setDraft(response.listing); setReady(response.ready);
       await persist(snapshot({ messages: replied, media: nextMedia, draft: response.listing, ready: response.ready }));
@@ -150,11 +154,11 @@ export function OwnerListingIntake({ initialUserMessage }: { initialUserMessage?
   }
 
   async function publish() {
-    if (!draft || !ready || !media.some((item) => item.type === "image")) return;
+    if (busy || result || !draft || !ready || !media.some((item) => item.type === "image")) return;
     setBusy(true); setError(null);
     try {
       const response = await publishOwnerListing(uploadSessionId, media.map((item) => item.id), draft);
-      const nextResult = `房源已写入数据库：${response.listing_id}（${response.media_count} 个媒体文件）`;
+      const nextResult = describeOwnerPublication(response);
       setResult(nextResult);
       await persist(snapshot({ result: nextResult }), undefined, "completed");
     }
@@ -177,15 +181,20 @@ export function OwnerListingIntake({ initialUserMessage }: { initialUserMessage?
   if (auth.isGuest) return <Card className="mx-auto max-w-xl"><CardHeader><CardTitle>Sign in to publish a property</CardTitle></CardHeader><CardContent className="space-y-3 text-sm text-muted-foreground"><p>Guest access supports rental search and recommendations. A registered account is required to save owner drafts, upload media, and publish a listing.</p><p>Use <span className="font-medium text-foreground">Guest · Sign in</span> in the header to sign in or create an account.</p></CardContent></Card>;
 
   return <div className="mx-auto grid max-w-5xl gap-5 lg:grid-cols-[1fr_20rem]">
-    <Card><CardHeader><div className="flex items-start justify-between gap-3"><CardTitle className="flex items-center gap-2"><Bot className="size-5" />发布房源</CardTitle><div className="flex gap-2"><Link href="/tasks" className={buttonVariants({ variant: "ghost", size: "sm" })}><History />记录</Link><Button variant="outline" size="sm" onClick={startNewTask}><Plus />新任务</Button></div></div></CardHeader><CardContent className="space-y-4">
+    <Card><CardHeader><div className="flex items-start justify-between gap-3"><CardTitle className="flex items-center gap-2"><Bot className="size-5" />发布房源</CardTitle><div className="flex gap-2"><Link href="/tasks" className={buttonVariants({ variant: "ghost", size: "sm" })}><History />记录</Link><Button variant="outline" size="sm" onClick={startNewTask} disabled={busy}><Plus />新任务</Button></div></div></CardHeader><CardContent className="space-y-4">
       <div className="min-h-96 space-y-3">{messages.map((message, index) => <div key={index} className={`rounded-xl p-3 text-sm whitespace-pre-wrap ${message.role === "user" ? "ml-auto max-w-[80%] bg-primary text-primary-foreground" : "max-w-[85%] bg-muted"}`}>{message.content}</div>)}</div>
-      {saveWarning && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{saveWarning}</p>}{error && <p className="text-sm text-destructive">{error}</p>}{result && <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{result}</p>}
-      <div className="flex gap-2"><input className="min-w-0 flex-1 rounded-xl border px-3" value={input} onChange={(event) => setInput(event.target.value)} placeholder="描述房源信息…" /><VoiceInputButton disabled={busy} onError={setError} onTranscript={(text) => send(text)} /><Button onClick={() => void send()} disabled={busy || !input.trim()}>{busy ? <LoaderCircle className="animate-spin" /> : <Send />}</Button></div>
+      {saveWarning && <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">{saveWarning}</p>}{error && <p role="alert" className="text-sm text-destructive">{error}</p>}{result && <p role="status" className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">{result}</p>}
+      <div className="flex gap-2"><input className="min-w-0 flex-1 rounded-xl border px-3" value={input} disabled={busy || Boolean(result)} onChange={(event) => setInput(event.target.value)} placeholder="描述房源信息…" /><VoiceInputButton disabled={busy || Boolean(result)} onError={setError} onTranscript={(text) => send(text)} /><Button onClick={() => void send()} disabled={busy || Boolean(result) || !input.trim()}>{busy ? <LoaderCircle className="animate-spin" /> : <Send />}</Button></div>
     </CardContent></Card>
     <Card className="h-fit"><CardHeader><CardTitle>图片与视频</CardTitle></CardHeader><CardContent className="space-y-3">
-      <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed p-4 text-sm"><ImagePlus className="size-4" />上传图片/视频<input className="hidden" type="file" accept="image/jpeg,image/png,image/webp,image/heic,video/mp4,video/webm,video/quicktime" multiple onChange={(event) => void addMedia(event.target.files)} /></label>
-      <div className="grid grid-cols-2 gap-2">{media.map((item) => item.type === "image" ? <img key={item.id} src={item.preview} alt={item.name} className="aspect-square rounded object-cover" /> : <video key={item.id} src={item.preview} controls className="aspect-square rounded object-cover" />)}</div>
-      <Button className="w-full" onClick={() => void publish()} disabled={busy || !ready || !draft || !media.some((item) => item.type === "image")}><Upload className="size-4" />确认并写入数据库</Button>
+      <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed p-4 text-sm"><ImagePlus className="size-4" />上传图片/视频<input className="hidden" type="file" accept="image/jpeg,image/png,image/webp,image/heic,video/mp4,video/webm,video/quicktime" multiple disabled={busy || Boolean(result)} onChange={(event) => void addMedia(event.target.files)} /></label>
+      <div className="grid grid-cols-2 gap-2">{media.map((item) => <div key={item.id} className="min-w-0 space-y-2">
+        <ProtectedMedia id={item.id} type={item.type} alt={item.name} className="aspect-square rounded object-cover" />
+        <p className="break-all text-xs text-muted-foreground">{item.name}</p>
+        <p role="status" className={`text-xs ${item.analysis_status && item.analysis_status !== "completed" ? "text-amber-800" : "text-muted-foreground"}`}>{describeMediaAnalysis(item)}</p>
+        {item.analysis && <details className="text-xs"><summary className="cursor-pointer">查看视觉描述</summary><p className="mt-2 whitespace-pre-wrap break-words">{item.analysis}</p></details>}
+      </div>)}</div>
+      <Button className="w-full" onClick={() => void publish()} disabled={busy || Boolean(result) || !ready || !draft || !media.some((item) => item.type === "image")}><Upload className="size-4" />确认并写入数据库</Button>
       <p className="text-xs text-muted-foreground">至少需要一张图片。单个文件最大 50MB。</p>
     </CardContent></Card>
   </div>;

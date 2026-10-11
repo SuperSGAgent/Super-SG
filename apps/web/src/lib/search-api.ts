@@ -1,8 +1,9 @@
+import type { RentalExtractionStatus } from "@/lib/rental-feedback";
+import { withoutMediaUrls } from "@/lib/media-api";
 import type { ConstraintEval, ListingEvaluation, MockListing, RentalConstraint } from "@/lib/listing-types";
 import { authorizedUserFetch } from "@/lib/auth-client";
 
 const SEARCH_SESSION_KEY = "super-sg-search-session";
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
 
 type BackendCriterion = { criterion_id: string; kind: "HARD" | "SOFT"; type: string; target: number | string | string[] };
 export type BackendListing = {
@@ -10,7 +11,7 @@ export type BackendListing = {
   title: string | null; description: string | null; source_name: string; source_url: string | null; address: string | null; property_type: string | null; monthly_rent_sgd: number | null;
   bedrooms: number | null; availability_date: string | null; availability_text: string | null; max_occupants: number | null;
   bathrooms: number | null; floor_area_sqft: number | null; furnished_status: string | null;
-  media: Array<{ media_type: "image" | "video"; url: string; media_scope: "unit" | "development"; source_url: string | null }>;
+  media: Array<{ media_type: "image" | "video"; media_id?: string; url: string | null; media_scope: "unit" | "development"; source_url: string | null }>;
   field_statuses: Record<string, "PRESENT" | "MISSING" | "AMBIGUOUS" | "INVALID">;
   screening: { overall_hard_outcome: "HARD_PASS" | "HARD_FAIL" | "UNKNOWN" | "NO_HARD_CRITERIA"; decisions: Array<{ criterion_id: string; kind: "HARD" | "SOFT"; type: string; status: "HARD_PASS" | "HARD_FAIL" | "SOFT_MATCH" | "SOFT_MISS" | "UNKNOWN" | "UNSUPPORTED"; explanation: string }> };
   eligibility: "eligible" | "needs_confirmation";
@@ -130,7 +131,7 @@ function mockListingFor(listing: BackendListing): MockListing {
     isActive: listing.is_active,
     isLatestObservation: listing.is_latest_observation,
     fieldStatuses: listing.field_statuses,
-    media: listing.media.map((item) => ({ type: item.media_type, url: item.url.startsWith("http") ? item.url : `${API_BASE_URL}${item.url}`, scope: item.media_scope, sourceUrl: item.source_url })),
+    media: listing.media.map((item) => ({ type: item.media_type, mediaId: item.media_id, url: null, scope: item.media_scope, sourceUrl: item.source_url })),
     screening: {
       overallHardOutcome: listing.screening.overall_hard_outcome,
       decisions: listing.screening.decisions.map((decision) => ({
@@ -243,7 +244,7 @@ export async function loadMoreSearch(session: SearchSession): Promise<SearchSess
   };
 }
 
-export async function getRentalChatReply(message: string, taskId: string, clientMessageId: string, basePreferenceRevision: number): Promise<{ reply: string; model: string; profile: "student" | "professional" | "family" | "general"; ready: boolean; constraints: RentalConstraint[]; preferenceRevision: number; preferenceState: Record<string, unknown>; clientMessageId: string; replayed: boolean; workflowRunId: string | null; searchResult: BackendSearchResponse | null; recommendation: RecommendationExperience | null }> {
+export async function getRentalChatReply(message: string, taskId: string, clientMessageId: string, basePreferenceRevision: number): Promise<{ reply: string; model: string; extractionStatus: RentalExtractionStatus; profile: "student" | "professional" | "family" | "general"; ready: boolean; constraints: RentalConstraint[]; preferenceRevision: number; preferenceState: Record<string, unknown>; clientMessageId: string; replayed: boolean; workflowRunId: string | null; searchResult: BackendSearchResponse | null; recommendation: RecommendationExperience | null }> {
   const request = () => authorizedUserFetch("/api/v1/rental-chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -253,9 +254,9 @@ export async function getRentalChatReply(message: string, taskId: string, client
   try { response = await request(); }
   catch { response = await request(); }
   if (!response.ok) throw new Error(`Rental assistant unavailable (${response.status}).`);
-  const payload = await response.json() as { reply?: string; model?: string; profile?: "student" | "professional" | "family" | "general"; ready?: boolean; constraints?: RentalConstraint[]; preference_revision?: number; preference_state?: Record<string, unknown>; client_message_id?: string; replayed?: boolean; workflow_run_id?: string | null; search_result?: BackendSearchResponse | null; recommendation?: RecommendationExperience | null };
+  const payload = await response.json() as { reply?: string; model?: string; extraction_status?: RentalExtractionStatus; fallback_used?: boolean; profile?: "student" | "professional" | "family" | "general"; ready?: boolean; constraints?: RentalConstraint[]; preference_revision?: number; preference_state?: Record<string, unknown>; client_message_id?: string; replayed?: boolean; workflow_run_id?: string | null; search_result?: BackendSearchResponse | null; recommendation?: RecommendationExperience | null };
   if (!payload.reply || !payload.model || !payload.profile || !Array.isArray(payload.constraints) || typeof payload.ready !== "boolean" || typeof payload.preference_revision !== "number" || !payload.preference_state || !payload.client_message_id) throw new Error("Rental assistant returned an invalid response.");
-  return { reply: payload.reply, model: payload.model, profile: payload.profile, ready: payload.ready, constraints: payload.constraints, preferenceRevision: payload.preference_revision, preferenceState: payload.preference_state, clientMessageId: payload.client_message_id, replayed: payload.replayed === true, workflowRunId: payload.workflow_run_id ?? null, searchResult: payload.search_result ?? null, recommendation: payload.recommendation ?? null };
+  return { reply: payload.reply, model: payload.model, extractionStatus: payload.extraction_status === "rules" || payload.extraction_status === "unparsed" ? payload.extraction_status : payload.fallback_used && !payload.extraction_status ? "rules" : "model", profile: payload.profile, ready: payload.ready, constraints: payload.constraints, preferenceRevision: payload.preference_revision, preferenceState: payload.preference_state, clientMessageId: payload.client_message_id, replayed: payload.replayed === true, workflowRunId: payload.workflow_run_id ?? null, searchResult: payload.search_result ?? null, recommendation: payload.recommendation ?? null };
 }
 
 export async function getCurrentRecommendation(taskId: string): Promise<RecommendationExperience | null> {
@@ -277,5 +278,5 @@ export async function getOneShotRentalFilter(message: string): Promise<{ model: 
   return { model: payload.model, profile: payload.profile, constraints: payload.constraints };
 }
 
-export function saveSearchSession(session: SearchSession) { window.sessionStorage.setItem(SEARCH_SESSION_KEY, JSON.stringify(session)); }
-export function loadSearchSession(): SearchSession | null { const value = window.sessionStorage.getItem(SEARCH_SESSION_KEY); return value ? JSON.parse(value) as SearchSession : null; }
+export function saveSearchSession(session: SearchSession) { window.sessionStorage.setItem(SEARCH_SESSION_KEY, JSON.stringify(withoutMediaUrls(session))); }
+export function loadSearchSession(): SearchSession | null { const value = window.sessionStorage.getItem(SEARCH_SESSION_KEY); return value ? withoutMediaUrls(JSON.parse(value) as SearchSession) : null; }

@@ -93,7 +93,7 @@ def _claimed_job() -> ClaimedJob:
         source_id="source-1",
         snapshot=SourceSnapshot(
             adapter_version="1.1.0",
-            parser_version="shichengzufang-html-v5",
+            parser_version="shichengzufang-html-v6",
             start_url="https://www.shichengzufang.com/rentals",
         ),
         parameters=JobParameters(item_limit=1, page_limit=1, request_interval_ms=250),
@@ -256,7 +256,7 @@ def test_review_projection_returns_evidence_media_and_duplicate_hints() -> None:
         "raw_bucket": "acquisition-staging",
         "raw_path": "raw/evidence.html",
         "raw_sha256": "a" * 64,
-        "parser_version": "shichengzufang-html-v5",
+        "parser_version": "shichengzufang-html-v6",
         "material_diff": {"asking_rent": {"before": 4000, "after": 4200}},
         "media": [{"position": 0, "status": "staged"}],
         "duplicate_hints": [{"listing_id": "listing-1", "kind": "source_external_id"}],
@@ -393,7 +393,7 @@ def test_acquirer_and_reviewer_have_read_access_but_renter_does_not(
     assert denied.value.status_code == 403
 
 
-def test_review_items_include_short_lived_media_preview_urls(monkeypatch) -> None:
+def test_review_items_return_identity_without_persistable_signed_urls(monkeypatch) -> None:
     item = {
         "id": "item-1",
         "media": [
@@ -421,11 +421,12 @@ def test_review_items_include_short_lived_media_preview_urls(monkeypatch) -> Non
     monkeypatch.setattr(routes, "SupabaseObjectStorage", Storage)
     result = routes.list_items(object(), Repository(), review_status="pending_review")
     assert (
-        result[0]["media"][0]["preview_url"] == "https://storage.example/signed-preview"
+        result[0]["media"][0]["preview_url"] is None
     )
 
 
 def test_signed_media_url_uses_service_key_only_server_side(monkeypatch) -> None:
+    monkeypatch.setattr(SupabaseObjectStorage, "require_private", lambda self, bucket: None)
     captured = {}
 
     class Response:
