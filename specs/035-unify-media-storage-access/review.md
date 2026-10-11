@@ -1,5 +1,18 @@
 # SPEC-035 local implementation and verification
 
+## Retained isolated acceptance environment — 2026-10-11
+
+User authorized a separate local acceptance stack for SPEC-034/035. Baseline tag
+`codex/baseline-acceptance-034-035-20261011` points to `008554a`; work proceeds on
+`codex/acceptance-spec-034-035`. New tools and records only; production code and frozen contract unchanged.
+See [acceptance runbook](../../docs/runbooks/acceptance-spec-034-035.md): independent Supabase project,
+private buckets, synthetic accounts/media, retained frontends on 3100/3101 and API on 8100.
+77 real HTTP/storage checks and 115 scoped regressions passed, plus private-bucket configuration and
+separate Next production build. Connected browser login, image/video upload, publication and role
+previews were verified. Original environment-file hashes and business container identities/start times
+unchanged. No business migration, worker, push, merge, deployment or next optimization item.
+Lifecycle remains REVIEW; retained test resources are intentional under the latest user instruction.
+
 Status: user-approved contract implemented and locally verified; local Git delivery only. Framework
 lifecycle remains REVIEW with no READY_FOR_HUMAN_REVIEW gate: no remote CI, independent candidate review,
 merge or deployment is claimed. This replaces the historical planning-only review record.

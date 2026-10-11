@@ -1,5 +1,15 @@
 # SPEC-034 Local Implementation Review
 
+## Retained acceptance environment — 2026-10-11
+
+At the user's request, a separate Supabase/Auth/Storage/API/web environment now covers SPEC-034/035.
+See [acceptance runbook](../../docs/runbooks/acceptance-spec-034-035.md) for accounts, fixtures, steps,
+restart/stop and rollback. The original product source remains at `008554a`; changes in this acceptance
+branch add only tooling and evidence. Real HTTP replay, changed-session-content conflict, exact duplicate,
+invalid rent, cross-owner media denial and archived replay passed; connected browser publication passed.
+Related regressions: 115 passed. Business data/configuration were not modified. No change to frozen
+SPEC/plan/tasks, no new product item, push, merge or deployment; lifecycle remains REVIEW.
+
 Status: LOCAL ACCEPTANCE PASS. Item 1 only; no remote CI, independent candidate review,
 PR, merge or deployment. Lifecycle ends at REVIEW with no remote approval gate, not DONE.
 The spec/plan/tasks are frozen proposal artifacts; their original status text is preserved.
