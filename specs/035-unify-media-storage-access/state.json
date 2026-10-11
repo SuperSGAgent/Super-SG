@@ -1,0 +1,124 @@
+{
+  "version": "0.3.0",
+  "spec_id": "SPEC-035",
+  "lifecycle": "PLANNING",
+  "gate": "CONTRACT_FREEZE_REQUIRED",
+  "current_blocker": null,
+  "head_sha": "829723cd0490fb7cb9a19ee655d649f419ea0d63",
+  "semantic_input_digest": "6d269398dc2de41fa26d73445721a132cbbba569251ca7429a789e13fdda18c9",
+  "contract_freeze": null,
+  "evidence": {
+    "baseline": {
+      "sha": "829723cd0490fb7cb9a19ee655d649f419ea0d63",
+      "tag": "codex/baseline-media-access-20261011",
+      "branch": "feature/SPEC-035-unify-media-storage-access",
+      "parent_item": "SPEC-034",
+      "parent_implementation": "881c260094e9d82a5b7701b0c8d0405282edf0a9",
+      "initial_worktree_clean": true
+    },
+    "pending_contract_review": {
+      "semantic_input_digest": "6d269398dc2de41fa26d73445721a132cbbba569251ca7429a789e13fdda18c9",
+      "manifest": {
+        "invariants": [
+          "INV-001",
+          "INV-002",
+          "INV-003",
+          "INV-004",
+          "INV-005",
+          "INV-006",
+          "INV-007",
+          "INV-008",
+          "INV-009",
+          "INV-010",
+          "INV-011",
+          "INV-012",
+          "INV-013"
+        ],
+        "scenarios": [
+          "SCN-001",
+          "SCN-002",
+          "SCN-003",
+          "SCN-004",
+          "SCN-005",
+          "SCN-006",
+          "SCN-007",
+          "SCN-008",
+          "SCN-009",
+          "SCN-010",
+          "SCN-011",
+          "SCN-012",
+          "SCN-013",
+          "SCN-014",
+          "SCN-015"
+        ],
+        "non_goals_present": true,
+        "plan_ready": true,
+        "executable_dag_present": true,
+        "spec_hash": "3383b6c3fcbedeb608adeee984cc04df145f86fb286541781b8c8cd596e53831",
+        "plan_hash": "deccfeb9ac3d0dc79ed1f7a46586fd2144a3663bf3505e4a27cfbee03092d859",
+        "tasks_hash": "0da2071db9bd7a5d7f03b5e9583602e024f36771a6111d4f3a389abe85affd57"
+      },
+      "approval": "PENDING"
+    },
+    "preparation": {
+      "root_agents_read": true,
+      "web_agents_read": true,
+      "adr_0001_read": true,
+      "code_and_spec_inspection": true,
+      "business_code_changed": false,
+      "application_database_changed": false,
+      "runtime_storage_changed": false,
+      "real_media_inspected": false
+    },
+    "planning_validation": {
+      "contract": "PASS",
+      "task_schema": "PASS",
+      "dag": "PASS",
+      "state_schema": "PASS",
+      "framework_validate": "PASS",
+      "framework_qualification": {
+        "passed": 42,
+        "failed": 0
+      },
+      "business_tests": "NOT RUN — planning only",
+      "business_code_changed": false,
+      "runtime_changed": false
+    },
+    "delivery_boundary": {
+      "planning_only": true,
+      "implementation": false,
+      "push": false,
+      "remote_pr": false,
+      "merge": false,
+      "deploy": false,
+      "business_media_migration": false,
+      "next_item": false
+    }
+  },
+  "provider_calls": [],
+  "events": [
+    {
+      "id": "c90d0225-2fa7-4698-9db4-83b0bce8dcc5",
+      "at": "2026-10-11T09:40:23.004Z",
+      "type": "SPEC_INITIALIZED"
+    },
+    {
+      "id": "524d32b3-bd49-47fa-aa83-7a62ca453f77",
+      "at": "2026-10-11T09:42:26.156Z",
+      "type": "CONTRACT_PACKAGE_PREPARED",
+      "semantic_input_digest": "6d269398dc2de41fa26d73445721a132cbbba569251ca7429a789e13fdda18c9",
+      "approval": "PENDING",
+      "scope": "Five-file planning package only. User confirmation required before business implementation."
+    },
+    {
+      "id": "e46e2ed1-c313-401b-b59a-2b6d43bfff37",
+      "at": "2026-10-11T09:43:02.868Z",
+      "type": "PLANNING_VALIDATION_PASSED",
+      "contract": "6d269398dc2de41fa26d73445721a132cbbba569251ca7429a789e13fdda18c9",
+      "qualification_passed": 42,
+      "approval": "PENDING"
+    }
+  ],
+  "merge": null,
+  "cleanup": []
+}
