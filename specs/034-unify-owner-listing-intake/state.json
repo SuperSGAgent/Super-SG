@@ -1,0 +1,100 @@
+{
+  "version": "0.3.0",
+  "spec_id": "SPEC-034",
+  "lifecycle": "PLANNING",
+  "gate": "CONTRACT_FREEZE_REQUIRED",
+  "current_blocker": null,
+  "head_sha": "61944e8e4c4f7a3459bc6e8f4d2c427819f4de5a",
+  "semantic_input_digest": null,
+  "contract_freeze": null,
+  "evidence": {
+    "baseline": {
+      "sha": "61944e8e4c4f7a3459bc6e8f4d2c427819f4de5a",
+      "tag": "codex/baseline-owner-intake-20261011",
+      "branch": "feature/SPEC-034-unify-owner-listing-intake",
+      "initial_worktree_clean": true
+    },
+    "pending_contract_review": {
+      "semantic_input_digest": "15f4f020aa934a66f4ceecefe37dee0d937114ac1de802a7b905b8301a2062fc",
+      "manifest": {
+        "invariants": [
+          "INV-001",
+          "INV-002",
+          "INV-003",
+          "INV-004",
+          "INV-005",
+          "INV-006",
+          "INV-007",
+          "INV-008",
+          "INV-009",
+          "INV-010",
+          "INV-011",
+          "INV-012"
+        ],
+        "scenarios": [
+          "SCN-001",
+          "SCN-002",
+          "SCN-003",
+          "SCN-004",
+          "SCN-005",
+          "SCN-006",
+          "SCN-007",
+          "SCN-008",
+          "SCN-009",
+          "SCN-010",
+          "SCN-011",
+          "SCN-012",
+          "SCN-013",
+          "SCN-014",
+          "SCN-015",
+          "SCN-016"
+        ],
+        "non_goals_present": true,
+        "plan_ready": true,
+        "executable_dag_present": true,
+        "spec_hash": "720f2dcb193092f2a13a2751733f0c0cf7a1e605e06d887af62bf6187a7525ae",
+        "plan_hash": "d34f323ea8dbac3f7f9e772fbffa462c400253f4d6c3c4b8146334bfb38bc9f5",
+        "tasks_hash": "2b0712c3f4f601a0163a56c84aae8467101eeec088b1d5f7c9684ed8da246da3"
+      },
+      "approval": "PENDING"
+    },
+    "planning_validation": {
+      "contract": "PASS",
+      "task_schema": "PASS",
+      "dag": "PASS",
+      "state_schema": "PASS",
+      "framework_validate": "PASS",
+      "framework_qualification": {
+        "passed": 42,
+        "failed": 0
+      },
+      "business_code_changed": false,
+      "database_changed": false
+    },
+    "delivery_boundary": {
+      "push": false,
+      "remote_pr": false,
+      "merge": false,
+      "deploy": false,
+      "next_item": false
+    }
+  },
+  "provider_calls": [],
+  "events": [
+    {
+      "id": "b61c2d28-d0e3-4f13-aa5a-801de2fd59aa",
+      "at": "2026-10-11T09:11:34.207Z",
+      "type": "SPEC_INITIALIZED"
+    },
+    {
+      "id": "f29da42f-2c98-4c69-a56d-8c6d83bf556e",
+      "at": "2026-10-11T09:14:18.638Z",
+      "type": "CONTRACT_PACKAGE_PREPARED",
+      "semantic_input_digest": "15f4f020aa934a66f4ceecefe37dee0d937114ac1de802a7b905b8301a2062fc",
+      "approval": "PENDING",
+      "scope": "Planning artifacts only; user confirmation required before business implementation"
+    }
+  ],
+  "merge": null,
+  "cleanup": []
+}
