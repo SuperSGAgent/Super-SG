@@ -1,3 +1,10 @@
+# SPEC-036 Implementation Record
+
+User confirmed the exact prepared package on 2026-10-11 (Asia/Singapore).
+Contract freeze digest: `1be81597cae41616a69bcbbb5fecb578d8b18797358114910ab7fdb4a789a306`. Implementation is now authorized,
+with local commits and isolated acceptance only; no business changes, history backfill, push, merge or deployment.
+The frozen spec/plan/tasks below remain unchanged; their planning-status prose is historical.
+
 # SPEC-036 Human Contract Review
 
 Status: **待确认，尚未实施**。This is a planning package, not final implementation approval.

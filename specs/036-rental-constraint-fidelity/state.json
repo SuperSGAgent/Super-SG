@@ -1,12 +1,51 @@
 {
   "version": "0.3.0",
   "spec_id": "SPEC-036",
-  "lifecycle": "PLANNING",
-  "gate": "CONTRACT_FREEZE_REQUIRED",
+  "lifecycle": "BUILDING",
+  "gate": null,
   "current_blocker": null,
   "head_sha": "3802d86722ca064c157837757dab24816cc11df5",
   "semantic_input_digest": "1be81597cae41616a69bcbbb5fecb578d8b18797358114910ab7fdb4a789a306",
-  "contract_freeze": null,
+  "contract_freeze": {
+    "decision": "APPROVED",
+    "actor": "repository owner",
+    "authority": "Explicit user confirmation in this chat: 确认 SPEC-036，按方案实施这三项修复。",
+    "timestamp": "2026-10-11T15:54:28.489Z",
+    "semantic_input_digest": "1be81597cae41616a69bcbbb5fecb578d8b18797358114910ab7fdb4a789a306",
+    "manifest": {
+      "invariants": [
+        "INV-001",
+        "INV-002",
+        "INV-003",
+        "INV-004",
+        "INV-005",
+        "INV-006",
+        "INV-007",
+        "INV-008",
+        "INV-009",
+        "INV-010",
+        "INV-011"
+      ],
+      "scenarios": [
+        "SCN-001",
+        "SCN-002",
+        "SCN-003",
+        "SCN-004",
+        "SCN-005",
+        "SCN-006",
+        "SCN-007",
+        "SCN-008",
+        "SCN-009",
+        "SCN-010"
+      ],
+      "non_goals_present": true,
+      "plan_ready": true,
+      "executable_dag_present": true,
+      "spec_hash": "c0464d42f791cfbf18be2929b63e41a8611e6c8e6e772fdb100ed398ad809f00",
+      "plan_hash": "8f65ac16cee73a4e40a6a861d7c326f02bbe3e7638c0e5ee0fe36941d8af8200",
+      "tasks_hash": "aad7242309da01b98ae29c88a2794d52ed157852b094eaa197143d8817d6bff1"
+    }
+  },
   "evidence": {
     "baseline": {
       "sha": "3802d86722ca064c157837757dab24816cc11df5",
@@ -52,7 +91,7 @@
         "tasks_hash": "aad7242309da01b98ae29c88a2794d52ed157852b094eaa197143d8817d6bff1"
       },
       "semantic_input_digest": "1be81597cae41616a69bcbbb5fecb578d8b18797358114910ab7fdb4a789a306",
-      "approval": "PENDING"
+      "approval": "APPROVED"
     },
     "preparation": {
       "root_agents_read": true,
@@ -84,8 +123,8 @@
       "runtime_changed": false
     },
     "delivery_boundary": {
-      "planning_only": true,
-      "implementation": false,
+      "planning_only": false,
+      "implementation": true,
       "push": false,
       "remote_pr_update": false,
       "merge": false,
@@ -114,6 +153,16 @@
       "semantic_input_digest": "1be81597cae41616a69bcbbb5fecb578d8b18797358114910ab7fdb4a789a306",
       "qualification_passed": 42,
       "approval": "PENDING"
+    },
+    {
+      "id": "3d7dc9fe-3439-4967-8aaa-9a1e4b131840",
+      "at": "2026-10-11T15:54:28.490Z",
+      "type": "HUMAN_CONTRACT_FREEZE",
+      "from": "PLANNING",
+      "to": "BUILDING",
+      "actor": "repository owner",
+      "authority": "Explicit user confirmation in this chat: 确认 SPEC-036，按方案实施这三项修复。",
+      "semantic_input_digest": "1be81597cae41616a69bcbbb5fecb578d8b18797358114910ab7fdb4a789a306"
     }
   ],
   "merge": null,
