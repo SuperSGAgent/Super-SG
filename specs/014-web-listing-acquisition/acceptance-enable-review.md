@@ -53,3 +53,48 @@ data and buckets must not change. No push, merge or deployment.
 
 Credentials, process metadata, runtime backups, protected-data fingerprints, test
 logs and screenshots stay in the external acceptance directory, outside Git.
+
+## Restore the missing Shichengzufang source — 2026-10-11
+
+The user explicitly requested restoring Shichengzufang after read-only comparison
+proved the acceptance seed omitted the original primary source. Original job
+`629d3b07-526e-44b2-9aa8-aa31efb35d4b` observed 214 listings (213 after deduplication)
+in a 24-hour window. SPEC-033 retained this adapter; it was not retired.
+
+- Baseline `a827cb7`; tag `codex/baseline-acceptance-shicheng-source-20261011`.
+- Branch `codex/restore-acceptance-shicheng-source`.
+- This is a correction within SPEC-014/033 and the authorized acceptance scope.
+  No adapter, collection algorithm, frontend, schema, infrastructure or business
+  environment changes. Existing scheduler bypass and private-storage guards stay.
+- Acceptance `enable` now ensures the missing source before enabling all three
+  approved adapters. Its public configuration matches the original source:
+  root discovery URL, adapter 1.1.0, parser shichengzufang-html-v5, HTTP, 250 ms,
+  and no item/page caps. Original watermarks, jobs and listings are not copied.
+- A private journal records source ownership and the previous acquisition rollback
+  file before insertion. The existing rollback baseline gains the new source's
+  disabled state. Retries reuse its UUID; unknown source/configuration edits fail
+  closed. Fresh initialization leaves it disabled until worker opt-in.
+- `disable-shicheng` disables only this source, refuses active tasks, and retains
+  its identity, jobs and evidence. Global disable/re-enable includes all three.
+
+Validation:
+
+- 41 tests passed: 13 PostgreSQL source-repair regressions in a disposable database
+  on 55322, 10 isolation-guard tests, and 18 existing adapter/manual-worker tests.
+  The temporary database was removed after testing.
+- Ruff, format check, Python bytecode compilation and `git diff --check` passed.
+  No frontend source or dependencies changed; no new frontend build was needed.
+- Browser Sources shows all three active sources. Shichengzufang retains the root
+  URL, blank safety limits, 250 ms interval, latest-24-hour window and unchecked
+  scheduler. The manual action is enabled; no action was submitted.
+- Actual source-only disable/re-enable and repeated enable passed, retaining one
+  source identity. API/web/admin/acquisition PIDs were unchanged; worker healthy.
+- Original acceptance listings, media, tasks, jobs and items have unchanged row
+  hashes. Other source rows, backend/frontend env files, runtime marker, business
+  config hashes and business container identities/start times are unchanged.
+- No new collection job, real-site crawl, approval or publication was performed.
+  Source counts on a new live run remain for the user's manual verification.
+
+Retained evidence: `shicheng-repair-before.json`, `shicheng-source-before.json`,
+`shicheng-source-verification.json`, `shicheng-source-enabled.png` and
+`logs/shicheng-source-tests.log`, all outside Git in the acceptance directory.

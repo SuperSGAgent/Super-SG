@@ -12,6 +12,7 @@ import sys
 import time
 from inspect import getfile
 from pathlib import Path
+from uuid import uuid4
 
 import httpx
 from environment import PYTHON, REPO, ROOT, guard, save, start_apps, stop_apps
@@ -23,7 +24,17 @@ BACKUP = ROOT / "acquisition-before.json"
 WORKER = "apps/api/src/api/acquisition/worker.py"
 RUNTIME = ROOT / "app" / WORKER
 ORIGINAL = ROOT / "acquisition-worker-before.py"
-ADAPTERS = ("rentinsingapore", "hozuko")
+ADAPTERS = ("shichengzufang", "rentinsingapore", "hozuko")
+SHICHENG_BEFORE = ROOT / "shicheng-source-before.json"
+# Existing SPEC-014 configuration, verified against the original successful job.
+# No business records, watermarks or jobs are copied into acceptance.
+SHICHENG_CONFIGURATION = {
+    "startUrl": "https://www.shichengzufang.com/",
+    "executorMode": "http",
+    "parserVersion": "shichengzufang-html-v5",
+    "adapterVersion": "1.1.0",
+    "requestIntervalMs": 250,
+}
 INSTANCE = "acceptance-manual-acquisition"
 WEB_FILES = (
     "src/lib/acquisition-api.ts",
@@ -106,8 +117,118 @@ def sync_admin_web(*, restore=False):
         target.write_bytes(content)
 
 
+def managed_shicheng(connection, *, create=False):
+    """Own exactly one acceptance source; journal before inserting for retries."""
+    connection.execute(
+        text("SELECT pg_advisory_xact_lock(hashtext('acceptance-shicheng-source'))")
+    )
+    rows = list(
+        connection.execute(
+            text(
+                "SELECT id::text,name,allowed_domain,configuration,schedule_enabled "
+                "FROM acquisition_sources WHERE adapter_key='shichengzufang' FOR UPDATE"
+            )
+        ).mappings()
+    )
+    if not SHICHENG_BEFORE.exists():
+        if rows or not create:
+            raise SystemExit("Shicheng source has no ownership journal; inspect first")
+        save(
+            SHICHENG_BEFORE,
+            {
+                "baseline": "a827cb7",
+                "source_id": str(uuid4()),
+                "acquisition_backup_before": json.loads(BACKUP.read_text())
+                if BACKUP.exists()
+                else None,
+            },
+        )
+    source_id = json.loads(SHICHENG_BEFORE.read_text())["source_id"]
+    if not rows and create:
+        connection.execute(
+            text(
+                "INSERT INTO acquisition_sources "
+                "(id,name,adapter_key,allowed_domain,configuration,enabled,schedule_enabled) "
+                "VALUES (CAST(:id AS uuid),'Shichengzufang','shichengzufang',"
+                "'www.shichengzufang.com',CAST(:configuration AS jsonb),false,false)"
+            ),
+            {"id": source_id, "configuration": json.dumps(SHICHENG_CONFIGURATION)},
+        )
+    elif len(rows) != 1 or dict(rows[0]) != {
+        "id": source_id,
+        "name": "Shichengzufang",
+        "allowed_domain": "www.shichengzufang.com",
+        "configuration": SHICHENG_CONFIGURATION,
+        "schedule_enabled": False,
+    }:
+        raise SystemExit("Shicheng source differs from managed configuration")
+    return source_id
+
+
+def ensure_shicheng_source(connection):
+    source_id = managed_shicheng(connection, create=True)
+    # Extend the existing disable baseline with the new source's disabled state.
+    # The unmodified earlier backup remains in the source ownership journal.
+    if BACKUP.exists():
+        backup = json.loads(BACKUP.read_text())
+        expected = {
+            "id": source_id,
+            "adapter_key": "shichengzufang",
+            "enabled": False,
+            "schedule_enabled": False,
+        }
+        existing = [
+            r for r in backup["sources"] if r["adapter_key"] == "shichengzufang"
+        ]
+        if existing and existing != [expected]:
+            raise SystemExit("Shicheng rollback baseline changed; inspect first")
+        if not existing:
+            backup["sources"] = sorted(
+                [*backup["sources"], expected], key=lambda r: r["id"]
+            )
+            save(BACKUP, backup)
+    if FLAG.exists():
+        connection.execute(
+            text(
+                "UPDATE acquisition_sources SET enabled=true WHERE id=CAST(:id AS uuid)"
+            ),
+            {"id": source_id},
+        )
+
+
+def disable_shicheng_source(connection):
+    source_id = managed_shicheng(connection)
+    pending = connection.execute(
+        text(
+            "SELECT count(*) FROM acquisition_jobs WHERE source_id=CAST(:id AS uuid) "
+            "AND status IN ('queued','running','retryable')"
+        ),
+        {"id": source_id},
+    ).scalar_one()
+    if pending:
+        raise SystemExit(
+            "Shicheng jobs are active; pause or cancel them before rollback"
+        )
+    connection.execute(
+        text("UPDATE acquisition_sources SET enabled=false WHERE id=CAST(:id AS uuid)"),
+        {"id": source_id},
+    )
+
+
+def disable_shicheng():
+    engine = create_engine(configuration()["DATABASE_URL"])
+    try:
+        with engine.begin() as connection:
+            disable_shicheng_source(connection)
+    finally:
+        engine.dispose()
+    print("Shicheng disabled; other sources, worker, jobs and evidence retained")
+
+
 def enable():
     env = configuration()
+    if FLAG.exists():
+        worker_command(env)
     headers = {
         "Authorization": "Bearer " + env["ACQUISITION_STORAGE_SERVICE_KEY"],
         "apikey": env["ACQUISITION_STORAGE_SERVICE_KEY"],
@@ -120,6 +241,12 @@ def enable():
             response.raise_for_status()
             if response.json().get("public") is not False:
                 raise SystemExit("Acceptance buckets must remain private")
+    engine = create_engine(env["DATABASE_URL"])
+    try:
+        with engine.begin() as connection:
+            ensure_shicheng_source(connection)
+    finally:
+        engine.dispose()
     sync_admin_web()
     if FLAG.exists():
         start_apps()
@@ -145,7 +272,7 @@ def enable():
                 raise SystemExit("Acceptance sources are already active; inspect first")
             selected = [row for row in rows if row["adapter_key"] in ADAPTERS]
             if sorted(row["adapter_key"] for row in selected) != sorted(ADAPTERS):
-                raise SystemExit("Expected exactly the two existing approved sources")
+                raise SystemExit("Expected exactly the three approved sources")
             pending = connection.execute(
                 text(
                     "SELECT count(*) FROM acquisition_jobs "
@@ -257,7 +384,12 @@ def worker():
 
 
 if __name__ == "__main__":
-    actions = {"enable": enable, "disable": disable, "worker": worker}
+    actions = {
+        "enable": enable,
+        "disable": disable,
+        "disable-shicheng": disable_shicheng,
+        "worker": worker,
+    }
     if len(sys.argv) != 2 or sys.argv[1] not in actions:
-        raise SystemExit("Usage: acquisition.py enable|disable|worker")
+        raise SystemExit("Usage: acquisition.py enable|disable|disable-shicheng|worker")
     actions[sys.argv[1]]()

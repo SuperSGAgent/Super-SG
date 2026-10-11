@@ -74,7 +74,8 @@ git revert <本轮导航修复提交SHA>
 
 ### 手动采集已启用 — 2026-10-11
 
-用户随后明确选择 3101 隔离环境。现启用 RentInSingapore 和 Hozuko，专用 worker
+用户随后明确选择 3101 隔离环境。首次启用了 RentInSingapore 和 Hozuko；随后按用户要求
+补齐遗漏的狮城租房 Shichengzufang，当前共三个来源。专用 worker
 只连接测试 PostgreSQL 55322、Storage 55321；两个私有桶仍为 `acquisition-staging`
 和 `listing-media`。没有给 3100 增加管理令牌，也没有改原 3000/8000 环境。
 
@@ -83,13 +84,18 @@ git revert <本轮导航修复提交SHA>
 
 | 来源 | 默认条数 | 默认页数 | 间隔 |
 | --- | --- | --- | --- |
+| Shichengzufang（狮城租房） | 不设固定上限 | 不设固定上限 | 250 ms（沿用原配置） |
 | RentInSingapore | 20 | 2 | 3000 ms |
 | Hozuko | 最多 20 | 固定 1 个 sitemap | 3000 ms |
 
 操作步骤：
 
-1. 刷新 http://127.0.0.1:3101/admin/acquisition，进入 **Sources**，确认两个来源显示 **Source active**。
-2. 首次可展开 **Crawl safety and source details**，把 Item safety limit 设为 5；保持间隔 3000 ms。
+1. 刷新 http://127.0.0.1:3101/admin/acquisition，进入 **Sources**，确认三个来源显示 **Source active**。
+2. 要复现原来的采集方式，选择 **Shichengzufang**，模式为 **New and updated listings**，
+   确认 **Publication window** 的起止时间（默认最近 24 小时）；保持条数和页数空白、原间隔 250 ms。
+   这表示按既有时间窗口算法采集，不保证今天仍有与历史相同的数量。
+   若只验收少量数据，可自行设置条数和页数上限，此时结果只代表局部采样。
+   对 RIS/Hozuko 首次可把 Item safety limit 设为 5；保持间隔 3000 ms。
    RIS 可把 Page safety limit 设为 1，并检查 Publication window 的起止时间；Hozuko 页数固定为 1。
 3. 保持 **Continuous collection → Enabled** 不勾选。点击所选来源的 **Collect publication window**。
 4. 页面转到 **Jobs**，查看 queued/running/completed 或明确失败原因；活动任务每两秒刷新。
@@ -123,6 +129,37 @@ git revert <本轮手动采集启用提交SHA>
 修改其他验收后端配置或回退旧修复前，先停用本轮采集，避免覆盖或混用配置。
 运行目录中的 `acquisition-before.json`、`acquisition-worker-before.py` 和
 `acquisition-enabled.json` 提供配置/源码追溯；凭据不提交 Git。
+
+### 补齐狮城租房来源 — 2026-10-11
+
+原业务库存在过去 24 小时采集 213 条狮城租房房源的任务；独立验收库没有该来源。
+初始化只运行迁移，未补齐原来通过配置创建的来源；此前启用脚本又只列出另外两家。
+本轮修复验收工具，保留原有适配器、日期解析、去重和采集算法。没有复制业务房源、用户、
+历史任务、发现水位或对象；新增独立来源 ID，全部定时开关仍关闭。
+
+基线 tag `codex/baseline-acceptance-shicheng-source-20261011` → `a827cb7`，
+分支 `codex/restore-acceptance-shicheng-source`。重试不会重复创建来源：
+
+```sh
+apps/api/.venv/bin/python scripts/acceptance/acquisition.py enable
+```
+
+本轮运行回退（仅停用狮城租房，保留其他来源、worker 和全部任务/证据）及代码回退：
+
+```sh
+apps/api/.venv/bin/python scripts/acceptance/acquisition.py disable-shicheng
+git revert <本轮补齐来源提交SHA>
+```
+
+有 queued/running/retryable 狮城租房任务时，先在网页暂停或取消，回退脚本会拒绝直接停用。
+回退不删除来源行；`shicheng-source-before.json` 记录新增来源 ID 和此前完整的采集回退文件。
+全局 `disable` 会停用三个来源；代码仍在时，`enable` 可重新启用。
+
+41 项测试通过（13 项临时 PostgreSQL 来源修复、10 项隔离检查、18 项适配器/worker），
+Ruff、格式、Python 编译检查通过。网页已验证三个来源、手动按钮和默认参数；实际演练
+单来源停用/重新启用和幂等启用。未新建采集任务，未重启任何现有进程；原验收房源、媒体、
+用户任务、采集任务及记录逐行哈希不变，其他来源及业务隔离核验通过。前端无代码变更，
+本轮没有重复构建。截图、测试日志和校验结果保留在验收目录的 `shicheng-source-*` 文件中。
 
 ## 样本与操作步骤
 
