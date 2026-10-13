@@ -1,0 +1,129 @@
+{
+  "version": "0.3.0",
+  "spec_id": "SPEC-038",
+  "lifecycle": "PLANNING",
+  "gate": "CONTRACT_FREEZE_REQUIRED",
+  "current_blocker": null,
+  "head_sha": "adafb8e988c97ca5ee90badf2647ca4571dc6aa8",
+  "semantic_input_digest": "a05574868e5e427b0122d5b8575acaaf9389b85300f54a79e5d5851c9b1b4d08",
+  "contract_freeze": null,
+  "evidence": {
+    "baseline": {
+      "sha": "adafb8e988c97ca5ee90badf2647ca4571dc6aa8",
+      "tag": "codex/baseline-rental-advisor-policy-20261013",
+      "branch": "feature/SPEC-038-rental-advisor-policy",
+      "initial_worktree_clean": true,
+      "source": "Current local SPEC-036/037 implementation; not a claim of latest remote main"
+    },
+    "preparation": {
+      "applicable_specs": [
+        "SPEC-019",
+        "SPEC-020",
+        "SPEC-024",
+        "SPEC-036",
+        "SPEC-037"
+      ],
+      "product_code_changed": false,
+      "primary_checkout_changed": false,
+      "acceptance_runtime_changed": false,
+      "business_environment_changed": false
+    },
+    "pending_contract_review": {
+      "ok": true,
+      "errors": [],
+      "manifest": {
+        "invariants": [
+          "INV-001",
+          "INV-002",
+          "INV-003",
+          "INV-004",
+          "INV-005",
+          "INV-006",
+          "INV-007",
+          "INV-008",
+          "INV-009",
+          "INV-010",
+          "INV-011",
+          "INV-012"
+        ],
+        "scenarios": [
+          "SCN-001",
+          "SCN-002",
+          "SCN-003",
+          "SCN-004",
+          "SCN-005",
+          "SCN-006",
+          "SCN-007",
+          "SCN-008",
+          "SCN-009",
+          "SCN-010",
+          "SCN-011",
+          "SCN-012",
+          "SCN-013"
+        ],
+        "non_goals_present": true,
+        "plan_ready": true,
+        "executable_dag_present": true,
+        "spec_hash": "1ddae0bafa65bea8723ec4dfa8881c4571bab56ba28de555e16e7541c25c5e8c",
+        "plan_hash": "e6d2327d4a793f1da10425ad26903ee0924d8de19089a84e6f29357b22fe0873",
+        "tasks_hash": "7f4feb424500cb816a8eabf3dc1ee345e7429dff57982554122ecb2c1bf7176c"
+      },
+      "semantic_input_digest": "a05574868e5e427b0122d5b8575acaaf9389b85300f54a79e5d5851c9b1b4d08",
+      "approval": "PENDING"
+    },
+    "planning_validation": {
+      "contract": "PASS",
+      "task_schema": "PASS",
+      "state_schema": "PASS",
+      "dag": "PASS",
+      "waves": [
+        [
+          "BUILD-001"
+        ],
+        [
+          "BUILD-002"
+        ],
+        [
+          "BUILD-003"
+        ],
+        [
+          "BUILD-004"
+        ],
+        [
+          "QA-001"
+        ]
+      ],
+      "framework_validate": "PASS",
+      "diff_check": "PASS",
+      "product_tests": "NOT RUN - documentation only",
+      "web_acceptance": "NOT RUN - existing runtime retained",
+      "independent_review": "NOT RUN",
+      "remote_ci": "NOT RUN"
+    },
+    "delivery_boundary": {
+      "planning_only": true,
+      "implementation": false,
+      "push": false,
+      "merge": false,
+      "deploy": false,
+      "historical_backfill": false
+    }
+  },
+  "provider_calls": [],
+  "events": [
+    {
+      "id": "7e66d047-24b3-46b1-98ff-cb359a97d149",
+      "at": "2026-10-13T15:40:42.606Z",
+      "type": "SPEC_INITIALIZED"
+    },
+    {
+      "id": "cf3cc981-e617-4bcf-9f25-5e490c635b0c",
+      "at": "2026-10-13T15:46:11.885Z",
+      "type": "CONTRACT_PACKAGE_PREPARED",
+      "semantic_input_digest": "a05574868e5e427b0122d5b8575acaaf9389b85300f54a79e5d5851c9b1b4d08",
+      "approval": "PENDING"
+    }
+  ],
+  "merge": null,
+  "cleanup": []
+}
