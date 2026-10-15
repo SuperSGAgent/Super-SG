@@ -1,12 +1,55 @@
 {
   "version": "0.3.0",
   "spec_id": "SPEC-038",
-  "lifecycle": "PLANNING",
-  "gate": "CONTRACT_FREEZE_REQUIRED",
+  "lifecycle": "BUILDING",
+  "gate": null,
   "current_blocker": null,
   "head_sha": "adafb8e988c97ca5ee90badf2647ca4571dc6aa8",
   "semantic_input_digest": "a05574868e5e427b0122d5b8575acaaf9389b85300f54a79e5d5851c9b1b4d08",
-  "contract_freeze": null,
+  "contract_freeze": {
+    "decision": "APPROVED",
+    "actor": "repository owner",
+    "authority": "Explicit user confirmation in this chat: 确认 SPEC-038，按顾问准则实施，仅在隔离环境验收，暂不推送、合并或部署。",
+    "timestamp": "2026-10-15T12:46:37.549Z",
+    "semantic_input_digest": "a05574868e5e427b0122d5b8575acaaf9389b85300f54a79e5d5851c9b1b4d08",
+    "manifest": {
+      "invariants": [
+        "INV-001",
+        "INV-002",
+        "INV-003",
+        "INV-004",
+        "INV-005",
+        "INV-006",
+        "INV-007",
+        "INV-008",
+        "INV-009",
+        "INV-010",
+        "INV-011",
+        "INV-012"
+      ],
+      "scenarios": [
+        "SCN-001",
+        "SCN-002",
+        "SCN-003",
+        "SCN-004",
+        "SCN-005",
+        "SCN-006",
+        "SCN-007",
+        "SCN-008",
+        "SCN-009",
+        "SCN-010",
+        "SCN-011",
+        "SCN-012",
+        "SCN-013"
+      ],
+      "non_goals_present": true,
+      "plan_ready": true,
+      "executable_dag_present": true,
+      "spec_hash": "1ddae0bafa65bea8723ec4dfa8881c4571bab56ba28de555e16e7541c25c5e8c",
+      "plan_hash": "e6d2327d4a793f1da10425ad26903ee0924d8de19089a84e6f29357b22fe0873",
+      "tasks_hash": "7f4feb424500cb816a8eabf3dc1ee345e7429dff57982554122ecb2c1bf7176c"
+    }
+  },
   "evidence": {
     "baseline": {
       "sha": "adafb8e988c97ca5ee90badf2647ca4571dc6aa8",
@@ -122,6 +165,16 @@
       "type": "CONTRACT_PACKAGE_PREPARED",
       "semantic_input_digest": "a05574868e5e427b0122d5b8575acaaf9389b85300f54a79e5d5851c9b1b4d08",
       "approval": "PENDING"
+    },
+    {
+      "id": "3e077051-edc0-4523-ab32-1db26abf25c0",
+      "at": "2026-10-15T12:46:37.550Z",
+      "type": "HUMAN_CONTRACT_FREEZE",
+      "from": "PLANNING",
+      "to": "BUILDING",
+      "actor": "repository owner",
+      "authority": "Explicit user confirmation in this chat: 确认 SPEC-038，按顾问准则实施，仅在隔离环境验收，暂不推送、合并或部署。",
+      "semantic_input_digest": "a05574868e5e427b0122d5b8575acaaf9389b85300f54a79e5d5851c9b1b4d08"
     }
   ],
   "merge": null,
