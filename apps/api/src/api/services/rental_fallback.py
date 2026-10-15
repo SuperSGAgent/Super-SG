@@ -477,7 +477,10 @@ def evidence_only_preference_fallback(
             ):
                 accept(PreferenceField.RENTAL_PRIVACY, privacy, clause)
         for field, marker in (
-            (PreferenceField.LOCATION_AREA, r"区域|地区|地点|area|location"),
+            (
+                PreferenceField.LOCATION_AREA,
+                r"区域|地区|(?<!工作)(?<!公司)(?<!通勤)地点|\barea\b|(?<!work )\blocation\b",
+            ),
             (PreferenceField.MOVE_IN_DATE_RANGE, r"日期|入住|date|move.?in"),
             (PreferenceField.BUDGET_MAX_MONTHLY_SGD, r"预算|budget"),
             (PreferenceField.LEASE_TERM, r"租期|lease"),

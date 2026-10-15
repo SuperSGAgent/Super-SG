@@ -598,7 +598,9 @@ def apply_preference_patch(
             changed = True
     seen_acknowledgements = set()
     ack_subjects = {
-        PreferenceField.LOCATION_AREA: r"区域|地区|地点|哪里|area|location|anywhere",
+        PreferenceField.LOCATION_AREA: (
+            r"区域|地区|(?<!工作)(?<!公司)(?<!通勤)地点|哪里|\barea\b|(?<!work )\blocation\b|\banywhere\b"
+        ),
         PreferenceField.MOVE_IN_DATE_RANGE: r"日期|入住|时间|date|move.?in|when",
         PreferenceField.BUDGET_MAX_MONTHLY_SGD: r"预算|租金|价格|budget|price|rent",
         PreferenceField.LEASE_TERM: r"租期|多久|lease|duration",
@@ -624,13 +626,21 @@ def apply_preference_patch(
         if (
             ack.source_message_id != client_message_id
             or not _evidence_is_grounded(ack.evidence_text, user_message)
-            or not re.search(marker, ack.evidence_text, re.IGNORECASE)
-            or (
-                ack.field in ack_subjects
-                and not re.search(
-                    ack_subjects[ack.field], ack.evidence_text, re.IGNORECASE
+            or not any(
+                re.search(marker, clause, re.IGNORECASE)
+                and (
+                    re.search(
+                        ack_subjects.get(ack.field, r"(?!)"), clause, re.IGNORECASE
+                    )
+                    or (
+                        ack.field in prior.consultation.last_question_fields
+                        and not any(
+                            re.search(subject, clause, re.IGNORECASE)
+                            for subject in ack_subjects.values()
+                        )
+                    )
                 )
-                and ack.field not in prior.consultation.last_question_fields
+                for clause in re.split(r"[，,。；;!?！？\n]", ack.evidence_text)
             )
         ):
             raise PreferencePatchError(

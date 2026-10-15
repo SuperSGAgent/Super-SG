@@ -130,6 +130,35 @@ def test_flexible_unknown_declined_are_different():
     assert not consultation_options(flexible, message="租独立房间").preview_requested
 
 
+def test_unknown_home_location_is_not_workplace_refusal():
+    message = "想租独立普通房，预算1500左右，地点还没决定，暂不提供工作地点"
+    state = parse(message)
+    assert {a.field.value: a.status for a in state.consultation.acknowledgements} == {
+        "destination.workplace": "declined"
+    }
+    patch = PreferencePatch.model_validate(
+        {
+            "base_revision": 0,
+            "acknowledgements": [
+                {
+                    "field": "location.area",
+                    "status": "declined",
+                    "source_message_id": "cross-field",
+                    "evidence_text": message,
+                }
+            ],
+        }
+    )
+    with pytest.raises(PreferencePatchError, match="acknowledgement lacks evidence"):
+        apply_preference_patch(
+            PreferenceState(),
+            patch,
+            user_message=message,
+            client_message_id="cross-field",
+            proposed_profile=None,
+        )
+
+
 def test_mode_correction_removes_only_inapplicable_bedrooms():
     s = parse("整租两房，预算3000，家具齐全")
     changed = parse("改成一个人租独立房间，最多1500", s)
