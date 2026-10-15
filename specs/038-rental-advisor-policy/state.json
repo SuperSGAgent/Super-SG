@@ -1,10 +1,10 @@
 {
   "version": "0.3.0",
   "spec_id": "SPEC-038",
-  "lifecycle": "BUILDING",
-  "gate": null,
+  "lifecycle": "REVIEW",
+  "gate": "READY_FOR_HUMAN_REVIEW",
   "current_blocker": null,
-  "head_sha": "adafb8e988c97ca5ee90badf2647ca4571dc6aa8",
+  "head_sha": "9a5430390bb78adeff1221783c509ea6ffe034b9",
   "semantic_input_digest": "a05574868e5e427b0122d5b8575acaaf9389b85300f54a79e5d5851c9b1b4d08",
   "contract_freeze": {
     "decision": "APPROVED",
@@ -144,12 +144,96 @@
       "remote_ci": "NOT RUN"
     },
     "delivery_boundary": {
-      "planning_only": true,
-      "implementation": false,
+      "planning_only": false,
+      "implementation": true,
       "push": false,
       "merge": false,
       "deploy": false,
+      "historical_backfill": false,
+      "business_environment_changed": false,
+      "primary_checkout_changed": false,
+      "acceptance_runtime_retained": true
+    },
+    "implementation": {
+      "commits": [
+        "94701bf",
+        "0af9b7c",
+        "11505fe",
+        "9a5430390bb78adeff1221783c509ea6ffe034b9"
+      ],
+      "product_sha": "9a5430390bb78adeff1221783c509ea6ffe034b9",
+      "frozen_contract_unchanged": true,
+      "schema_migration_required": false,
       "historical_backfill": false
+    },
+    "validation": {
+      "backend_related_tests": {
+        "passed": 364
+      },
+      "disposable_postgresql_tests": {
+        "passed": 28
+      },
+      "frontend_tests": {
+        "passed": 135
+      },
+      "ruff": "PASS",
+      "eslint": "PASS",
+      "typescript": "PASS",
+      "production_build": "PASS: webpack, 14 pages; existing cross-worktree symlink prevents default Turbopack build",
+      "contract": "PASS",
+      "framework": "PASS",
+      "diff_check": "PASS",
+      "independent_review": "NOT RUN",
+      "remote_ci": "NOT RUN",
+      "user_acceptance": "PENDING"
+    },
+    "web_acceptance": {
+      "url": "http://127.0.0.1:3100/rentals",
+      "real_provider": true,
+      "review": "review.md",
+      "source_identity_check": "PASS",
+      "screenshots_directory": "/Users/rookie/Projects/super-sg-acceptance-034-035/spec038-before",
+      "screenshots": [
+        "advisor-final.jpg",
+        "advisor-correction.jpg",
+        "advisor-preview.jpg",
+        "advisor-unknown.jpg",
+        "advisor-final-verified.jpg"
+      ],
+      "browser_flows": [
+        "original NUS multi-turn",
+        "family Clementi HDB/Condo",
+        "complete flexible private-room request",
+        "whole-unit to private-room correction",
+        "NUS one-year explicit preview",
+        "undecided residential area versus declined workplace: grounded normal model response, no repeated question or premature recommendations",
+        "final SHA: explicit flexible follow-up returns three real monthly private-room recommendations; both turns validated without fallback"
+      ],
+      "known_limitations": [
+        "No live route verification",
+        "Historical rental evidence and media gaps retained",
+        "Model validation may recover through bounded literal fallback",
+        "New advisor JSON may require a new task when reverting to old runtime"
+      ],
+      "final_product_browser_sha": "9a5430390bb78adeff1221783c509ea6ffe034b9",
+      "http_status": {
+        "public_3100": 200,
+        "admin_3101": 200,
+        "api_8100_health": 200
+      }
+    },
+    "rollback": {
+      "runtime_command": "python scripts/acceptance/advisor_policy.py rollback",
+      "runtime_rehearsed": true,
+      "then_reapplied": true,
+      "data_objects_worker_retained": true,
+      "journal": "/Users/rookie/Projects/super-sg-acceptance-034-035/spec038-before/manifest.json",
+      "code_revert_order": [
+        "9a54303",
+        "11505fe",
+        "0af9b7c",
+        "94701bf"
+      ]
     }
   },
   "provider_calls": [],
@@ -175,6 +259,15 @@
       "actor": "repository owner",
       "authority": "Explicit user confirmation in this chat: 确认 SPEC-038，按顾问准则实施，仅在隔离环境验收，暂不推送、合并或部署。",
       "semantic_input_digest": "a05574868e5e427b0122d5b8575acaaf9389b85300f54a79e5d5851c9b1b4d08"
+    },
+    {
+      "id": "3a5ae851-e7f5-45f3-bc37-90cbd17e1c94",
+      "at": "2026-10-15T13:36:45.323436+00:00",
+      "type": "LOCAL_VERIFICATION_COMPLETED",
+      "from": "BUILDING",
+      "to": "REVIEW",
+      "product_sha": "9a5430390bb78adeff1221783c509ea6ffe034b9",
+      "human_acceptance": "PENDING"
     }
   ],
   "merge": null,
