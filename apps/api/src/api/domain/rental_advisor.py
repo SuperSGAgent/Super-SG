@@ -241,6 +241,30 @@ def consultation_options(
             )
             for q in questions
         ]
+    # An undecided area is still a blocker, not permission to search everywhere
+    # or a reason to ask for a workplace the user has declined to share.
+    undecided_area = re.search(
+        r"(?:地点|区域|地区).{0,6}(?:还没决定|没想好|不确定)|(?:还没决定|没想好).{0,6}(?:住哪|区域)|(?:area|location).{0,15}(?:undecided|not decided)",
+        context,
+        re.IGNORECASE,
+    )
+    if undecided_area:
+        questions = [q for q in questions if q.field != F.LOCATION_AREA]
+    if F.DESTINATION_WORKPLACE in declined:
+        questions = [
+            q.model_copy(
+                update={
+                    "question": (
+                        "Which residential area would you prefer? You can also say any area is acceptable."
+                        if english(message)
+                        else "你对居住区域有什么偏好？如果确实都能接受，也可以告诉我区域不限。"
+                    )
+                }
+            )
+            if q.field == F.LOCATION_AREA
+            else q
+            for q in questions
+        ]
     return ConsultationOptions(
         can_query_inventory=bool(values or flexible),
         can_recommend=not blockers,

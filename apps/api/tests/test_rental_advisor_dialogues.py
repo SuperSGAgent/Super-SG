@@ -136,6 +136,10 @@ def test_unknown_home_location_is_not_workplace_refusal():
     assert {a.field.value: a.status for a in state.consultation.acknowledgements} == {
         "destination.workplace": "declined"
     }
+    decision = choose_decision(state, message, inventory("primary"))
+    assert decision.action == "advise" and not decision.questions
+    assert not decision.candidate_ids
+    assert "先看初步候选" in decision.summary
     patch = PreferencePatch.model_validate(
         {
             "base_revision": 0,
