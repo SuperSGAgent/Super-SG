@@ -308,5 +308,5 @@ export function loadSearchSession(): SearchSession | null { const value = window
 
 export function rentalValueLabel(value: string): string {
   if (value.includes(",")) return value.split(",").map(rentalValueLabel).join(" / ");
-  return ({ hdb_block: "HDB", condominium: "Condo", landed: "Landed", whole_unit: "整租", shared: "租房间", private_room: "独享卧室", shared_room: "搭房", bedspace: "床位", any: "不限" } as Record<string,string>)[value] ?? value;
+  return ({ price: "价格", comfort: "居住条件", commute: "通勤", flexible: "可商量", hdb_block: "HDB", condominium: "Condo", landed: "Landed", whole_unit: "整租", shared: "租房间", private_room: "独享卧室", shared_room: "搭房", bedspace: "床位", any: "不限" } as Record<string,string>)[value] ?? value;
 }

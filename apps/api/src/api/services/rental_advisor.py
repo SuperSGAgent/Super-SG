@@ -33,6 +33,7 @@ def choose_decision(
     recent_messages=(),
     model_status="not_called",
     proposal_has_inventory=True,
+    previous_state=None,
 ):
     options = consultation_options(
         state, message=message, recent_messages=recent_messages
@@ -111,6 +112,16 @@ def choose_decision(
             codes.append("PROPOSAL_REJECTED")
             model_status = "fallback"
     summary = requirement_summary(state, message=message)
+    if previous_state is not None:
+        old_fields = {v.field.value: v.value for v in previous_state.values}
+        new_fields = {v.field.value: v.value for v in state.values}
+        if (
+            old_fields.get("rental_mode") == "whole_unit"
+            and new_fields.get("rental_mode") == "shared"
+            and "bedrooms.minimum" in old_fields
+            and "bedrooms.minimum" not in new_fields
+        ):
+            summary += " 已改为租房间，原整租的卧室数条件已移除；其他要求继续保留。"
     if action in {"ask", "confirm"}:
         summary += " " + " ".join(q.question + " " + q.reason for q in questions)
     elif action == "advise":
@@ -223,6 +234,7 @@ def run_advisor_turn(
     permissions,
     proposal=None,
     model_calls_used=1,
+    previous_state=None,
 ):
     state = PreferenceState.model_validate(response["preference_state"])
     options = consultation_options(
@@ -312,6 +324,7 @@ def run_advisor_turn(
         recent_messages=recent_messages,
         model_status=model_status,
         proposal_has_inventory=proposal_has_inventory,
+        previous_state=previous_state,
     )
     recommendation = RecommendationService(session).build_and_store(
         user_id=user_id,

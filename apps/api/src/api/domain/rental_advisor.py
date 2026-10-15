@@ -353,6 +353,19 @@ def requirement_summary(state: PreferenceState, *, message="") -> str:
                 "ideally " if v.strength.value == "soft" else "at most "
             ) + f"{v.value:g} minutes (route unverified)"
         parts.append(f"{labels[v.field]}: {value}")
+    for ack in state.consultation.acknowledgements:
+        if ack.field not in labels or any(v.field == ack.field for v in state.values):
+            continue
+        status = (
+            (
+                "flexible / unrestricted"
+                if ack.status == "flexible"
+                else "not shared yet"
+            )
+            if is_english
+            else ("不限 / 可灵活安排" if ack.status == "flexible" else "暂不提供")
+        )
+        parts.append(f"{labels[ack.field]}: {status}")
     if is_english:
         return (
             "Noted: " + "; ".join(parts) + "."

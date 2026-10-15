@@ -560,6 +560,7 @@ def _authoritative_rental_chat(
                 runtime_class=AgentRuntime,
                 permissions=permissions_for(principal),
                 proposal=output.advisor,
+                previous_state=prepared.state,
                 model_calls_used=(
                     2
                     if generation_fallback_used

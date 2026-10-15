@@ -78,7 +78,7 @@ def preference_model_context(state: PreferenceState, message_id: str) -> str:
         "日期使用 earliest/latest，至少一个明确日期边界；有歧义才 clarification。"
         "字段缺失保留已有值，不要重复追问已确认的信息。reply 简短，把输出空间留给完整 patch。"
         "rental.privacy 仅在明确独享卧室/独立房间时为 private_room，搭房为 shared_room，床位为 bedspace；泛称租一个房间不能推断隐私。"
-        "预算/区域/入住等明确不限或灵活，用 patch.acknowledgements={field,status:flexible,source_message_id,evidence_text}；暂不回答为 declined，未决定不是 flexible。"
+        "预算/区域/入住等明确不限或灵活，用 patch.acknowledgements=[{field,status:flexible,source_message_id,evidence_text}]；暂不回答为 declined，未决定不是 flexible；入住灵活不生成虚构的日期范围。"
         "已有具体条件要取消时同时给有依据的 remove；从整租改成单间时明确处理旧 bedrooms.minimum，不能沿用整套卧室数。"
         "advisor 可提出 ask/confirm/advise/recommend/preview/no_suitable_candidates，question_fields 最多一个关键未知字段；candidate_ids 留空。已知、不限、拒答字段不重复问；这只是提案，后端会按实际库存复核。"
         "不得声称已找到房源或编造候选数量、价格、通勤和匹配结论。"

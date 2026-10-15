@@ -136,6 +136,8 @@ def test_mode_correction_removes_only_inapplicable_bedrooms():
     assert values(changed)["rental_mode"].value == "shared"
     assert "bedrooms.minimum" not in values(changed)
     assert values(changed)["furnishing"] == values(s)["furnishing"]
+    decision = choose_decision(changed, "改成单间", inventory(), previous_state=s)
+    assert "原整租的卧室数条件已移除" in decision.summary
 
 
 def test_prompt_never_exposes_external_instructions():

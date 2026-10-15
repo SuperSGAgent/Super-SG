@@ -375,14 +375,12 @@ def evidence_only_preference_fallback(
                 clause,
                 PreferenceStrength.HARD if hard else PreferenceStrength.SOFT,
             )
-    if price := _PRICE_PRIORITY.search(message):
-        if not _uncertain_clause(message, price.group()):
-            accept(
-                PreferenceField.PRIORITY,
-                "price",
-                price.group(),
-                PreferenceStrength.SOFT,
-            )
+    if (price := _PRICE_PRIORITY.search(message)) and not _uncertain_clause(
+        message, price.group()
+    ):
+        accept(
+            PreferenceField.PRIORITY, "price", price.group(), PreferenceStrength.SOFT
+        )
 
     for field, pattern in (
         (PreferenceField.HOUSEHOLD_OCCUPANTS, _HOUSEHOLD),
