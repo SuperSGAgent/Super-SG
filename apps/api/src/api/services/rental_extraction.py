@@ -5,7 +5,7 @@ import logging
 from datetime import UTC, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from api.domain.preferences import (
     PreferenceClarification,
@@ -18,6 +18,7 @@ from api.domain.preferences import (
     explicit_strength,
     requirement_clause,
 )
+from api.domain.rental_advisor import AdvisorProposal
 from api.services.rental_fallback import evidence_only_preference_fallback
 
 logger = logging.getLogger(__name__)
@@ -31,6 +32,20 @@ class RentalPatchModelOutput(BaseModel):
     profile: RentalProfile | None = None
     patch: PreferencePatch
     ready: bool = False
+    advisor: AdvisorProposal | None = None
+
+    @field_validator("advisor", mode="wrap")
+    @classmethod
+    def preserve_patch_on_advisor_error(cls, value, handler):
+        try:
+            return handler(value)
+        except ValidationError:
+            # An optional wording/action proposal must not invalidate a grounded
+            # preference patch. Never log its free-form contents.
+            rejected = AdvisorProposal(action="advise", advice="defer")
+            rejected._validation_failed = True
+            logger.warning("rental_advisor_failed code=INVALID_PROPOSAL path=advisor")
+            return rejected
 
 
 def preference_model_context(state: PreferenceState, message_id: str) -> str:
@@ -58,10 +73,14 @@ def preference_model_context(state: PreferenceState, message_id: str) -> str:
         "租一个房间/租一间房/普通房/主人房/rent a room 对应 rental_mode=shared，不代表整套房卧室数。"
         "租期一年/租一年/lease for one year 必须保存 lease.term 的原文时长，租期不等于入住日期。"
         "逐项检查本轮的预算、通勤、租住模式、租期及其他明确要求，不要遗漏多条件句子里的后半句。范围、否定、冲突只澄清相关字段，其他明确字段照常提取。"
-        "rental_mode 只能 whole_unit/shared/any，property.type 不能代替卧室数。"
+        "rental_mode 只能 whole_unit/shared/any，property.type 不能代替卧室数；HDB 或 Condo 都可以时 property.type=[hdb_block,condominium]，不能扩大成 any。"
         "预算‘左右/约/around’表示 soft；明确上限/最多/不超过才是 hard。不要把 soft 擅自改成 hard。"
         "日期使用 earliest/latest，至少一个明确日期边界；有歧义才 clarification。"
         "字段缺失保留已有值，不要重复追问已确认的信息。reply 简短，把输出空间留给完整 patch。"
+        "rental.privacy 仅在明确独享卧室/独立房间时为 private_room，搭房为 shared_room，床位为 bedspace；泛称租一个房间不能推断隐私。"
+        "预算/区域/入住等明确不限或灵活，用 patch.acknowledgements={field,status:flexible,source_message_id,evidence_text}；暂不回答为 declined，未决定不是 flexible。"
+        "已有具体条件要取消时同时给有依据的 remove；从整租改成单间时明确处理旧 bedrooms.minimum，不能沿用整套卧室数。"
+        "advisor 可提出 ask/confirm/advise/recommend/preview/no_suitable_candidates，question_fields 最多一个关键未知字段；candidate_ids 留空。已知、不限、拒答字段不重复问；这只是提案，后端会按实际库存复核。"
         "不得声称已找到房源或编造候选数量、价格、通勤和匹配结论。"
         f"\n必须满足的完整 JSON Schema：{schema}"
     )
@@ -239,14 +258,31 @@ def recover_model_preferences(
     if profile is None and fallback.profile is not None:
         profile = fallback.profile
         issues.append({"path": "profile", "reason": "omitted_explicit_literal"})
+    acknowledgements = {}
+    for ack in (*fallback.patch.acknowledgements, *output.patch.acknowledgements):
+        try:
+            validate(
+                single(operations=tuple(accepted.values()), acknowledgements=(ack,))
+            )
+        except PreferencePatchError as exc:
+            issues.append(exc.issue)
+        else:
+            acknowledgements[ack.field] = ack
+            pending.pop(ack.field, None)
     patch = single(
-        operations=tuple(accepted.values()), clarifications=tuple(pending.values())
+        operations=tuple(accepted.values()),
+        clarifications=tuple(pending.values()),
+        acknowledgements=tuple(acknowledgements.values()),
     )
     validate(patch, profile)
     if not issues:
-        return output, ()
+        return output.model_copy(update={"patch": patch}), ()
     return RentalPatchModelOutput(
-        reply=fallback.reply, profile=profile, patch=patch, ready=fallback.ready
+        reply=fallback.reply,
+        profile=profile,
+        patch=patch,
+        ready=fallback.ready,
+        advisor=output.advisor,
     ), tuple(issues)
 
 

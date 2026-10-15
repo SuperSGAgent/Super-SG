@@ -11,6 +11,8 @@ export interface MockListing {
   title: string;
   description?: string | null;
   price: number;
+  rentVerified?: boolean;
+  advisorGroup?: "primary" | "alternative" | "pending";
   bedrooms: number;
   bathrooms?: number | null;
   floorAreaSqft?: number | null;
@@ -60,6 +62,7 @@ export type ConstraintKind =
   | "property"
   | "pets"
   | "rentalMode"
+  | "privacy"
   | "household"
   | "school"
   | "workplace"

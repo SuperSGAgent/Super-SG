@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import re
+
 from api.domain.preferences import DateRange, PreferenceField, PreferenceState
 from api.domain.screening import CriterionKind, CriterionType, ScreeningCriterion
 from api.domain.search import SEARCH_RULE_SET_VERSION, ListingSearchRequest
@@ -25,6 +27,19 @@ def search_request_for_preferences(state: PreferenceState) -> ListingSearchReque
                     target=item.value,
                 )
             )
+            if re.search(
+                r"含水电|包水电|含水电网|including utilities|all[- ]inclusive",
+                item.evidence_text,
+                re.IGNORECASE,
+            ):
+                criteria.append(
+                    ScreeningCriterion(
+                        criterion_id="preference:budget_utilities",
+                        kind=kind,
+                        type="budget.includes_utilities",
+                        target=True,
+                    )
+                )
         elif item.field == PreferenceField.BEDROOMS_MINIMUM:
             criteria.append(
                 ScreeningCriterion(
@@ -47,6 +62,11 @@ def search_request_for_preferences(state: PreferenceState) -> ListingSearchReque
             PreferenceField.TRANSIT_MRT,
             PreferenceField.COMMUTE_MAX_MINUTES,
             PreferenceField.LEASE_TERM,
+            PreferenceField.RENTAL_PRIVACY,
+            PreferenceField.POLICY_PETS,
+            PreferenceField.POLICY_COOKING,
+            PreferenceField.POLICY_VISITORS,
+            PreferenceField.AMENITIES,
         }:
             criteria.append(
                 ScreeningCriterion(
@@ -66,14 +86,14 @@ def search_request_for_preferences(state: PreferenceState) -> ListingSearchReque
                 )
             )
         elif item.field == PreferenceField.PROPERTY_TYPE:
-            value = str(item.value)
+            value = item.value
             if value != "any":
                 criteria.append(
                     ScreeningCriterion(
                         criterion_id="preference:property_type",
                         kind=kind,
                         type=CriterionType.ACCEPTED_PROPERTY_TYPES,
-                        target=(value,),
+                        target=tuple(value) if isinstance(value, list) else (value,),
                     )
                 )
         elif item.field == PreferenceField.MOVE_IN_DATE_RANGE:
@@ -104,6 +124,11 @@ def search_request_for_preferences(state: PreferenceState) -> ListingSearchReque
             require_media = item.value is True
 
     return ListingSearchRequest(
+        advisor_policy=True,
+        priority=next(
+            (str(v.value) for v in state.values if v.field == PreferenceField.PRIORITY),
+            None,
+        ),
         criteria=tuple(criteria),
         locations=tuple(dict.fromkeys(locations)),
         soft_locations=tuple(dict.fromkeys(soft_locations)),

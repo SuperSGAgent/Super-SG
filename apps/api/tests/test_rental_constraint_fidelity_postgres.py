@@ -75,6 +75,7 @@ def inventory(engine):
                         ListingObservation(
                             observed_at=now,
                             title=f"SPEC036-{index}",
+                            description="明确月租计价的合成测试数据。",
                             asking_rent=Decimal(3500 if index == 59 else 2500),
                             currency="SGD",
                             bedrooms=1 if index == 58 else 2,

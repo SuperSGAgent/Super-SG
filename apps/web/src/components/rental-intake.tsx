@@ -1,4 +1,5 @@
 "use client";
+import { rentalValueLabel } from "@/lib/search-api";
 
 import { ProtectedMedia } from "@/components/protected-media";
 import { useEffect, useRef, useState } from "react";
@@ -11,7 +12,7 @@ import { PageHeader } from "@/components/page-header";
 import { VoiceInputButton } from "@/components/voice-input-button";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { isHistoricalSearchSession, getCurrentRecommendation, getRentalChatReply, saveSearchSession, searchSessionFromRecommendation } from "@/lib/search-api";
+import { recommendationCandidates, isHistoricalSearchSession, getCurrentRecommendation, getRentalChatReply, saveSearchSession, searchSessionFromRecommendation } from "@/lib/search-api";
 import type { SearchSession } from "@/lib/search-api";
 import type { RentalConstraint } from "@/lib/listing-types";
 import { clearTaskCache, loadTaskCache, saveTaskCache } from "@/lib/task-cache";
@@ -27,7 +28,7 @@ type RentalTaskState = Record<string, unknown> & {
   searchSession: SearchSession | null;
 };
 
-const initialMessage = "你好，我是你的租房顾问。你是学生、上班族还是为家庭找房？另外想整租还是合租？我会根据你的情况逐步了解预算、通勤和居住偏好，再为你匹配。";
+const initialMessage = "你好，我是你的租房顾问。可以先说说你想找什么样的住处，以及最在意的条件。我会根据你的情况确认关键需求，再一起比较合适的选择。";
 
 export function RentalIntake({ initialUserMessage, embedded = false }: { initialUserMessage?: string; embedded?: boolean }) {
   const router = useRouter();
@@ -207,20 +208,20 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
               <div className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-6 ${message.role === "user" ? "rounded-br-md bg-primary text-primary-foreground" : "rounded-bl-md bg-muted"}`}>{message.text}</div>
               {message.role === "user" && <div className="mt-1 flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary"><UserRound className="size-4" /></div>}
             </div>)}
-            {sending && <div className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />正在为你筛选房源…</div>}
-            {searchSession && <div className="space-y-3" aria-label="聊天推荐房源">
+            {sending && <div className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />正在理解需求并核对可用信息…</div>}
+            {searchSession && (!searchSession.recommendation?.advisor || searchSession.listings.length > 0 || historical) && <div className="space-y-3" aria-label="聊天推荐房源">
               {historical && <div role="status" className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"><p>历史推荐 · 请重新匹配。以下结果未按当前规则验证，不能视为当前确认匹配。</p><Button type="button" variant="outline" size="sm" disabled={sending} onClick={() => sendMessage(undefined, "请按当前需求重新匹配并推荐房源")}>按当前需求重新匹配</Button></div>}
-              {!historical && searchSession.recommendation && <p className="text-sm">确认匹配 {searchSession.recommendation.confirmed_matches.length} · 待确认 {searchSession.recommendation.needs_confirmation.length}</p>}
+              {!historical && searchSession.recommendation && <p className="text-sm">{searchSession.recommendation.advisor ? `主要推荐 ${searchSession.recommendation.confirmed_matches.length} · 备选 ${searchSession.recommendation.alternatives?.length ?? 0} · 初步浏览 ${searchSession.recommendation.preview?.length ?? 0}` : `确认匹配 ${searchSession.recommendation.confirmed_matches.length} · 待确认 ${searchSession.recommendation.needs_confirmation.length}`}</p>}
               {searchSession.recommendation?.high_impact_disclosures.map((item) => <div key={item} className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800"><AlertTriangle className="mt-0.5 size-4 shrink-0" /><span>{item}</span></div>)}
               {searchSession.recommendation?.relaxation_proposals.length ? <div className="space-y-2 rounded-lg border p-3"><p className="text-sm font-medium">可选择的放宽建议（不会自动应用）</p>{searchSession.recommendation.relaxation_proposals.map((proposal) => <Button key={proposal.proposal_id} type="button" variant="outline" size="sm" onClick={() => sendMessage(undefined, proposal.acceptance_message)} disabled={sending}>{proposal.label}</Button>)}</div> : null}
               {searchSession.searchWasBroadened && <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800"><AlertTriangle className="mt-0.5 size-4 shrink-0" /><span>这些是扩大搜索范围后的候选，不代表已满足目标地点或通勤要求。</span></div>}
               {searchSession.listings
-                .filter((listing) => !searchSession.recommendation || [...searchSession.recommendation.confirmed_matches, ...searchSession.recommendation.needs_confirmation].some((item) => item.listing.listing_id === listing.id))
+                .filter((listing) => !searchSession.recommendation || recommendationCandidates(searchSession.recommendation).some((item) => item.listing.listing_id === listing.id))
                 .toSorted((left, right) => {
-                  const ordered = searchSession.recommendation ? [...searchSession.recommendation.confirmed_matches, ...searchSession.recommendation.needs_confirmation].map((item) => item.listing.listing_id) : [];
+                  const ordered = searchSession.recommendation ? recommendationCandidates(searchSession.recommendation).map((item) => item.listing.listing_id) : [];
                   return ordered.length ? ordered.indexOf(left.id) - ordered.indexOf(right.id) : (right.media?.length ?? 0) - (left.media?.length ?? 0);
                 })
-                .slice(0, 3)
+                .slice(0, searchSession.recommendation?.advisor ? 6 : 3)
                 .map((listing) => {
                   const confirmed = !historical && searchSession.recommendation?.confirmed_matches.some((item) => item.listing.listing_id === listing.id);
                   return <Card key={listing.id} className="overflow-hidden border-primary/20">
@@ -228,8 +229,9 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
                     {listing.media.slice(0, 2).map((media, index) => <ProtectedMedia key={`${media.mediaId}-${index}`} id={media.mediaId} type={media.type} alt={`${listing.title} 房源图片 ${index + 1}`} className="aspect-video h-full w-full object-cover" />)}
                   </div> : <div className="flex aspect-[2/1] items-center justify-center gap-2 bg-muted text-sm text-muted-foreground"><ImageIcon className="size-5" />暂无可验证图片</div>}
                   <CardContent className="space-y-2 p-4">
-                    <div className="flex items-start justify-between gap-3"><div><p className="font-semibold">{listing.title}</p><p className="text-sm text-muted-foreground">{listing.area}</p><p className={cn("mt-1 text-xs font-medium", confirmed ? "text-emerald-700" : "text-amber-700")}>{historical ? "历史推荐 · 请重新匹配" : confirmed ? "确认匹配" : "待确认 · 部分硬条件缺少证据"}</p></div><p className="shrink-0 font-semibold">S${listing.price.toLocaleString()}/月</p></div>
-                    {!historical && listing.screening?.decisions.filter((decision) => ["UNKNOWN", "UNSUPPORTED", "SOFT_MISS"].includes(decision.status)).map((decision) => <p key={decision.criterionId} className="text-xs text-amber-800">{decision.explanation}</p>)}
+                    <div className="flex items-start justify-between gap-3"><div><p className="font-semibold">{listing.title}</p><p className="text-sm text-muted-foreground">{listing.area}</p><p className={cn("mt-1 text-xs font-medium", confirmed ? "text-emerald-700" : "text-amber-700")}>{historical ? "历史推荐 · 请重新匹配" : searchSession.recommendation?.advisor?.action === "preview" ? "初步浏览 · 尚未确认适合" : listing.advisorGroup === "alternative" ? "备选 · 与主要偏好有差异" : confirmed ? "主要推荐 · 已核实硬条件" : "待确认 · 部分硬条件缺少证据"}</p></div><p className="shrink-0 font-semibold">{listing.rentVerified === false ? "月租待核实" : `S$${listing.price.toLocaleString()}/月`}</p></div>
+                    {!historical && searchSession.recommendation?.advisor && <ul className="space-y-1 text-xs text-muted-foreground">{listing.recommendationReasons?.map((reason) => <li key={reason}>{reason}</li>)}</ul>}
+                    {!historical && !searchSession.recommendation?.advisor && listing.screening?.decisions.filter((decision) => ["UNKNOWN", "UNSUPPORTED", "SOFT_MISS"].includes(decision.status)).map((decision) => <p key={decision.criterionId} className="text-xs text-amber-800">{decision.explanation}</p>)}
                     {!historical && searchSession.normalizedListings.find((item) => item.listing_id === listing.id)?.match_reasons.filter((reason) => reason.code === "SOFT_LOCATION_MATCHED").map((reason) => <p key={reason.code} className="text-xs text-muted-foreground">{reason.explanation}</p>)}
                     {listing.media?.some((media) => media.scope === "development") && <p className="text-xs text-amber-700">含项目/建筑参考图，不代表该出租单元室内实拍。</p>}
                     <div className="flex flex-wrap gap-2">
@@ -249,7 +251,7 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
           <form onSubmit={sendMessage} className="flex gap-2"><input value={input} onChange={(event) => setInput(event.target.value)} placeholder="例如：我想在 NUS 附近租房，预算 2000…" aria-label="发送租房需求" className="min-w-0 flex-1 rounded-xl border border-input bg-background px-4 py-3 text-sm shadow-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/25" /><VoiceInputButton disabled={sending} onError={setError} onTranscript={(text) => sendMessage(undefined, text)} /><Button type="submit" size="icon-lg" aria-label="发送" disabled={!input.trim() || sending}>{sending ? <LoaderCircle className="animate-spin" /> : <Send />}</Button></form>
         </CardContent>
       </Card>
-      <Card className="h-fit"><CardHeader><CardTitle>已确认的需求</CardTitle><CardDescription>{constraints.length ? "会随着聊天自动更新" : "还没有提取到条件"}</CardDescription></CardHeader><CardContent className="space-y-3">{constraints.length ? constraints.map((item) => <div key={item.kind} className="flex items-start gap-2 rounded-lg border p-3 text-sm"><Check className="mt-0.5 size-4 shrink-0 text-emerald-600" /><div><p className="font-medium">{item.label}</p><p className="text-muted-foreground">{item.value}</p></div></div>) : <p className="text-sm text-muted-foreground">你说出预算、区域、房型后，我会在这里整理出来。</p>}<div className="border-t pt-3 text-xs text-muted-foreground"><ArrowRight className="mr-1 inline size-3" />条件确认后会在聊天中展示匹配房源</div></CardContent></Card>
+      <Card className="h-fit"><CardHeader><CardTitle>已确认的需求</CardTitle><CardDescription>{constraints.length ? "会随着聊天自动更新" : "还没有提取到条件"}</CardDescription></CardHeader><CardContent className="space-y-3">{constraints.length ? constraints.map((item) => <div key={item.kind} className="flex items-start gap-2 rounded-lg border p-3 text-sm"><Check className="mt-0.5 size-4 shrink-0 text-emerald-600" /><div><p className="font-medium">{item.label}</p><p className="text-muted-foreground">{rentalValueLabel(item.value)}</p></div></div>) : <p className="text-sm text-muted-foreground">你说出预算、区域、房型后，我会在这里整理出来。</p>}<div className="border-t pt-3 text-xs text-muted-foreground"><ArrowRight className="mr-1 inline size-3" />条件确认后会在聊天中展示匹配房源</div></CardContent></Card>
     </div>
   </>;
 }

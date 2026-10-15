@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from api.domain.furnishing import normalize_furnishing
 from api.domain.normalization import FieldStatus
+from api.domain.rental_candidate_evidence import CandidateEvidence
 from api.domain.screening import CriterionDecision, ScreeningCriterion
 
 
@@ -16,7 +17,7 @@ class SearchModel(BaseModel):
 
 
 SEARCH_RULE_SET_VERSION = "m05-search-v1"
-SEARCH_SCORE_VERSION = "m05-score-v3"
+SEARCH_SCORE_VERSION = "m05-score-v4"
 
 
 class GeoCircle(SearchModel):
@@ -26,6 +27,8 @@ class GeoCircle(SearchModel):
 
 
 class ListingSearchRequest(SearchModel):
+    advisor_policy: bool = False
+    priority: Literal["price", "comfort", "commute", "flexible"] | None = None
     criteria: tuple[ScreeningCriterion, ...] = ()
     locations: tuple[str, ...] = ()
     soft_locations: tuple[Annotated[str, Field(min_length=1, max_length=240)], ...] = (
@@ -143,6 +146,8 @@ class SearchListing(SearchModel):
     missing_fields: tuple[str, ...] = ()
     hard_failure_reasons: tuple[SearchReason, ...] = ()
     diversity_group: str
+    advisor_evidence: CandidateEvidence | None = None
+    advisor_group: Literal["primary", "alternative", "pending"] | None = None
 
 
 class ListingSearchResult(SearchModel):

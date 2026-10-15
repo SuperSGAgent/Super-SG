@@ -36,6 +36,7 @@ class PreferenceField(StrEnum):
     POLICY_COOKING = "policy.cooking"
     POLICY_VISITORS = "policy.visitors"
     RENTAL_MODE = "rental_mode"
+    RENTAL_PRIVACY = "rental.privacy"
     HOUSEHOLD_OCCUPANTS = "household.occupants"
     DESTINATION_SCHOOL = "destination.school"
     DESTINATION_WORKPLACE = "destination.workplace"
@@ -151,6 +152,15 @@ def validate_preference_value(field: PreferenceField, value: Any) -> Any:
         }:
             raise ValueError("unsupported rental mode")
         return value
+    if field == PreferenceField.RENTAL_PRIVACY:
+        if not isinstance(value, str) or value not in {
+            "private_room",
+            "shared_room",
+            "bedspace",
+            "any",
+        }:
+            raise ValueError("unsupported rental privacy")
+        return value
     if field == PreferenceField.PRIORITY:
         if not isinstance(value, str) or value not in {
             "price",
@@ -161,14 +171,18 @@ def validate_preference_value(field: PreferenceField, value: Any) -> Any:
             raise ValueError("unsupported priority")
         return value
     if field == PreferenceField.PROPERTY_TYPE:
-        if not isinstance(value, str) or value not in {
-            "condominium",
-            "apartment",
-            "hdb_block",
-            "landed",
-            "other",
-            "any",
-        }:
+        allowed = {"condominium", "apartment", "hdb_block", "landed", "other", "any"}
+        if isinstance(value, list):
+            if (
+                not 1 <= len(value) <= 5
+                or any(
+                    not isinstance(v, str) or v not in allowed - {"any"} for v in value
+                )
+                or len(set(value)) != len(value)
+            ):
+                raise ValueError("unsupported property types")
+            return value
+        if not isinstance(value, str) or value not in allowed:
             raise ValueError("unsupported property type")
         return value
     if field == PreferenceField.MEDIA_REQUIRED:
@@ -199,6 +213,25 @@ class PreferenceClarification(PreferenceModel):
     evidence_text: str = Field(min_length=1, max_length=500)
 
 
+class PreferenceAcknowledgement(PreferenceModel):
+    field: PreferenceField
+    status: Literal["flexible", "declined"]
+    source_message_id: str = Field(min_length=1, max_length=128)
+    evidence_text: str = Field(min_length=1, max_length=500)
+
+
+class ConsultationContext(PreferenceModel):
+    acknowledgements: tuple[PreferenceAcknowledgement, ...] = ()
+    policy_version: str = "advisor-policy-v1"
+    last_action: (
+        Literal[
+            "ask", "confirm", "advise", "recommend", "preview", "no_suitable_candidates"
+        ]
+        | None
+    ) = None
+    last_question_fields: tuple[PreferenceField, ...] = ()
+
+
 class PreferenceState(PreferenceModel):
     schema_version: Literal["1"] = "1"
     revision: int = Field(default=0, ge=0)
@@ -206,6 +239,7 @@ class PreferenceState(PreferenceModel):
     values: tuple[PreferenceValue, ...] = ()
     pending_clarifications: tuple[PreferenceClarification, ...] = ()
     migrated_from_legacy: bool = False
+    consultation: ConsultationContext = Field(default_factory=ConsultationContext)
 
     @model_validator(mode="after")
     def unique_fields(self) -> PreferenceState:
@@ -230,6 +264,12 @@ def preference_value_schema(field: PreferenceField) -> dict[str, Any]:
         return DateRange.model_json_schema()
     enums = {
         PreferenceField.RENTAL_MODE: ["whole_unit", "shared", "any"],
+        PreferenceField.RENTAL_PRIVACY: [
+            "private_room",
+            "shared_room",
+            "bedspace",
+            "any",
+        ],
         PreferenceField.PRIORITY: ["price", "comfort", "commute", "flexible"],
         PreferenceField.PROPERTY_TYPE: [
             "condominium",
@@ -240,6 +280,22 @@ def preference_value_schema(field: PreferenceField) -> dict[str, Any]:
             "any",
         ],
     }
+    if field == PreferenceField.PROPERTY_TYPE:
+        return {
+            "anyOf": [
+                {"type": "string", "enum": enums[field]},
+                {
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "enum": [v for v in enums[field] if v != "any"],
+                    },
+                    "minItems": 1,
+                    "maxItems": 5,
+                    "uniqueItems": True,
+                },
+            ]
+        }
     if field in enums:
         return {"type": "string", "enum": enums[field]}
     if field == PreferenceField.MEDIA_REQUIRED:
@@ -297,6 +353,7 @@ class PreferenceOperation(PreferenceModel):
 class PreferencePatch(PreferenceModel):
     schema_version: Literal["1"] = "1"
     base_revision: int = Field(ge=0)
+    acknowledgements: tuple[PreferenceAcknowledgement, ...] = ()
     operations: tuple[PreferenceOperation, ...] = ()
     clarifications: tuple[PreferenceClarification, ...] = ()
 
@@ -325,7 +382,7 @@ def _evidence_is_grounded(evidence: str, user_message: str) -> bool:
 
 
 _REMOVAL_MARKERS = re.compile(
-    r"(?:不要|不需要|不用|取消|删掉|移除|不再|不限|无所谓|随便|都可以|don't|do not|remove|cancel|no longer)",
+    r"(?:不要|不需要|不用|取消|删掉|移除|不再|不限|无所谓|随便|都可以|灵活|flexible|don't|do not|remove|cancel|no longer)",
     re.IGNORECASE,
 )
 
@@ -379,6 +436,7 @@ def apply_preference_patch(
     values = {item.field: item for item in prior.values}
     pending = {item.field: item for item in prior.pending_clarifications}
     changed = False
+    acknowledgements = {a.field: a for a in prior.consultation.acknowledgements}
     for index, operation in enumerate(patch.operations):
         if (
             operation.source_message_id != client_message_id
@@ -395,6 +453,22 @@ def apply_preference_patch(
                 reason="wrong_message_id"
                 if operation.source_message_id != client_message_id
                 else "ungrounded_evidence",
+            )
+        if (
+            operation.op == "set"
+            and operation.field == PreferenceField.RENTAL_PRIVACY
+            and operation.value == "private_room"
+            and re.fullmatch(
+                r"(?:想|要|希望)?(?:租|找)?(?:一个|一间|个|间|a|one|single)?\s*(?:房间|房|room)",
+                operation.evidence_text.strip(),
+                re.IGNORECASE,
+            )
+        ):
+            raise PreferencePatchError(
+                "private bedroom is not established",
+                path=f"patch.operations.{index}.value",
+                reason="ambiguous_privacy",
+                field=operation.field,
             )
         if operation.op == "set" and operation.field in {
             PreferenceField.LOCATION_AREA,
@@ -453,6 +527,7 @@ def apply_preference_patch(
                         path=f"patch.operations.{index}.value",
                         reason="furnishing_evidence_mismatch",
                     )
+        acknowledgements.pop(operation.field, None)
         pending.pop(operation.field, None)
         if operation.op == "remove":
             if (
@@ -467,7 +542,21 @@ def apply_preference_patch(
                     path=f"patch.operations.{index}.evidence_text",
                     reason="ambiguous_furnishing_cancellation",
                 )
-            if not _REMOVAL_MARKERS.search(operation.evidence_text):
+            mode_change = (
+                operation.field == PreferenceField.BEDROOMS_MINIMUM
+                and any(
+                    op.field == PreferenceField.RENTAL_MODE
+                    and op.op == "set"
+                    and op.value == "shared"
+                    for op in patch.operations
+                )
+                and re.search(
+                    r"改成|改为|换成|instead|switch",
+                    operation.evidence_text,
+                    re.IGNORECASE,
+                )
+            )
+            if not _REMOVAL_MARKERS.search(operation.evidence_text) and not mode_change:
                 raise PreferencePatchError(
                     "remove requires explicit cancellation evidence",
                     path=f"patch.operations.{index}.evidence_text",
@@ -507,6 +596,80 @@ def apply_preference_patch(
         if pending.get(clarification.field) != clarification:
             pending[clarification.field] = clarification
             changed = True
+    seen_acknowledgements = set()
+    ack_subjects = {
+        PreferenceField.LOCATION_AREA: r"区域|地区|地点|哪里|area|location|anywhere",
+        PreferenceField.MOVE_IN_DATE_RANGE: r"日期|入住|时间|date|move.?in|when",
+        PreferenceField.BUDGET_MAX_MONTHLY_SGD: r"预算|租金|价格|budget|price|rent",
+        PreferenceField.LEASE_TERM: r"租期|多久|lease|duration",
+        PreferenceField.DESTINATION_WORKPLACE: r"工作|公司|单位|work|office",
+        PreferenceField.RENTAL_MODE: r"整租|合租|房间|租住|unit|room",
+        PreferenceField.RENTAL_PRIVACY: r"卧室|房间|床位|搭房|room|privacy|bed",
+    }
+    for index, ack in enumerate(patch.acknowledgements):
+        if ack.field in seen_acknowledgements:
+            raise PreferencePatchError(
+                "duplicate acknowledgement",
+                path=f"patch.acknowledgements.{index}",
+                reason="duplicate_acknowledgement",
+                field=ack.field,
+            )
+        seen_acknowledgements.add(ack.field)
+
+        marker = (
+            r"不限|都可以|均可|灵活|无所谓|随便|flexible|any|no preference"
+            if ack.status == "flexible"
+            else r"暂不|不想|不愿|不方便|不提供|不透露|prefer not|rather not|not share|not say"
+        )
+        if (
+            ack.source_message_id != client_message_id
+            or not _evidence_is_grounded(ack.evidence_text, user_message)
+            or not re.search(marker, ack.evidence_text, re.IGNORECASE)
+            or (
+                ack.field in ack_subjects
+                and not re.search(
+                    ack_subjects[ack.field], ack.evidence_text, re.IGNORECASE
+                )
+                and ack.field not in prior.consultation.last_question_fields
+            )
+        ):
+            raise PreferencePatchError(
+                "acknowledgement lacks evidence",
+                path=f"patch.acknowledgements.{index}",
+                reason="ungrounded_acknowledgement",
+                field=ack.field,
+            )
+        if (
+            ack.status == "flexible"
+            and ack.field in values
+            and values[ack.field].value != "any"
+        ):
+            # A flexibility annotation cannot silently remove a saved hard constraint.
+            raise PreferencePatchError(
+                "explicit removal required",
+                path=f"patch.acknowledgements.{index}",
+                reason="conflicting_acknowledgement",
+                field=ack.field,
+            )
+        acknowledgements[ack.field] = ack
+        pending.pop(ack.field, None)
+        changed = True
+    old_mode = next(
+        (v.value for v in prior.values if v.field == PreferenceField.RENTAL_MODE), None
+    )
+    mode = values.get(PreferenceField.RENTAL_MODE)
+    if (
+        old_mode == "whole_unit"
+        and mode
+        and mode.value == "shared"
+        and PreferenceField.BEDROOMS_MINIMUM in values
+    ):
+        pending[PreferenceField.BEDROOMS_MINIMUM] = PreferenceClarification(
+            field=PreferenceField.BEDROOMS_MINIMUM,
+            reason="已改成租房间，之前整租的卧室数要求是否取消？",
+            source_message_id=client_message_id,
+            evidence_text=mode.evidence_text,
+        )
     profile = prior.profile
     if proposed_profile is not None and proposed_profile != profile:
         if not _PROFILE_MARKERS[proposed_profile].search(user_message):
@@ -529,6 +692,9 @@ def apply_preference_patch(
                 sorted(pending.values(), key=lambda item: item.field.value)
             ),
             migrated_from_legacy=prior.migrated_from_legacy,
+            consultation=prior.consultation.model_copy(
+                update={"acknowledgements": tuple(acknowledgements.values())}
+            ),
         ),
         changed=changed,
     )

@@ -1,0 +1,158 @@
+"""Conservative read-time evidence; never changes source observations."""
+
+from __future__ import annotations
+
+import re
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict
+
+
+class CandidateEvidence(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    monthly_status: Literal["verified", "unknown", "conflict"] = "unknown"
+    privacy: Literal[
+        "private_room", "shared_room", "bedspace", "whole_unit", "unknown"
+    ] = "unknown"
+    short_only: bool = False
+    lease_months: tuple[int, ...] = ()
+    flexible_lease: bool = False
+    references: tuple[str, ...] = ()
+
+
+def months(text: str) -> tuple[int, ...]:
+    result = []
+    for word, value in (
+        ("一年", 12),
+        ("两年", 24),
+        ("二年", 24),
+        ("半年", 6),
+        ("one year", 12),
+        ("two years", 24),
+        ("six months", 6),
+    ):
+        if word in text.lower():
+            result.append(value)
+    result.extend(
+        int(m)
+        for m in re.findall(
+            r"(?<!\d)(\d{1,2})\s*(?:个月|個月|months?\b)", text, re.IGNORECASE
+        )
+    )
+    return tuple(sorted(set(result)))
+
+
+def inspect_candidate(
+    *,
+    title: str | None,
+    description: str | None,
+    listing_type: str,
+    metadata: dict,
+    lease_term: str | None = None,
+) -> CandidateEvidence:
+    text = f"{title or ''}。{description or ''}"
+    # Drop explicit negated clauses before positive evidence extraction, rather than
+    # treating 'not a bedspace' or 'not short-term' as positive classifications.
+    clauses = [x.strip() for x in re.split(r"[，,。；;\n]", text)]
+    positive = "；".join(
+        x
+        for x in clauses
+        if not re.search(
+            r"不是|不提供|不出租|不接受|非床位|不支持|\bnot\b|\bno\b", x, re.IGNORECASE
+        )
+    )
+    source = metadata.get("source_details") or {}
+    labeled = source.get("labeled_fields") or {}
+    price = str(labeled.get("价格") or "")
+    rent = (
+        metadata.get("raw_fields", {}).get("monthly_rent_sgd")
+        if isinstance(metadata.get("raw_fields"), dict)
+        else None
+    )
+    monthly = bool(
+        re.search(
+            r"月租|每月|/月|monthly|per month|/mo\b|\bpcm\b",
+            positive + " " + price,
+            re.IGNORECASE,
+        )
+    )
+    short_price = bool(
+        re.search(
+            r"日租|小时房|钟点|过夜\s*\d|\d+\s*小时\s*\d|per (?:day|night|hour)|daily|hourly|/night",
+            positive + " " + price,
+            re.IGNORECASE,
+        )
+    )
+    # Only explicit raw user/source units count; normalization's assigned monthly
+    # period alone is not independent proof for legacy portal observations.
+    if isinstance(rent, dict) and rent.get("period") in {"month", "monthly", "pcm"}:
+        monthly = True
+    privacy = "whole_unit" if listing_type == "whole_unit" else "unknown"
+    if listing_type != "whole_unit":
+        if re.search(r"床位|bed\s*space|bedspace", positive, re.IGNORECASE):
+            privacy = "bedspace"
+        elif re.search(
+            r"搭房|共用卧室|同住一间|shared bedroom|sharing (?:a )?room",
+            positive,
+            re.IGNORECASE,
+        ):
+            privacy = "shared_room"
+        elif re.search(
+            r"独立(?:卧室|房间|普通房)|独享|普通房|主人房|private (?:bed)?room|common room|master (?:bed)?room",
+            positive,
+            re.IGNORECASE,
+        ):
+            privacy = "private_room"
+    flexible = bool(
+        re.search(
+            r"长短租均可|长短租都可|不限长短租|long.{0,8}short.{0,8}(?:welcome|available)|flexible lease",
+            text,
+            re.IGNORECASE,
+        )
+    )
+    short_only = not flexible and bool(
+        re.search(
+            r"仅(?:限)?短租|只(?:限|做|接受)?短租|只租.{0,4}(?:天|周)|short[- ]term only",
+            positive,
+            re.IGNORECASE,
+        )
+    )
+    lease_text = "；".join(
+        c
+        for c in clauses
+        if not re.search(r"不租|不接受|不是|不支持|\bnot\b", c, re.IGNORECASE)
+    )
+    lease_values = months(lease_term or "") or (
+        months(lease_text)
+        if re.search(
+            r"租期|租约|可租|租一年|年租|lease|tenancy", lease_text, re.IGNORECASE
+        )
+        else ()
+    )
+    # Bounds/alternatives are not silently interpreted as an exact lease.
+    if (
+        re.search(
+            r"至少|起租|最多|minimum|maximum|\d\s*[-~至到]\s*\d",
+            lease_text,
+            re.IGNORECASE,
+        )
+        and not lease_term
+    ):
+        lease_values = ()
+    refs = (
+        "observation.title",
+        "observation.description",
+        "observation.normalization_metadata.source_details",
+    )
+    return CandidateEvidence(
+        monthly_status="conflict"
+        if short_price
+        else "verified"
+        if monthly
+        else "unknown",
+        privacy=privacy,
+        short_only=short_only,
+        lease_months=lease_values,
+        flexible_lease=flexible,
+        references=refs,
+    )

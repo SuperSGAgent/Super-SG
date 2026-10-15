@@ -55,7 +55,7 @@ def test_exact_reported_nus_dialogue_retains_all_requirements():
     assert actual["rental_mode"].value == "shared"
     assert actual["lease.term"].value == "一年"
     assert not state.pending_clarifications
-    assert consultation_decision(state, message=message).ready
+    assert consultation_decision(state, message=message).missing_fields == ("rental.privacy",)
     assert prior.model_dump_json() == before
 
 
@@ -251,7 +251,7 @@ def test_complete_nus_message_repaired_once_without_reasking(kind):
     assert values(state)["commute.max_minutes"].strength == "soft"
     assert values(state)["rental_mode"].value == "shared"
     assert values(state)["lease.term"].value == "一年"
-    assert consultation_decision(state, message=message).ready
+    assert consultation_decision(state, message=message).missing_fields == ("rental.privacy",)
     assert issues
 
 

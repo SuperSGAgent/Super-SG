@@ -15,6 +15,7 @@ from api.domain.preferences import (
     PreferenceState,
 )
 from api.domain.recommendations import RecommendationExperience
+from api.domain.rental_advisor import AdvisorDecision
 from api.domain.search import ListingSearchResult
 from api.domain.workflows import (
     ToolParameterError,
@@ -36,7 +37,7 @@ from api.security.auth import (
     authorize_listing_search,
     permissions_for,
 )
-from api.services.recommendations import RecommendationService, should_search
+from api.services.rental_advisor import run_advisor_turn
 from api.services.rental_extraction import (
     ExtractionStatus,
     RentalPatchModelOutput,
@@ -52,9 +53,7 @@ from api.services.rental_preferences import (
     RentalPreferenceService,
     RentalPreferenceValidationError,
 )
-from api.services.rental_search import search_request_for_preferences
 from api.services.rollouts import record_observation
-from api.services.search import search_listings
 from api.services.workflows import RentalWorkflowService
 
 router = APIRouter(prefix="/api/v1", tags=["rental-chat"])
@@ -67,7 +66,7 @@ class ChatMessage(BaseModel):
 
 class RentalConstraint(BaseModel):
     kind: str = Field(
-        pattern="^(budget|bedrooms|area|commute|moveIn|lease|property|pets|rentalMode|household|school|workplace|mrt|amenities|furnishing|priority|media)$"
+        pattern="^(budget|bedrooms|area|commute|moveIn|lease|property|pets|rentalMode|household|school|workplace|mrt|amenities|furnishing|priority|media|privacy)$"
     )
     label: str = Field(min_length=1, max_length=80)
     value: str = Field(min_length=1, max_length=240)
@@ -110,6 +109,7 @@ class RentalChatResponse(BaseModel):
     workflow_run_id: UUID | None = None
     search_result: ListingSearchResult | None = None
     recommendation: RecommendationExperience | None = None
+    advisor: AdvisorDecision | None = None
 
 
 def _restore_explicit_constraints(
@@ -363,7 +363,12 @@ def _authoritative_rental_chat(
             generation_usage = generated.generation.usage
             generation_fallback_used = generated.fallback_used
         except LLMRuntimeError as exc:
-            if exc.code != LLMErrorCode.MALFORMED_RESPONSE:
+            if exc.code not in {
+                LLMErrorCode.MALFORMED_RESPONSE,
+                LLMErrorCode.TIMEOUT,
+                LLMErrorCode.UPSTREAM_FAILED,
+                LLMErrorCode.RATE_LIMITED,
+            }:
                 raise
             fallback = evidence_only_preference_fallback(
                 message=request.message,
@@ -385,7 +390,9 @@ def _authoritative_rental_chat(
             )
         if model_error_code is None:
             output, model_issues = recover_model_preferences(
-                output, state=prepared.state, message=request.message,
+                output,
+                state=prepared.state,
+                message=request.message,
                 client_message_id=request.client_message_id,
             )
             if model_issues:
@@ -541,71 +548,26 @@ def _authoritative_rental_chat(
                 },
                 result_preference_revision=response["preference_revision"],
             )
-            state = PreferenceState.model_validate(response["preference_state"])
-            fallback_has_evidence = bool(output.patch.operations)
-            if (
-                response["ready"]
-                and should_search(state)
-                and (model_error_code is None or fallback_has_evidence)
-            ):
-                workflow_service.transition(
-                    run, WorkflowPhase.QUERYING, reason="preferences_ready"
+            response = run_advisor_turn(
+                session=session,
+                user_id=principal.subject,
+                task_id=request.task_id,
+                run=run,
+                response=response,
+                message=request.message,
+                recent_messages=prepared.recent_messages,
+                release=release,
+                runtime_class=AgentRuntime,
+                permissions=permissions_for(principal),
+                proposal=output.advisor,
+                model_calls_used=(
+                    2
+                    if generation_fallback_used
+                    or (model_error_code and release.fallback)
+                    else 1
                 )
-                search_request = search_request_for_preferences(state)
-                search_tool = workflow_service.authorize_tool(
-                    run,
-                    tool_name="listings.search",
-                    proposal_id="canonical-candidate-search",
-                    parameters={"request": search_request.model_dump(mode="json")},
-                    permissions=permissions_for(principal),
-                    expected_preference_revision=response["preference_revision"],
-                )
-                search_result = search_listings(session, search_request)
-                workflow_service.succeed_sync_tool(
-                    run,
-                    search_tool,
-                    result={
-                        "candidate_count": search_result.total,
-                        "rule_set_version": search_result.rule_set_version,
-                    },
-                    result_preference_revision=response["preference_revision"],
-                )
-                workflow_service.transition(
-                    run, WorkflowPhase.COMPARING, reason="candidate_query_completed"
-                )
-                recommendation = RecommendationService(session).build_and_store(
-                    user_id=principal.subject,
-                    task_id=request.task_id,
-                    workflow_run_id=workflow_run_id,
-                    state=state,
-                    search_request=search_request,
-                    search_result=search_result,
-                )
-                response = RentalPreferenceService(session).add_response_data(
-                    workflow_run_id=workflow_run_id,
-                    additions={
-                        "search_result": search_result.model_dump(mode="json"),
-                        "recommendation": recommendation.json_payload(),
-                        "ready": True,
-                    },
-                    assistant_reply=recommendation.summary_text,
-                )
-                workflow_service.transition(
-                    run,
-                    WorkflowPhase.RESPONDING,
-                    reason="candidate_comparison_available",
-                )
-            elif response["preference_state"].get("pending_clarifications"):
-                workflow_service.transition(
-                    run, WorkflowPhase.CLARIFYING, reason="clarification_required"
-                )
-                workflow_service.transition(
-                    run, WorkflowPhase.RESPONDING, reason="clarification_prepared"
-                )
-            else:
-                workflow_service.transition(
-                    run, WorkflowPhase.RESPONDING, reason="response_prepared"
-                )
+                + (1 if rollout_selection.shadow is not None else 0),
+            )
             workflow_service.complete_run(
                 run,
                 response_payload=response,

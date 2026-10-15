@@ -49,6 +49,7 @@ class RecommendationService:
         state: PreferenceState,
         search_request: ListingSearchRequest,
         search_result: ListingSearchResult,
+        advisor=None,
     ) -> RecommendationExperience:
         task = self.session.scalar(
             select(UserTask).where(UserTask.id == task_id, UserTask.user_id == user_id)
@@ -58,7 +59,17 @@ class RecommendationService:
 
         generated_at = datetime.now(UTC)
         snapshot_id = uuid4()
-        selected = list(search_result.listings[:5])
+        selected = (
+            list(search_result.listings[:5])
+            if advisor is None
+            else [
+                r
+                for r in search_result.listings
+                if str(r.listing_id) in advisor.candidate_ids
+            ]
+        )
+        alternatives = ()
+        preview = ()
         routes = self._routes(user_id=user_id, task_id=task_id, revision=state.revision)
         candidates = tuple(
             self._candidate(item, routes.get(item.listing_id)) for item in selected
@@ -69,6 +80,20 @@ class RecommendationService:
         needs_confirmation = tuple(
             item for item in candidates if item.category == "needs_confirmation"
         )
+
+        if advisor is not None:
+            alternatives = (
+                tuple(c for c in candidates if c.listing.advisor_group == "alternative")
+                if advisor.action != "preview"
+                else ()
+            )
+            preview = candidates if advisor.action == "preview" else ()
+            confirmed = (
+                tuple(c for c in candidates if c.listing.advisor_group == "primary")
+                if advisor.action == "recommend"
+                else ()
+            )
+            needs_confirmation = ()
 
         if search_result.location_resolution.status == "ambiguous":
             status = RecommendationStatus.AMBIGUOUS
@@ -94,9 +119,28 @@ class RecommendationService:
             observation_ids=tuple(item.observation_id for item in selected),
             generated_at=generated_at,
         )
-        disclosures = self._disclosures(search_result, candidates)
-        relaxations = self._relaxations(state, search_result) if not candidates else ()
-        next_question = self._next_question(state, selected)
+        disclosures = (
+            self._disclosures(search_result, candidates) if advisor is None else ()
+        )
+        relaxations = (
+            self._relaxations(state, search_result)
+            if not candidates and advisor is None
+            else ()
+        )
+        next_question = (
+            self._next_question(state, selected)
+            if advisor is None
+            else (
+                RecommendationQuestion(
+                    field=advisor.questions[0].field.value,
+                    question=advisor.questions[0].question,
+                    reason=advisor.questions[0].reason,
+                    affected_candidate_count=0,
+                )
+                if advisor.questions
+                else None
+            )
+        )
         summary = self._summary(
             status=status,
             confirmed_count=len(confirmed),
@@ -105,8 +149,27 @@ class RecommendationService:
             relaxations=relaxations,
             question=next_question,
         )
+        if advisor is not None:
+            summary = advisor.summary
         recommendation_result = search_result.model_copy(
-            update={"listings": tuple(selected), "next_cursor": None}
+            update={
+                "listings": tuple(selected),
+                "next_cursor": None,
+                **(
+                    {
+                        "total": len(selected),
+                        "eligible_total": sum(
+                            r.eligibility.value == "eligible" for r in selected
+                        ),
+                        "needs_confirmation_total": sum(
+                            r.eligibility.value == "needs_confirmation"
+                            for r in selected
+                        ),
+                    }
+                    if advisor is not None
+                    else {}
+                ),
+            }
         )
         experience = RecommendationExperience(
             status=status,
@@ -118,6 +181,9 @@ class RecommendationService:
             relaxation_proposals=relaxations,
             next_question=next_question,
             summary_text=summary,
+            advisor=advisor,
+            alternatives=alternatives,
+            preview=preview,
         )
         self.session.add(
             RentalRecommendationSnapshot(
@@ -186,6 +252,63 @@ class RecommendationService:
                 DecisionStatus.UNSUPPORTED,
             }:
                 unknowns.append(decision.explanation)
+        satisfied = tuple(reason.explanation for reason in listing.match_reasons)
+        if listing.advisor_evidence is not None:
+            names = {
+                "monthly_rent_sgd": "月租预算",
+                "bedrooms": "卧室数",
+                "max_occupants": "入住人数",
+                "furnished_status": "家具",
+                "availability_date": "入住日期",
+                "property_type": "房型",
+                "lease.term": "租期",
+                "rental.privacy": "房间隐私",
+                "commute.max_minutes": "通勤",
+                "transit.mrt": "地铁距离",
+                "price_period": "月租计价",
+                "policy.pets": "宠物要求",
+                "policy.cooking": "做饭要求",
+                "policy.visitors": "访客要求",
+                "amenities": "居住设施",
+            }
+            satisfied = tuple(
+                dict.fromkeys(
+                    names.get(d.evidence.field, "已核实条件") + "符合要求"
+                    for d in listing.screening.decisions
+                    if d.status.value in {"HARD_PASS", "SOFT_MATCH"}
+                )
+            )
+            if listing.monthly_rent_sgd is not None:
+                satisfied = (f"月租 S${listing.monthly_rent_sgd:g}",) + satisfied
+            if any(
+                r.code in {"LOCATION_MATCHED", "SOFT_LOCATION_MATCHED"}
+                for r in listing.match_reasons
+            ):
+                satisfied += ("地址符合目标区域；不代表已验证实际通勤。",)
+            misses = [
+                names.get(d.evidence.field, "居住偏好") + "与偏好有差异"
+                for d in listing.screening.decisions
+                if d.status.value == "SOFT_MISS"
+            ]
+            if any(r.code == "SOFT_LOCATION_MISSED" for r in listing.match_reasons):
+                misses.append("地址不在优先区域内，作为区域备选。")
+            for d in listing.screening.decisions:
+                if (
+                    d.type == "maximum_monthly_rent_sgd"
+                    and d.status.value == "SOFT_MISS"
+                    and listing.monthly_rent_sgd is not None
+                ):
+                    misses.append(
+                        f"比预算参考高 S${listing.monthly_rent_sgd - Decimal(str(d.target)):g}，尚未调整你的预算。"
+                    )
+            unknowns = list(
+                dict.fromkeys(
+                    names.get(d.evidence.field, "必要居住条件") + "尚无可验证依据"
+                    for d in listing.screening.decisions
+                    if d.status.value in {"UNKNOWN", "UNSUPPORTED"}
+                )
+            )
+            unknowns.append("下一步可打开来源核对可租状态及以上待核实信息。")
         return RecommendationCandidate(
             listing=listing,
             category=(
@@ -193,7 +316,7 @@ class RecommendationService:
                 if listing.eligibility.value == "eligible"
                 else "needs_confirmation"
             ),
-            satisfied=tuple(reason.explanation for reason in listing.match_reasons),
+            satisfied=satisfied,
             tradeoffs=tuple(dict.fromkeys(misses)),
             unknowns=tuple(dict.fromkeys(unknowns)),
             route_evidence_id=route.id if route else None,

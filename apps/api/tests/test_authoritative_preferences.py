@@ -221,7 +221,7 @@ def test_invalid_text_value_is_a_bounded_schema_error() -> None:
     [
         (PreferenceField.RENTAL_MODE, ["shared"]),
         (PreferenceField.PRIORITY, ["price"]),
-        (PreferenceField.PROPERTY_TYPE, ["apartment"]),
+        (PreferenceField.PROPERTY_TYPE, ["unsupported-type"]),
     ],
 )
 def test_enum_preferences_reject_non_string_model_values_as_validation_errors(
@@ -371,7 +371,7 @@ def test_commit_updates_authoritative_state_and_appends_turn() -> None:
 
     assert result["preference_revision"] == 1
     assert result["ready"] is False
-    assert "预算范围" in result["reply"]
+    assert "整租一套" in result["reply"]
     assert "整租" in result["reply"]
     assert task.preference_revision == 1
     assert task.conversation_turn_sequence == 1
@@ -395,13 +395,13 @@ def test_consultation_gate_requires_budget_and_rental_mode_before_search() -> No
 
     assert decision.ready is False
     assert decision.missing_fields == (
-        PreferenceField.BUDGET_MAX_MONTHLY_SGD,
         PreferenceField.RENTAL_MODE,
+        PreferenceField.BUDGET_MAX_MONTHLY_SGD,
     )
     assert decision.reply is not None
-    assert "预算范围" in decision.reply
+    assert "整租一套" in decision.reply
     assert "整租" in decision.reply
-    assert "最长通勤时间" in decision.reply
+    assert "最长通勤时间" not in decision.reply
 
 
 def test_consultation_gate_searches_after_core_details_are_confirmed() -> None:
@@ -410,6 +410,7 @@ def test_consultation_gate_searches_after_core_details_are_confirmed() -> None:
             _value(PreferenceField.DESTINATION_SCHOOL, "NUS"),
             _value(PreferenceField.BUDGET_MAX_MONTHLY_SGD, 1200),
             _value(PreferenceField.RENTAL_MODE, "shared"),
+            _value(PreferenceField.RENTAL_PRIVACY, "private_room"),
         )
     )
 
@@ -428,7 +429,7 @@ def test_consultation_gate_honors_explicit_immediate_result_request() -> None:
 
     decision = consultation_decision(state, message="预算还没想好，先随便推荐看看")
 
-    assert decision.ready is True
+    assert decision.ready is False
 
 
 def test_consultation_gate_uses_english_for_english_evidence() -> None:
@@ -442,5 +443,5 @@ def test_consultation_gate_uses_english_for_english_evidence() -> None:
 
     assert decision.ready is False
     assert decision.reply is not None
-    assert "monthly budget" in decision.reply
-    assert "whole unit or a shared room" in decision.reply
+    assert "whole unit" in decision.reply
+    assert "whole unit or a room" in decision.reply

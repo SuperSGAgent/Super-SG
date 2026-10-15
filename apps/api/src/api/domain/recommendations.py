@@ -7,6 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from api.domain.rental_advisor import AdvisorDecision
 from api.domain.search import ListingSearchResult, SearchListing
 
 
@@ -69,10 +70,18 @@ class RecommendationExperience(RecommendationModel):
     relaxation_proposals: tuple[RelaxationProposal, ...] = ()
     next_question: RecommendationQuestion | None = None
     summary_text: str
+    advisor: AdvisorDecision | None = None
+    alternatives: tuple[RecommendationCandidate, ...] = ()
+    preview: tuple[RecommendationCandidate, ...] = ()
 
     @property
     def candidate_count(self) -> int:
-        return len(self.confirmed_matches) + len(self.needs_confirmation)
+        return (
+            len(self.confirmed_matches)
+            + len(self.needs_confirmation)
+            + len(self.alternatives)
+            + len(self.preview)
+        )
 
     def json_payload(self) -> dict[str, Any]:
         return self.model_dump(mode="json")

@@ -100,7 +100,7 @@ test("INV-003/004: remove is idempotent via DELETE and does not fail on absent i
 test("INV-012: SPEC-010 Results behavior is preserved alongside shortlist integration", () => {
   assert.match(results, /const isApiBacked = searchSession !== null/);
   assert.match(results, /window\.sessionStorage\.getItem\("super-sg-search-session"\)/);
-  assert.match(results, /searchSession \? searchSession\.listings : scoreRecommendations/);
+  assert.match(results, /searchSession \? searchSession\.listings : \[\]/);
   assert.match(results, /const sourceConstraints = searchSession\?\.constraints/);
   assert.match(results, /evaluateAllListings/);
   assert.match(results, /groupDuplicates/);

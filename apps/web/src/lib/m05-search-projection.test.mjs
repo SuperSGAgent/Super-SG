@@ -10,7 +10,7 @@ const browse = readFileSync(join(root, "apps/web/src/components/browse-listings.
 test("M05 uses the backend rule and score versions as recommendation truth", () => {
   assert.match(api, /rule_set_version: "m05-search-v1"/);
   assert.match(api, /deterministic_score: number/);
-  assert.match(api, /recommendationScore: Math\.round\(listing\.deterministic_score\)/);
+  assert.match(api, /recommendationScore: listing\.advisor_group \? undefined : Math\.round\(listing\.deterministic_score\)/);
   assert.doesNotMatch(browse, /scoreRecommendations/);
 });
 
