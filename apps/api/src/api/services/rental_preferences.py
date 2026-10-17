@@ -272,6 +272,10 @@ class RentalPreferenceService:
             raise RentalPreferenceNotFoundError
         response = {**dict(turn.response_payload), **additions}
         if assistant_reply is not None:
+            if response.get("extraction_status") == "unparsed":
+                # The grounded advisor can describe existing needs, but must
+                # retain this turn's parse failure and repeated-failure guidance.
+                assistant_reply = f"{turn.assistant_reply} {assistant_reply}"
             assistant_reply = extraction_reply(
                 assistant_reply,
                 response.get("extraction_status", "model"),
@@ -279,6 +283,17 @@ class RentalPreferenceService:
             )
             response["reply"] = assistant_reply
             turn.assistant_reply = assistant_reply
+        if "advisor" in additions:
+            state = PreferenceState.model_validate(turn.preference_state)
+            decision = additions["advisor"]
+            state.consultation.last_action = decision["action"]
+            state.consultation.last_question_fields = tuple(
+                PreferenceField(q["field"]) for q in decision["questions"]
+            )
+            task = self.session.get(UserTask, turn.task_id)
+            task.preference_state = state.model_dump(mode="json")
+            turn.preference_state = state.model_dump(mode="json")
+            response["preference_state"] = state.model_dump(mode="json")
         turn.response_payload = response
         self.session.flush()
         return response
@@ -411,6 +426,7 @@ _LABELS = {
     PreferenceField.POLICY_COOKING: ("amenities", "做饭要求"),
     PreferenceField.POLICY_VISITORS: ("amenities", "访客要求"),
     PreferenceField.RENTAL_MODE: ("rentalMode", "租住模式"),
+    PreferenceField.RENTAL_PRIVACY: ("privacy", "房间要求"),
     PreferenceField.HOUSEHOLD_OCCUPANTS: ("household", "入住人数"),
     PreferenceField.DESTINATION_SCHOOL: ("school", "学校"),
     PreferenceField.DESTINATION_WORKPLACE: ("workplace", "工作地点"),
@@ -443,9 +459,26 @@ def project_constraints(state: PreferenceState) -> list[dict[str, Any]]:
         elif item.field == PreferenceField.COMMUTE_MAX_MINUTES:
             numeric = item.value
             value = f"最多 {item.value:g} 分钟"
+            if item.strength == PreferenceStrength.SOFT:
+                label = "通勤偏好"
+                value = f"期望约 {item.value:g} 分钟（可商量）"
         elif item.field == PreferenceField.MOVE_IN_DATE_RANGE:
             window = DateRange.model_validate(item.value)
             value = _date_range_label(window)
+        elif item.field == PreferenceField.PROPERTY_TYPE:
+            value = (
+                ",".join(item.value)
+                if isinstance(item.value, list)
+                else str(item.value)
+            )
+        elif item.field == PreferenceField.RENTAL_PRIVACY:
+            value = str(item.value)
+            label = {
+                "private_room": "独享卧室",
+                "shared_room": "搭房",
+                "bedspace": "床位",
+                "any": "房间隐私不限",
+            }[value]
         elif item.field == PreferenceField.MEDIA_REQUIRED:
             value = "required" if item.value else "not_required"
         else:
@@ -478,111 +511,16 @@ def _has_location(state: PreferenceState) -> bool:
 def consultation_decision(
     state: PreferenceState, *, message: str
 ) -> ConsultationDecision:
-    """Apply the deterministic minimum-information gate for recommendations.
+    from api.domain.rental_advisor import consultation_options, requirement_summary
 
-    A normal recommendation needs a location, an explicit monthly budget cap,
-    and a rental mode. Users can deliberately bypass optional discovery with an
-    immediate-results/flexible response, but a model cannot bypass the gate by
-    setting ``ready=true``.
-    """
-
-    chinese = bool(_CJK.search(message)) or any(
-        _CJK.search(item.evidence_text) for item in state.values
-    )
-    if state.pending_clarifications:
-        clarification = state.pending_clarifications[0]
-        return ConsultationDecision(
-            ready=False,
-            reply=(
-                f"我还需要先确认「{_field_label(clarification.field)}」："
-                f"{clarification.reason}"
-                if chinese
-                else f"I still need to clarify {clarification.field.value}: "
-                f"{clarification.reason}"
-            ),
-        )
-
-    fields = {item.field for item in state.values}
-    missing: list[PreferenceField] = []
-    if not fields & _LOCATION_FIELDS:
-        missing.append(PreferenceField.LOCATION_AREA)
-    if PreferenceField.BUDGET_MAX_MONTHLY_SGD not in fields:
-        missing.append(PreferenceField.BUDGET_MAX_MONTHLY_SGD)
-    if PreferenceField.RENTAL_MODE not in fields:
-        missing.append(PreferenceField.RENTAL_MODE)
-
-    has_location = not missing or PreferenceField.LOCATION_AREA not in missing
-    if has_location and _IMMEDIATE_SEARCH.search(message):
-        return ConsultationDecision(ready=True, reply=None)
-    if not missing:
-        return ConsultationDecision(ready=True, reply=None)
-
-    questions: list[str] = []
-    if PreferenceField.LOCATION_AREA in missing:
-        questions.append(
-            "你主要想住在哪个区域，或靠近哪所学校/工作地点？"
-            if chinese
-            else "Which area, school, or workplace should the home be near?"
-        )
-    if PreferenceField.BUDGET_MAX_MONTHLY_SGD in missing:
-        questions.append(
-            "你的每月预算范围或最高上限大约是多少？"
-            if chinese
-            else "What monthly budget range or maximum should I use?"
-        )
-    if PreferenceField.RENTAL_MODE in missing:
-        questions.append(
-            "你想整租一套，还是合租/租单间？"
-            if chinese
-            else "Do you want a whole unit or a shared room?"
-        )
-    if (
-        len(questions) < 3
-        and fields
-        & {PreferenceField.DESTINATION_SCHOOL, PreferenceField.DESTINATION_WORKPLACE}
-        and PreferenceField.COMMUTE_MAX_MINUTES not in fields
-    ):
-        questions.append(
-            "你能接受的最长通勤时间是多少？"
-            if chinese
-            else "What is the longest commute you would accept?"
-        )
-
-    known = {item.field: item for item in state.values}
-    acknowledgements: list[str] = []
-    destination = (
-        known.get(PreferenceField.DESTINATION_SCHOOL)
-        or known.get(PreferenceField.DESTINATION_WORKPLACE)
-        or known.get(PreferenceField.LOCATION_AREA)
-    )
-    if destination is not None:
-        acknowledgements.append(
-            f"我先记下靠近 {destination.value}"
-            if chinese
-            else f"I've noted that it should be near {destination.value}"
-        )
-    if (
-        PreferenceField.PRIORITY in known
-        and known[PreferenceField.PRIORITY].value == "price"
-    ):
-        acknowledgements.append(
-            "并以价格为优先" if chinese else "with price as the priority"
-        )
-    prefix = ("，" if chinese else ", ").join(acknowledgements)
-    if prefix:
-        prefix += "。" if chinese else ". "
+    options = consultation_options(state, message=message)
+    question = options.questions[0] if options.questions else None
     return ConsultationDecision(
-        ready=False,
-        reply=(
-            prefix
-            + (
-                "为了避免一次给你太多不合适的房源，我想先确认："
-                if chinese
-                else "To avoid showing a long list of unsuitable homes, please confirm: "
-            )
-            + " ".join(questions[:3])
-        ),
-        missing_fields=tuple(missing),
+        ready=options.can_recommend,
+        reply=(requirement_summary(state, message=message) + " " + question.question)
+        if question
+        else None,
+        missing_fields=options.blockers,
     )
 
 

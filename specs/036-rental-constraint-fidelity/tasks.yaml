@@ -1,0 +1,104 @@
+version: 0.3.0
+# Executable contract readiness is not permission to run: state.json still gates execution.
+readiness: BUILDING_READY
+feature: &feature
+  id: SPEC-036
+  branch: feature/SPEC-036-rental-constraint-fidelity
+  spec: specs/036-rental-constraint-fidelity/spec.md
+  plan: specs/036-rental-constraint-fidelity/plan.md
+tasks:
+  - id: BUILD-001
+    title: Preserve constraint strength and normalize furnishing with baseline regressions
+    type: backend
+    feature: *feature
+    role: {primary: backend}
+    risk: R2
+    dependencies: []
+    execution: {mode: automated, timeout_minutes: 120, database_mutating: false}
+    scope:
+      allowed:
+        - apps/api/src/api/domain/furnishing.py
+        - apps/api/src/api/domain/preferences.py
+        - apps/api/src/api/domain/search.py
+        - apps/api/src/api/services/rental_search.py
+        - apps/api/src/api/services/rental_extraction.py
+        - apps/api/src/api/services/rental_fallback.py
+        - apps/api/tests/test_rental_constraint_fidelity.py
+        - apps/api/tests/test_rental_extraction_repair.py
+        - apps/api/tests/test_authoritative_preferences.py
+        - specs/036-rental-constraint-fidelity/review.md
+      forbidden: [.ai/**, supabase/**, apps/api/alembic/**, apps/api/.env, apps/api/src/api/config.py, apps/api/src/api/persistence/**, apps/api/src/api/acquisition/**, apps/web/**]
+    budget: {repair_attempts: 2}
+    gate: {human_required_on: [product_decision, architecture_conflict, integration_conflict]}
+  - id: BUILD-002
+    title: Apply evidence-aware eligibility and deterministic soft-location ranking before pagination
+    type: backend
+    feature: *feature
+    role: {primary: backend}
+    risk: R2
+    dependencies: [BUILD-001]
+    execution: {mode: automated, timeout_minutes: 120, database_mutating: false}
+    scope:
+      allowed:
+        - apps/api/src/api/domain/furnishing.py
+        - apps/api/src/api/domain/search.py
+        - apps/api/src/api/domain/screening.py
+        - apps/api/src/api/domain/recommendations.py
+        - apps/api/src/api/services/rental_search.py
+        - apps/api/src/api/services/search.py
+        - apps/api/src/api/services/recommendations.py
+        - apps/api/src/api/routes/listing_search.py
+        - apps/api/tests/test_rental_constraint_fidelity.py
+        - apps/api/tests/test_screening.py
+        - apps/api/tests/test_listing_search_api.py
+        - apps/api/tests/test_progressive_recommendations.py
+        - specs/036-rental-constraint-fidelity/review.md
+      forbidden: [.ai/**, supabase/**, apps/api/alembic/**, apps/api/.env, apps/api/src/api/config.py, apps/api/src/api/persistence/**, apps/api/src/api/commute/**, apps/api/src/api/enrichment/**, apps/api/src/api/services/commutes.py, apps/api/src/api/acquisition/**, apps/web/**]
+    budget: {repair_attempts: 2}
+    gate: {human_required_on: [product_decision, architecture_conflict, integration_conflict]}
+  - id: BUILD-003
+    title: Render backend evidence consistently and mark old recommendation versions as historical
+    type: frontend
+    feature: *feature
+    role: {primary: frontend}
+    risk: R2
+    dependencies: [BUILD-002]
+    execution: {mode: automated, timeout_minutes: 120, database_mutating: false}
+    scope:
+      allowed:
+        - apps/web/src/lib/search-api.ts
+        - apps/web/src/lib/listing-types.ts
+        - apps/web/src/lib/recommendation-score.ts
+        - apps/web/src/components/rental-intake.tsx
+        - apps/web/src/components/listing-results.tsx
+        - apps/web/src/lib/spec036-constraint-fidelity.test.mjs
+        - apps/web/src/lib/m05-search-projection.test.mjs
+        - apps/web/src/lib/m08-progressive-recommendation.test.mjs
+        - apps/web/src/lib/rental-chat-product.test.mjs
+        - specs/036-rental-constraint-fidelity/review.md
+      forbidden: [.ai/**, apps/api/**, supabase/**, apps/web/.env.local, apps/web/src/lib/auth-client.ts, apps/web/src/lib/admin-auth.ts, apps/web/src/components/admin/**]
+    budget: {repair_attempts: 2}
+    gate: {human_required_on: [product_decision, integration_conflict]}
+  - id: QA-001
+    title: Verify scoped regressions and isolated browser scenarios with local delivery evidence
+    type: qa
+    feature: *feature
+    role: {primary: qa}
+    risk: R2
+    dependencies: [BUILD-003]
+    execution: {mode: automated, timeout_minutes: 120, database_mutating: true}
+    scope:
+      allowed:
+        - apps/api/tests/test_rental_constraint_fidelity.py
+        - apps/api/tests/test_rental_constraint_fidelity_postgres.py
+        - apps/api/tests/test_listing_search_api.py
+        - apps/api/tests/test_progressive_recommendations.py
+        - apps/api/tests/test_rental_extraction_repair.py
+        - apps/web/src/lib/spec036-constraint-fidelity.test.mjs
+        - scripts/acceptance/constraint_fidelity.py
+        - scripts/acceptance/test_constraint_fidelity.py
+        - specs/036-rental-constraint-fidelity/state.json
+        - specs/036-rental-constraint-fidelity/review.md
+      forbidden: [.ai/**, supabase/**, apps/api/alembic/**, apps/api/src/**, apps/api/.env, apps/web/.env.local, apps/web/src/components/**, scripts/acceptance/environment.py, scripts/acceptance/provision.py, scripts/acceptance/acquisition.py]
+    budget: {repair_attempts: 2}
+    gate: {human_required_on: [product_decision, integration_conflict, provider_budget]}

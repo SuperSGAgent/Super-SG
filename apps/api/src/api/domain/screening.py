@@ -158,8 +158,7 @@ class ScreeningCriterion(ScreeningModel):
                 else PROPERTY_TYPES
             )
             if any(
-                not isinstance(item, str) or item not in allowed
-                for item in values
+                not isinstance(item, str) or item not in allowed for item in values
             ) or len(values) != len(set(values)):
                 raise ValueError("accepted values must be unique canonical values")
             self.target = values
@@ -168,7 +167,9 @@ class ScreeningCriterion(ScreeningModel):
                 try:
                     self.target = date.fromisoformat(self.target)
                 except ValueError as error:
-                    raise ValueError("availability target must be an ISO date") from error
+                    raise ValueError(
+                        "availability target must be an ISO date"
+                    ) from error
             if isinstance(self.target, datetime) or not isinstance(self.target, date):
                 raise ValueError("availability target must be a date")
         return self
@@ -215,10 +216,16 @@ class ListingSnapshot(ScreeningModel):
                 continue
             value = item.normalized_value
             invalid_date = field == "availability_date" and isinstance(value, datetime)
-            if isinstance(value, bool) or invalid_date or not isinstance(value, expected):
+            if (
+                isinstance(value, bool)
+                or invalid_date
+                or not isinstance(value, expected)
+            ):
                 raise TypeError(f"present {field} evidence must use its canonical type")
             if field == "furnished_status" and value not in FURNISHED_STATUSES:
-                raise ValueError("present furnishing evidence must be a canonical value")
+                raise ValueError(
+                    "present furnishing evidence must be a canonical value"
+                )
             if field == "property_type" and value not in PROPERTY_TYPES:
                 raise ValueError("present property type evidence must be canonical")
         return self
@@ -307,8 +314,14 @@ def evaluate_listing_screening(
     for criterion in request.criteria:
         supported = SUPPORTED_RULES.get(criterion.type)
         if supported is None:
+            unresolved = {
+                "transit.mrt": "MRT 要求待确认：尚无与该要求绑定的可验证距离或步行证据。",
+                "commute.max_minutes": "通勤要求待确认：尚无与该要求的目的地和出行时刻绑定的验证结果。",
+                "lease.term": "租期要求待确认：已记录你的租期，但当前房源尚无可验证的租约期限依据。",
+                "furnishing": "家具要求待确认：该表达无法可靠对应到全家具、部分家具或无家具。",
+            }
             evidence = ScreeningEvidence(
-                field="unsupported",
+                field=criterion.type if criterion.type in unresolved else "unsupported",
                 field_status=FieldStatus.MISSING,
                 normalization_provenance_reference="not_applicable",
             )
@@ -323,7 +336,10 @@ def evaluate_listing_screening(
                     observation_id=snapshot.observation_id,
                     evidence=evidence,
                     reason_code=ReasonCode.UNSUPPORTED_CRITERION,
-                    explanation=f"Criterion type {criterion.type!r} is not supported by {request.rule_set_version}.",
+                    explanation=unresolved.get(
+                        criterion.type,
+                        f"Criterion type {criterion.type!r} is not supported by {request.rule_set_version}.",
+                    ),
                 )
             )
             continue
@@ -341,7 +357,9 @@ def evaluate_listing_screening(
             status = DecisionStatus.UNKNOWN
             reason = ReasonCode.MISSING_VALID_EVIDENCE
             explanation = (
-                f"Cannot evaluate {field}: canonical evidence status is "
+                "家具要求待确认：房源缺少可验证的家具配置。"
+                if field == "furnished_status"
+                else f"Cannot evaluate {field}: canonical evidence status is "
                 f"{evidence.field_status.value}."
             )
         else:

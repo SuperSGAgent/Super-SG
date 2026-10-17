@@ -1,12 +1,14 @@
 from datetime import date, datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from api.domain.furnishing import normalize_furnishing
 from api.domain.normalization import FieldStatus
+from api.domain.rental_candidate_evidence import CandidateEvidence
 from api.domain.screening import CriterionDecision, ScreeningCriterion
 
 
@@ -15,7 +17,7 @@ class SearchModel(BaseModel):
 
 
 SEARCH_RULE_SET_VERSION = "m05-search-v1"
-SEARCH_SCORE_VERSION = "m05-score-v1"
+SEARCH_SCORE_VERSION = "m05-score-v4"
 
 
 class GeoCircle(SearchModel):
@@ -25,8 +27,13 @@ class GeoCircle(SearchModel):
 
 
 class ListingSearchRequest(SearchModel):
+    advisor_policy: bool = False
+    priority: Literal["price", "comfort", "commute", "flexible"] | None = None
     criteria: tuple[ScreeningCriterion, ...] = ()
     locations: tuple[str, ...] = ()
+    soft_locations: tuple[Annotated[str, Field(min_length=1, max_length=240)], ...] = (
+        Field(default=(), max_length=20)
+    )
     rental_mode: Literal["whole_unit", "shared"] | None = None
     require_media: bool = False
     geo_circle: GeoCircle | None = None
@@ -34,6 +41,28 @@ class ListingSearchRequest(SearchModel):
     cursor: str | None = Field(default=None, max_length=2048)
     rule_set_version: str = SEARCH_RULE_SET_VERSION
     limit: int = Field(default=50, ge=1, le=100)
+
+    @model_validator(mode="after")
+    def normalize_requirement_criteria(self) -> "ListingSearchRequest":
+        # Compatibility callers transport original text; only the backend maps it.
+        criteria = []
+        for item in self.criteria:
+            if item.type == "furnishing_requirement":
+                if (
+                    not isinstance(item.target, str)
+                    or not 1 <= len(item.target.strip()) <= 240
+                ):
+                    raise ValueError("furnishing requirement must be bounded text")
+                statuses = normalize_furnishing(item.target)
+                item = ScreeningCriterion(
+                    criterion_id=item.criterion_id,
+                    kind=item.kind,
+                    type="accepted_furnished_statuses" if statuses else "furnishing",
+                    target=statuses or item.target,
+                )
+            criteria.append(item)
+        self.criteria = tuple(criteria)
+        return self
 
 
 class CandidateEligibility(StrEnum):
@@ -117,6 +146,8 @@ class SearchListing(SearchModel):
     missing_fields: tuple[str, ...] = ()
     hard_failure_reasons: tuple[SearchReason, ...] = ()
     diversity_group: str
+    advisor_evidence: CandidateEvidence | None = None
+    advisor_group: Literal["primary", "alternative", "pending"] | None = None
 
 
 class ListingSearchResult(SearchModel):
@@ -130,6 +161,7 @@ class ListingSearchResult(SearchModel):
     location_resolution: SearchLocationResolution = Field(
         default_factory=lambda: SearchLocationResolution(status="not_requested")
     )
+    soft_location_resolutions: tuple[SearchLocationResolution, ...] = ()
     projection: SearchProjectionMetadata | None = None
     next_cursor: str | None = None
     unavailable_dimensions: tuple[str, ...] = ()

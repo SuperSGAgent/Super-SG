@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     WORKFLOW_WORKER_ID: str = "local-workflow-worker"
     WORKFLOW_LEASE_SECONDS: int = 45
     WORKFLOW_TIME_BUDGET_MS: int = 30_000
+    ADVISOR_EXCLUDED_SOURCE_IDS: str = ""
     CONVERSATIONAL_INTAKE_SOURCE_ID: str = ""
     LLM_PROVIDER: str = "openai_compatible"
     LLM_MODEL: str = "qwen-plus"

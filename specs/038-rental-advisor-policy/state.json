@@ -1,0 +1,305 @@
+{
+  "version": "0.3.0",
+  "spec_id": "SPEC-038",
+  "lifecycle": "REVIEW",
+  "gate": "READY_FOR_HUMAN_REVIEW",
+  "current_blocker": null,
+  "head_sha": "9a5430390bb78adeff1221783c509ea6ffe034b9",
+  "semantic_input_digest": "a05574868e5e427b0122d5b8575acaaf9389b85300f54a79e5d5851c9b1b4d08",
+  "contract_freeze": {
+    "decision": "APPROVED",
+    "actor": "repository owner",
+    "authority": "Explicit user confirmation in this chat: 确认 SPEC-038，按顾问准则实施，仅在隔离环境验收，暂不推送、合并或部署。",
+    "timestamp": "2026-10-15T12:46:37.549Z",
+    "semantic_input_digest": "a05574868e5e427b0122d5b8575acaaf9389b85300f54a79e5d5851c9b1b4d08",
+    "manifest": {
+      "invariants": [
+        "INV-001",
+        "INV-002",
+        "INV-003",
+        "INV-004",
+        "INV-005",
+        "INV-006",
+        "INV-007",
+        "INV-008",
+        "INV-009",
+        "INV-010",
+        "INV-011",
+        "INV-012"
+      ],
+      "scenarios": [
+        "SCN-001",
+        "SCN-002",
+        "SCN-003",
+        "SCN-004",
+        "SCN-005",
+        "SCN-006",
+        "SCN-007",
+        "SCN-008",
+        "SCN-009",
+        "SCN-010",
+        "SCN-011",
+        "SCN-012",
+        "SCN-013"
+      ],
+      "non_goals_present": true,
+      "plan_ready": true,
+      "executable_dag_present": true,
+      "spec_hash": "1ddae0bafa65bea8723ec4dfa8881c4571bab56ba28de555e16e7541c25c5e8c",
+      "plan_hash": "e6d2327d4a793f1da10425ad26903ee0924d8de19089a84e6f29357b22fe0873",
+      "tasks_hash": "7f4feb424500cb816a8eabf3dc1ee345e7429dff57982554122ecb2c1bf7176c"
+    }
+  },
+  "evidence": {
+    "baseline": {
+      "sha": "adafb8e988c97ca5ee90badf2647ca4571dc6aa8",
+      "tag": "codex/baseline-rental-advisor-policy-20261013",
+      "branch": "feature/SPEC-038-rental-advisor-policy",
+      "initial_worktree_clean": true,
+      "source": "Current local SPEC-036/037 implementation; not a claim of latest remote main"
+    },
+    "preparation": {
+      "applicable_specs": [
+        "SPEC-019",
+        "SPEC-020",
+        "SPEC-024",
+        "SPEC-036",
+        "SPEC-037"
+      ],
+      "product_code_changed": false,
+      "primary_checkout_changed": false,
+      "acceptance_runtime_changed": false,
+      "business_environment_changed": false
+    },
+    "pending_contract_review": {
+      "ok": true,
+      "errors": [],
+      "manifest": {
+        "invariants": [
+          "INV-001",
+          "INV-002",
+          "INV-003",
+          "INV-004",
+          "INV-005",
+          "INV-006",
+          "INV-007",
+          "INV-008",
+          "INV-009",
+          "INV-010",
+          "INV-011",
+          "INV-012"
+        ],
+        "scenarios": [
+          "SCN-001",
+          "SCN-002",
+          "SCN-003",
+          "SCN-004",
+          "SCN-005",
+          "SCN-006",
+          "SCN-007",
+          "SCN-008",
+          "SCN-009",
+          "SCN-010",
+          "SCN-011",
+          "SCN-012",
+          "SCN-013"
+        ],
+        "non_goals_present": true,
+        "plan_ready": true,
+        "executable_dag_present": true,
+        "spec_hash": "1ddae0bafa65bea8723ec4dfa8881c4571bab56ba28de555e16e7541c25c5e8c",
+        "plan_hash": "e6d2327d4a793f1da10425ad26903ee0924d8de19089a84e6f29357b22fe0873",
+        "tasks_hash": "7f4feb424500cb816a8eabf3dc1ee345e7429dff57982554122ecb2c1bf7176c"
+      },
+      "semantic_input_digest": "a05574868e5e427b0122d5b8575acaaf9389b85300f54a79e5d5851c9b1b4d08",
+      "approval": "PENDING"
+    },
+    "planning_validation": {
+      "contract": "PASS",
+      "task_schema": "PASS",
+      "state_schema": "PASS",
+      "dag": "PASS",
+      "waves": [
+        [
+          "BUILD-001"
+        ],
+        [
+          "BUILD-002"
+        ],
+        [
+          "BUILD-003"
+        ],
+        [
+          "BUILD-004"
+        ],
+        [
+          "QA-001"
+        ]
+      ],
+      "framework_validate": "PASS",
+      "diff_check": "PASS",
+      "product_tests": "NOT RUN - documentation only",
+      "web_acceptance": "NOT RUN - existing runtime retained",
+      "independent_review": "NOT RUN",
+      "remote_ci": "NOT RUN"
+    },
+    "delivery_boundary": {
+      "planning_only": false,
+      "implementation": true,
+      "push": false,
+      "merge": false,
+      "deploy": false,
+      "historical_backfill": false,
+      "business_environment_changed": false,
+      "primary_checkout_changed": false,
+      "acceptance_runtime_retained": true
+    },
+    "implementation": {
+      "commits": [
+        "94701bf",
+        "0af9b7c",
+        "11505fe",
+        "9a5430390bb78adeff1221783c509ea6ffe034b9"
+      ],
+      "product_sha": "9a5430390bb78adeff1221783c509ea6ffe034b9",
+      "frozen_contract_unchanged": true,
+      "schema_migration_required": false,
+      "historical_backfill": false
+    },
+    "validation": {
+      "backend_related_tests": {
+        "passed": 364
+      },
+      "disposable_postgresql_tests": {
+        "passed": 28
+      },
+      "frontend_tests": {
+        "passed": 135
+      },
+      "ruff": "PASS",
+      "eslint": "PASS",
+      "typescript": "PASS",
+      "production_build": "PASS: webpack, 14 pages; existing cross-worktree symlink prevents default Turbopack build",
+      "contract": "PASS",
+      "framework": "PASS",
+      "diff_check": "PASS",
+      "independent_review": "NOT RUN",
+      "remote_ci": "NOT RUN",
+      "user_acceptance": "PENDING"
+    },
+    "web_acceptance": {
+      "url": "http://127.0.0.1:3100/rentals",
+      "real_provider": true,
+      "review": "review.md",
+      "source_identity_check": "PASS",
+      "screenshots_directory": "/Users/rookie/Projects/super-sg-acceptance-034-035/spec038-before",
+      "screenshots": [
+        "advisor-final.jpg",
+        "advisor-correction.jpg",
+        "advisor-preview.jpg",
+        "advisor-unknown.jpg",
+        "advisor-final-verified.jpg"
+      ],
+      "browser_flows": [
+        "original NUS multi-turn",
+        "family Clementi HDB/Condo",
+        "complete flexible private-room request",
+        "whole-unit to private-room correction",
+        "NUS one-year explicit preview",
+        "undecided residential area versus declined workplace: grounded normal model response, no repeated question or premature recommendations",
+        "final SHA: explicit flexible follow-up returns three real monthly private-room recommendations; both turns validated without fallback"
+      ],
+      "known_limitations": [
+        "No live route verification",
+        "Historical rental evidence and media gaps retained",
+        "Model validation may recover through bounded literal fallback",
+        "New advisor JSON may require a new task when reverting to old runtime"
+      ],
+      "final_product_browser_sha": "9a5430390bb78adeff1221783c509ea6ffe034b9",
+      "http_status": {
+        "public_3100": 200,
+        "admin_3101": 200,
+        "api_8100_health": 200
+      }
+    },
+    "rollback": {
+      "runtime_command": "python scripts/acceptance/advisor_policy.py rollback",
+      "runtime_rehearsed": true,
+      "then_reapplied": true,
+      "data_objects_worker_retained": true,
+      "journal": "/Users/rookie/Projects/super-sg-acceptance-034-035/spec038-before/manifest.json",
+      "code_revert_order": [
+        "9a54303",
+        "11505fe",
+        "0af9b7c",
+        "94701bf"
+      ]
+    },
+    "stage_consolidation": {
+      "authorized_date": "2026-10-18",
+      "authority": "User: 先阶段性收尾，合并到main，把git先清理干净再做下一步优化",
+      "scope": [
+        "SPEC-036",
+        "SPEC-037",
+        "SPEC-038"
+      ],
+      "base_main_sha": "3802d86722ca064c157837757dab24816cc11df5",
+      "baseline_tag": "codex/baseline-main-before-spec036-038-20261018",
+      "push_authorized": true,
+      "merge_authorized": true,
+      "deployment_authorized": false,
+      "final_advisor_experience_accepted": false,
+      "next_optimization_started": false,
+      "execution_evidence": "GitHub PR and merge history; this record precedes execution",
+      "business_checkout_retained": "/Users/rookie/Projects/super-sg-agent",
+      "main_checkout_after_merge": "/Users/rookie/.codex/worktrees/spec036-implementation/super-sg-agent",
+      "integration_repair": {
+        "initial_ci_run": "39050078998",
+        "initial_backend_passed": 827,
+        "initial_backend_failed": 8,
+        "old_test_hooks": "updated to rental_advisor service; behavioral assertions retain privacy gate, replay, ownership, and audit coverage",
+        "product_repair": "retain unparsed and repeated-failure guidance when composing advisor reply",
+        "local_related_tests_passed": 364,
+        "expanded_disposable_postgresql_tests_passed": 40,
+        "ruff": "PASS",
+        "remote_ci": "PENDING new head"
+      }
+    }
+  },
+  "provider_calls": [],
+  "events": [
+    {
+      "id": "7e66d047-24b3-46b1-98ff-cb359a97d149",
+      "at": "2026-10-13T15:40:42.606Z",
+      "type": "SPEC_INITIALIZED"
+    },
+    {
+      "id": "cf3cc981-e617-4bcf-9f25-5e490c635b0c",
+      "at": "2026-10-13T15:46:11.885Z",
+      "type": "CONTRACT_PACKAGE_PREPARED",
+      "semantic_input_digest": "a05574868e5e427b0122d5b8575acaaf9389b85300f54a79e5d5851c9b1b4d08",
+      "approval": "PENDING"
+    },
+    {
+      "id": "3e077051-edc0-4523-ab32-1db26abf25c0",
+      "at": "2026-10-15T12:46:37.550Z",
+      "type": "HUMAN_CONTRACT_FREEZE",
+      "from": "PLANNING",
+      "to": "BUILDING",
+      "actor": "repository owner",
+      "authority": "Explicit user confirmation in this chat: 确认 SPEC-038，按顾问准则实施，仅在隔离环境验收，暂不推送、合并或部署。",
+      "semantic_input_digest": "a05574868e5e427b0122d5b8575acaaf9389b85300f54a79e5d5851c9b1b4d08"
+    },
+    {
+      "id": "3a5ae851-e7f5-45f3-bc37-90cbd17e1c94",
+      "at": "2026-10-15T13:36:45.323436+00:00",
+      "type": "LOCAL_VERIFICATION_COMPLETED",
+      "from": "BUILDING",
+      "to": "REVIEW",
+      "product_sha": "9a5430390bb78adeff1221783c509ea6ffe034b9",
+      "human_acceptance": "PENDING"
+    }
+  ],
+  "merge": null,
+  "cleanup": []
+}

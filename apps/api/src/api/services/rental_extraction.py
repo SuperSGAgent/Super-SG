@@ -5,9 +5,21 @@ import logging
 from datetime import UTC, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
-from api.domain.preferences import PreferencePatch, PreferenceState, RentalProfile
+from api.domain.preferences import (
+    PreferenceClarification,
+    PreferenceField,
+    PreferencePatch,
+    PreferencePatchError,
+    PreferenceState,
+    RentalProfile,
+    apply_preference_patch,
+    explicit_strength,
+    requirement_clause,
+)
+from api.domain.rental_advisor import AdvisorProposal
+from api.services.rental_fallback import evidence_only_preference_fallback
 
 logger = logging.getLogger(__name__)
 ExtractionStatus = Literal["model", "rules", "unparsed"]
@@ -20,6 +32,20 @@ class RentalPatchModelOutput(BaseModel):
     profile: RentalProfile | None = None
     patch: PreferencePatch
     ready: bool = False
+    advisor: AdvisorProposal | None = None
+
+    @field_validator("advisor", mode="wrap")
+    @classmethod
+    def preserve_patch_on_advisor_error(cls, value, handler):
+        try:
+            return handler(value)
+        except ValidationError:
+            # An optional wording/action proposal must not invalidate a grounded
+            # preference patch. Never log its free-form contents.
+            rejected = AdvisorProposal(action="advise", advice="defer")
+            rejected._validation_failed = True
+            logger.warning("rental_advisor_failed code=INVALID_PROPOSAL path=advisor")
+            return rejected
 
 
 def preference_model_context(state: PreferenceState, message_id: str) -> str:
@@ -39,10 +65,22 @@ def preference_model_context(state: PreferenceState, message_id: str) -> str:
         "本轮未说明身份则 profile=null，即使历史提到家庭，也不要重新输出 family。"
         "每个 set 的 value 必须满足其 field 对应 JSON 类型，不能用数字字符串、对象或数组替代。"
         "location.area 使用区域原文字符串；household.occupants/bedrooms.minimum 使用整数。"
-        "rental_mode 只能 whole_unit/shared/any，property.type 不能代替卧室数。"
+        "地点/学校/工作地点：最好/优先/尽量/prefer/ideally 表示 soft；必须/只能/must/only 表示 hard，矛盾则 clarification。evidence_text 包含强度措辞。"
+        "家具保留明确原话：家具齐全/全套家具/全配家具；部分家具/半配家具；无家具/没有家具/不带家具；有家具/带家具可接受部分或全家具。"
+        "家具一般、不要没有家具、不一定要家具等未知或否定表达必须 clarification；明确取消家具要求使用 remove，不能猜成 unfurnished。"
+        "MRT/通勤要求必须保留为 transit.mrt / commute.max_minutes，缺证据不等于取消用户要求或已验证满足。"
+        "所有字段均保留原话的软硬强度；最好/希望/尽量通勤30分钟或半小时是 commute.max_minutes=30、strength=soft，绝不能因为字段名含 max 就改为 hard。"
+        "租一个房间/租一间房/普通房/主人房/rent a room 对应 rental_mode=shared，不代表整套房卧室数。"
+        "租期一年/租一年/lease for one year 必须保存 lease.term 的原文时长，租期不等于入住日期。"
+        "逐项检查本轮的预算、通勤、租住模式、租期及其他明确要求，不要遗漏多条件句子里的后半句。范围、否定、冲突只澄清相关字段，其他明确字段照常提取。"
+        "rental_mode 只能 whole_unit/shared/any，property.type 不能代替卧室数；HDB 或 Condo 都可以时 property.type=[hdb_block,condominium]，不能扩大成 any。"
         "预算‘左右/约/around’表示 soft；明确上限/最多/不超过才是 hard。不要把 soft 擅自改成 hard。"
         "日期使用 earliest/latest，至少一个明确日期边界；有歧义才 clarification。"
         "字段缺失保留已有值，不要重复追问已确认的信息。reply 简短，把输出空间留给完整 patch。"
+        "rental.privacy 仅在明确独享卧室/独立房间时为 private_room，搭房为 shared_room，床位为 bedspace；泛称租一个房间不能推断隐私。"
+        "预算/区域/入住等明确不限或灵活，用 patch.acknowledgements=[{field,status:flexible,source_message_id,evidence_text}]；暂不回答为 declined，未决定不是 flexible；入住灵活不生成虚构的日期范围。"
+        "已有具体条件要取消时同时给有依据的 remove；从整租改成单间时明确处理旧 bedrooms.minimum，不能沿用整套卧室数。"
+        "advisor 可提出 ask/confirm/advise/recommend/preview/no_suitable_candidates，question_fields 最多一个关键未知字段；candidate_ids 留空。已知、不限、拒答字段不重复问；这只是提案，后端会按实际库存复核。"
         "不得声称已找到房源或编造候选数量、价格、通勤和匹配结论。"
         f"\n必须满足的完整 JSON Schema：{schema}"
     )
@@ -56,13 +94,205 @@ def record_extraction_failure(code: str, issues: tuple[dict[str, str], ...]) -> 
     )
 
 
+def recover_model_preferences(
+    output: RentalPatchModelOutput,
+    *,
+    state: PreferenceState,
+    message: str,
+    client_message_id: str,
+) -> tuple[RentalPatchModelOutput, tuple[dict[str, str], ...]]:
+    """Prepare one atomic patch; independently revalidate every retained field.
+
+    No model retries or persistence. Invalid global revision fences reject the
+    entire proposal. Literal supplementation never borrows prior-turn evidence.
+    """
+    fallback = evidence_only_preference_fallback(
+        message=message, client_message_id=client_message_id, state=state
+    )
+    issues: list[dict[str, str]] = []
+
+    def validate(patch, profile=None):
+        return apply_preference_patch(
+            state,
+            patch,
+            client_message_id=client_message_id,
+            user_message=message,
+            proposed_profile=profile,
+        )
+
+    def single(**kwargs):
+        return PreferencePatch(base_revision=state.revision, **kwargs)
+
+    if output.patch.base_revision != state.revision:
+        return RentalPatchModelOutput(
+            reply=fallback.reply,
+            profile=fallback.profile,
+            patch=fallback.patch,
+            ready=fallback.ready,
+        ), ({"path": "patch.base_revision", "reason": "stale_revision"},)
+
+    literal = {op.field: op for op in fallback.patch.operations}
+    literal_pending = {item.field: item for item in fallback.patch.clarifications}
+    accepted = {}
+    pending = {}
+    for index, op in enumerate(output.patch.operations):
+        try:
+            validate(single(operations=(op,)))
+            accepted[op.field] = op
+            if op.field == PreferenceField.RENTAL_MODE and op.op == "set":
+                if op.field in literal_pending:
+                    accepted.pop(op.field)
+                    pending[op.field] = literal_pending[op.field]
+                    issues.append(
+                        {
+                            "path": f"patch.operations.{index}.value",
+                            "field": op.field.value,
+                            "reason": "ambiguous_rental_mode",
+                        }
+                    )
+                elif op.field in literal and op.value != literal[op.field].value:
+                    accepted[op.field] = literal[op.field]
+                    issues.append(
+                        {
+                            "path": f"patch.operations.{index}.value",
+                            "field": op.field.value,
+                            "reason": "rental_mode_value_mismatch",
+                        }
+                    )
+        except PreferencePatchError as exc:
+            issue = {**exc.issue, "field": op.field.value}
+            issue["path"] = issue["path"].replace(
+                "operations.0.", f"operations.{index}."
+            )
+            issues.append(issue)
+            replacement = literal.get(op.field)
+            if (
+                replacement is None
+                and exc.issue["reason"] == "explicit_strength_mismatch"
+            ):
+                strength, conflict = explicit_strength(
+                    requirement_clause(message, op.evidence_text),
+                    approximate=op.field == PreferenceField.COMMUTE_MAX_MINUTES,
+                )
+                if strength is not None and not conflict:
+                    replacement = op.model_copy(update={"strength": strength})
+            if replacement is not None:
+                try:
+                    validate(single(operations=(replacement,)))
+                except PreferencePatchError as repair_error:
+                    issues.append(
+                        {
+                            **repair_error.issue,
+                            "field": op.field.value,
+                            "path": repair_error.issue["path"].replace(
+                                "operations.0.", f"operations.{index}."
+                            ),
+                        }
+                    )
+                else:
+                    accepted[op.field] = replacement
+            if op.field not in accepted and exc.issue["reason"] not in {
+                "ungrounded_evidence",
+                "wrong_message_id",
+            }:
+                pending[op.field] = PreferenceClarification(
+                    field=op.field,
+                    source_message_id=client_message_id,
+                    evidence_text=op.evidence_text,
+                    reason="这项要求存在冲突或含义不明确，请确认这一个条件。",
+                )
+
+    for index, item in enumerate(output.patch.clarifications):
+        try:
+            validate(single(clarifications=(item,)))
+        except PreferencePatchError as exc:
+            issues.append(
+                {
+                    **exc.issue,
+                    "field": item.field.value,
+                    "path": exc.issue["path"].replace(
+                        "clarifications.0.", f"clarifications.{index}."
+                    ),
+                }
+            )
+            continue
+        if item.field in literal:
+            accepted[item.field] = literal[item.field]
+            issues.append(
+                {
+                    "path": f"patch.clarifications.{index}",
+                    "field": item.field.value,
+                    "reason": "resolved_explicit_literal",
+                }
+            )
+        else:
+            pending[item.field] = item
+
+    for field, op in literal.items():
+        if field not in accepted and field not in pending:
+            accepted[field] = op
+            issues.append(
+                {
+                    "path": "patch.operations",
+                    "field": field.value,
+                    "reason": "omitted_explicit_literal",
+                }
+            )
+    for item in fallback.patch.clarifications:
+        if item.field not in accepted and item.field not in pending:
+            pending[item.field] = item
+            issues.append(
+                {
+                    "path": "patch.clarifications",
+                    "field": item.field.value,
+                    "reason": "unresolved_literal",
+                }
+            )
+
+    profile = output.profile
+    try:
+        validate(single(), profile)
+    except PreferencePatchError as exc:
+        issues.append(exc.issue)
+        profile = fallback.profile
+    if profile is None and fallback.profile is not None:
+        profile = fallback.profile
+        issues.append({"path": "profile", "reason": "omitted_explicit_literal"})
+    acknowledgements = {}
+    for ack in (*fallback.patch.acknowledgements, *output.patch.acknowledgements):
+        try:
+            validate(
+                single(operations=tuple(accepted.values()), acknowledgements=(ack,))
+            )
+        except PreferencePatchError as exc:
+            issues.append(exc.issue)
+        else:
+            acknowledgements[ack.field] = ack
+            pending.pop(ack.field, None)
+    patch = single(
+        operations=tuple(accepted.values()),
+        clarifications=tuple(pending.values()),
+        acknowledgements=tuple(acknowledgements.values()),
+    )
+    validate(patch, profile)
+    if not issues:
+        return output.model_copy(update={"patch": patch}), ()
+    return RentalPatchModelOutput(
+        reply=fallback.reply,
+        profile=profile,
+        patch=patch,
+        ready=fallback.ready,
+        advisor=output.advisor,
+    ), tuple(issues)
+
+
 def extraction_reply(reply: str, status: ExtractionStatus, message: str) -> str:
     if status == "model" or status == "unparsed":
         return reply
     chinese = any("\u3400" <= char <= "\u9fff" for char in message)
     notice = (
-        "本轮 AI 解析未通过校验，已使用你原话中可明确识别的条件继续处理；其他条件仍需确认。"
+        "本轮 AI 解析未通过校验，已保留通过校验及原话中可明确识别的条件；仅对仍有歧义的内容继续确认。"
         if chinese
-        else "AI parsing failed validation. I used only requirements clearly stated in your message; other details still need confirmation."
+        else "Some AI-extracted details needed correction. I retained validated requirements and clear details from your message; only unresolved details need confirmation."
     )
     return f"{notice}\n\n{reply}"

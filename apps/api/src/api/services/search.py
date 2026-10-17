@@ -12,6 +12,7 @@ from typing import Any
 from sqlalchemy import Select, and_, func, or_, select, text
 from sqlalchemy.orm import Session
 
+from api.config import settings
 from api.domain.normalization import FieldStatus
 from api.domain.screening import (
     SUPPORTED_RULES,
@@ -26,6 +27,7 @@ from api.domain.screening import (
     evaluate_listing_screening,
 )
 from api.domain.search import (
+    SEARCH_SCORE_VERSION,
     CandidateEligibility,
     ListingSearchRequest,
     ListingSearchResult,
@@ -38,6 +40,11 @@ from api.domain.search import (
     SearchScreening,
 )
 from api.persistence.models import ListingMedia, ListingSearchDocument
+from api.services.rental_candidate_evidence import (
+    advisor_rank_key,
+    evidence_screening,
+    load_candidate_evidence,
+)
 
 PROJECTION_VERSION = "m05-v1"
 CORE_FACT_FIELDS = (
@@ -68,12 +75,8 @@ class _AreaDefinition:
 
 
 AREA_CATALOG = (
-    _AreaDefinition(
-        "toa_payoh", ("toa payoh", "大巴窑"), ("Toa Payoh", "大巴窑")
-    ),
-    _AreaDefinition(
-        "ang_mo_kio", ("ang mo kio", "宏茂桥"), ("ang mo kio", "宏茂桥")
-    ),
+    _AreaDefinition("toa_payoh", ("toa payoh", "大巴窑"), ("Toa Payoh", "大巴窑")),
+    _AreaDefinition("ang_mo_kio", ("ang mo kio", "宏茂桥"), ("ang mo kio", "宏茂桥")),
     _AreaDefinition(
         "paya_lebar",
         ("paya lebar", "巴耶利峇"),
@@ -90,9 +93,7 @@ AREA_CATALOG = (
         ("buona vista", "波那维斯达"),
         ("buona vista", "波那维斯达"),
     ),
-    _AreaDefinition(
-        "west_coast", ("west coast", "西海岸"), ("west coast", "西海岸")
-    ),
+    _AreaDefinition("west_coast", ("west coast", "西海岸"), ("west coast", "西海岸")),
     _AreaDefinition(
         "orchard",
         ("orchard", "乌节"),
@@ -256,6 +257,15 @@ def _base_statement(
         ListingSearchDocument.publication_status == "published",
         ListingSearchDocument.lifecycle_status == "active",
     )
+    if settings.ADVISOR_EXCLUDED_SOURCE_IDS:
+        from uuid import UUID
+
+        excluded = tuple(
+            UUID(x.strip())
+            for x in settings.ADVISOR_EXCLUDED_SOURCE_IDS.split(",")
+            if x.strip()
+        )
+        statement = statement.where(ListingSearchDocument.source_id.not_in(excluded))
     if request.rental_mode:
         expected = "room" if request.rental_mode == "shared" else "whole_unit"
         statement = statement.where(ListingSearchDocument.listing_type == expected)
@@ -266,11 +276,7 @@ def _base_statement(
     if resolution.search_terms:
         predicates = []
         for term in resolution.search_terms:
-            escaped = (
-                term.replace("\\", "\\\\")
-                .replace("%", "\\%")
-                .replace("_", "\\_")
-            )
+            escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
             predicates.append(
                 ListingSearchDocument.normalized_address.ilike(
                     f"%{escaped}%", escape="\\"
@@ -349,9 +355,7 @@ def _score_candidate(screening: Any, missing_fields: tuple[str, ...]) -> Decimal
         DecisionStatus.HARD_FAIL: Decimal(0),
     }
     criteria = (
-        sum(
-            (decision_values[item.status] for item in screening.decisions), Decimal()
-        )
+        sum((decision_values[item.status] for item in screening.decisions), Decimal())
         / Decimal(len(screening.decisions))
         if screening.decisions
         else Decimal("0.5")
@@ -382,11 +386,7 @@ def _rank_key(item: _RankedCandidate) -> tuple[Any, ...]:
         -item.score,
         item.document.monthly_rent_sgd is None,
         item.document.monthly_rent_sgd or Decimal(),
-        -(
-            item.document.published_at.timestamp()
-            if item.document.published_at
-            else 0
-        ),
+        -(item.document.published_at.timestamp() if item.document.published_at else 0),
         str(item.document.listing_id),
     )
 
@@ -419,6 +419,7 @@ def _diversified_order(items: list[_RankedCandidate]) -> list[_RankedCandidate]:
 
 def _request_fingerprint(request: ListingSearchRequest) -> str:
     payload = request.model_dump(mode="json", exclude={"cursor", "limit"})
+    payload["score_version"] = SEARCH_SCORE_VERSION
     return hashlib.sha256(
         json.dumps(payload, sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
@@ -521,6 +522,17 @@ def search_listings(
 ) -> ListingSearchResult:
     projection = _projection_metadata(session)
     resolution = resolve_search_locations(request.locations)
+    soft_resolutions = tuple(
+        resolve_search_locations((value,)) for value in request.soft_locations
+    )
+    soft_terms = tuple(
+        dict.fromkeys(
+            term
+            for item in soft_resolutions
+            if item.status != "ambiguous"
+            for term in item.search_terms
+        )
+    )
     fingerprint = _request_fingerprint(request)
     offset = _decode_cursor(
         request.cursor,
@@ -537,6 +549,11 @@ def search_listings(
         if (
             criterion.kind != CriterionKind.HARD
             or criterion.type not in SUPPORTED_RULES
+        ):
+            continue
+        if (
+            request.advisor_policy
+            and criterion.type == CriterionType.MAX_MONTHLY_RENT_SGD
         ):
             continue
         comparison = _criterion_comparison(criterion)
@@ -566,7 +583,11 @@ def search_listings(
                 )
             )
     documents = session.scalars(candidate_statement).all()
+    facts = (
+        load_candidate_evidence(session, documents) if request.advisor_policy else {}
+    )
     all_candidates: list[_RankedCandidate] = []
+    evaluated_failures: dict[str, int] = {}
     for document in documents:
         snapshot = _projection_snapshot(document)
         screening = evaluate_listing_screening(
@@ -578,7 +599,14 @@ def search_listings(
             ),
             snapshot,
         )
+        if request.advisor_policy:
+            screening = evidence_screening(screening, facts[document.listing_id])
         if screening.overall_hard_outcome == HardOutcome.HARD_FAIL:
+            for decision in screening.decisions:
+                if decision.status == DecisionStatus.HARD_FAIL:
+                    evaluated_failures[decision.criterion_id] = (
+                        evaluated_failures.get(decision.criterion_id, 0) + 1
+                    )
             continue
         eligibility = (
             CandidateEligibility.NEEDS_CONFIRMATION
@@ -589,6 +617,14 @@ def search_listings(
             field
             for field in CORE_FACT_FIELDS
             if snapshot.evidence[field].field_status != FieldStatus.PRESENT
+        )
+        missing_fields += tuple(
+            dict.fromkeys(
+                item.evidence.field
+                for item in screening.decisions
+                if item.status in {DecisionStatus.UNKNOWN, DecisionStatus.UNSUPPORTED}
+                and item.evidence.field not in missing_fields
+            )
         )
         match_reasons = [
             SearchReason(
@@ -608,12 +644,40 @@ def search_listings(
                     explanation=resolution.explanation or "Location matched",
                 )
             )
+        score = _score_candidate(
+            screening,
+            tuple(field for field in missing_fields if field in CORE_FACT_FIELDS),
+        )
+        if soft_terms:
+            matched = any(
+                _normalized_text(term) in _normalized_text(document.address or "")
+                for term in soft_terms
+            )
+            score = (
+                score * Decimal("0.95") + (Decimal(5) if matched else Decimal(0))
+            ).quantize(Decimal("0.01"))
+            if matched:
+                match_reasons.append(
+                    SearchReason(
+                        code="SOFT_LOCATION_MATCHED",
+                        field="address",
+                        explanation="地址符合地点软偏好；其他区域仍保留，实际通勤尚未验证。",
+                    )
+                )
+            elif request.advisor_policy:
+                match_reasons.append(
+                    SearchReason(
+                        code="SOFT_LOCATION_MISSED",
+                        field="address",
+                        explanation="地址未证实符合首选区域，作为区域备选。",
+                    )
+                )
         all_candidates.append(
             _RankedCandidate(
                 document=document,
                 screening=screening,
                 eligibility=eligibility,
-                score=_score_candidate(screening, missing_fields),
+                score=score,
                 match_reasons=tuple(match_reasons),
                 missing_fields=missing_fields,
                 diversity_group=_diversity_group(document),
@@ -622,10 +686,18 @@ def search_listings(
     candidates = [
         item
         for item in all_candidates
-        if request.include_unknown
-        or item.eligibility == CandidateEligibility.ELIGIBLE
+        if request.include_unknown or item.eligibility == CandidateEligibility.ELIGIBLE
     ]
-    ordered = _diversified_order(candidates)
+    ordered = (
+        sorted(
+            candidates,
+            key=lambda item: advisor_rank_key(
+                item, request, facts[item.document.listing_id]
+            ),
+        )
+        if request.advisor_policy
+        else _diversified_order(candidates)
+    )
     page = ordered[offset : offset + request.limit]
     media = _media_for(session, [item.document.listing_id for item in page])
     listings = tuple(
@@ -641,7 +713,12 @@ def search_listings(
             address=item.document.address,
             property_type=item.document.property_type,
             media=tuple(media.get(item.document.listing_id, ())),
-            monthly_rent_sgd=item.document.monthly_rent_sgd,
+            monthly_rent_sgd=(
+                item.document.monthly_rent_sgd
+                if not request.advisor_policy
+                or facts[item.document.listing_id].monthly_status == "verified"
+                else None
+            ),
             bedrooms=item.document.bedrooms,
             bathrooms=item.document.bathrooms,
             floor_area_sqft=item.document.floor_area_sqft,
@@ -650,7 +727,15 @@ def search_listings(
             availability_text=item.document.availability_text,
             max_occupants=item.document.max_occupants,
             field_statuses={
-                field: _projection_snapshot(item.document).evidence[field].field_status
+                field: (
+                    FieldStatus.AMBIGUOUS
+                    if field == "monthly_rent_sgd"
+                    and request.advisor_policy
+                    and facts[item.document.listing_id].monthly_status != "verified"
+                    else _projection_snapshot(item.document)
+                    .evidence[field]
+                    .field_status
+                )
                 for field in CORE_FACT_FIELDS
             },
             screening=SearchScreening(
@@ -667,6 +752,16 @@ def search_listings(
             missing_fields=item.missing_fields,
             hard_failure_reasons=(),
             diversity_group=item.diversity_group,
+            advisor_evidence=facts.get(item.document.listing_id),
+            advisor_group=(
+                "pending"
+                if item.eligibility == CandidateEligibility.NEEDS_CONFIRMATION
+                else "alternative"
+                if advisor_rank_key(item, request)[1]
+                else "primary"
+            )
+            if request.advisor_policy
+            else None,
         )
         for item in page
     )
@@ -687,15 +782,40 @@ def search_listings(
         item.eligibility == CandidateEligibility.NEEDS_CONFIRMATION
         for item in all_candidates
     )
+    # Legacy projections can omit explicit field statuses. Python screening still
+    # evaluates their actual facts; include these exclusions in the same totals.
+    for criterion in request.criteria:
+        count = evaluated_failures.get(criterion.criterion_id, 0)
+        if not count:
+            continue
+        existing = next(
+            (
+                item
+                for item in failure_summary
+                if item.criterion_id == criterion.criterion_id
+            ),
+            None,
+        )
+        if existing:
+            existing.count += count
+        else:
+            failure_summary.append(
+                SearchFailureSummary(
+                    criterion_id=criterion.criterion_id,
+                    criterion_type=criterion.type,
+                    count=count,
+                )
+            )
     return ListingSearchResult(
         rule_set_version=request.rule_set_version,
         total=len(ordered),
         listings=listings,
         eligible_total=eligible_total,
         needs_confirmation_total=needs_confirmation_total,
-        rejected_total=max(0, base_count - len(documents)),
+        rejected_total=max(0, base_count - len(all_candidates)),
         hard_failure_summary=tuple(failure_summary),
         location_resolution=resolution,
+        soft_location_resolutions=soft_resolutions,
         projection=projection,
         next_cursor=next_cursor,
         unavailable_dimensions=("commute", "amenities"),

@@ -128,7 +128,13 @@ def test_ambiguous_or_negative_literals_do_not_become_confirmed_values(message, 
     "message", ["三房式HDB", "113人", "预算1234567", "unknown area"]
 )
 def test_unsupported_literals_are_not_truncated_into_invented_values(message):
-    assert not fallback(message).patch.operations
+    operations = fallback(message).patch.operations
+    if message == "三房式HDB":
+        assert [(item.field.value, item.value) for item in operations] == [
+            ("property.type", "hdb_block")
+        ]
+    else:
+        assert not operations
 
 
 def test_model_context_has_complete_field_dependent_value_contract():

@@ -27,5 +27,6 @@ test("backend candidate groups and explicit relaxation acceptance are visible", 
   assert.match(intake, /proposal\.acceptance_message/);
   assert.match(results, /Confirmed matches/);
   assert.match(results, /Needs confirmation/);
-  assert.match(results, /preference revision/);
+  assert.doesNotMatch(results, /preference revision/);
+  assert.match(results, /初步候选/);
 });

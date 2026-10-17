@@ -1,5 +1,6 @@
 "use client";
 
+import { rentalValueLabel } from "@/lib/search-api";
 import { ProtectedMedia } from "@/components/protected-media";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
@@ -24,7 +25,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/ui/state-disp
 import { PageHeader } from "@/components/page-header";
 import { CommuteEvidencePanel } from "@/components/commute-evidence-panel";
 import type { CommuteRoute } from "@/lib/commute-api";
-import { MOCK_CONSTRAINTS, MOCK_LISTINGS } from "@/lib/mock-listings";
+import { MOCK_CONSTRAINTS } from "@/lib/mock-listings";
 import { evaluateAllListings } from "@/lib/listing-evaluation";
 import { groupDuplicates } from "@/lib/listing-dedup";
 import { deriveNoViableListings, filterListings, sortListings, summarizeListings } from "@/lib/listing-results";
@@ -38,9 +39,9 @@ import type {
   SortMode,
   StatusFilter,
 } from "@/lib/listing-types";
+import { isHistoricalSearchSession } from "@/lib/search-api";
 import type { SearchSession } from "@/lib/search-api";
 import { addToShortlist, listShortlist, removeFromShortlist } from "@/lib/shortlist-api";
-import { scoreRecommendations } from "@/lib/recommendation-score";
 import { useAuth } from "@/components/auth-provider";
 
 const SORT_LABELS: Record<SortMode, string> = {
@@ -87,6 +88,7 @@ function ListingCard({
   isShortlistPending,
   onToggleShortlist,
   commuteRoute,
+  historical = false,
 }: {
   listing: MockListing;
   evaluation: ListingEvaluation;
@@ -95,9 +97,10 @@ function ListingCard({
   isShortlistPending: boolean;
   onToggleShortlist: () => void;
   commuteRoute?: CommuteRoute;
+  historical?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const bedroomLabel = listing.bedrooms === 0 ? "Studio" : `${listing.bedrooms} BR`;
+  const bedroomLabel = listing.advisorGroup && listing.fieldStatuses?.bedrooms !== "PRESENT" ? "卧室数待核实" : listing.bedrooms === 0 ? "Studio" : `${listing.bedrooms} BR`;
 
   return (
     <Card
@@ -114,10 +117,10 @@ function ListingCard({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <CardTitle id={`listing-title-${listing.id}`} className="text-base">{listing.title}</CardTitle>
-              <Badge variant={statusBadgeVariant(evaluation.status)}>
-                {evaluation.status === "viable" ? "Viable" : evaluation.status === "rejected" ? "Rejected" : "Incomplete"}
+              <Badge variant={historical ? "outline" : statusBadgeVariant(evaluation.status)}>
+                {historical ? "历史推荐 · 请重新匹配" : listing.advisorGroup === "alternative" ? "有取舍的备选" : listing.advisorGroup === "pending" ? "初步候选 · 待核实" : listing.advisorGroup === "primary" ? "主要推荐" : evaluation.status === "viable" ? "Viable" : evaluation.status === "rejected" ? "Rejected" : "Incomplete"}
               </Badge>
-              {listing.recommendationScore != null && evaluation.status !== "rejected" && <Badge variant="outline">Match {listing.recommendationScore}/100</Badge>}
+              {!historical && listing.recommendationScore != null && evaluation.status !== "rejected" && <Badge variant="outline">Match {listing.recommendationScore}/100</Badge>}
               {duplicateGroup && duplicateGroup.listingIds.length > 1 && (
                 <Badge variant="outline" title={`Grouped from ${duplicateGroup.sources.length} sources`}>
                   <Copy aria-hidden="true" className="mr-1 size-3" />
@@ -126,7 +129,7 @@ function ListingCard({
               )}
             </div>
             <CardDescription className="mt-1">
-              <span className="font-medium text-foreground">S${listing.price.toLocaleString()}/mo</span>
+              <span className="font-medium text-foreground">{listing.rentVerified === false ? "月租待核实" : `S$${listing.price.toLocaleString()}/mo`}</span>
               <span className="mx-2" aria-hidden="true">·</span>
               {bedroomLabel}
               <span className="mx-2" aria-hidden="true">·</span>
@@ -149,7 +152,7 @@ function ListingCard({
 
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
           <span>Commute: {commuteRoute?.total_minutes != null ? `${commuteRoute.total_minutes} min verified` : listing.commuteMinutes == null ? "Not verified" : `${listing.commuteMinutes} min`}</span>
-          <span>Lease: {listing.leaseMonths} mo</span>
+          <span>Lease: {listing.leaseMonths > 0 ? `${listing.leaseMonths} mo` : "Not verified"}</span>
           <span>Pets: {listing.petPolicy === null ? "Unknown" : listing.petPolicy === "any" ? "Any" : listing.petPolicy === "cats" ? "Cats" : listing.petPolicy === "dogs" ? "Dogs" : "None"}</span>
         </div>
         {listing.recommendationReasons?.length ? <ul className="space-y-1 text-xs text-muted-foreground">{listing.recommendationReasons.map((reason) => <li key={reason}>• {reason}</li>)}</ul> : null}
@@ -170,7 +173,7 @@ function ListingCard({
           </div>
         )}
 
-        {listing.missingFields.length > 0 && (
+        {!listing.advisorGroup && listing.missingFields.length > 0 && (
           <div className="flex items-start gap-2 rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
             <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
             <div>
@@ -197,7 +200,7 @@ function ListingCard({
         {expanded && (
           <div id={`eval-details-${listing.id}`} className="space-y-2 rounded-lg border bg-muted/30 p-3">
             {evaluation.constraintEvals.map((e) => (
-              <ConstraintEvalRow key={e.kind} eval={e} />
+              <ConstraintEvalRow key={e.label} eval={e} />
             ))}
             {commuteRoute && <div className="mt-3 border-t pt-3 text-xs text-muted-foreground">
               <p className="font-medium text-foreground">Route evidence · {commuteRoute.provider} {commuteRoute.provider_version}</p>
@@ -254,7 +257,8 @@ export function ListingResults() {
     return () => { active = false; };
   }, [auth.isGuest, auth.loading, isApiBacked]);
 
-  const sourceListings = useMemo(() => searchSession ? searchSession.listings : scoreRecommendations(MOCK_LISTINGS, MOCK_CONSTRAINTS, "general"), [searchSession]);
+  const sourceListings = useMemo(() => searchSession ? searchSession.listings : [], [searchSession]);
+  const historical = isHistoricalSearchSession(searchSession);
   const sourceConstraints = searchSession?.constraints ?? MOCK_CONSTRAINTS;
 
   const allEvaluations = useMemo(
@@ -310,8 +314,8 @@ export function ListingResults() {
 
   const filteredListings = useMemo(() => {
     const listings = filterListings(stateListings, allEvaluations, statusFilter, "all");
-    return sortListings(listings, allEvaluations, sortMode);
-  }, [stateListings, allEvaluations, statusFilter, sortMode]);
+    return searchSession?.recommendation?.advisor && sortMode === "recommended" ? listings : sortListings(listings, allEvaluations, sortMode);
+  }, [stateListings, allEvaluations, statusFilter, sortMode, searchSession]);
 
   async function toggleShortlist(id: string) {
     if (auth.isGuest) {
@@ -384,7 +388,8 @@ export function ListingResults() {
 
       {shortlistError && <div role="alert" className="mb-4 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{shortlistError}</div>}
 
-      {searchSession?.recommendation && <Card className="mb-6" aria-labelledby="recommendation-snapshot-title"><CardHeader><CardTitle id="recommendation-snapshot-title">Recommendation snapshot</CardTitle><CardDescription>{searchSession.recommendation.summary_text}</CardDescription></CardHeader><CardContent className="space-y-3"><div className="grid gap-3 sm:grid-cols-2"><div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3"><p className="font-medium text-emerald-800">Confirmed matches</p><p className="text-sm text-emerald-700">{searchSession.recommendation.confirmed_matches.length} candidates satisfy the currently verified hard conditions.</p></div><div className="rounded-lg border border-amber-200 bg-amber-50 p-3"><p className="font-medium text-amber-800">Needs confirmation</p><p className="text-sm text-amber-700">{searchSession.recommendation.needs_confirmation.length} candidates lack evidence for at least one hard condition.</p></div></div>{searchSession.recommendation.high_impact_disclosures.map((item) => <p key={item} className="flex items-start gap-2 text-sm text-muted-foreground"><AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />{item}</p>)}<p className="text-xs text-muted-foreground">Bound to preference revision {searchSession.recommendation.binding.preference_revision}, catalog {searchSession.recommendation.binding.catalog_revision}, rules {searchSession.recommendation.binding.rule_set_version}, score {searchSession.recommendation.binding.score_version}.</p></CardContent></Card>}
+      {historical && <Card className="mb-6 border-amber-200" role="status"><CardContent className="space-y-3 p-4"><p>历史推荐 · 请重新匹配。以下结果保留了旧版本依据，不能视为当前确认匹配。</p><Button variant="outline" onClick={() => router.push("/rentals")}>回到租房顾问重新匹配</Button></CardContent></Card>}
+      {!historical && searchSession?.recommendation && <Card className="mb-6" aria-labelledby="recommendation-snapshot-title"><CardHeader><CardTitle id="recommendation-snapshot-title">房源比较与建议</CardTitle><CardDescription>{searchSession.recommendation.summary_text}</CardDescription></CardHeader><CardContent className="space-y-3">{searchSession.recommendation.advisor ? <p className="text-sm">主要推荐 {searchSession.recommendation.confirmed_matches.length} · 备选 {searchSession.recommendation.alternatives?.length ?? 0} · 初步浏览 {searchSession.recommendation.preview?.length ?? 0}</p> : <div className="grid gap-3 sm:grid-cols-2"><div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3"><p className="font-medium text-emerald-800">Confirmed matches</p><p className="text-sm text-emerald-700">{searchSession.recommendation.confirmed_matches.length} candidates satisfy the currently verified hard conditions.</p></div><div className="rounded-lg border border-amber-200 bg-amber-50 p-3"><p className="font-medium text-amber-800">Needs confirmation</p><p className="text-sm text-amber-700">{searchSession.recommendation.needs_confirmation.length} candidates lack evidence for at least one hard condition.</p></div></div>}{searchSession.recommendation.high_impact_disclosures.map((item) => <p key={item} className="flex items-start gap-2 text-sm text-muted-foreground"><AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />{item}</p>)}</CardContent></Card>}
 
       {!isApiBacked && <div className="mb-6 flex flex-wrap items-center gap-3">
         <label htmlFor="demo-state-select" className="text-sm font-medium">Demo state</label>
@@ -428,7 +433,7 @@ export function ListingResults() {
             listingIds={deduplicatedListings.map((listing) => listing.id)}
             onRoutes={receiveCommuteRoutes}
           />}
-          <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-5" role="region" aria-label="Results summary">
+          {!historical && <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-5" role="region" aria-label="Results summary">
             <Card className="p-3 text-center">
               <p className="text-2xl font-semibold">{summary.total}</p>
               <p className="text-xs text-muted-foreground">Total</p>
@@ -449,7 +454,7 @@ export function ListingResults() {
               <p className="text-2xl font-semibold">{summary.shortlisted}</p>
               <p className="text-xs text-muted-foreground">Shortlisted</p>
             </Card>
-          </div>
+          </div>}
 
           <Card className="mb-6" aria-labelledby="requirements-summary-title">
             <CardHeader>
@@ -459,7 +464,7 @@ export function ListingResults() {
               <div className="flex flex-wrap gap-2">
                 {sourceConstraints.map((c) => (
                   <Badge key={c.kind} variant={c.strength === "hard" ? "default" : "outline"}>
-                    {c.label}: {c.value}
+                    {c.label}: {rentalValueLabel(c.value)}
                     {c.strength === "soft" && " (preference)"}
                   </Badge>
                 ))}
@@ -511,6 +516,7 @@ export function ListingResults() {
                 const group = duplicateGroupMap.get(listing.id);
                 return (
                   <ListingCard
+                historical={historical}
                     key={listing.id}
                     listing={listing}
                     evaluation={evaluation}

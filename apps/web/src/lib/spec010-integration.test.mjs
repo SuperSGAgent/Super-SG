@@ -19,6 +19,6 @@ test("SPEC-010 production integration chain is executable and candidate-bound", 
   assert.match(api, /window\.sessionStorage\.getItem/);
   assert.match(results, /window\.sessionStorage\.getItem\("super-sg-search-session"\)/);
   assert.match(results, /searchSession\.evaluations/);
-  assert.match(results, /searchSession \? searchSession\.listings : scoreRecommendations/);
+  assert.match(results, /searchSession \? searchSession\.listings : \[\]/);
   assert.match(results, /const sourceConstraints = searchSession\?\.constraints/);
 });

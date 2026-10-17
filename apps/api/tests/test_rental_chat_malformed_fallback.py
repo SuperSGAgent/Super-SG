@@ -37,6 +37,7 @@ from api.persistence.models import (
     UserTask,
 )
 from api.routes import rental_chat
+from api.services import rental_advisor
 from api.services.rental_fallback import evidence_only_preference_fallback
 
 ISSUER = "https://issuer.example.test"
@@ -207,7 +208,7 @@ def test_authoritative_api_completes_and_audits_malformed_model_fallback(
         ),
     )
     monkeypatch.setattr(
-        rental_chat,
+        rental_advisor,
         "search_listings",
         lambda *_args, **_kwargs: ListingSearchResult(
             rule_set_version="m05-search-v1", total=0, listings=()
@@ -232,8 +233,13 @@ def test_authoritative_api_completes_and_audits_malformed_model_fallback(
     assert values["destination.school"]["value"] == "NUS"
     assert values["priority"]["value"] == "price"
     assert payload["ready"] is False
-    assert payload["recommendation"] is None
-    assert "预算范围" in payload["reply"]
+    # Internal search can run before readiness; the advisor must not expose cards
+    # and asks only the next relevant question instead of the old fixed checklist.
+    assert payload["recommendation"]["confirmed_matches"] == []
+    assert payload["search_result"]["listings"] == []
+    assert payload["advisor"]["action"] == "ask"
+    assert len(payload["advisor"]["questions"]) == 1
+    assert payload["advisor"]["questions"][0]["field"] == "rental_mode"
     assert "整租" in payload["reply"]
 
     with Session(postgres_engine) as session:
@@ -333,7 +339,7 @@ def test_authoritative_api_falls_back_before_authorizing_ungrounded_patch(
         ),
     )
     monkeypatch.setattr(
-        rental_chat,
+        rental_advisor,
         "search_listings",
         lambda *_args, **_kwargs: ListingSearchResult(
             rule_set_version="m05-search-v1", total=0, listings=()
@@ -445,7 +451,7 @@ def test_screenshot_api_roundtrip_replay_corrections_and_unparsed_feedback(
             rule_set_version="m05-search-v1", total=0, listings=()
         )
 
-    monkeypatch.setattr(rental_chat, "search_listings", search)
+    monkeypatch.setattr(rental_advisor, "search_listings", search)
     client = TestClient(app)
     headers = {"Authorization": f"Bearer {_token()}"}
     messages = [
@@ -474,6 +480,8 @@ def test_screenshot_api_roundtrip_replay_corrections_and_unparsed_feedback(
         assert payload["profile"] == "family"
         if index in (1, 2):
             assert payload["ready"]
+            assert payload["advisor"]["action"] == "no_suitable_candidates"
+            assert payload["recommendation"]["confirmed_matches"] == []
             assert values["location.area"]["value"] == "大巴窑"
             assert values["budget.max_monthly_sgd"]["strength"] == "soft"
             assert payload["recommendation"] is not None
@@ -485,7 +493,12 @@ def test_screenshot_api_roundtrip_replay_corrections_and_unparsed_feedback(
             assert values["budget.max_monthly_sgd"]["strength"] == "hard"
         if index >= 4:
             assert payload["extraction_status"] == "unparsed"
-            assert not payload["ready"]
+            # Existing confirmed needs still permit an internal query. Empty
+            # inventory yields advice, never an invented match or repeated field.
+            assert payload["advisor"]["action"] == "no_suitable_candidates"
+            assert payload["advisor"]["questions"] == []
+            assert payload["recommendation"]["confirmed_matches"] == []
+            assert payload["search_result"]["listings"] == []
             assert "未能" in payload["reply"]
             assert "你主要想住在哪个区域" not in payload["reply"]
         if index == 5:
@@ -494,7 +507,8 @@ def test_screenshot_api_roundtrip_replay_corrections_and_unparsed_feedback(
         assert replay.status_code == 200
         assert replay.json() == payload | {"replayed": True}
         assert len(calls) == index + 1
-    assert len(searches) == 3
+        assert len(searches) == index + 1
+    assert len(searches) == len(messages)
     with factory() as session:
         turns = session.scalars(
             select(RentalPreferenceTurn)

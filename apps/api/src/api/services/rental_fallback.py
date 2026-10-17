@@ -3,7 +3,9 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from api.domain.furnishing import furnishing_literal
 from api.domain.preferences import (
+    PreferenceAcknowledgement,
     PreferenceClarification,
     PreferenceField,
     PreferenceOperation,
@@ -11,8 +13,15 @@ from api.domain.preferences import (
     PreferenceState,
     PreferenceStrength,
     RentalProfile,
+    explicit_strength,
+    requirement_clause,
 )
-from api.services.search import AREA_CATALOG, resolve_search_locations
+from api.domain.rental_language import SHARED_ROOM, commute_minutes, lease_literal
+from api.services.search import (
+    AMBIGUOUS_LOCATION_TERMS,
+    AREA_CATALOG,
+    resolve_search_locations,
+)
 
 
 @dataclass(frozen=True)
@@ -44,7 +53,9 @@ _BUDGET = re.compile(
     r"(?:SGD|S\$|\$)?\s*([0-9]{3,6})(?![0-9])(?:\s*(?:新币|元|sgd))?(?:\s*(?:左右|上下))?",
     re.IGNORECASE,
 )
-_SHARED = re.compile(r"合租|单间|租房间|shared|room\s+rent", re.IGNORECASE)
+_SHARED = re.compile(
+    SHARED_ROOM.pattern + r"|租独立(?:房间|卧室|普通房)", re.IGNORECASE
+)
 _WHOLE_UNIT = re.compile(
     r"整租|整套|whole\s+unit|entire\s+(?:unit|home)", re.IGNORECASE
 )
@@ -60,7 +71,7 @@ _LOCATION_FIELDS = {
 
 _NUMBER = r"(?:[0-9]{1,2}|[一二两三四五六七八九十]{1,3}|one|two|three|four|five|six|seven|eight|nine|ten)"
 _HOUSEHOLD = re.compile(
-    rf"一家({_NUMBER})口|(?<![A-Za-z0-9])({_NUMBER})\s*(?:人|people\b|occupants\b)|family\s+of\s+({_NUMBER})(?![a-z])",
+    rf"一家({_NUMBER})口|(?<![A-Za-z0-9])({_NUMBER})\s*(?:个人|人|people\b|occupants\b)|family\s+of\s+({_NUMBER})(?![a-z])",
     re.IGNORECASE,
 )
 _BEDROOMS = re.compile(
@@ -124,14 +135,7 @@ def _count(value: str) -> int | None:
 
 
 def _clause(message: str, evidence: str) -> str:
-    return next(
-        (
-            part.strip()
-            for part in re.split(r"[，,。；;!?！？\n]", message)
-            if evidence in part
-        ),
-        evidence,
-    )
+    return requirement_clause(message, evidence)
 
 
 def _uncertain_clause(message: str, evidence: str) -> bool:
@@ -150,18 +154,6 @@ def evidence_only_preference_fallback(
     school_matches = list(_SCHOOL.finditer(message))
     schools = {item.group(0).upper() for item in school_matches}
     school = school_matches[0] if len(schools) == 1 else None
-    if school is not None and not _uncertain_clause(message, school.group()):
-        evidence = school.group(0)
-        operations.append(
-            _set(
-                PreferenceField.DESTINATION_SCHOOL,
-                evidence.upper(),
-                PreferenceStrength.HARD,
-                client_message_id,
-                evidence,
-            )
-        )
-
     clarifications: list[PreferenceClarification] = []
 
     def ambiguous(field: PreferenceField, evidence: str) -> None:
@@ -186,8 +178,114 @@ def evidence_only_preference_fallback(
     ) -> None:
         operations.append(_set(field, value, strength, client_message_id, evidence))
 
-    if school is not None and _uncertain_clause(message, school.group()):
-        ambiguous(PreferenceField.DESTINATION_SCHOOL, _clause(message, school.group()))
+    def location(field: PreferenceField, value: str, evidence: str) -> None:
+        clause = _clause(message, evidence)
+        strength, conflict = explicit_strength(
+            clause, approximate=field == PreferenceField.COMMUTE_MAX_MINUTES
+        )
+        if conflict or _uncertain_clause(message, evidence):
+            ambiguous(field, clause)
+        else:
+            accept(
+                field,
+                value,
+                clause if strength else evidence,
+                strength or PreferenceStrength.HARD,
+            )
+
+    # Retain explicit transit requirements even when structured extraction fails.
+    # These are requirements only, never verified distance or route facts.
+    for field, marker in (
+        (PreferenceField.TRANSIT_MRT, r"\bMRT\b|地铁"),
+        (PreferenceField.COMMUTE_MAX_MINUTES, r"通勤|\bcommut\w*\b"),
+    ):
+        clauses = [
+            part.strip()
+            for part in re.split(r"[，,。；;!?！？\n]", message)
+            if re.search(marker, part, re.IGNORECASE)
+        ]
+        if not clauses:
+            continue
+        clause = clauses[0]
+        strength, conflict = explicit_strength(
+            clause, approximate=field == PreferenceField.COMMUTE_MAX_MINUTES
+        )
+        cancelled = re.search(
+            r"取消.{0,12}(?:要求|限制)|不再要求|不需要.{0,12}(?:要求|限制)|(?:remove|cancel).{0,30}(?:requirement|limit)",
+            clause,
+            re.IGNORECASE,
+        )
+        if len(clauses) != 1 or conflict or len(clause) > 240:
+            ambiguous(field, clause)
+        elif cancelled:
+            operations.append(
+                PreferenceOperation(
+                    op="remove",
+                    field=field,
+                    source_message_id=client_message_id,
+                    evidence_text=clause,
+                )
+            )
+        elif _uncertain_clause(message, clause):
+            ambiguous(field, clause)
+        elif field == PreferenceField.TRANSIT_MRT:
+            if re.search(r"靠近|附近|近|\bnear\b|\bclose\b", clause, re.IGNORECASE):
+                accept(field, clause, clause, strength or PreferenceStrength.HARD)
+            else:
+                ambiguous(field, clause)
+        else:
+            limit = commute_minutes(clause)
+            if limit is not None:
+                accept(
+                    field,
+                    limit,
+                    clause,
+                    strength or PreferenceStrength.HARD,
+                )
+            else:
+                ambiguous(field, clause)
+
+    lease_clauses = [
+        part.strip()
+        for part in re.split(r"[，,。；;!?！？\n]", message)
+        if re.search(
+            r"租期|(?:租|lease|rent).*?(?:年|月|year|month)|\b(?:year|month)s?\b.*?\blease\b",
+            part,
+            re.IGNORECASE,
+        )
+    ]
+    for clause in lease_clauses[:1]:
+        strength, conflict = explicit_strength(clause)
+        literal = lease_literal(clause)
+        if len(lease_clauses) > 1 or len(clause) > 240 or conflict:
+            ambiguous(PreferenceField.LEASE_TERM, clause)
+        elif re.search(
+            r"(?:取消|不再要求)租期(?:要求|限制)?|(?:remove|cancel).{0,12}lease.{0,12}(?:requirement|limit)",
+            clause,
+            re.IGNORECASE,
+        ):
+            operations.append(
+                PreferenceOperation(
+                    op="remove",
+                    field=PreferenceField.LEASE_TERM,
+                    source_message_id=client_message_id,
+                    evidence_text=clause,
+                )
+            )
+        elif _uncertain_clause(message, clause) or literal is None:
+            ambiguous(PreferenceField.LEASE_TERM, clause)
+        else:
+            accept(
+                PreferenceField.LEASE_TERM,
+                literal,
+                clause,
+                strength or PreferenceStrength.HARD,
+            )
+
+    if school is not None:
+        location(
+            PreferenceField.DESTINATION_SCHOOL, school.group().upper(), school.group()
+        )
     elif len(schools) > 1:
         ambiguous(PreferenceField.DESTINATION_SCHOOL, message)
 
@@ -213,7 +311,51 @@ def evidence_only_preference_fallback(
         if len(areas) != 1 or _uncertain_clause(message, evidence):
             ambiguous(PreferenceField.LOCATION_AREA, message)
         else:
-            accept(PreferenceField.LOCATION_AREA, evidence, evidence)
+            location(PreferenceField.LOCATION_AREA, evidence, evidence)
+    elif not school_matches:
+        # Preserve an explicit ambiguous region as such; never resolve its centre.
+        for region in sorted(AMBIGUOUS_LOCATION_TERMS, key=len, reverse=True):
+            pattern = (
+                re.escape(region)
+                if not region.isascii()
+                else rf"\b{re.escape(region)}\b"
+            )
+            if match := re.search(pattern, message, re.IGNORECASE):
+                location(PreferenceField.LOCATION_AREA, match.group(), match.group())
+                break
+
+    furniture_clauses = [
+        part.strip()
+        for part in re.split(r"[，,。；;!?！？\n]", message)
+        if re.search(r"家具|furnish", part, re.IGNORECASE)
+    ]
+    if furniture_clauses:
+        clause = furniture_clauses[0]
+        action, literal = furnishing_literal(clause)
+        strength, conflict = explicit_strength(clause)
+        if (
+            len(furniture_clauses) != 1
+            or conflict
+            or len(clause) > 500
+            or action == "clarify"
+        ):
+            ambiguous(PreferenceField.FURNISHING, message)
+        elif action == "remove":
+            operations.append(
+                PreferenceOperation(
+                    op="remove",
+                    field=PreferenceField.FURNISHING,
+                    source_message_id=client_message_id,
+                    evidence_text=clause,
+                )
+            )
+        elif action == "set":
+            accept(
+                PreferenceField.FURNISHING,
+                literal,
+                clause,
+                strength or PreferenceStrength.HARD,
+            )
 
     budgets = list(_BUDGET.finditer(message))
     if budgets:
@@ -233,20 +375,33 @@ def evidence_only_preference_fallback(
                 clause,
                 PreferenceStrength.HARD if hard else PreferenceStrength.SOFT,
             )
-    elif price := _PRICE_PRIORITY.search(message):
-        if not _uncertain_clause(message, price.group()):
-            accept(
-                PreferenceField.PRIORITY,
-                "price",
-                price.group(),
-                PreferenceStrength.SOFT,
-            )
+    if (price := _PRICE_PRIORITY.search(message)) and not _uncertain_clause(
+        message, price.group()
+    ):
+        accept(
+            PreferenceField.PRIORITY, "price", price.group(), PreferenceStrength.SOFT
+        )
 
     for field, pattern in (
         (PreferenceField.HOUSEHOLD_OCCUPANTS, _HOUSEHOLD),
         (PreferenceField.BEDROOMS_MINIMUM, _BEDROOMS),
     ):
         matches = list(pattern.finditer(message))
+        if (
+            field == PreferenceField.BEDROOMS_MINIMUM
+            and _SHARED.search(message)
+            and not _WHOLE_UNIT.search(message)
+        ):
+            # Renting one bedroom in a shared flat does not set apartment size.
+            matches = [
+                m
+                for m in matches
+                if not re.search(
+                    r"\b(?:rent|looking).{0,12}" + re.escape(m.group()),
+                    _clause(message, m.group()),
+                    re.IGNORECASE,
+                )
+            ]
         if not matches:
             continue
         evidence = matches[0].group()
@@ -269,6 +424,28 @@ def evidence_only_preference_fallback(
         else:
             accept(field, counts.pop(), evidence)
 
+    for clause in re.split(r"[，,。；;!?！？\n]", message):
+        types = [
+            value
+            for pattern, value in (
+                (r"(?<![a-z])HDB(?![a-z])|组屋", "hdb_block"),
+                (r"(?<![a-z])condo(?:minium)?(?![a-z])|公寓", "condominium"),
+                (r"\blanded\b|排屋|独立屋", "landed"),
+            )
+            if re.search(pattern, clause, re.IGNORECASE)
+        ]
+        if types and not _NEGATION.search(clause):
+            strength, conflict = explicit_strength(clause)
+            if not conflict and (
+                len(types) == 1
+                or re.search(r"都可以|均可|或者|\bor\b|either", clause, re.IGNORECASE)
+            ):
+                accept(
+                    PreferenceField.PROPERTY_TYPE,
+                    types if len(types) > 1 else types[0],
+                    clause.strip(),
+                    strength or PreferenceStrength.HARD,
+                )
     whole_unit = _WHOLE_UNIT.search(message)
     shared = _SHARED.search(message)
     rental_mode = whole_unit or shared
@@ -284,6 +461,85 @@ def evidence_only_preference_fallback(
                 rental_mode.group(),
             )
 
+    acknowledgements = []
+    for clause in re.split(r"[，,。；;!?！？\n]", message):
+        clause = clause.strip()
+        for pattern, privacy in (
+            (
+                r"独享(?:一间)?卧室|独立(?:卧室|房间|普通房)|private (?:bed)?room|own bedroom",
+                "private_room",
+            ),
+            (r"(?:接受|想要|要|找|租)搭房|shared bedroom", "shared_room"),
+            (r"(?:要|找|租)床位|bedspace", "bedspace"),
+        ):
+            if re.search(pattern, clause, re.IGNORECASE) and not re.search(
+                r"不要|不想|不是|not |don't", clause, re.IGNORECASE
+            ):
+                accept(PreferenceField.RENTAL_PRIVACY, privacy, clause)
+        for field, marker in (
+            (
+                PreferenceField.LOCATION_AREA,
+                r"区域|地区|(?<!工作)(?<!公司)(?<!通勤)地点|\barea\b|(?<!work )\blocation\b",
+            ),
+            (PreferenceField.MOVE_IN_DATE_RANGE, r"日期|入住|date|move.?in"),
+            (PreferenceField.BUDGET_MAX_MONTHLY_SGD, r"预算|budget"),
+            (PreferenceField.LEASE_TERM, r"租期|lease"),
+            (PreferenceField.DESTINATION_WORKPLACE, r"工作地点|workplace"),
+        ):
+            if not re.search(marker, clause, re.IGNORECASE):
+                continue
+            flexible = re.search(
+                r"不限|都可以|无所谓|灵活|flexible|any|no preference",
+                clause,
+                re.IGNORECASE,
+            )
+            declined = re.search(
+                r"暂不|不想(?:提供|说)|不愿|不方便|不提供|不透露|prefer not|rather not",
+                clause,
+                re.IGNORECASE,
+            )
+            if not flexible and not declined:
+                continue
+            acknowledgements.append(
+                PreferenceAcknowledgement(
+                    field=field,
+                    status="flexible" if flexible else "declined",
+                    source_message_id=client_message_id,
+                    evidence_text=clause,
+                )
+            )
+            if flexible:
+                operations = [op for op in operations if op.field != field]
+                if any(v.field == field for v in state.values):
+                    operations.append(
+                        PreferenceOperation(
+                            op="remove",
+                            field=field,
+                            source_message_id=client_message_id,
+                            evidence_text=clause,
+                        )
+                    )
+            clarifications = [item for item in clarifications if item.field != field]
+    # Literal correction supplies explicit removal evidence in the same atomic patch.
+    if (
+        any(
+            op.field == PreferenceField.RENTAL_MODE and op.value == "shared"
+            for op in operations
+        )
+        and re.search(r"改成|改为|换成|instead|switch", message, re.IGNORECASE)
+        and any(v.field == PreferenceField.BEDROOMS_MINIMUM for v in state.values)
+    ):
+        operations = [
+            op for op in operations if op.field != PreferenceField.BEDROOMS_MINIMUM
+        ]
+        operations.append(
+            PreferenceOperation(
+                op="remove",
+                field=PreferenceField.BEDROOMS_MINIMUM,
+                source_message_id=client_message_id,
+                evidence_text=message[:500],
+            )
+        )
     profile = RentalProfile.STUDENT if _STUDENT.search(message) else None
     family = re.search(r"一家|家庭|family", message, re.IGNORECASE)
     if family and not _uncertain_clause(message, family.group()):
@@ -314,7 +570,8 @@ def evidence_only_preference_fallback(
         reply=reply,
         patch=PreferencePatch(
             base_revision=state.revision,
-            operations=tuple(operations),
+            operations=tuple({op.field: op for op in operations}.values()),
+            acknowledgements=tuple(acknowledgements),
             clarifications=tuple(clarifications),
         ),
         profile=profile,
