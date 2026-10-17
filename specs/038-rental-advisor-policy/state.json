@@ -234,6 +234,25 @@
         "0af9b7c",
         "94701bf"
       ]
+    },
+    "stage_consolidation": {
+      "authorized_date": "2026-10-18",
+      "authority": "User: 先阶段性收尾，合并到main，把git先清理干净再做下一步优化",
+      "scope": [
+        "SPEC-036",
+        "SPEC-037",
+        "SPEC-038"
+      ],
+      "base_main_sha": "3802d86722ca064c157837757dab24816cc11df5",
+      "baseline_tag": "codex/baseline-main-before-spec036-038-20261018",
+      "push_authorized": true,
+      "merge_authorized": true,
+      "deployment_authorized": false,
+      "final_advisor_experience_accepted": false,
+      "next_optimization_started": false,
+      "execution_evidence": "GitHub PR and merge history; this record precedes execution",
+      "business_checkout_retained": "/Users/rookie/Projects/super-sg-agent",
+      "main_checkout_after_merge": "/Users/rookie/.codex/worktrees/spec036-implementation/super-sg-agent"
     }
   },
   "provider_calls": [],
