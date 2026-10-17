@@ -191,6 +191,8 @@ def test_postgres():
                 "pytest",
                 "-q",
                 "tests/test_rental_advisor_postgres.py",
+                "tests/test_rental_language_postgres.py",
+                "tests/test_rental_chat_malformed_fallback.py",
                 "tests/test_bounded_workflows.py",
                 "tests/test_rental_constraint_fidelity_postgres.py",
             ],

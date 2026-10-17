@@ -252,7 +252,18 @@
       "next_optimization_started": false,
       "execution_evidence": "GitHub PR and merge history; this record precedes execution",
       "business_checkout_retained": "/Users/rookie/Projects/super-sg-agent",
-      "main_checkout_after_merge": "/Users/rookie/.codex/worktrees/spec036-implementation/super-sg-agent"
+      "main_checkout_after_merge": "/Users/rookie/.codex/worktrees/spec036-implementation/super-sg-agent",
+      "integration_repair": {
+        "initial_ci_run": "39050078998",
+        "initial_backend_passed": 827,
+        "initial_backend_failed": 8,
+        "old_test_hooks": "updated to rental_advisor service; behavioral assertions retain privacy gate, replay, ownership, and audit coverage",
+        "product_repair": "retain unparsed and repeated-failure guidance when composing advisor reply",
+        "local_related_tests_passed": 364,
+        "expanded_disposable_postgresql_tests_passed": 40,
+        "ruff": "PASS",
+        "remote_ci": "PENDING new head"
+      }
     }
   },
   "provider_calls": [],

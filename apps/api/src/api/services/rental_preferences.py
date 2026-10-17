@@ -272,6 +272,10 @@ class RentalPreferenceService:
             raise RentalPreferenceNotFoundError
         response = {**dict(turn.response_payload), **additions}
         if assistant_reply is not None:
+            if response.get("extraction_status") == "unparsed":
+                # The grounded advisor can describe existing needs, but must
+                # retain this turn's parse failure and repeated-failure guidance.
+                assistant_reply = f"{turn.assistant_reply} {assistant_reply}"
             assistant_reply = extraction_reply(
                 assistant_reply,
                 response.get("extraction_status", "model"),

@@ -41,6 +41,7 @@ from api.persistence.models import (
     UserTask,
 )
 from api.routes import rental_chat
+from api.services import rental_advisor
 from api.services.rental_extraction import RentalPatchModelOutput
 
 
@@ -150,7 +151,7 @@ def test_nus_two_turn_api_atomic_recovery_replay_and_ownership(
             rule_set_version="m05-search-v1", total=0, listings=()
         )
 
-    monkeypatch.setattr(rental_chat, "search_listings", search)
+    monkeypatch.setattr(rental_advisor, "search_listings", search)
     client = TestClient(app)
     headers = {"Authorization": f"Bearer {_token()}"}
     for index, message in enumerate(messages):
@@ -175,7 +176,12 @@ def test_nus_two_turn_api_atomic_recovery_replay_and_ownership(
             assert fields["commute.max_minutes"]["strength"] == "soft"
             assert fields["rental_mode"]["value"] == "shared"
             assert fields["lease.term"]["value"] == "一年"
-            assert result["ready"] and result["recommendation"] is not None
+            # SPEC-038 preserves these five fields but still needs room privacy.
+            assert not result["ready"] and result["recommendation"] is not None
+            assert result["advisor"]["action"] == "ask"
+            assert result["advisor"]["questions"][0]["field"] == "rental.privacy"
+            assert result["recommendation"]["confirmed_matches"] == []
+            assert result["search_result"]["listings"] == []
             assert not result["preference_state"]["pending_clarifications"]
             assert "我还需要先确认「最长通勤」" not in result["reply"]
         replay = client.post(
