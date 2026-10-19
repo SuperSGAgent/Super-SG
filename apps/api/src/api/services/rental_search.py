@@ -18,7 +18,38 @@ def search_request_for_preferences(state: PreferenceState) -> ListingSearchReque
         kind = (
             CriterionKind.HARD if item.strength.value == "hard" else CriterionKind.SOFT
         )
-        if item.field == PreferenceField.BUDGET_MAX_MONTHLY_SGD:
+        room_rules = {
+            PreferenceField.LANDLORD_RESIDENT_ACCEPTED: "landlord_resident",
+            PreferenceField.PRIVATE_BATHROOM_REQUIRED: "private_bathroom",
+            PreferenceField.COOKING_REQUIRED: "cooking_allowed",
+            PreferenceField.UTILITIES_INCLUDED_REQUIRED: "utilities_included",
+            PreferenceField.TWO_OCCUPANTS_REQUIRED: "two_occupants_allowed",
+        }
+        if item.field in room_rules:
+            active = (
+                not item.value
+                if item.field == PreferenceField.LANDLORD_RESIDENT_ACCEPTED
+                else item.value
+            )
+            if active:
+                criteria.append(
+                    ScreeningCriterion(
+                        criterion_id=f"preference:{item.field.value}",
+                        kind=kind,
+                        type=room_rules[item.field],
+                        target=item.field != PreferenceField.LANDLORD_RESIDENT_ACCEPTED,
+                    )
+                )
+        elif item.field == PreferenceField.TWO_OCCUPANT_BUDGET:
+            criteria.append(
+                ScreeningCriterion(
+                    criterion_id="preference:two_person_budget",
+                    kind=kind,
+                    type="maximum_two_occupant_monthly_rent_sgd",
+                    target=item.value,
+                )
+            )
+        elif item.field == PreferenceField.BUDGET_MAX_MONTHLY_SGD:
             criteria.append(
                 ScreeningCriterion(
                     criterion_id="preference:budget",

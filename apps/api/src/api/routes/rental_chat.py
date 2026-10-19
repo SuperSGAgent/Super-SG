@@ -92,6 +92,9 @@ class RentalChatModelOutput(BaseModel):
     ready: bool = False
 
 
+from api.domain.advisor_facts import PreferenceFact
+
+
 class RentalChatResponse(BaseModel):
     reply: str
     model: str
@@ -103,6 +106,7 @@ class RentalChatResponse(BaseModel):
     extraction_status: ExtractionStatus = "model"
     preference_revision: int | None = None
     preference_state: PreferenceState | None = None
+    preference_facts: list[PreferenceFact] = Field(default_factory=list)
     client_message_id: str | None = None
     turn_sequence: int | None = None
     replayed: bool = False

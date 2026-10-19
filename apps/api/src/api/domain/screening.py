@@ -102,6 +102,23 @@ FURNISHED_STATUSES = {"furnished", "partially_furnished", "unfurnished"}
 PROPERTY_TYPES = {"condominium", "apartment", "hdb_block", "landed", "other"}
 
 
+ROOM_BOOLEAN_RULES = {
+    "landlord_resident",
+    "private_bathroom",
+    "utilities_included",
+    "cooking_allowed",
+    "two_occupants_allowed",
+}
+SUPPORTED_RULES.update(
+    {field: (field, "EQUAL", f"screening.{field}.v1") for field in ROOM_BOOLEAN_RULES}
+)
+SUPPORTED_RULES["maximum_two_occupant_monthly_rent_sgd"] = (
+    "two_occupant_rent_sgd",
+    "LESS_THAN_OR_EQUAL",
+    "screening.two_occupant_rent.v1",
+)
+
+
 def _decimal(value: Any, field_name: str) -> Decimal:
     if isinstance(value, bool):
         raise TypeError(f"{field_name} must be a non-negative decimal")
@@ -131,6 +148,10 @@ class ScreeningCriterion(ScreeningModel):
     def validate_supported_target(self) -> "ScreeningCriterion":
         if self.type not in SUPPORTED_RULES:
             return self
+        if self.type in ROOM_BOOLEAN_RULES:
+            if type(self.target) is not bool:
+                raise ValueError("room fact target must be a boolean")
+            return self
         if self.type in {
             CriterionType.MIN_BEDROOMS,
             CriterionType.MIN_MAX_OCCUPANTS,
@@ -141,6 +162,7 @@ class ScreeningCriterion(ScreeningModel):
             self.target = int(value)
         elif self.type in {
             CriterionType.MAX_MONTHLY_RENT_SGD,
+            "maximum_two_occupant_monthly_rent_sgd",
             CriterionType.MIN_BATHROOMS,
             CriterionType.MIN_FLOOR_AREA_SQFT,
         }:
@@ -209,6 +231,8 @@ class ListingSnapshot(ScreeningModel):
             "availability_date": date,
             "max_occupants": int,
             "property_type": str,
+            "two_occupant_rent_sgd": Decimal,
+            **dict.fromkeys(ROOM_BOOLEAN_RULES, bool),
         }
         for field, expected in expected_types.items():
             item = self.evidence.get(field)
@@ -217,7 +241,7 @@ class ListingSnapshot(ScreeningModel):
             value = item.normalized_value
             invalid_date = field == "availability_date" and isinstance(value, datetime)
             if (
-                isinstance(value, bool)
+                (isinstance(value, bool) and expected is not bool)
                 or invalid_date
                 or not isinstance(value, expected)
             ):
@@ -282,7 +306,12 @@ class ScreeningResult(ScreeningModel):
 
 
 def _comparison(criterion_type: str, value: Any, target: Any) -> bool:
-    if criterion_type == CriterionType.MAX_MONTHLY_RENT_SGD:
+    if criterion_type in ROOM_BOOLEAN_RULES:
+        return value is target
+    if criterion_type in {
+        CriterionType.MAX_MONTHLY_RENT_SGD,
+        "maximum_two_occupant_monthly_rent_sgd",
+    }:
         return Decimal(value) <= target
     if criterion_type in {
         CriterionType.MIN_BEDROOMS,

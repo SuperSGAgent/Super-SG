@@ -32,6 +32,8 @@ def draft(**changes):
         ("bedrooms", True),
         ("bedrooms", 1.5),
         ("bedrooms", 32768),
+        ("max_occupants", 0),
+        ("max_occupants", True),
         ("bathrooms", "1.11"),
         ("bathrooms", 100),
         ("area_sqft", "999999999"),
@@ -44,6 +46,13 @@ def draft(**changes):
         ("description", "a" * 4001),
         ("title", "a" * 201),
         ("lease_term", "a" * 501),
+        ("landlord_resident", "no"),
+        ("two_occupants_allowed", 1),
+        ("two_occupant_rent_sgd", 0),
+        ("two_occupant_rent_sgd", True),
+        ("utilities_included", "yes"),
+        ("cooking_allowed", 0),
+        ("private_bathroom", "false"),
         ("extra", "bad"),
     ],
 )
@@ -56,8 +65,28 @@ def test_optional_facts_remain_unknown_and_title_uses_confirmed_address():
     value = OwnerListingDraft.model_validate(draft())
     assert value.title == value.address
     assert value.bedrooms is value.bathrooms is value.area_sqft is None
+    assert value.max_occupants is None
     assert value.lease_term is value.property_type is value.furnishing is None
+    assert value.landlord_resident is value.two_occupants_allowed is None
+    assert value.two_occupant_rent_sgd is value.utilities_included is None
+    assert value.cooking_allowed is value.private_bathroom is None
     assert value.raw_fields().monthly_rent_sgd.amount == Decimal(2400)
+
+
+def test_owner_two_person_price_is_distinct_from_permission_and_conflict_is_rejected():
+    value = OwnerListingDraft.model_validate(
+        draft(max_occupants=2, two_occupants_allowed=True, two_occupant_rent_sgd="2700.00", landlord_resident=False)
+    )
+    raw = value.raw_fields()
+    assert raw.two_occupants_allowed is True
+    assert raw.max_occupants == 2
+    assert raw.two_occupant_rent_sgd.amount == Decimal("2700.00")
+    assert raw.landlord_resident is False
+    with pytest.raises(ValidationError) as error:
+        OwnerListingDraft.model_validate(
+            draft(two_occupants_allowed=False, two_occupant_rent_sgd="2700")
+        )
+    assert error.value.errors()[0]["loc"] == ("two_occupant_rent_sgd",)
 
 
 def test_readiness_depends_on_facts_and_invalid_optional_values_do_not_disappear():

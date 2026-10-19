@@ -11,7 +11,9 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from api.domain.advisor_facts import preference_facts
 from api.domain.preferences import (
+    CommuteTimeWindow,
     DateRange,
     PreferenceClarification,
     PreferenceField,
@@ -180,6 +182,7 @@ class RentalPreferenceService:
                 client_message_id=client_message_id,
                 user_message=message,
                 proposed_profile=proposed_profile,
+                accepted_at=datetime.now(UTC),
             )
         except ValueError as exc:
             raise RentalPreferenceValidationError(str(exc)) from exc
@@ -229,6 +232,9 @@ class RentalPreferenceService:
             "extraction_status": extraction_status,
             "preference_revision": next_state.revision,
             "preference_state": next_state.model_dump(mode="json"),
+            "preference_facts": [
+                f.model_dump(mode="json") for f in preference_facts(next_state)
+            ],
             "client_message_id": client_message_id,
             "turn_sequence": task.conversation_turn_sequence,
             "replayed": False,
@@ -435,6 +441,15 @@ _LABELS = {
     PreferenceField.FURNISHING: ("furnishing", "家具要求"),
     PreferenceField.PRIORITY: ("priority", "推荐优先级"),
     PreferenceField.MEDIA_REQUIRED: ("media", "房源媒体"),
+    PreferenceField.LANDLORD_RESIDENT_ACCEPTED: ("amenities", "是否接受屋主同住"),
+    PreferenceField.PRIVATE_BATHROOM_REQUIRED: ("amenities", "独立卫生间要求"),
+    PreferenceField.COOKING_REQUIRED: ("amenities", "做饭要求"),
+    PreferenceField.UTILITIES_INCLUDED_REQUIRED: ("amenities", "水电包含要求"),
+    PreferenceField.TWO_OCCUPANTS_REQUIRED: ("household", "双人入住要求"),
+    PreferenceField.TWO_OCCUPANT_BUDGET: ("budget", "双人月租上限"),
+    PreferenceField.COMMUTE_MODE: ("commute", "交通方式"),
+    PreferenceField.COMMUTE_TIME_SEMANTICS: ("commute", "出发或到达"),
+    PreferenceField.COMMUTE_TIME_WINDOW: ("commute", "通勤时间范围"),
 }
 
 
@@ -479,6 +494,47 @@ def project_constraints(state: PreferenceState) -> list[dict[str, Any]]:
                 "bedspace": "床位",
                 "any": "房间隐私不限",
             }[value]
+        elif item.field in {
+            PreferenceField.LANDLORD_RESIDENT_ACCEPTED,
+            PreferenceField.PRIVATE_BATHROOM_REQUIRED,
+            PreferenceField.COOKING_REQUIRED,
+            PreferenceField.UTILITIES_INCLUDED_REQUIRED,
+            PreferenceField.TWO_OCCUPANTS_REQUIRED,
+        }:
+            value = (
+                "接受"
+                if item.value
+                and item.field == PreferenceField.LANDLORD_RESIDENT_ACCEPTED
+                else "不接受"
+                if item.field == PreferenceField.LANDLORD_RESIDENT_ACCEPTED
+                else "需要"
+                if item.value
+                else "不作要求"
+            )
+        elif item.field == PreferenceField.COMMUTE_MODE:
+            value = {
+                "public_transport": "公共交通",
+                "walk": "步行",
+                "drive": "驾车",
+                "cycle": "骑行",
+            }[item.value]
+        elif item.field == PreferenceField.COMMUTE_TIME_SEMANTICS:
+            value = "按出发时间" if item.value == "depart_at" else "按到达时间"
+        elif item.field == PreferenceField.COMMUTE_TIME_WINDOW:
+            from zoneinfo import ZoneInfo
+
+            window = CommuteTimeWindow.model_validate(item.value)
+            value = window.start.astimezone(ZoneInfo("Asia/Singapore")).strftime(
+                "%m-%d %H:%M"
+            )
+            if window.end:
+                value += " 至 " + window.end.astimezone(
+                    ZoneInfo("Asia/Singapore")
+                ).strftime("%m-%d %H:%M")
+            value += "（新加坡时间）"
+        elif item.field == PreferenceField.TWO_OCCUPANT_BUDGET:
+            numeric = item.value
+            value = f"S${item.value:g} / 双人每月"
         elif item.field == PreferenceField.MEDIA_REQUIRED:
             value = "required" if item.value else "not_required"
         else:

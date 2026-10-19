@@ -9,7 +9,7 @@ import { VoiceInputButton } from "@/components/voice-input-button";
 import { ProtectedMedia } from "@/components/protected-media";
 import { withoutMediaUrls } from "@/lib/media-api";
 import { useAuth } from "@/components/auth-provider";
-import { describeMediaAnalysis, describeOwnerPublication, ownerChat, publishOwnerListing, uploadListingMedia } from "@/lib/owner-api";
+import { describeMediaAnalysis, describeOwnerPublication, ownerDraftValidationMessage, ownerChat, publishOwnerListing, uploadListingMedia } from "@/lib/owner-api";
 import type { MediaAnalysis, OwnerListingDraft } from "@/lib/owner-api";
 import { clearTaskCache, loadTaskCache, saveTaskCache } from "@/lib/task-cache";
 import { createUserTask, getUserTask, listUserTasks, updateUserTask, type UserTask } from "@/lib/user-task-api";
@@ -27,6 +27,13 @@ type OwnerTaskState = Record<string, unknown> & {
 };
 
 const openingMessage = "你好，我来帮你发布房源。请先告诉我是整租还是单间/合租，以及房源地址或项目名称。";
+const optionalRoomFacts = [
+  ["landlord_resident", "房东是否同住"],
+  ["two_occupants_allowed", "是否接受两人入住"],
+  ["utilities_included", "租金是否包含水电网"],
+  ["cooking_allowed", "是否允许做饭"],
+  ["private_bathroom", "是否独享浴室"],
+] as const;
 
 export function OwnerListingIntake({ initialUserMessage }: { initialUserMessage?: string }) {
   const auth = useAuth();
@@ -44,6 +51,8 @@ export function OwnerListingIntake({ initialUserMessage }: { initialUserMessage?
   const [saveWarning, setSaveWarning] = useState<string | null>(null);
   const initialSent = useRef(false);
   const taskRef = useRef<UserTask<OwnerTaskState> | null>(null);
+  const persistQueueRef = useRef<Promise<void>>(Promise.resolve());
+  const persistGenerationRef = useRef(0);
 
   function snapshot(overrides: Partial<OwnerTaskState> = {}): OwnerTaskState {
     return { messages, input, media, draft, ready, result, uploadSessionId, ...overrides };
@@ -61,18 +70,33 @@ export function OwnerListingIntake({ initialUserMessage }: { initialUserMessage?
 
   async function persist(state: OwnerTaskState, title?: string, status?: "active" | "completed") {
     saveTaskCache("list_property", state, taskRef.current);
-    try {
-      const current = taskRef.current;
-      const updated = current
-        ? await updateUserTask(current, state, { title, status })
-        : await createUserTask("list_property", title ?? "发布房源", state);
-      taskRef.current = updated;
-      setTask(updated);
-      saveTaskCache("list_property", state, updated);
-      setSaveWarning(null);
-    } catch (cause) {
-      setSaveWarning(cause instanceof Error ? cause.message : "任务已保存在此浏览器，但暂时未同步到账户。" );
-    }
+    const generation = persistGenerationRef.current;
+    const queued = persistQueueRef.current.then(async () => {
+      if (generation !== persistGenerationRef.current) return;
+      try {
+        const current = taskRef.current;
+        const updated = current
+          ? await updateUserTask(current, state, { title, status })
+          : await createUserTask("list_property", title ?? "发布房源", state);
+        if (generation !== persistGenerationRef.current) return;
+        taskRef.current = updated;
+        setTask(updated);
+        saveTaskCache("list_property", state, updated);
+        setSaveWarning(null);
+      } catch (cause) {
+        if (generation === persistGenerationRef.current) {
+          setSaveWarning(cause instanceof Error ? cause.message : "任务已保存在此浏览器，但暂时未同步到账户。");
+        }
+      }
+    });
+    persistQueueRef.current = queued;
+    await queued;
+  }
+
+  function reviseDraft(next: OwnerListingDraft) {
+    setError(null);
+    setDraft(next);
+    void persist(snapshot({ draft: next }));
   }
 
   useEffect(() => {
@@ -109,7 +133,7 @@ export function OwnerListingIntake({ initialUserMessage }: { initialUserMessage?
     setMessages(next); setInput(""); setBusy(true); setError(null);
     await persist(snapshot({ messages: next, input: "" }), taskRef.current ? undefined : value.slice(0, 80));
     try {
-      const response = await ownerChat(next, taskRef.current?.id);
+      const response = await ownerChat(next, taskRef.current?.id, draft);
       const issues = response.field_issues?.map((issue) => issue.message).join("\n");
       const replied = [...next, { role: "assistant" as const, content: `${response.reply}${issues ? `\n\n${issues}` : ""}\n\n— ${response.model} AI` }];
       setMessages(replied);
@@ -143,7 +167,9 @@ export function OwnerListingIntake({ initialUserMessage }: { initialUserMessage?
       setMessages(next);
       const nextMedia = [...media, ...added];
       await persist(snapshot({ messages: next, media: nextMedia }));
-      const response = await ownerChat(next, taskRef.current?.id);
+      const draftIssue = ownerDraftValidationMessage(draft);
+      if (draftIssue) { setError(`媒体已保存。${draftIssue}`); return; }
+      const response = await ownerChat(next, taskRef.current?.id, draft);
       const issues = response.field_issues?.map((issue) => issue.message).join("\n");
       const replied = [...next, { role: "assistant" as const, content: `${response.reply}${issues ? `\n\n${issues}` : ""}\n\n— ${response.model} AI` }];
       setMessages(replied);
@@ -154,7 +180,7 @@ export function OwnerListingIntake({ initialUserMessage }: { initialUserMessage?
   }
 
   async function publish() {
-    if (busy || result || !draft || !ready || !media.some((item) => item.type === "image")) return;
+    if (busy || result || !draft || !ready || ownerDraftValidationMessage(draft) || !media.some((item) => item.type === "image")) return;
     setBusy(true); setError(null);
     try {
       const response = await publishOwnerListing(uploadSessionId, media.map((item) => item.id), draft);
@@ -167,6 +193,7 @@ export function OwnerListingIntake({ initialUserMessage }: { initialUserMessage?
   }
 
   function startNewTask() {
+    persistGenerationRef.current += 1;
     clearTaskCache("list_property");
     taskRef.current = null;
     setTask(null);
@@ -179,6 +206,11 @@ export function OwnerListingIntake({ initialUserMessage }: { initialUserMessage?
   if (!hydrated || auth.loading) return <div className="flex min-h-64 items-center justify-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />正在恢复对话和发布进度…</div>;
 
   if (auth.isGuest) return <Card className="mx-auto max-w-xl"><CardHeader><CardTitle>Sign in to publish a property</CardTitle></CardHeader><CardContent className="space-y-3 text-sm text-muted-foreground"><p>Guest access supports rental search and recommendations. A registered account is required to save owner drafts, upload media, and publish a listing.</p><p>Use <span className="font-medium text-foreground">Guest · Sign in</span> in the header to sign in or create an account.</p></CardContent></Card>;
+
+  const twoPersonPrice = draft?.two_occupant_rent_sgd;
+  const conflictingTwoPersonPrice = draft?.two_occupants_allowed === false && twoPersonPrice != null;
+  const invalidTwoPersonPrice = twoPersonPrice != null && (!Number.isFinite(Number(twoPersonPrice)) || Number(twoPersonPrice) <= 0);
+  const invalidMaxOccupants = draft?.max_occupants != null && (!Number.isInteger(draft.max_occupants) || draft.max_occupants < 1 || draft.max_occupants > 99);
 
   return <div className="mx-auto grid max-w-5xl gap-5 lg:grid-cols-[1fr_20rem]">
     <Card><CardHeader><div className="flex items-start justify-between gap-3"><CardTitle className="flex items-center gap-2"><Bot className="size-5" />发布房源</CardTitle><div className="flex gap-2"><Link href="/tasks" className={buttonVariants({ variant: "ghost", size: "sm" })}><History />记录</Link><Button variant="outline" size="sm" onClick={startNewTask} disabled={busy}><Plus />新任务</Button></div></div></CardHeader><CardContent className="space-y-4">
@@ -194,7 +226,15 @@ export function OwnerListingIntake({ initialUserMessage }: { initialUserMessage?
         <p role="status" className={`text-xs ${item.analysis_status && item.analysis_status !== "completed" ? "text-amber-800" : "text-muted-foreground"}`}>{describeMediaAnalysis(item)}</p>
         {item.analysis && <details className="text-xs"><summary className="cursor-pointer">查看视觉描述</summary><p className="mt-2 whitespace-pre-wrap break-words">{item.analysis}</p></details>}
       </div>)}</div>
-      <Button className="w-full" onClick={() => void publish()} disabled={busy || Boolean(result) || !ready || !draft || !media.some((item) => item.type === "image")}><Upload className="size-4" />确认并写入数据库</Button>
+      {draft && <div className="space-y-3 rounded-lg border p-3" aria-label="房源居住事实确认">
+        <h3 className="text-sm font-semibold">入住与居住条件</h3>
+        <p className="text-xs text-muted-foreground">请确认已知事实。未知保持待核实；最大入住人数不能代替两人入住许可。</p>
+        <label className="block text-sm"><span className="font-medium">最多入住人数（可留空）</span><input className="mt-1 w-full rounded-md border bg-background px-3 py-2" type="number" min="1" max="99" step="1" value={draft.max_occupants ?? ""} disabled={busy || Boolean(result)} onChange={(event) => setDraft({ ...draft, max_occupants: event.target.value ? Number(event.target.value) : null })} onBlur={() => void persist(snapshot({ draft }))} /></label>
+        {optionalRoomFacts.map(([field, label]) => <label key={field} className="block text-sm"><span className="font-medium">{label}</span><select className="mt-1 w-full rounded-md border bg-background px-3 py-2" value={draft[field] == null ? "" : String(draft[field])} disabled={busy || Boolean(result)} onChange={(event) => reviseDraft({ ...draft, [field]: event.target.value === "" ? null : event.target.value === "true" })}><option value="">未知，待核实</option><option value="true">是</option><option value="false">否</option></select></label>)}
+        <label className="block text-sm"><span className="font-medium">两人入住月租（SGD，可留空）</span><input className="mt-1 w-full rounded-md border bg-background px-3 py-2" type="number" min="0.01" step="0.01" value={twoPersonPrice ?? ""} disabled={busy || Boolean(result)} onChange={(event) => setDraft({ ...draft, two_occupant_rent_sgd: event.target.value || null })} onBlur={() => void persist(snapshot({ draft }))} /></label>
+        {(conflictingTwoPersonPrice || invalidTwoPersonPrice || invalidMaxOccupants) && <p role="alert" className="text-xs text-destructive">{conflictingTwoPersonPrice ? "已标记不接受两人入住，请清除两人价格或更正入住政策。" : invalidTwoPersonPrice ? "两人入住月租必须是大于 0 的金额。" : "最多入住人数须为 1 到 99 之间的整数。"}</p>}
+      </div>}
+      <Button className="w-full" onClick={() => void publish()} disabled={busy || Boolean(result) || !ready || !draft || conflictingTwoPersonPrice || invalidTwoPersonPrice || invalidMaxOccupants || !media.some((item) => item.type === "image")}><Upload className="size-4" />确认并写入数据库</Button>
       <p className="text-xs text-muted-foreground">至少需要一张图片。单个文件最大 50MB。</p>
     </CardContent></Card>
   </div>;

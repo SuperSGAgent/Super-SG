@@ -21,6 +21,12 @@ SUPPORTED_FIELDS = (
     "availability_date",
     "availability_text",
     "max_occupants",
+    "landlord_resident",
+    "two_occupants_allowed",
+    "two_occupant_rent_sgd",
+    "utilities_included",
+    "cooking_allowed",
+    "private_bathroom",
     "property_type",
     "listing_url",
     "title",
@@ -66,6 +72,12 @@ class RawListingFields(NormalizationModel):
     availability_date: Any = None
     availability_text: Any = None
     max_occupants: Any = None
+    landlord_resident: Any = None
+    two_occupants_allowed: Any = None
+    two_occupant_rent_sgd: RawRent | Any = None
+    utilities_included: Any = None
+    cooking_allowed: Any = None
+    private_bathroom: Any = None
     property_type: Any = None
     listing_url: Any = None
     title: Any = None
@@ -210,9 +222,14 @@ def _positive_integer(field: str, raw: Any) -> FieldResult:
     return result
 
 
-def _rent(raw: Any, approved_source: bool) -> FieldResult:
-    field = "monthly_rent_sgd"
-    rule = "monthly_rent_sgd.explicit_sgd_monthly.v1"
+def _rent(
+    raw: Any,
+    approved_source: bool,
+    *,
+    field: str = "monthly_rent_sgd",
+    positive: bool = False,
+) -> FieldResult:
+    rule = f"{field}.explicit_sgd_monthly.v1"
     if raw is None:
         return FieldResult(
             status=FieldStatus.MISSING, source_fields=(field,), rule_id=rule
@@ -230,7 +247,7 @@ def _rent(raw: Any, approved_source: bool) -> FieldResult:
             status=FieldStatus.AMBIGUOUS,
             source_fields=(field,),
             rule_id=rule,
-            issue_code="MONTHLY_RENT_SGD.AMBIGUOUS_UNIT",
+            issue_code=f"{field.upper()}.AMBIGUOUS_UNIT",
         )
     if currency.strip().upper() != "SGD" or period.strip().lower() not in {
         "month",
@@ -241,11 +258,29 @@ def _rent(raw: Any, approved_source: bool) -> FieldResult:
             status=FieldStatus.AMBIGUOUS,
             source_fields=(field,),
             rule_id=rule,
-            issue_code="MONTHLY_RENT_SGD.UNSUPPORTED_UNIT",
+            issue_code=f"{field.upper()}.UNSUPPORTED_UNIT",
         )
     result = _number(field, amount)
     result.rule_id = rule
+    if positive and result.status == FieldStatus.PRESENT and result.value <= 0:
+        return _invalid(field, rule, f"{field.upper()}.OUT_OF_RANGE")
     return result
+
+
+def _boolean(field: str, raw: Any) -> FieldResult:
+    rule = f"{field}.explicit_boolean.v1"
+    if raw is None:
+        return FieldResult(
+            status=FieldStatus.MISSING, source_fields=(field,), rule_id=rule
+        )
+    if type(raw) is not bool:
+        return _invalid(field, rule, f"{field.upper()}.INVALID_TYPE")
+    return FieldResult(
+        status=FieldStatus.PRESENT,
+        value=raw,
+        source_fields=(field,),
+        rule_id=rule,
+    )
 
 
 def _area(raw: Any) -> FieldResult:
@@ -405,6 +440,19 @@ def normalize_fields(
         "availability_date": _date(raw.availability_date),
         "availability_text": _text("availability_text", raw.availability_text),
         "max_occupants": _positive_integer("max_occupants", raw.max_occupants),
+        "landlord_resident": _boolean("landlord_resident", raw.landlord_resident),
+        "two_occupants_allowed": _boolean(
+            "two_occupants_allowed", raw.two_occupants_allowed
+        ),
+        "two_occupant_rent_sgd": _rent(
+            raw.two_occupant_rent_sgd,
+            approved_source_contract,
+            field="two_occupant_rent_sgd",
+            positive=True,
+        ),
+        "utilities_included": _boolean("utilities_included", raw.utilities_included),
+        "cooking_allowed": _boolean("cooking_allowed", raw.cooking_allowed),
+        "private_bathroom": _boolean("private_bathroom", raw.private_bathroom),
         "property_type": _property_type(raw.property_type),
         "listing_url": _url(raw.listing_url),
         "title": _text("title", raw.title),

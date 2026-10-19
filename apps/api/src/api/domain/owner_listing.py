@@ -13,7 +13,16 @@ from pydantic_core import PydanticCustomError
 
 from api.domain.normalization import RawArea, RawListingFields, RawRent
 
-FINGERPRINT_VERSION = "owner-intake-v1"
+FINGERPRINT_VERSION = "owner-intake-v2"
+LEGACY_FINGERPRINT_VERSION = "owner-intake-v1"
+NEW_OWNER_FACT_FIELDS = (
+    "landlord_resident",
+    "two_occupants_allowed",
+    "two_occupant_rent_sgd",
+    "utilities_included",
+    "cooking_allowed",
+    "private_bathroom",
+)
 Rent = Annotated[
     Decimal, Field(gt=0, max_digits=12, decimal_places=2, allow_inf_nan=False)
 ]
@@ -41,12 +50,19 @@ class OwnerDraft(OwnerModel):
     ) = None
     monthly_rent_sgd: Rent | None = None
     bedrooms: int | None = Field(default=None, ge=0, le=32767, strict=True)
+    max_occupants: int | None = Field(default=None, ge=1, le=99, strict=True)
     bathrooms: Bathrooms | None = None
     area_sqft: Area | None = None
     available_from: date | None = None
     furnishing: Literal["furnished", "partially_furnished", "unfurnished"] | None = None
     lease_term: str | None = Field(default=None, max_length=500)
     description: str | None = Field(default=None, max_length=4000)
+    landlord_resident: bool | None = Field(default=None, strict=True)
+    two_occupants_allowed: bool | None = Field(default=None, strict=True)
+    two_occupant_rent_sgd: Rent | None = None
+    utilities_included: bool | None = Field(default=None, strict=True)
+    cooking_allowed: bool | None = Field(default=None, strict=True)
+    private_bathroom: bool | None = Field(default=None, strict=True)
 
     @field_validator("title", "address", "lease_term", "description", mode="before")
     @classmethod
@@ -56,7 +72,13 @@ class OwnerDraft(OwnerModel):
         value = unicodedata.normalize("NFC", value).strip()
         return value if value or info.field_name == "address" else None
 
-    @field_validator("monthly_rent_sgd", "bathrooms", "area_sqft", mode="before")
+    @field_validator(
+        "monthly_rent_sgd",
+        "two_occupant_rent_sgd",
+        "bathrooms",
+        "area_sqft",
+        mode="before",
+    )
     @classmethod
     def reject_boolean_numbers(cls, value):
         if isinstance(value, bool):
@@ -72,6 +94,15 @@ class OwnerDraft(OwnerModel):
             and (not isinstance(value, str) or len(value) != 10)
         ):
             raise ValueError("use a YYYY-MM-DD date")
+        return value
+
+    @field_validator("two_occupant_rent_sgd")
+    @classmethod
+    def two_person_policy_consistency(cls, value, info):
+        if info.data.get("two_occupants_allowed") is False and value is not None:
+            raise ValueError(
+                "two-person rent conflicts with explicit two-person refusal"
+            )
         return value
 
 
@@ -94,6 +125,7 @@ class OwnerListingDraft(OwnerDraft):
                 amount=self.monthly_rent_sgd, currency="SGD", period="month"
             ),
             bedrooms=self.bedrooms,
+            max_occupants=self.max_occupants,
             bathrooms=self.bathrooms,
             floor_area_sqft=RawArea(value=self.area_sqft, unit="sqft")
             if self.area_sqft is not None
@@ -103,6 +135,16 @@ class OwnerListingDraft(OwnerDraft):
             property_type=self.property_type,
             title=self.title,
             description=self.description,
+            landlord_resident=self.landlord_resident,
+            two_occupants_allowed=self.two_occupants_allowed,
+            two_occupant_rent_sgd=RawRent(
+                amount=self.two_occupant_rent_sgd, currency="SGD", period="month"
+            )
+            if self.two_occupant_rent_sgd is not None
+            else None,
+            utilities_included=self.utilities_included,
+            cooking_allowed=self.cooking_allowed,
+            private_bathroom=self.private_bathroom,
         )
 
 

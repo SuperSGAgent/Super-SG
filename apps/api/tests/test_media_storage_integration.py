@@ -204,7 +204,7 @@ def test_real_legacy_copy_verified_before_database_pointer_commit(
             Operations.context(MigrationContext.configure(connection)),
         ):
             for revision in reversed(
-                list(script.walk_revisions(base="base", head="20261011_0036"))
+                list(script.walk_revisions(base="base", head="20261019_0037"))
             ):
                 revision.module.upgrade()
         with Session(engine) as session, session.begin():

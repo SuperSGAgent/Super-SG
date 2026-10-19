@@ -4,10 +4,26 @@ export type OwnerListingDraft = {
   title: string | null; address: string | null; rental_mode: "whole_unit" | "shared" | null;
   property_type: "condominium" | "apartment" | "hdb_block" | "landed" | "other" | null;
   monthly_rent_sgd: number | string | null; bedrooms: number | null; bathrooms: number | string | null;
+  max_occupants?: number | null;
   area_sqft: number | string | null; available_from: string | null;
   furnishing: "furnished" | "partially_furnished" | "unfurnished" | null;
   lease_term: string | null; description: string | null;
+  landlord_resident?: boolean | null;
+  two_occupants_allowed?: boolean | null;
+  two_occupant_rent_sgd?: number | string | null;
+  utilities_included?: boolean | null;
+  cooking_allowed?: boolean | null;
+  private_bathroom?: boolean | null;
 };
+
+// Client-side feedback only; the server's typed validators remain authoritative.
+export function ownerDraftValidationMessage(draft: OwnerListingDraft | null): string | null {
+  const price = draft?.two_occupant_rent_sgd;
+  if (draft?.two_occupants_allowed === false && price != null) return "已标记不接受两人入住，请清除两人价格或更正入住政策。";
+  if (price != null && (!Number.isFinite(Number(price)) || Number(price) <= 0)) return "两人入住月租必须是大于 0 的金额。";
+  if (draft?.max_occupants != null && (!Number.isInteger(draft.max_occupants) || draft.max_occupants < 1 || draft.max_occupants > 99)) return "最多入住人数须为 1 到 99 之间的整数。";
+  return null;
+}
 
 export type OwnerFieldIssue = { field: string; code: string; message: string };
 export type OwnerPublishResult = {
@@ -20,7 +36,11 @@ export type OwnerPublishResult = {
 const ownerFieldLabels: Record<string, string> = {
   title: "标题", address: "地址", rental_mode: "整租或合租模式", property_type: "房产类型",
   monthly_rent_sgd: "正数 SGD 月租", bedrooms: "卧室数", bathrooms: "卫浴数", area_sqft: "面积",
+  max_occupants: "最多入住人数",
   available_from: "入住日期", furnishing: "家具", lease_term: "租期", description: "描述",
+  landlord_resident: "房东是否同住", two_occupants_allowed: "是否接受两人入住",
+  two_occupant_rent_sgd: "两人入住月租", utilities_included: "租金是否包含水电网",
+  cooking_allowed: "是否允许做饭", private_bathroom: "是否独享浴室",
   media_ids: "上传图片", upload_session_id: "上传会话",
 };
 
@@ -79,8 +99,8 @@ export async function transcribeSpeech(audio: Blob) {
   return response.json() as Promise<{ text: string; model: string }>;
 }
 
-export async function ownerChat(messages: Array<{ role: "user" | "assistant"; content: string }>, taskId?: string | null) {
-  const response = await authorizedUserFetch("/api/v1/owner-chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages, task_id: taskId ?? null }) });
+export async function ownerChat(messages: Array<{ role: "user" | "assistant"; content: string }>, taskId?: string | null, currentDraft?: OwnerListingDraft | null) {
+  const response = await authorizedUserFetch("/api/v1/owner-chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages, task_id: taskId ?? null, current_draft: currentDraft ?? null }) });
   if (!response.ok) throw new Error(`Owner assistant unavailable (${response.status}).`);
   return response.json() as Promise<{ reply: string; model: string; ready: boolean; listing: OwnerListingDraft | null; field_issues: OwnerFieldIssue[] }>;
 }
