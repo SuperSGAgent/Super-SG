@@ -490,6 +490,21 @@ class PlaceProviderRecord(TimestampMixin, Base):
     raw_attributes: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
 
 
+class PlaceSnapshotFeature(Base):
+    __tablename__ = "place_snapshot_features"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    snapshot_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("geo_provider_snapshots.id", ondelete="RESTRICT"), nullable=False)
+    provider_place_id: Mapped[str] = mapped_column(Text, nullable=False)
+    canonical_key: Mapped[str] = mapped_column(Text, nullable=False)
+    category: Mapped[str] = mapped_column(Text, nullable=False)
+    name: Mapped[str] = mapped_column(Text, nullable=False)
+    latitude: Mapped[Decimal] = mapped_column(Numeric(9, 6), nullable=False)
+    longitude: Mapped[Decimal] = mapped_column(Numeric(9, 6), nullable=False)
+    source_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    usable: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    raw_attributes: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+
+
 class PropertyGeoFact(Base):
     __tablename__ = "property_geo_facts"
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)

@@ -20,6 +20,7 @@ from api.commute.providers import (
     RouteProviderNoRouteError,
 )
 from api.config import settings
+from api.enrichment.geo_evidence import precise_geo_predicate
 from api.enrichment.providers import AddressProvider
 from api.persistence.models import (
     CommuteDestination,
@@ -447,9 +448,7 @@ class CommuteService:
             .where(
                 Listing.id == listing_id,
                 Listing.publication_status == "published",
-                PropertyGeoFact.is_current.is_(True),
-                PropertyGeoFact.ambiguous.is_(False),
-                PropertyGeoFact.latitude.is_not(None),
+                precise_geo_predicate(),
             )
         )
 

@@ -39,7 +39,14 @@ from api.domain.search import (
     SearchReason,
     SearchScreening,
 )
-from api.persistence.models import ListingMedia, ListingSearchDocument
+from api.enrichment.geo_evidence import precise_geo_predicate
+from api.persistence.models import (
+    Listing,
+    ListingMedia,
+    ListingSearchDocument,
+    PropertyGeoFact,
+    Unit,
+)
 from api.services.rental_candidate_evidence import (
     advisor_rank_key,
     evidence_screening,
@@ -288,16 +295,15 @@ def _base_statement(
     if request.geo_circle is not None:
         postgis_schema = _postgis_schema(session)
         statement = statement.where(
-            text(
-                f"{postgis_schema}.ST_DWithin(listing_search_documents.location, "
-                f"{postgis_schema}.ST_SetSRID({postgis_schema}.ST_MakePoint(:geo_longitude, :geo_latitude), 4326)::{postgis_schema}.geography, "
-                ":geo_radius_m)"
-            )
-        ).params(
-            geo_longitude=request.geo_circle.longitude,
-            geo_latitude=request.geo_circle.latitude,
-            geo_radius_m=request.geo_circle.radius_m,
-        )
+            select(PropertyGeoFact.id)
+            .join(Unit, Unit.property_id == PropertyGeoFact.property_id)
+            .join(Listing, Listing.unit_id == Unit.id)
+            .where(
+                Listing.id == ListingSearchDocument.listing_id,
+                precise_geo_predicate(),
+                text(f"{postgis_schema}.ST_DWithin({postgis_schema}.ST_SetSRID({postgis_schema}.ST_MakePoint(property_geo_facts.longitude,property_geo_facts.latitude),4326)::{postgis_schema}.geography, {postgis_schema}.ST_SetSRID({postgis_schema}.ST_MakePoint(:geo_longitude,:geo_latitude),4326)::{postgis_schema}.geography,:geo_radius_m)"),
+            ).exists()
+        ).params(geo_longitude=request.geo_circle.longitude, geo_latitude=request.geo_circle.latitude, geo_radius_m=request.geo_circle.radius_m)
     return statement
 
 

@@ -17,7 +17,7 @@ test("M06 admin UI exposes controlled address and amenity operations", () => {
 test("M06 client does not accept an arbitrary provider URL", () => {
   const client = read("./enrichment-api.ts");
   assert.match(client, /\/api\/v1\/admin\/enrichment/);
-  assert.doesNotMatch(client, /sourceUrl|providerUrl|endpointUrl/);
+  assert.doesNotMatch(client, /providerUrl|endpointUrl/);
   assert.match(client, /standardized_address/);
   assert.match(client, /radius_m/);
 });

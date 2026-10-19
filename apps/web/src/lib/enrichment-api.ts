@@ -10,6 +10,8 @@ export interface GeoFact {
   latitude?: number | null;
   longitude?: number | null;
   precision: string;
+  usable: boolean;
+  expiresAt: string;
   provider: string;
   confidence?: number | null;
   ambiguous: boolean;
@@ -78,4 +80,37 @@ export function recomputeAmenities(listingId: string, radiusM = 1000): Promise<L
     method: "POST",
     body: JSON.stringify({ radius_m: radiusM }),
   });
+}
+
+export interface DatasetHealth {
+  provider: string;
+  datasetKey: string;
+  category: string;
+  datasetId: string;
+  name: string;
+  sourceUrl: string;
+  licenceUrl: string;
+  attribution: string;
+  status: "fresh" | "stale" | "expired" | "unavailable" | "partial" | "failed";
+  latestAttemptStatus?: string | null;
+  failureCode?: string | null;
+  checksum?: string | null;
+  sourceUpdatedAt?: string | null;
+  fetchedAt?: string | null;
+  expiresAt?: string | null;
+  recordCount?: number | null;
+  usableCount?: number | null;
+}
+
+export interface EnrichmentDataHealth {
+  datasets: DatasetHealth[];
+  unconfiguredCategories: string[];
+}
+
+export function getEnrichmentDataHealth(): Promise<EnrichmentDataHealth> {
+  return request("/data-health");
+}
+
+export function syncOfficialDataset(datasetKey: string): Promise<{ id: string; status: string }> {
+  return request(`/official-datasets/${encodeURIComponent(datasetKey)}/sync`, { method: "POST" });
 }

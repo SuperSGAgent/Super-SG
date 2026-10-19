@@ -20,7 +20,7 @@ from api.services.enrichment import EnrichmentConflictError, EnrichmentService
 def _response(results: list[dict[str, str]]) -> Mock:
     response = Mock()
     response.raise_for_status.return_value = None
-    response.json.return_value = {"results": results}
+    response.json.return_value = {"results": results, "found": len(results), "totalNumPages": 1, "pageNum": 1}
     return response
 
 
@@ -130,7 +130,7 @@ def test_snapshot_source_provenance_is_server_registered() -> None:
     from api.services.enrichment import APPROVED_PLACE_DATASETS
 
     assert APPROVED_PLACE_DATASETS[("data.gov.sg", "hawker-centres")][0] == "hawker"
-    assert APPROVED_PLACE_DATASETS[("lta-datamall", "bus-stops")][0] == "bus_stop"
+    assert ("lta-datamall", "bus-stops") not in APPROVED_PLACE_DATASETS
 
 
 def test_unregistered_dataset_is_rejected_before_database_access() -> None:

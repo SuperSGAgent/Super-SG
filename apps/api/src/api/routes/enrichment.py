@@ -6,11 +6,14 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
+from api.config import settings
 from api.enrichment.domain import (
+    ALL_PLACE_CATEGORIES,
     AmenityRecomputeInput,
     ManualGeoCorrection,
     PlaceSnapshotInput,
 )
+from api.enrichment.official_places import OfficialPlaceError, OfficialPlaceProvider
 from api.enrichment.providers import AddressProviderError, OneMapAddressProvider
 from api.persistence.session import SessionFactory
 from api.security.auth import AuthenticatedPrincipal, authorize_listing_acquisition
@@ -50,7 +53,10 @@ def resolve_property(
 ) -> dict[str, Any]:
     try:
         fact = EnrichmentService(session).resolve_property(
-            property_id, OneMapAddressProvider()
+            property_id,
+            OneMapAddressProvider(
+                token=settings.ONEMAP_SEARCH_TOKEN or settings.ONEMAP_ROUTE_TOKEN
+            ),
         )
         session.commit()
         return EnrichmentService._fact_payload(fact)
@@ -129,5 +135,46 @@ def get_listing_enrichment(
         session.rollback()
         return result
     except EnrichmentNotFoundError as exc:
+        session.rollback()
+        raise _handle(exc) from exc
+
+
+@router.get("/data-health")
+def get_data_health(_principal: Admin, session: Db) -> dict[str, Any]:
+    datasets = EnrichmentService(session).dataset_health()
+    return {
+        "datasets": datasets,
+        "unconfigured_categories": [
+            category
+            for category in ALL_PLACE_CATEGORIES
+            if category not in {row["category"] for row in datasets}
+        ],
+    }
+
+
+@router.post("/official-datasets/{dataset_key}/sync")
+def sync_official_dataset(
+    dataset_key: str, _principal: Admin, session: Db
+) -> dict[str, Any]:
+    try:
+        snapshot = EnrichmentService(session).sync_official(
+            dataset_key, OfficialPlaceProvider()
+        )
+        session.commit()
+        if snapshot.status == "failed":
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "code": OfficialPlaceError.code,
+                    "attempt_id": str(snapshot.id),
+                },
+            )
+        return {
+            "id": str(snapshot.id),
+            "status": snapshot.status,
+            "checksum": snapshot.checksum,
+            "coverage": snapshot.coverage,
+        }
+    except EnrichmentConflictError as exc:
         session.rollback()
         raise _handle(exc) from exc

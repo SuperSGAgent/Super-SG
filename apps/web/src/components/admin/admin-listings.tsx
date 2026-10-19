@@ -1,5 +1,6 @@
 "use client";
 
+import { EnrichmentDataHealthPanel } from "@/components/admin/enrichment-data-health";
 import { ProtectedMedia } from "@/components/protected-media";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ExternalLink, ImageIcon, MapPin, Pencil, RefreshCw, Save, Trash2, X } from "lucide-react";
@@ -10,7 +11,7 @@ import { deleteCoreListing, listCoreListings, listListingAdminAudit, listListing
 import { correctProperty, getListingEnrichment, recomputeAmenities, resolveProperty, type ListingEnrichment } from "@/lib/enrichment-api";
 
 type PublicationFilter = "all" | CoreListing["publicationStatus"];
-type DatabaseView = "inventory" | "drafts" | "activity";
+type DatabaseView = "inventory" | "drafts" | "activity" | "data_health";
 
 function statusClass(status: string | null | undefined) {
   if (status === "published" || status === "active") return "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300";
@@ -67,7 +68,9 @@ export function AdminListings() {
       <Button variant={view === "inventory" ? "default" : "ghost"} onClick={() => setView("inventory")}>Inventory</Button>
       <Button variant={view === "drafts" ? "default" : "ghost"} onClick={() => setView("drafts")}>Draft publication</Button>
       <Button variant={view === "activity" ? "default" : "ghost"} onClick={() => setView("activity")}>Admin activity</Button>
+      <Button variant={view === "data_health" ? "default" : "ghost"} onClick={() => setView("data_health")}>Data health</Button>
     </nav>
+    {view === "data_health" && <EnrichmentDataHealthPanel />}
     {view === "drafts" && <AcquisitionDrafts onError={setError} />}
     {view === "activity" && <AdminActivity entries={activity} />}
     {view === "inventory" && <>
@@ -206,6 +209,7 @@ function EnrichmentPanel({ listing }: { listing: CoreListing }) {
   const [data, setData] = useState<ListingEnrichment | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [radiusM, setRadiusM] = useState(1000);
   const [manual, setManual] = useState({ address: listing.address ?? "", postalCode: listing.postalCode ?? "", latitude: listing.latitude?.toString() ?? "", longitude: listing.longitude?.toString() ?? "", reason: "" });
   const reload = useCallback(async () => {
     try { setData(await getListingEnrichment(listing.id)); setError(null); }
@@ -221,18 +225,20 @@ function EnrichmentPanel({ listing }: { listing: CoreListing }) {
   const geo = data?.geoFact;
   const amenities = data?.amenities;
   return <div className="space-y-4 rounded-xl border p-4" aria-label="Address and amenity enrichment">
-    <div><h3 className="flex items-center gap-2 font-semibold"><MapPin className="size-4" />Address & amenities</h3><p className="mt-1 text-xs text-muted-foreground">Coordinates require a unique official match or an audited manual correction. Distances below are straight-line; walking distance is calculated separately.</p></div>
+    <div><h3 className="flex items-center gap-2 font-semibold"><MapPin className="size-4" />Address & amenities</h3><p className="mt-1 text-xs text-muted-foreground">Coordinates require a unique official match or an audited manual correction. Distances below are straight-line; walking distance and operating hours are not verified.</p></div>
     {error && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
     <dl className="grid gap-2 text-sm sm:grid-cols-[auto_1fr]">
-      <dt className="font-medium">Geo status</dt><dd>{geo ? `${geo.precision}${geo.ambiguous ? " · ambiguous" : ""} · revision ${geo.revision}` : "Not resolved"}</dd>
-      <dt className="font-medium">Coordinates</dt><dd>{geo?.latitude != null ? `${geo.latitude.toFixed(6)}, ${geo.longitude?.toFixed(6)}` : "Unknown"}</dd>
+      <dt className="font-medium">Geo status</dt><dd>{geo ? `${geo.precision}${geo.ambiguous ? " · ambiguous" : ""}${geo.usable ? " · current precise evidence" : " · not usable / stale"} · revision ${geo.revision}` : "Not resolved"}</dd>
+      <dt className="font-medium">Coordinates</dt><dd>{geo?.usable && geo.latitude != null ? `${geo.latitude.toFixed(6)}, ${geo.longitude?.toFixed(6)}` : "Unknown"}</dd>
       <dt className="font-medium">Amenity coverage</dt><dd>{amenities?.coverageStatus ?? "Not calculated"}{amenities?.stale ? " · stale" : ""}</dd>
+      <dt className="font-medium">Search radius</dt><dd>{amenities ? `${amenities.radiusM} m straight-line` : "Not calculated"}</dd>
       <dt className="font-medium">Unknown categories</dt><dd>{amenities ? (amenities.unknownCategories.join(", ") || "None") : "Not evaluated"}</dd>
     </dl>
     {amenities && <div className="grid gap-2 sm:grid-cols-2">{Object.entries(amenities.counts).map(([category, count]) => <div key={category} className="rounded-lg bg-muted p-3 text-sm"><p className="font-medium">{category.replaceAll("_", " ")} · {count}</p><p className="mt-1 text-xs text-muted-foreground">{amenities.nearest[category] ? `Nearest: ${amenities.nearest[category]?.name} · ${amenities.nearest[category]?.distanceM} m straight-line` : "No covered place within radius"}</p></div>)}</div>}
-    <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy || !listing.propertyId} onClick={() => void perform(() => resolveProperty(listing.propertyId!))}>Resolve with OneMap</Button><Button variant="outline" disabled={busy || geo?.latitude == null || geo?.longitude == null || geo.ambiguous} onClick={() => void perform(() => recomputeAmenities(listing.id))}>Recompute amenities</Button></div>
-    {geo?.ambiguous && <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm"><p className="font-medium">Multiple candidates — administrator confirmation required</p><ul className="mt-2 space-y-1 text-xs text-muted-foreground">{geo.candidates.map((candidate) => <li key={`${candidate.address}-${candidate.postalCode}`}>{candidate.address}{candidate.postalCode ? ` · ${candidate.postalCode}` : ""}</li>)}</ul></div>}
-    <div className="grid gap-3 rounded-lg bg-muted/40 p-3 sm:grid-cols-2"><EditField label="Corrected address" value={manual.address} onChange={(value) => setManual({ ...manual, address: value })} wide /><EditField label="Postal code" value={manual.postalCode} onChange={(value) => setManual({ ...manual, postalCode: value })} /><EditField label="Latitude" value={manual.latitude} onChange={(value) => setManual({ ...manual, latitude: value })} type="number" /><EditField label="Longitude" value={manual.longitude} onChange={(value) => setManual({ ...manual, longitude: value })} type="number" /><EditField label="Correction reason" value={manual.reason} onChange={(value) => setManual({ ...manual, reason: value })} wide /><Button className="sm:col-span-2" disabled={busy || !listing.propertyId || manual.reason.trim().length < 8 || !Number.isFinite(Number(manual.latitude)) || !Number.isFinite(Number(manual.longitude))} onClick={() => void perform(() => correctProperty(listing.propertyId!, { standardizedAddress: manual.address, postalCode: manual.postalCode, latitude: Number(manual.latitude), longitude: Number(manual.longitude), reason: manual.reason }))}>Save geo correction</Button></div>
+    <label className="block text-sm font-medium">Amenity search radius<select value={radiusM} onChange={(event) => setRadiusM(Number(event.target.value))} className="mt-1 w-full rounded-lg border bg-background px-3 py-2 font-normal"><option value={500}>500 m straight-line</option><option value={1000}>1,000 m straight-line</option><option value={2000}>2,000 m straight-line</option><option value={5000}>5,000 m straight-line</option></select></label>
+    <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy || !listing.propertyId} onClick={() => void perform(() => resolveProperty(listing.propertyId!))}>Resolve with OneMap</Button><Button variant="outline" disabled={busy || !geo?.usable} onClick={() => void perform(() => recomputeAmenities(listing.id, radiusM))}>Recompute amenities</Button></div>
+    {geo?.ambiguous && <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm"><p className="font-medium">Multiple candidates or insufficient exact evidence — administrator confirmation required</p><ul className="mt-2 space-y-1 text-xs text-muted-foreground">{geo.candidates.map((candidate) => <li key={`${candidate.address}-${candidate.postalCode}`}>{candidate.address}{candidate.postalCode ? ` · ${candidate.postalCode}` : ""}</li>)}</ul></div>}
+    <div className="grid gap-3 rounded-lg bg-muted/40 p-3 sm:grid-cols-2"><EditField label="Corrected address" value={manual.address} onChange={(value) => setManual({ ...manual, address: value })} wide /><EditField label="Postal code" value={manual.postalCode} onChange={(value) => setManual({ ...manual, postalCode: value })} /><EditField label="Latitude" value={manual.latitude} onChange={(value) => setManual({ ...manual, latitude: value })} type="number" /><EditField label="Longitude" value={manual.longitude} onChange={(value) => setManual({ ...manual, longitude: value })} type="number" /><EditField label="Correction reason" value={manual.reason} onChange={(value) => setManual({ ...manual, reason: value })} wide /><Button className="sm:col-span-2" disabled={busy || !listing.propertyId || manual.reason.trim().length < 8 || !manual.latitude.trim() || !manual.longitude.trim() || !Number.isFinite(Number(manual.latitude)) || !Number.isFinite(Number(manual.longitude))} onClick={() => void perform(() => correctProperty(listing.propertyId!, { standardizedAddress: manual.address, postalCode: manual.postalCode, latitude: Number(manual.latitude), longitude: Number(manual.longitude), reason: manual.reason }))}>Save geo correction</Button></div>
   </div>;
 }
 
