@@ -1,0 +1,409 @@
+"""Versioned evidence-first ranking. No SQL, provider calls or mutable state."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from decimal import Decimal
+from typing import TYPE_CHECKING, Literal
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from api.domain.candidate_evaluation import CandidateEvaluation, CriterionEvaluation
+from api.domain.preferences import ROOM_BOOLEAN_FIELDS, PreferenceImportance
+from api.domain.preferences import PreferenceField as F
+from api.domain.screening import DecisionStatus as D
+
+if TYPE_CHECKING:
+    from api.domain.preferences import PreferenceState
+    from api.domain.search import ListingSearchResult, SearchListing
+
+
+RANKING_VERSION = "advisor-ranking-v1"
+SCORE_VERSION = "advisor-ordinal-v1"
+WEIGHTS = {"primary": 3, "important": 2, "nice_to_have": 1}
+ALIASES = {
+    "budget": F.BUDGET_MAX_MONTHLY_SGD,
+    "two_person_budget": F.TWO_OCCUPANT_BUDGET,
+    "bedrooms": F.BEDROOMS_MINIMUM,
+    "furnishing": F.FURNISHING,
+    "occupants": F.HOUSEHOLD_OCCUPANTS,
+    "property_type": F.PROPERTY_TYPE,
+    "move_in": F.MOVE_IN_DATE_RANGE,
+    "budget_utilities": F.UTILITIES_INCLUDED_REQUIRED,
+}
+CONTEXT_FIELDS = {
+    F.PRIORITY,
+    F.DESTINATION_SCHOOL,
+    F.DESTINATION_WORKPLACE,
+    F.COMMUTE_MODE,
+    F.COMMUTE_TIME_SEMANTICS,
+    F.COMMUTE_TIME_WINDOW,
+}
+
+
+def preference_field(criterion_id):
+    name = criterion_id.removeprefix("preference:")
+    if name in ALIASES:
+        return ALIASES[name]
+    try:
+        return F(name)
+    except ValueError:
+        return None
+
+
+def evaluate_screened_candidate(
+    state: PreferenceState, listing: SearchListing, *, catalog_revision: str
+) -> CandidateEvaluation:
+    """Adapt authoritative screening, retaining unknown and synthetic safeguards.
+
+    Existing screening owns domain-specific text/price/capacity comparisons; this
+    adapter does not recompare normalized facts using unsafe generic equality.
+    """
+    preferences = {v.field: v for v in state.values}
+    rows = []
+    for decision in listing.screening.decisions:
+        field = preference_field(decision.criterion_id)
+        if field is None:
+            continue  # intrinsic safeguards still participate in grouping below
+        pref = preferences.get(field)
+        result = (
+            "pass"
+            if decision.status in {D.HARD_PASS, D.SOFT_MATCH}
+            else "fail"
+            if decision.status in {D.HARD_FAIL, D.SOFT_MISS}
+            else "unknown"
+        )
+        rows.append(
+            CriterionEvaluation(
+                criterion=field,
+                result=result,
+                severity="hard" if decision.kind.value == "HARD" else "soft",
+                importance=pref.importance if pref else PreferenceImportance.IMPORTANT,
+                evidence_ref=decision.evidence.normalization_provenance_reference,
+                reason_code=decision.reason_code.value,
+                fact_revision=str(listing.observation_id),
+                freshness="current" if result != "unknown" else "unknown",
+            )
+        )
+    location = preferences.get(F.LOCATION_AREA)
+    if location is not None:
+        codes = {r.code for r in listing.match_reasons}
+        result = (
+            "pass"
+            if codes & {"LOCATION_MATCHED", "SOFT_LOCATION_MATCHED"}
+            else "fail"
+            if "SOFT_LOCATION_MISSED" in codes
+            else "unknown"
+        )
+        rows.append(
+            CriterionEvaluation(
+                criterion=F.LOCATION_AREA,
+                result=result,
+                severity=location.strength.value,
+                importance=location.importance,
+                evidence_ref=f"observation:{listing.observation_id}:address",
+                fact_revision=str(listing.observation_id),
+                reason_code="RESIDENTIAL_AREA_" + result.upper(),
+                freshness="current" if result != "unknown" else "unknown",
+            )
+        )
+    covered = {row.criterion for row in rows}
+    for pref in state.values:
+        inactive = pref.field in ROOM_BOOLEAN_FIELDS and (
+            pref.value is True
+            if pref.field == F.LANDLORD_RESIDENT_ACCEPTED
+            else pref.value is False
+        )
+        if inactive:
+            rows.append(
+                CriterionEvaluation(
+                    criterion=pref.field,
+                    result="not_applicable",
+                    severity=pref.strength.value,
+                    importance=pref.importance,
+                    reason_code="NO_ACTIVE_REQUIREMENT",
+                    freshness="not_applicable",
+                )
+            )
+        elif pref.field == F.RENTAL_MODE:
+            mode_result = (
+                "not_applicable"
+                if pref.value == "any"
+                else "unknown"
+                if listing.rental_mode is None
+                else "pass"
+                if pref.value == listing.rental_mode
+                else "fail"
+            )
+            rows.append(
+                CriterionEvaluation(
+                    criterion=pref.field,
+                    result=mode_result,
+                    severity=pref.strength.value,
+                    importance=pref.importance,
+                    reason_code="RENTAL_OBJECT_" + mode_result.upper(),
+                    evidence_ref=f"observation:{listing.observation_id}:listing_type",
+                    fact_revision=str(listing.observation_id),
+                    freshness="unknown" if mode_result == "unknown" else "current",
+                )
+            )
+        elif pref.field == F.MEDIA_REQUIRED:
+            result = (
+                "not_applicable"
+                if pref.value is False
+                else "pass"
+                if listing.media
+                else "unknown"
+            )
+            rows.append(
+                CriterionEvaluation(
+                    criterion=pref.field,
+                    result=result,
+                    severity=pref.strength.value,
+                    importance=pref.importance,
+                    reason_code="MEDIA_" + result.upper(),
+                    evidence_ref=f"observation:{listing.observation_id}:media",
+                    fact_revision=str(listing.observation_id),
+                    freshness="unknown" if result == "unknown" else "current",
+                )
+            )
+        elif (
+            pref.field not in covered
+            and pref.field not in CONTEXT_FIELDS
+            and pref.field != F.LOCATION_AREA
+        ):
+            rows.append(
+                CriterionEvaluation(
+                    criterion=pref.field,
+                    result="unknown",
+                    severity=pref.strength.value,
+                    importance=pref.importance,
+                    reason_code="SCREENING_EVIDENCE_MISSING",
+                    freshness="unknown",
+                )
+            )
+        if pref.field in CONTEXT_FIELDS:
+            rows.append(
+                CriterionEvaluation(
+                    criterion=pref.field,
+                    result="not_applicable",
+                    severity=pref.strength.value,
+                    importance=pref.importance,
+                    reason_code="INTENT_CONTEXT_NOT_LISTING_PROOF",
+                    freshness="not_applicable",
+                )
+            )
+    hard_failed = any(
+        d.status == D.HARD_FAIL for d in listing.screening.decisions
+    ) or any(r.result == "fail" and r.severity == "hard" for r in rows)
+    unknown = any(
+        d.status in {D.UNKNOWN, D.UNSUPPORTED} for d in listing.screening.decisions
+    ) or any(r.result == "unknown" for r in rows)
+    soft_missed = any(
+        d.status == D.SOFT_MISS for d in listing.screening.decisions
+    ) or any(r.result == "fail" for r in rows)
+    group = (
+        "excluded"
+        if hard_failed
+        else "needs_verification"
+        if unknown or not rows
+        else "soft_tradeoff"
+        if soft_missed
+        else "verified"
+    )
+    return CandidateEvaluation(
+        listing_id=listing.listing_id,
+        preference_revision=state.revision,
+        catalog_revision=catalog_revision,
+        group=group,
+        criteria=tuple(rows),
+    )
+
+
+def ordinal_utility(evaluation: CandidateEvaluation) -> int:
+    # One reward per canonical preference, not per duplicate/derived rule.
+    by_field = {}
+    for criterion in evaluation.criteria:
+        by_field.setdefault(criterion.criterion, []).append(criterion)
+    return sum(
+        WEIGHTS[items[0].importance.value]
+        for items in by_field.values()
+        if all(c.result == "pass" for c in items)
+    )
+
+
+class RankingComponent(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    field: F
+    weight: int = Field(ge=1, le=3)
+    quality: int = Field(ge=0, le=3)
+    reason_code: Literal["EXPLICIT_PRICE_PRIORITY"]
+    evidence_ref: str
+    preference_evidence_ref: str
+    importance_evidence_ref: str | None = None
+
+    @property
+    def utility(self) -> int:
+        # Quality3 is the full ordinal reward; price never outweighs a same-
+        # importance fully met Boolean criterion just because it has bands.
+        return self.weight * self.quality // 3
+
+
+def explicit_price_component(
+    state: PreferenceState, listing: SearchListing, peers: Sequence[SearchListing]
+) -> RankingComponent | None:
+    priority = next(
+        (v for v in state.values if v.field == F.PRIORITY and v.value == "price"), None
+    )
+    if priority is None or not re.search(
+        r"优先|最重要|首要|priorit|most important",
+        priority.evidence_text,
+        re.IGNORECASE,
+    ):
+        return None
+    known = lambda row: (
+        row.monthly_rent_sgd is not None
+        and row.advisor_evidence is not None
+        and row.advisor_evidence.monthly_status == "verified"
+    )
+    if not known(listing):
+        return None
+    # Versioned ordinal position among comparable same-evidence-group prices.
+    # No arbitrary floating weight, no price inferred for unknown-period offers.
+    prices = sorted({row.monthly_rent_sgd for row in peers if known(row)})
+    quality = (
+        2
+        if len(prices) == 1
+        else 3
+        if listing.monthly_rent_sgd == prices[0]
+        else 1
+        if listing.monthly_rent_sgd == prices[-1]
+        else 2
+    )
+    budget = next(
+        (
+            v
+            for v in state.values
+            if v.field == F.BUDGET_MAX_MONTHLY_SGD and v.importance_source_message_id
+        ),
+        None,
+    )
+    return RankingComponent(
+        field=F.PRIORITY,
+        weight=WEIGHTS[budget.importance.value] if budget else 3,
+        quality=quality,
+        reason_code="EXPLICIT_PRICE_PRIORITY",
+        evidence_ref=f"observation:{listing.observation_id}:monthly_rent_sgd",
+        preference_evidence_ref=f"turn:{priority.source_message_id}:priority",
+        importance_evidence_ref=f"turn:{budget.importance_source_message_id}:budget.importance"
+        if budget
+        else None,
+    )
+
+
+def rank_search_result(
+    state: PreferenceState, result: ListingSearchResult
+) -> ListingSearchResult:
+    """Eligibility groups precede utility; immutable input and stable ties."""
+    from api.domain.search import CandidateEligibility
+
+    catalog = result.projection.catalog_revision if result.projection else "unavailable"
+    ranked = []
+    for listing in result.listings[:50]:
+        evaluation = evaluate_screened_candidate(
+            state, listing, catalog_revision=catalog
+        )
+        if evaluation.group == "excluded":
+            continue
+        group = {
+            "verified": "primary",
+            "soft_tradeoff": "alternative",
+            "needs_verification": "pending",
+        }[evaluation.group]
+        utility = ordinal_utility(evaluation)
+        listing = listing.model_copy(
+            update={
+                "advisor_evaluation": evaluation,
+                "ranking_policy_version": RANKING_VERSION,
+                "deterministic_score": Decimal(utility),
+                "score_version": SCORE_VERSION,
+                "advisor_group": group,
+                "eligibility": CandidateEligibility.NEEDS_CONFIRMATION
+                if group == "pending"
+                else CandidateEligibility.ELIGIBLE,
+            }
+        )
+        timestamp = listing.fact_observed_at or datetime.min.replace(tzinfo=UTC)
+        ranked.append(
+            (
+                {"primary": 0, "alternative": 1, "pending": 2}[group],
+                -utility,
+                -timestamp.timestamp(),
+                str(listing.listing_id),
+                listing,
+            )
+        )
+    priced = []
+    for item in ranked:
+        listing = item[-1]
+        peers = [entry[-1] for entry in ranked if entry[0] == item[0]]
+        component = explicit_price_component(state, listing, peers)
+        if component is not None:
+            utility = int(listing.deterministic_score) + component.utility
+            listing = listing.model_copy(
+                update={
+                    "deterministic_score": Decimal(utility),
+                    "ranking_components": (component,),
+                }
+            )
+            item = (item[0], -utility, *item[2:-1], listing)
+        priced.append(item)
+    ordered = tuple(item[-1] for item in sorted(priced, key=lambda row: row[:-1]))
+    return result.model_copy(
+        update={
+            "listings": ordered,
+            "eligible_total": sum(r.advisor_group != "pending" for r in ordered),
+            "needs_confirmation_total": sum(
+                r.advisor_group == "pending" for r in ordered
+            ),
+        }
+    )
+
+
+def conflicting_primary_goals(
+    state: PreferenceState, result: ListingSearchResult
+) -> tuple[F, F] | None:
+    """Only explicit, unresolved soft priorities with observed opposing winners."""
+    if any(v.field == F.PRIORITY for v in state.values) or any(
+        a.field == F.PRIORITY for a in state.consultation.acknowledgements
+    ):
+        return None
+    goals = [
+        v.field
+        for v in state.values
+        if v.strength.value == "soft"
+        and v.importance.value == "primary"
+        and v.importance_evidence_text
+    ]
+    for index, left in enumerate(goals):
+        for right in goals[index + 1 :]:
+            supporters = {field: set() for field in (left, right)}
+            for row in result.listings:
+                evaluation = row.advisor_evaluation
+                if evaluation is None or evaluation.group not in {
+                    "verified",
+                    "soft_tradeoff",
+                }:
+                    continue
+                for criterion in evaluation.criteria:
+                    if criterion.criterion in supporters and criterion.result == "pass":
+                        supporters[criterion.criterion].add(row.listing_id)
+            if (
+                supporters[left]
+                and supporters[right]
+                and not supporters[left] & supporters[right]
+            ):
+                return left, right
+    return None

@@ -5,7 +5,7 @@ from enum import StrEnum
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from api.domain.rental_advisor import AdvisorDecision
 from api.domain.search import ListingSearchResult, SearchListing
@@ -29,6 +29,8 @@ class RecommendationCandidate(RecommendationModel):
     unknowns: tuple[str, ...] = ()
     route_evidence_id: UUID | None = None
     route_queried_at: datetime | None = None
+    why_suitable: str | None = None
+    next_verification: str | None = None
 
 
 class RecommendationQuestion(RecommendationModel):
@@ -58,6 +60,12 @@ class RecommendationBinding(RecommendationModel):
     score_version: str
     observation_ids: tuple[UUID, ...]
     generated_at: datetime
+    ranking_policy_version: str | None = None
+    owner_scope: str | None = None
+    listing_fact_revisions: dict[str, str] = Field(default_factory=dict)
+    route_evidence_revisions: dict[str, str] = Field(default_factory=dict)
+    poi_evidence_revisions: dict[str, str] = Field(default_factory=dict)
+    expires_at: AwareDatetime | None = None
 
 
 class RecommendationExperience(RecommendationModel):

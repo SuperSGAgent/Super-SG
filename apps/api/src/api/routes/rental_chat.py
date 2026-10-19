@@ -53,6 +53,7 @@ from api.services.rental_preferences import (
     RentalPreferenceService,
     RentalPreferenceValidationError,
 )
+from api.services.rental_wire import CompactRentalOutput
 from api.services.rollouts import record_observation
 from api.services.workflows import RentalWorkflowService
 
@@ -345,24 +346,35 @@ def _authoritative_rental_chat(
                 return RentalChatResponse.model_validate(
                     {**started.run.response_payload, "replayed": True}
                 )
-        context = preference_model_context(prepared.state, request.client_message_id)
+        compact = not release.managed
+        context = preference_model_context(
+            prepared.state, request.client_message_id, compact=compact
+        )
         generation_started = monotonic()
         model_error_code: str | None = None
         model_issues: tuple[dict[str, str], ...] = ()
         try:
             generated = AgentRuntime(release).generate_structured(
                 role="rental_intake",
-                prompt_role="preference_patch",
+                prompt_role="preference_patch_compact"
+                if compact
+                else "preference_patch",
                 messages=[
                     {"role": "system", "content": context},
                     *prepared.recent_messages,
                     {"role": "user", "content": request.message},
                 ],
-                response_model=RentalPatchModelOutput,
+                response_model=CompactRentalOutput
+                if compact
+                else RentalPatchModelOutput,
                 schema_name="rental_preference_patch",
                 temperature=0,
             )
-            output = RentalPatchModelOutput.model_validate(generated.value)
+            output = (
+                generated.value.canonical(request.client_message_id)
+                if isinstance(generated.value, CompactRentalOutput)
+                else RentalPatchModelOutput.model_validate(generated.value)
+            )
             generation_model = generated.generation.model
             generation_usage = generated.generation.usage
             generation_fallback_used = generated.fallback_used

@@ -24,3 +24,7 @@ PREFERENCE_PATCH_SYSTEM_PROMPT = """本轮你不是权威状态存储。你只�
 只输出一个 JSON 对象，顶层必须且只能使用以下结构：
 {"reply":"给用户的回复","profile":"student|professional|family|general 或 null","patch":{"schema_version":"1","base_revision":0,"operations":[{"op":"set","field":"系统允许字段之一","value":"符合字段类型的值","strength":"hard|soft","source_message_id":"当前消息 ID","evidence_text":"当前消息原文"}],"clarifications":[{"field":"系统允许字段之一","reason":"需要确认的原因","source_message_id":"当前消息 ID","evidence_text":"当前消息原文"}]},"ready":false}
 没有 operation 或 clarification 时使用空数组，不要改用旧版 constraints 格式。"""
+
+PREFERENCE_COMPACT_SYSTEM_PROMPT = """根据当前用户消息提取需求，使用系统给出的紧凑JSON schema。不要输出完整需求快照或patch包装。
+operations每项:f字段枚举、v正确类型值、s=hard/soft、q当前消息原文、o省略即set或remove、i仅原话明确重要性时提供。当前未提及的字段不能复制或删除。否定/取消必须有原话依据；歧义只进入对应clarifications(f/q/reason)，不限或拒答进入acknowledgements(f/q/status)。
+base_revision原样使用系统当前revision，source_message_id由后端填入，不输出。profile无明确身份时省略。reply省略或极简。全部明确独立条件必须逐项提取，不要为了追问或压缩而遗漏。后端负责查询、下一问、资格、排序和推荐；不要编造房源或工具结果。只输出JSON。"""

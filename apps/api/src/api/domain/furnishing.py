@@ -47,6 +47,8 @@ def furnishing_literal(clause: str) -> tuple[str, str | None]:
         re.IGNORECASE,
     ):
         return "clarify", None
+    if re.search(r"家具\s*(?:最好|尽量|希望|必须|需要)?\s*有", clause):
+        return "set", "有家具"
     found = []
     occupied: list[tuple[int, int]] = []
     for alias in sorted(FURNISHING_ALIASES, key=len, reverse=True):

@@ -24,7 +24,7 @@ LEASE_DURATION = re.compile(
 )
 SHARED_ROOM = re.compile(
     r"合租|单间|租房间|(?:租|找)\s*(?:一|1)?\s*(?:个房间|间房)|"
-    r"普通房|主人房|\bshared\b|\broom\s+rent\b|"
+    r"独立(?:卧室|房间)|private bedroom|private room|普通房|主人房|\bshared\b|\broom\s+rent\b|"
     r"\b(?:rent(?:ing)?|looking for)\s+(?:a|one|1|single|a single)\s+room\b|"
     r"\b(?:single|common|master)\s+room\b",
     re.IGNORECASE,

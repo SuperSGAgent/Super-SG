@@ -6,7 +6,14 @@ import re
 from datetime import UTC, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PrivateAttr,
+    ValidationError,
+    field_validator,
+)
 
 from api.domain.preferences import (
     PreferenceClarification,
@@ -27,6 +34,7 @@ ExtractionStatus = Literal["model", "rules", "unparsed"]
 
 
 class RentalPatchModelOutput(BaseModel):
+    _wire_issues: tuple[dict[str, str], ...] = PrivateAttr(default=())
     model_config = ConfigDict(extra="forbid")
 
     reply: str = Field(min_length=1, max_length=4000)
@@ -49,9 +57,15 @@ class RentalPatchModelOutput(BaseModel):
             return rejected
 
 
-def preference_model_context(state: PreferenceState, message_id: str) -> str:
+def preference_model_context(
+    state: PreferenceState, message_id: str, *, compact=False
+) -> str:
+    from api.services.rental_wire import CompactRentalOutput
+
     schema = json.dumps(
-        RentalPatchModelOutput.model_json_schema(),
+        (
+            CompactRentalOutput if compact else RentalPatchModelOutput
+        ).model_json_schema(),
         ensure_ascii=False,
         separators=(",", ":"),
     )
@@ -65,6 +79,8 @@ def preference_model_context(state: PreferenceState, message_id: str) -> str:
         "本轮明确说‘一家三口’就是 family，并提取 household.occupants=3；‘整租两房’对应 whole_unit 和 bedrooms.minimum=2。这些只是映射示例，原文没有的条件绝不能添加。"
         "本轮未说明身份则 profile=null，即使历史提到家庭，也不要重新输出 family。"
         "每个 set 的 value 必须满足其 field 对应 JSON 类型，不能用数字字符串、对象或数组替代。"
+        "已知地点/预算时，地点最重要、价格其次表示对应原值的importance=primary/important，不是全局priority歧义，不得写成不限或改为软上限。家具最好有表示furnishing=有家具且strength=soft，不等于必须全套家具。"
+        "priority只能price/comfort/commute/flexible；绝不能用价格、low_price等其他值。lease.term保留当前原话时长，不翻译成12个月。独立房间/独享卧室/private room同时表示rental_mode=shared和rental.privacy=private_room。只改变importance时保留原有值及软硬强度；排序重要不等于改预算为软条件。"
         "location.area 只用于居住区域；NUS/NTU等学校及其附近只用destination.school，不得同时写成location.area。工作目的地同理。household.occupants/bedrooms.minimum 使用整数。"
         "地点/学校/工作地点：最好/优先/尽量/prefer/ideally 表示 soft；必须/只能/must/only 表示 hard，矛盾则 clarification。evidence_text 包含强度措辞。"
         "家具保留明确原话：家具齐全/全套家具/全配家具；部分家具/半配家具；无家具/没有家具/不带家具；有家具/带家具可接受部分或全家具。"
@@ -89,7 +105,12 @@ def preference_model_context(state: PreferenceState, message_id: str) -> str:
         "已有具体条件要取消时同时给有依据的 remove；从整租改成单间时明确处理旧 bedrooms.minimum，不能沿用整套卧室数。"
         "advisor 可提出 ask/confirm/advise/recommend/preview/no_suitable_candidates，question_fields 最多一个关键未知字段；candidate_ids 留空。已知、不限、拒答字段不重复问；这只是提案，后端会按实际库存复核。"
         "不得声称已找到房源或编造候选数量、价格、通勤和匹配结论。"
-        f"\n必须满足的完整 JSON Schema：{schema}"
+        + (
+            "\n使用紧凑协议：顶层base_revision/operations/clarifications/acknowledgements/reply/profile/ready；不要patch包装、advisor或source_message_id。每个operation用f=field、v=value、s=strength、q=当前消息原话；o省略即set，remove必须o=remove且不带v/s/i。i只在明确重要性时提供。clarifications和acknowledgements使用f/q，其余字段见schema。消息ID和schema_version由后端填入；不要重复输出。reply尽量省略或极短，把空间留给全部条件。"
+            if compact
+            else ""
+        )
+        + f"\n必须满足的完整 JSON Schema：{schema}"
     )
 
 
@@ -116,7 +137,7 @@ def recover_model_preferences(
     fallback = evidence_only_preference_fallback(
         message=message, client_message_id=client_message_id, state=state
     )
-    issues: list[dict[str, str]] = []
+    issues: list[dict[str, str]] = list(output._wire_issues)
 
     def validate(patch, profile=None):
         return apply_preference_patch(
@@ -156,7 +177,16 @@ def recover_model_preferences(
         try:
             validate(single(operations=(op,)))
             accepted[op.field] = op
-            if op.field == PreferenceField.RENTAL_MODE and op.op == "set":
+            if (
+                op.field
+                in {
+                    PreferenceField.RENTAL_MODE,
+                    PreferenceField.HOUSEHOLD_OCCUPANTS,
+                    PreferenceField.BEDROOMS_MINIMUM,
+                    PreferenceField.BUDGET_MAX_MONTHLY_SGD,
+                }
+                and op.op == "set"
+            ):
                 if op.field in literal_pending:
                     accepted.pop(op.field)
                     pending[op.field] = literal_pending[op.field]
@@ -164,7 +194,9 @@ def recover_model_preferences(
                         {
                             "path": f"patch.operations.{index}.value",
                             "field": op.field.value,
-                            "reason": "ambiguous_rental_mode",
+                            "reason": "ambiguous_rental_mode"
+                            if op.field == PreferenceField.RENTAL_MODE
+                            else "ambiguous_literal_value",
                         }
                     )
                 elif op.field in literal and op.value != literal[op.field].value:
@@ -173,7 +205,9 @@ def recover_model_preferences(
                         {
                             "path": f"patch.operations.{index}.value",
                             "field": op.field.value,
-                            "reason": "rental_mode_value_mismatch",
+                            "reason": "rental_mode_value_mismatch"
+                            if op.field == PreferenceField.RENTAL_MODE
+                            else "literal_value_mismatch",
                         }
                     )
         except PreferencePatchError as exc:
@@ -246,6 +280,19 @@ def recover_model_preferences(
             pending[item.field] = item
 
     for field, op in literal.items():
+        if (
+            op.importance is not None
+            and field in accepted
+            and accepted[field].importance is None
+        ):
+            accepted[field] = op
+            issues.append(
+                {
+                    "path": "patch.operations",
+                    "field": field.value,
+                    "reason": "omitted_explicit_importance",
+                }
+            )
         if field not in accepted and field not in pending:
             accepted[field] = op
             issues.append(
@@ -255,6 +302,11 @@ def recover_model_preferences(
                     "reason": "omitted_explicit_literal",
                 }
             )
+    ordered_importance = [
+        op.importance for op in literal.values() if op.importance is not None
+    ]
+    if len(set(ordered_importance)) > 1 and len(ordered_importance) > 1:
+        pending.pop(PreferenceField.PRIORITY, None)
     for item in fallback.patch.clarifications:
         if item.field not in accepted and item.field not in pending:
             pending[item.field] = item

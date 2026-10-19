@@ -8,6 +8,7 @@ from api.domain.preferences import (
     PreferenceAcknowledgement,
     PreferenceClarification,
     PreferenceField,
+    PreferenceImportance,
     PreferenceOperation,
     PreferencePatch,
     PreferenceState,
@@ -50,7 +51,7 @@ _PRICE_PRIORITY = re.compile(
     re.IGNORECASE,
 )
 _BUDGET = re.compile(
-    r"(?:预算|最多|上限|不超过|不能超过|max(?:imum)?|budget)\s*(?:是|为|约|大概|至少|最低|around|of|minimum|at least)?\s*"
+    r"(?:预算|最多|上限|不超过|不能超过|max(?:imum)?|budget)\s*(?:改成|改为|改到|调整为|更新为|是|为|约|大概|至少|最低|around|of|minimum|at least)?\s*"
     r"(?:SGD|S\$|\$)?\s*([0-9]{3,6})(?![0-9])(?:\s*(?:新币|元|sgd))?(?:\s*(?:左右|上下))?",
     re.IGNORECASE,
 )
@@ -72,7 +73,7 @@ _LOCATION_FIELDS = {
 
 _NUMBER = r"(?:[0-9]{1,2}|[一二两三四五六七八九十]{1,3}|one|two|three|four|five|six|seven|eight|nine|ten)"
 _HOUSEHOLD = re.compile(
-    rf"一家({_NUMBER})口|(?<![A-Za-z0-9])({_NUMBER})\s*(?:个人|人|people\b|occupants\b)|family\s+of\s+({_NUMBER})(?![a-z])",
+    rf"一家({_NUMBER})口|(?<![A-Za-z0-9])({_NUMBER})\s*(?:个人|人|persons?\b|people\b|occupants\b)|family\s+of\s+({_NUMBER})(?![a-z])",
     re.IGNORECASE,
 )
 _BEDROOMS = re.compile(
@@ -370,11 +371,30 @@ def evidence_only_preference_fallback(
             ambiguous(PreferenceField.BUDGET_MAX_MONTHLY_SGD, clause)
         elif 0 < value <= 100_000:
             hard = bool(_HARD_CAP.search(clause))
+            previous_budget = next(
+                (
+                    v
+                    for v in state.values
+                    if v.field == PreferenceField.BUDGET_MAX_MONTHLY_SGD
+                ),
+                None,
+            )
+            explicit, _ = explicit_strength(clause, approximate=True)
+            budget_strength = (
+                PreferenceStrength.HARD
+                if hard
+                else explicit
+                or (
+                    previous_budget.strength
+                    if previous_budget
+                    else PreferenceStrength.SOFT
+                )
+            )
             accept(
                 PreferenceField.BUDGET_MAX_MONTHLY_SGD,
                 value,
                 clause,
-                PreferenceStrength.HARD if hard else PreferenceStrength.SOFT,
+                budget_strength,
             )
     if (price := _PRICE_PRIORITY.search(message)) and not _uncertain_clause(
         message, price.group()
@@ -564,7 +584,72 @@ def evidence_only_preference_fallback(
             if conflict:
                 ambiguous(field, clause)
             else:
+                previous = next((v for v in state.values if v.field == field), None)
+                if strength is None and re.search(
+                    r"最重要|重要|most important|primary|priority",
+                    clause,
+                    re.IGNORECASE,
+                ):
+                    strength = (
+                        previous.strength
+                        if previous and previous.value is literal
+                        else PreferenceStrength.SOFT
+                    )
                 accept(field, literal, clause, strength or PreferenceStrength.HARD)
+
+    # Bounded metadata-only literals reuse an already confirmed value, never
+    # invent a new budget/area from a priority phrase or soften its hard cap.
+    importance_subjects = {
+        PreferenceField.LOCATION_AREA: r"地点|区域|location|area",
+        PreferenceField.BUDGET_MAX_MONTHLY_SGD: r"价格|预算|price|budget|rent",
+        PreferenceField.FURNISHING: r"家具|furnish",
+        PreferenceField.COOKING_REQUIRED: r"做饭|煮饭|cook",
+        PreferenceField.PRIVATE_BATHROOM_REQUIRED: r"独卫|独立卫生间|private bathroom",
+        PreferenceField.LANDLORD_RESIDENT_ACCEPTED: r"屋主|房东|landlord",
+        PreferenceField.LEASE_TERM: r"租期|lease",
+        PreferenceField.COMMUTE_MAX_MINUTES: r"通勤|commute",
+    }
+    for clause in re.split(r"[，,。；;!?！？\n]", message):
+        if _ALTERNATIVE.search(clause) or re.search(
+            r"不是最重要|不确定|not.*most important", clause, re.IGNORECASE
+        ):
+            continue
+        importance = (
+            PreferenceImportance.NICE_TO_HAVE
+            if re.search(
+                r"有更好|可有可无|不重要|nice.to.have|not important",
+                clause,
+                re.IGNORECASE,
+            )
+            else PreferenceImportance.PRIMARY
+            if re.search(
+                r"最重要|首要|第一优先|most important|top priority",
+                clause,
+                re.IGNORECASE,
+            )
+            else PreferenceImportance.IMPORTANT
+            if re.search(r"其次|重要|important", clause, re.IGNORECASE)
+            else None
+        )
+        if importance is None:
+            continue
+        for previous in state.values:
+            if previous.field not in importance_subjects or any(
+                op.field == previous.field for op in operations
+            ):
+                continue
+            if re.search(importance_subjects[previous.field], clause, re.IGNORECASE):
+                operations.append(
+                    PreferenceOperation(
+                        op="set",
+                        field=previous.field,
+                        value=previous.value,
+                        strength=previous.strength,
+                        importance=importance,
+                        source_message_id=client_message_id,
+                        evidence_text=clause.strip(),
+                    )
+                )
 
     profile = RentalProfile.STUDENT if _STUDENT.search(message) else None
     family = re.search(r"一家|家庭|family", message, re.IGNORECASE)

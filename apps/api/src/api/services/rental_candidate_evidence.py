@@ -39,7 +39,7 @@ def load_candidate_evidence(session, documents):
             listing_type=doc.listing_type,
             metadata=(row.normalization_metadata or {}) if row else {},
             lease_term=row.lease_term if row else None,
-        )
+        ).model_copy(update={"observed_at": row.observed_at if row else None})
     return result
 
 
@@ -171,6 +171,47 @@ def advisor_rank_key(item, request, facts=None):
     )
     soft_misses = item.screening.soft_summary.miss_count
     alternative = location_miss or soft_misses > 0
+    if request.preference_importance:
+        from api.domain.advisor_ranking import WEIGHTS, preference_field
+        from api.domain.preferences import PreferenceField as F
+
+        by_field = {}
+        for decision in item.screening.decisions:
+            field = preference_field(decision.criterion_id)
+            if field is not None:
+                by_field.setdefault(field, []).append(decision.status)
+        utility = sum(
+            WEIGHTS[request.preference_importance.get(field, "important")]
+            for field, statuses in by_field.items()
+            if all(status in {D.HARD_PASS, D.SOFT_MATCH} for status in statuses)
+        )
+        if any(
+            r.code in {"LOCATION_MATCHED", "SOFT_LOCATION_MATCHED"}
+            for r in item.match_reasons
+        ):
+            utility += WEIGHTS[
+                request.preference_importance.get(F.LOCATION_AREA, "important")
+            ]
+        unknown = any(
+            d.status in {D.UNKNOWN, D.UNSUPPORTED} for d in item.screening.decisions
+        )
+        tier = 2 if unknown else 1 if alternative else 0
+        return (
+            tier,
+            -utility,
+            (item.document.monthly_rent_sgd or 0)
+            if request.priority == "price"
+            and facts
+            and facts.monthly_status == "verified"
+            else 0,
+            not any(r.code == "DESTINATION_COARSE_HINT" for r in item.match_reasons),
+            -(
+                item.document.source_updated_at.timestamp()
+                if item.document.source_updated_at
+                else 0
+            ),
+            str(item.document.listing_id),
+        )
     price = (
         item.document.monthly_rent_sgd
         if request.priority == "price" and item.eligibility.value == "eligible"

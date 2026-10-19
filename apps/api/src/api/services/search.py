@@ -479,24 +479,17 @@ def _decode_cursor(
 
 def _projection_metadata(session: Session) -> SearchProjectionMetadata:
     measured_at = datetime.now(UTC)
-    count, latest, lag_seconds = session.execute(
-        select(
-            func.count(ListingSearchDocument.listing_id),
-            func.max(ListingSearchDocument.projected_at),
-            func.max(
-                func.extract(
-                    "epoch",
-                    ListingSearchDocument.source_updated_at
-                    - ListingSearchDocument.projected_at,
-                )
-            ),
-        )
+    count, lag_seconds, digest = session.execute(
+        text("""
+        SELECT count(*), max(extract(epoch FROM source_updated_at - projected_at)),
+               md5(coalesce(string_agg(md5(to_jsonb(d)::text), '' ORDER BY listing_id), 'empty'))
+        FROM listing_search_documents AS d
+    """)
     ).one()
-    latest_text = latest.astimezone(UTC).isoformat() if latest else "empty"
     return SearchProjectionMetadata(
         projection_version=PROJECTION_VERSION,
         document_count=int(count or 0),
-        catalog_revision=f"{int(count or 0)}:{latest_text}",
+        catalog_revision=f"catalog-v2:{int(count or 0)}:{digest}",
         max_projection_lag_ms=max(0, int(Decimal(str(lag_seconds or 0)) * 1000)),
         measured_at=measured_at,
     )
@@ -757,6 +750,12 @@ def search_listings(
             address=item.document.address,
             property_type=item.document.property_type,
             media=tuple(media.get(item.document.listing_id, ())),
+            rental_mode="shared"
+            if item.document.listing_type == "room"
+            else "whole_unit",
+            fact_observed_at=facts[item.document.listing_id].observed_at
+            if request.advisor_policy
+            else item.document.source_updated_at,
             monthly_rent_sgd=(
                 _party_monthly_price(
                     item.document,

@@ -53,13 +53,13 @@ test('soft unknowns cannot override backend eligible status or invent a score', 
   assert.equal(projected.listings[0].recommendationScore, 63);
 });
 
-test('old snapshot restore is historical without fetching or modifying payload; v4 is current', () => {
+test('legacy snapshots stay historical without fetching or modifying payload', () => {
   const api = load(() => assert.fail('restoring must not trigger matching'));
   for (const version of ['m05-score-v1', 'm05-score-v2', 'm05-score-v3', 'm05-score-v4']) {
     const recommendation = { binding: { score_version: version, task_id: 'task', preference_revision: 1 }, search_result: { listings: [listing()] }, confirmed_matches: [], needs_confirmation: [] };
     const before = JSON.stringify(recommendation);
     const session = api.searchSessionFromRecommendation(recommendation, [], 'general');
-    assert.equal(api.isHistoricalSearchSession(session), version !== 'm05-score-v4');
+    assert.equal(api.isHistoricalSearchSession(session), true);
     assert.equal(JSON.stringify(recommendation), before);
   }
   const legacy = api.searchSessionFromBackend({ listings: [{ ...listing(), score_version: 'm05-score-v1' }] }, [], 'general');

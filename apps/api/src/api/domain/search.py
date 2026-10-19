@@ -4,10 +4,13 @@ from enum import StrEnum
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
+from api.domain.advisor_ranking import RankingComponent
+from api.domain.candidate_evaluation import CandidateEvaluation
 from api.domain.furnishing import normalize_furnishing
 from api.domain.normalization import FieldStatus
+from api.domain.preferences import PreferenceField, PreferenceImportance
 from api.domain.rental_candidate_evidence import CandidateEvidence
 from api.domain.screening import CriterionDecision, ScreeningCriterion
 
@@ -28,6 +31,9 @@ class GeoCircle(SearchModel):
 
 class ListingSearchRequest(SearchModel):
     advisor_policy: bool = False
+    preference_importance: dict[PreferenceField, PreferenceImportance] = Field(
+        default_factory=dict, max_length=40
+    )
     priority: Literal["price", "comfort", "commute", "flexible"] | None = None
     criteria: tuple[ScreeningCriterion, ...] = ()
     locations: tuple[str, ...] = ()
@@ -157,6 +163,11 @@ class SearchListing(SearchModel):
     diversity_group: str
     advisor_evidence: CandidateEvidence | None = None
     advisor_group: Literal["primary", "alternative", "pending"] | None = None
+    advisor_evaluation: CandidateEvaluation | None = None
+    ranking_policy_version: str | None = None
+    ranking_components: tuple[RankingComponent, ...] = ()
+    fact_observed_at: AwareDatetime | None = None
+    rental_mode: Literal["whole_unit", "shared"] | None = None
 
 
 class ListingSearchResult(SearchModel):

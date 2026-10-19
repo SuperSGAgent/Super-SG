@@ -197,7 +197,7 @@ def test_nus_two_turn_api_atomic_recovery_replay_and_ownership(
         assert result["preference_revision"] == index + 1
         if result["advisor"]["questions"]:
             persisted = result["preference_state"]["consultation"]
-            assert persisted["policy_version"] == "advisor-policy-v5"
+            assert persisted["policy_version"] == "advisor-policy-v6"
             assert persisted["question_history"][-1] == {
                 "field": result["advisor"]["questions"][0]["field"],
                 "context_signature": result["advisor"]["question_context_signature"],

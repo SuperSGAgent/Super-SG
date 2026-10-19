@@ -10,6 +10,7 @@ from decimal import Decimal
 
 from pydantic import Field
 
+from api.domain.advisor_ranking import conflicting_primary_goals
 from api.domain.normalization import FieldStatus
 from api.domain.preferences import PreferenceField as F
 from api.domain.rental_advisor import (
@@ -19,7 +20,7 @@ from api.domain.rental_advisor import (
     english,
 )
 
-PLANNER_VERSION = "candidate-question-v1"
+PLANNER_VERSION = "candidate-question-v2"
 
 
 class CandidateFacets(AdvisorModel):
@@ -134,7 +135,8 @@ def question_plan(state, message, result, *, recent_messages=()) -> QuestionPlan
     # Exclude revision/time/evidence IDs: a no-op turn must not reset loop control.
     semantic = {
         "values": sorted(
-            (v.field.value, v.value, v.strength.value) for v in state.values
+            (v.field.value, v.value, v.strength.value, v.importance.value)
+            for v in state.values
         ),
         "acks": sorted(
             (a.field.value, a.status) for a in state.consultation.acknowledgements
@@ -182,6 +184,30 @@ def question_plan(state, message, result, *, recent_messages=()) -> QuestionPlan
                         else "当前候选在这项条件上有明确差异，会影响选择。",
                     )
                 )
+    conflict = (
+        conflicting_primary_goals(state, result) if not options.blockers else None
+    )
+    if conflict is not None:
+        labels = {
+            F.BUDGET_MAX_MONTHLY_SGD: "预算",
+            F.COOKING_REQUIRED: "做饭",
+            F.PRIVATE_BATHROOM_REQUIRED: "独立卫生间",
+            F.LANDLORD_RESIDENT_ACCEPTED: "屋主同住条件",
+            F.LOCATION_AREA: "区域",
+            F.UTILITIES_INCLUDED_REQUIRED: "包含水电",
+        }
+        names = "与".join(labels.get(f, "主要居住条件") for f in conflict)
+        choices = [
+            AdvisorQuestion(
+                field=F.PRIORITY,
+                question="Your two explicitly top-priority goals favour different candidates. Which should we preserve first?"
+                if english(message)
+                else f"{names}都是你明确标为最重要的偏好，但当前候选不能同时满足。你希望先保留哪一项？",
+                reason="Verified candidates offer opposing trade-offs; no hard condition is being relaxed."
+                if english(message)
+                else "已核实候选有相反取舍；这不会放宽你的任何硬条件。",
+            )
+        ]
     asked = {
         (item.field, item.context_signature)
         for item in state.consultation.question_history
@@ -226,6 +252,13 @@ def question_plan(state, message, result, *, recent_messages=()) -> QuestionPlan
             reason_codes=("QUESTION_CONTEXT_ALREADY_ASKED",) if choices else (),
         )
     _, _, selected, affected = max(ranked, key=lambda item: item[:2])
+    if selected.field == F.PRIORITY and conflict is not None:
+        affected = sum(
+            1
+            for row in result.listings[:50]
+            if row.advisor_evaluation is not None
+            and row.advisor_evaluation.group in {"verified", "soft_tradeoff"}
+        )
     return QuestionPlan(
         questions=(selected,),
         signature=signature,

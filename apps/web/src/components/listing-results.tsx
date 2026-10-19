@@ -150,11 +150,11 @@ function ListingCard({
           </Button>
         </div>
 
-        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        {!listing.advisorGroup && <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
           <span>Commute: {commuteRoute?.total_minutes != null ? `${commuteRoute.total_minutes} min verified` : listing.commuteMinutes == null ? "Not verified" : `${listing.commuteMinutes} min`}</span>
           <span>Lease: {listing.leaseMonths > 0 ? `${listing.leaseMonths} mo` : "Not verified"}</span>
           <span>Pets: {listing.petPolicy === null ? "Unknown" : listing.petPolicy === "any" ? "Any" : listing.petPolicy === "cats" ? "Cats" : listing.petPolicy === "dogs" ? "Dogs" : "None"}</span>
-        </div>
+        </div>}
         {listing.recommendationReasons?.length ? <ul className="space-y-1 text-xs text-muted-foreground">{listing.recommendationReasons.map((reason) => <li key={reason}>• {reason}</li>)}</ul> : null}
 
         {duplicateGroup && duplicateGroup.listingIds.length > 1 && (
@@ -383,13 +383,13 @@ export function ListingResults() {
       <PageHeader
         eyebrow="Listing intelligence"
         title={isApiBacked ? "Search results" : "Mock search results"}
-        description={isApiBacked ? "Results returned by the authenticated listing search and evaluated from normalized observations." : "Deterministic evaluation of mock rental listings against your requirements. Direct access is a development fallback."}
+        description={isApiBacked ? "Compare current inventory against your confirmed needs, with verified facts, trade-offs and unknowns kept separate." : "Deterministic evaluation of mock rental listings against your requirements. Direct access is a development fallback."}
       />
 
       {shortlistError && <div role="alert" className="mb-4 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{shortlistError}</div>}
 
       {historical && <Card className="mb-6 border-amber-200" role="status"><CardContent className="space-y-3 p-4"><p>历史推荐 · 请重新匹配。以下结果保留了旧版本依据，不能视为当前确认匹配。</p><Button variant="outline" onClick={() => router.push("/rentals")}>回到租房顾问重新匹配</Button></CardContent></Card>}
-      {!historical && searchSession?.recommendation && <Card className="mb-6" aria-labelledby="recommendation-snapshot-title"><CardHeader><CardTitle id="recommendation-snapshot-title">房源比较与建议</CardTitle><CardDescription>{searchSession.recommendation.summary_text}</CardDescription></CardHeader><CardContent className="space-y-3">{searchSession.recommendation.advisor ? <p className="text-sm">主要推荐 {searchSession.recommendation.confirmed_matches.length} · 备选 {searchSession.recommendation.alternatives?.length ?? 0} · 初步浏览 {searchSession.recommendation.preview?.length ?? 0}</p> : <div className="grid gap-3 sm:grid-cols-2"><div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3"><p className="font-medium text-emerald-800">Confirmed matches</p><p className="text-sm text-emerald-700">{searchSession.recommendation.confirmed_matches.length} candidates satisfy the currently verified hard conditions.</p></div><div className="rounded-lg border border-amber-200 bg-amber-50 p-3"><p className="font-medium text-amber-800">Needs confirmation</p><p className="text-sm text-amber-700">{searchSession.recommendation.needs_confirmation.length} candidates lack evidence for at least one hard condition.</p></div></div>}{searchSession.recommendation.high_impact_disclosures.map((item) => <p key={item} className="flex items-start gap-2 text-sm text-muted-foreground"><AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />{item}</p>)}</CardContent></Card>}
+      {!historical && searchSession?.recommendation && <Card className="mb-6" aria-labelledby="recommendation-snapshot-title"><CardHeader><CardTitle id="recommendation-snapshot-title">房源比较与建议</CardTitle><CardDescription>{searchSession.recommendation.summary_text}</CardDescription></CardHeader><CardContent className="space-y-3">{searchSession.recommendation.advisor ? <p className="text-sm">主要推荐 {searchSession.recommendation.confirmed_matches.length} · 备选 {searchSession.recommendation.alternatives?.length ?? 0} · 待核实 {searchSession.recommendation.needs_confirmation.length} · 初步浏览 {searchSession.recommendation.preview?.length ?? 0}</p> : <div className="grid gap-3 sm:grid-cols-2"><div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3"><p className="font-medium text-emerald-800">Confirmed matches</p><p className="text-sm text-emerald-700">{searchSession.recommendation.confirmed_matches.length} candidates satisfy the currently verified hard conditions.</p></div><div className="rounded-lg border border-amber-200 bg-amber-50 p-3"><p className="font-medium text-amber-800">Needs confirmation</p><p className="text-sm text-amber-700">{searchSession.recommendation.needs_confirmation.length} candidates lack evidence for at least one hard condition.</p></div></div>}{searchSession.recommendation.high_impact_disclosures.map((item) => <p key={item} className="flex items-start gap-2 text-sm text-muted-foreground"><AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />{item}</p>)}</CardContent></Card>}
 
       {!isApiBacked && <div className="mb-6 flex flex-wrap items-center gap-3">
         <label htmlFor="demo-state-select" className="text-sm font-medium">Demo state</label>
@@ -428,7 +428,7 @@ export function ListingResults() {
 
       {(isApiBacked || demoState === "populated" || demoState === "no-viable") && (
         <>
-          {searchSession?.taskId && <CommuteEvidencePanel
+          {!historical && !searchSession?.recommendation?.advisor && searchSession?.taskId && <CommuteEvidencePanel
             session={searchSession}
             listingIds={deduplicatedListings.map((listing) => listing.id)}
             onRoutes={receiveCommuteRoutes}

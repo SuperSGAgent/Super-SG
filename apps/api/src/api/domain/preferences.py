@@ -572,6 +572,58 @@ def apply_preference_patch(
     changed = False
     acknowledgements = {a.field: a for a in prior.consultation.acknowledgements}
     for index, operation in enumerate(patch.operations):
+        previous_value = values.get(operation.field)
+        priority_only = bool(
+            operation.op == "set"
+            and operation.importance is not None
+            and previous_value is not None
+            and operation.value == previous_value.value
+            and not re.search(
+                r"最好|希望|倾向|尽量|有更好|可有可无|nice.to.have|optional|必须|最多|不能超过|preferably|ideally|must|only|at most",
+                operation.evidence_text,
+                re.IGNORECASE,
+            )
+        )
+        if priority_only and operation.field in ROOM_BOOLEAN_FIELDS:
+            literal = room_requirement_literal(operation.field, operation.evidence_text)
+            if literal is not None and literal is not previous_value.value:
+                priority_only = False
+        if priority_only:
+            operation = operation.model_copy(
+                update={"strength": previous_value.strength}
+            )
+        if (
+            operation.op == "set"
+            and previous_value is not None
+            and operation.field
+            in {
+                PreferenceField.BUDGET_MAX_MONTHLY_SGD,
+                PreferenceField.TWO_OCCUPANT_BUDGET,
+            }
+        ):
+            clause = requirement_clause(user_message, operation.evidence_text)
+            explicit, conflict = explicit_strength(clause, approximate=True)
+            if conflict:
+                raise PreferencePatchError(
+                    "budget strength is conflicting",
+                    path=f"patch.operations.{index}.strength",
+                    reason="explicit_strength_mismatch",
+                    field=operation.field,
+                )
+            cap = bool(
+                re.search(
+                    r"最多|上限|不超过|不能超过|至多|maximum|at most|no more than",
+                    clause,
+                    re.IGNORECASE,
+                )
+            )
+            operation = operation.model_copy(
+                update={
+                    "strength": PreferenceStrength.HARD
+                    if cap
+                    else explicit or previous_value.strength
+                }
+            )
         if (
             operation.source_message_id != client_message_id
             or not _evidence_is_grounded(operation.evidence_text, user_message)
@@ -590,6 +642,7 @@ def apply_preference_patch(
             )
         if (
             operation.op == "set"
+            and not priority_only
             and operation.field == PreferenceField.RENTAL_PRIVACY
             and operation.value == "private_room"
             and re.fullmatch(
@@ -604,7 +657,11 @@ def apply_preference_patch(
                 reason="ambiguous_privacy",
                 field=operation.field,
             )
-        if operation.op == "set" and operation.field in ROOM_BOOLEAN_FIELDS:
+        if (
+            operation.op == "set"
+            and not priority_only
+            and operation.field in ROOM_BOOLEAN_FIELDS
+        ):
             clause = requirement_clause(user_message, operation.evidence_text)
             literal = room_requirement_literal(operation.field, clause)
             if literal is None or literal is not operation.value:
@@ -627,6 +684,7 @@ def apply_preference_patch(
         if (
             operation.op == "set"
             and not inactive_room_permission
+            and not priority_only
             and operation.field
             in {
                 PreferenceField.LOCATION_AREA,
@@ -687,8 +745,9 @@ def apply_preference_patch(
                         path=f"patch.operations.{index}.value",
                         reason="furnishing_evidence_mismatch",
                     )
-        acknowledgements.pop(operation.field, None)
-        pending.pop(operation.field, None)
+        if not priority_only:
+            acknowledgements.pop(operation.field, None)
+            pending.pop(operation.field, None)
         if operation.op == "remove":
             if (
                 operation.field == PreferenceField.FURNISHING
@@ -743,7 +802,7 @@ def apply_preference_patch(
             importance_markers = {
                 PreferenceImportance.PRIMARY: r"最重要|首要|第一优先|top priority|most important",
                 PreferenceImportance.IMPORTANT: r"重要|其次|优先|important|priority",
-                PreferenceImportance.NICE_TO_HAVE: r"有更好|可有可无|顺便|nice.to.have|optional",
+                PreferenceImportance.NICE_TO_HAVE: r"有更好|可有可无|不重要|顺便|nice.to.have|optional|not important",
             }
             subjects = {
                 PreferenceField.BUDGET_MAX_MONTHLY_SGD: r"预算|租金|价格|budget|price|rent",
@@ -766,7 +825,10 @@ def apply_preference_patch(
                     clause,
                     re.IGNORECASE,
                 )
-                and not re.search(r"不重要|not important", clause, re.IGNORECASE)
+                and (
+                    importance == PreferenceImportance.NICE_TO_HAVE
+                    or not re.search(r"不重要|not important", clause, re.IGNORECASE)
+                )
                 for clause in re.split(r"[，,。；;!?！？\n]", operation.evidence_text)
             )
             if not grounded_importance:
@@ -801,6 +863,22 @@ def apply_preference_patch(
             task_revision=prior.revision + 1,
             evidence_span=evidence_span(operation.evidence_text, user_message),
         )
+        if (
+            previous is not None
+            and operation.importance is not None
+            and previous.value == item.value
+            and previous.strength == item.strength
+        ):
+            # Priority-only updates do not turn a new priority phrase into the
+            # provenance of an older confirmed numeric/location value.
+            item = item.model_copy(
+                update={
+                    "source_message_id": previous.source_message_id,
+                    "evidence_text": previous.evidence_text,
+                    "evidence_span": previous.evidence_span,
+                    "task_revision": previous.task_revision,
+                }
+            )
         if values.get(operation.field) != item:
             values[operation.field] = item
             changed = True
@@ -900,6 +978,12 @@ def apply_preference_patch(
             )
         acknowledgements[ack.field] = ack
         pending.pop(ack.field, None)
+        changed = True
+    explicit_order = {
+        op.importance for op in patch.operations if op.importance is not None
+    }
+    if len(explicit_order) > 1 and PreferenceField.PRIORITY in pending:
+        pending.pop(PreferenceField.PRIORITY)
         changed = True
     old_mode = next(
         (v.value for v in prior.values if v.field == PreferenceField.RENTAL_MODE), None
