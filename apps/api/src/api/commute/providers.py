@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import re
 from datetime import UTC, datetime
 from typing import Any, Protocol
@@ -16,6 +17,17 @@ from api.commute.domain import (
 )
 
 ONEMAP_ROUTE_URL = "https://www.onemap.gov.sg/api/public/routingsvc/route"
+
+
+def _measured_number(value: Any) -> float:
+    if (
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+        or value < 0
+    ):
+        raise ValueError("missing_or_invalid_route_measurement")
+    return value
 
 
 class RouteProviderError(RuntimeError):
@@ -180,7 +192,10 @@ class OneMapRouteProvider:
         for item in raw[:3]:
             if not isinstance(item, dict):
                 continue
-            transfers = max(0, int(item.get("transfers") or 0))
+            transfers = _measured_number(item.get("transfers"))
+            if transfers != int(transfers):
+                raise ValueError("invalid_transfer_count")
+            transfers = int(transfers)
             if transfers > max_transfers:
                 continue
             legs = tuple(
@@ -188,20 +203,17 @@ class OneMapRouteProvider:
                 for index, leg in enumerate(item.get("legs") or [], 1)
                 if isinstance(leg, dict)
             )
-            duration = int(
-                item.get("duration") or sum(leg.duration_seconds for leg in legs)
-            )
+            duration = int(_measured_number(item.get("duration")))
             if duration <= 0:
                 continue
             results.append(
                 Itinerary(
                     total_seconds=duration,
                     total_distance_meters=int(sum(leg.distance_meters for leg in legs)),
-                    walking_seconds=int(
-                        item.get("walkTime")
-                        or sum(
-                            leg.duration_seconds for leg in legs if leg.mode == "walk"
-                        )
+                    walking_seconds=int(_measured_number(item["walkTime"]))
+                    if "walkTime" in item
+                    else sum(
+                        leg.duration_seconds for leg in legs if leg.mode == "walk"
                     ),
                     transfers=transfers,
                     legs=legs,
@@ -211,6 +223,22 @@ class OneMapRouteProvider:
 
     @staticmethod
     def _leg(sequence: int, item: dict[str, Any]) -> RouteLeg:
+        mode = item.get("mode")
+        if not isinstance(mode, str) or mode.upper() not in {
+            "WALK",
+            "BUS",
+            "RAIL",
+            "SUBWAY",
+            "TRAM",
+            "FERRY",
+            "CABLE_CAR",
+            "GONDOLA",
+            "FUNICULAR",
+            "TROLLEYBUS",
+            "MONORAIL",
+        }:
+            raise ValueError("missing_or_unknown_leg_mode")
+
         def timestamp(value: Any) -> datetime | None:
             if not isinstance(value, (int, float)):
                 return None
@@ -219,14 +247,14 @@ class OneMapRouteProvider:
 
         return RouteLeg(
             sequence=sequence,
-            mode=str(item.get("mode") or "unknown").casefold(),
+            mode=mode.casefold(),
             from_name=str((item.get("from") or {}).get("name") or "") or None,
             to_name=str((item.get("to") or {}).get("name") or "") or None,
             route_name=str(item.get("routeShortName") or item.get("route") or "")
             or None,
             agency_name=str(item.get("agencyName") or "") or None,
-            duration_seconds=max(0, int(item.get("duration") or 0)),
-            distance_meters=max(0, int(item.get("distance") or 0)),
+            duration_seconds=int(_measured_number(item.get("duration"))),
+            distance_meters=int(_measured_number(item.get("distance"))),
             start_time=timestamp(item.get("startTime")),
             end_time=timestamp(item.get("endTime")),
         )
@@ -237,7 +265,7 @@ class OneMapRouteProvider:
         if not isinstance(summary, dict) or int(summary.get("total_time") or 0) <= 0:
             return []
         duration = int(summary["total_time"])
-        distance = int(summary.get("total_distance") or 0)
+        distance = int(_measured_number(summary.get("total_distance")))
         return [
             Itinerary(
                 total_seconds=duration,

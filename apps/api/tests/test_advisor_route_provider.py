@@ -63,3 +63,27 @@ def test_absent_provider_credential_sends_no_network_request():
     ):
         OneMapRouteProvider("").calculate(_query())
     network.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "missing", ["transfers", "duration", "leg_mode", "leg_distance", "leg_duration"]
+)
+def test_missing_measurement_never_becomes_zero_transfer_or_walking_evidence(missing):
+    itinerary = {
+        "duration": 600,
+        "transfers": 1,
+        "legs": [{"mode": "BUS", "duration": 600, "distance": 2000}],
+    }
+    if missing.startswith("leg_"):
+        itinerary["legs"][0].pop(missing.removeprefix("leg_"))
+    else:
+        itinerary.pop(missing)
+    with (
+        patch(
+            "api.commute.providers.httpx.get",
+            return_value=_response({"plan": {"itineraries": [itinerary]}}),
+        ),
+        pytest.raises(RouteProviderError) as caught,
+    ):
+        OneMapRouteProvider("test-only").calculate(_query())
+    assert not isinstance(caught.value, RouteProviderNoRouteError)
