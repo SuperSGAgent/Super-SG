@@ -725,3 +725,26 @@ def test_generic_worker_identity_cannot_claim_private_route_queue(case):
         pytest.raises(CommuteConflictError),
     ):
         AdvisorRouteService(session).claim(worker_id="generic-workflow-worker")
+
+
+def test_destination_changed_in_flight_cannot_publish_old_query(case):
+    batch = start(case)
+
+    def change_destination():
+        with Session(case.engine) as session, session.begin():
+            destination = session.get(CommuteDestination, case.destination_id)
+            destination.is_current = False
+
+    provider = FixtureProvider(callback=change_destination)
+    run(case, provider, 1)
+    with Session(case.engine) as session:
+        row = session.get(AdvisorRouteBatch, batch)
+        assert row.status == "stale" and row.snapshot_id is None
+        assert (
+            session.scalar(
+                select(func.count())
+                .select_from(CommuteRouteCache)
+                .where(CommuteRouteCache.task_id == case.task_id)
+            )
+            == 0
+        )

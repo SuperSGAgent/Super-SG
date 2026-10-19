@@ -1,7 +1,7 @@
 {
   "schema_version": "advisor-golden-v1",
   "baseline_sha": "696a135",
-  "note": "Phase-A and M4 contract coverage evidenced by executable tests; separately labelled actual-provider subset. M5–M6 remain pending. Existing replay differs only by replayed=true metadata, not semantic payload or tool effects.",
+  "note": "Phase A, M4 and M5 backend contracts have executable evidence; actual public POI/destination proof is separately labelled. M5 live routing remains blocked on missing credential; M6 remains pending. Replay differs only by replayed=true metadata, not semantic payload or tool effects.",
   "cases": [
     {
       "id": "complete_brief",
@@ -313,7 +313,13 @@
         "ask_mode_and_material_time",
         "no_silent_0830_default"
       ],
-      "execution_status": "pending"
+      "execution_status": "passed_backend_contract",
+      "execution_evidence": [
+        "apps/web/src/lib/commute-time.test.mjs",
+        "specs/049-private-route-advisor/review.md"
+      ],
+      "verification_scope": "Disposable PostgreSQL and explicit provider fixtures; actual Chrome proves no default time/mode, exact public destination selection and honest missing-route-credential degradation. No actual routing or positive route-completion UI claimed.",
+      "live_provider_status": "blocked_missing_route_credential"
     },
     {
       "id": "route_isolation",
@@ -325,7 +331,14 @@
         "distinct_cache_keys",
         "no_cross_scope_route"
       ],
-      "execution_status": "pending"
+      "execution_status": "passed_backend_contract",
+      "execution_evidence": [
+        "apps/api/tests/test_advisor_routes_postgres.py::test_owner_isolation_and_missing_provider_degradation",
+        "apps/api/tests/test_advisor_routes_postgres.py::test_slow_previous_time_cannot_replace_newer_query",
+        "apps/api/tests/test_commute_routes.py::test_cache_key_separates_walk_limit_and_time"
+      ],
+      "verification_scope": "Disposable PostgreSQL and explicit provider fixtures; actual Chrome proves no default time/mode, exact public destination selection and honest missing-route-credential degradation. No actual routing or positive route-completion UI claimed.",
+      "live_provider_status": "blocked_missing_route_credential"
     },
     {
       "id": "stale_route",
@@ -337,7 +350,14 @@
         "old_revision_dropped",
         "current_snapshot_unchanged"
       ],
-      "execution_status": "pending"
+      "execution_status": "passed_backend_contract",
+      "execution_evidence": [
+        "apps/api/tests/test_advisor_routes_postgres.py::test_destination_changed_in_flight_cannot_publish_old_query",
+        "apps/api/tests/test_advisor_routes_postgres.py::test_preference_change_in_flight_rejects_cache_and_snapshot",
+        "apps/api/tests/test_advisor_routes_postgres.py::test_geo_change_in_flight_cannot_write_current_route"
+      ],
+      "verification_scope": "Disposable PostgreSQL and explicit provider fixtures; actual Chrome proves no default time/mode, exact public destination selection and honest missing-route-credential degradation. No actual routing or positive route-completion UI claimed.",
+      "live_provider_status": "blocked_missing_route_credential"
     },
     {
       "id": "provider_failure",
@@ -349,7 +369,14 @@
         "unavailable_not_no_route",
         "no_fabricated_duration"
       ],
-      "execution_status": "pending"
+      "execution_status": "passed_backend_contract",
+      "execution_evidence": [
+        "apps/api/tests/test_advisor_route_provider.py",
+        "apps/api/tests/test_advisor_routes_postgres.py::test_429_retry_dead_letter_never_caches_no_route",
+        "apps/api/tests/test_advisor_routes_postgres.py::test_owner_isolation_and_missing_provider_degradation"
+      ],
+      "verification_scope": "Disposable PostgreSQL and explicit provider fixtures; actual Chrome proves no default time/mode, exact public destination selection and honest missing-route-credential degradation. No actual routing or positive route-completion UI claimed.",
+      "live_provider_status": "blocked_missing_route_credential"
     },
     {
       "id": "top_n_route",
@@ -362,7 +389,12 @@
         "fence_before_rerank",
         "not_limited_to_displayed_three"
       ],
-      "execution_status": "pending"
+      "execution_status": "passed_backend_contract",
+      "execution_evidence": [
+        "apps/api/tests/test_advisor_routes_postgres.py::test_internal_top10_before_display3_and_safe_completed_snapshot"
+      ],
+      "verification_scope": "Disposable PostgreSQL and explicit provider fixtures; actual Chrome proves no default time/mode, exact public destination selection and honest missing-route-credential degradation. No actual routing or positive route-completion UI claimed.",
+      "live_provider_status": "blocked_missing_route_credential"
     },
     {
       "id": "integrated_real_inventory",
