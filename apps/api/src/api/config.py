@@ -53,6 +53,7 @@ class Settings(BaseSettings):
     SPEECH_MODEL: str = "qwen3-asr-flash"
     SPEECH_TIMEOUT_SECONDS: int = 30
     SPEECH_MAX_BYTES: int = 10 * 1024 * 1024
+    ONEMAP_SEARCH_TOKEN: str = ""
     ONEMAP_ROUTE_TOKEN: str = ""
     ONEMAP_ROUTE_TIMEOUT_SECONDS: float = 8.0
     ROUTE_CACHE_TTL_SECONDS: int = 900

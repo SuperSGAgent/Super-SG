@@ -1,7 +1,7 @@
 {
   "schema_version": "advisor-golden-v1",
   "baseline_sha": "696a135",
-  "note": "Phase-A contract coverage evidenced by executable tests and a separately labelled actual-provider subset; M4–M6 remain pending. Existing replay differs only by replayed=true transport metadata, not semantic payload or tool effects.",
+  "note": "Phase-A and M4 contract coverage evidenced by executable tests; separately labelled actual-provider subset. M5–M6 remain pending. Existing replay differs only by replayed=true metadata, not semantic payload or tool effects.",
   "cases": [
     {
       "id": "complete_brief",
@@ -276,7 +276,14 @@
         "coarse_only",
         "no_property_coordinate"
       ],
-      "execution_status": "pending"
+      "execution_status": "passed_backend_contract",
+      "execution_evidence": [
+        "apps/api/tests/test_geo_poi_evidence.py::test_hints_and_wrong_postal_never_publish_precise_coordinates",
+        "apps/api/tests/test_geo_poi_evidence.py::test_incomplete_or_inconsistent_uniqueness_is_not_proof",
+        "apps/api/tests/test_geo_poi_postgres.py::test_revision_append_and_ambiguous_revokes_current_coords"
+      ],
+      "verification_scope": "Real PostgreSQL and complete-provider contract matrix; separate actual OneMap postal UI proof in SPEC048 review.",
+      "live_provider_status": "exact_postal_model_free_provider_validated"
     },
     {
       "id": "poi_partial",
@@ -288,7 +295,13 @@
         "not_zero_coverage",
         "last_valid_summary_stale"
       ],
-      "execution_status": "pending"
+      "execution_status": "passed_backend_contract",
+      "execution_evidence": [
+        "apps/api/tests/test_geo_poi_postgres.py::test_partial_failed_do_not_replace_complete_or_clear_stale",
+        "apps/api/tests/test_geo_poi_postgres.py::test_features_append_only_and_new_complete_controls_zero"
+      ],
+      "verification_scope": "Actual PostgreSQL failure/partial isolation; official complete129-feature import separately observed in Chrome, not a claim of live injected provider failure.",
+      "live_provider_status": "complete_official_snapshot_validated"
     },
     {
       "id": "route_time_consent",

@@ -23,6 +23,7 @@ def test_distinct_domain_and_runtime_configuration_tables_exist() -> None:
         "listing_search_documents",
         "geo_provider_snapshots",
         "place_provider_records",
+        "place_snapshot_features",
         "property_geo_facts",
         "listing_amenity_summaries",
         "commute_destinations",

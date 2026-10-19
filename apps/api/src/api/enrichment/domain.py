@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from enum import StrEnum
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -26,6 +27,9 @@ class AddressCandidate(EnrichmentModel):
     postal_code: str | None = Field(default=None, pattern=r"^\d{6}$")
     latitude: float = Field(ge=1.1, le=1.5)
     longitude: float = Field(ge=103.5, le=104.1)
+    block: str | None = None
+    road: str | None = None
+    building: str | None = None
 
 
 class AddressResolution(EnrichmentModel):
@@ -34,7 +38,7 @@ class AddressResolution(EnrichmentModel):
     postal_code: str | None = Field(default=None, pattern=r"^\d{6}$")
     latitude: float | None = Field(default=None, ge=1.1, le=1.5)
     longitude: float | None = Field(default=None, ge=103.5, le=104.1)
-    precision: str
+    precision: Literal["postal", "building", "manual", "street", "area", "unresolved"]
     confidence: float | None = Field(default=None, ge=0, le=1)
     ambiguous: bool
     candidates: list[AddressCandidate] = Field(default_factory=list, max_length=5)
@@ -47,6 +51,12 @@ class AddressResolution(EnrichmentModel):
             raise ValueError("latitude and longitude must be supplied together")
         if self.ambiguous and self.latitude is not None:
             raise ValueError("ambiguous resolutions cannot publish coordinates")
+        if self.latitude is not None and self.precision not in {
+            "postal",
+            "building",
+            "manual",
+        }:
+            raise ValueError("coarse resolutions cannot publish property coordinates")
         return self
 
 
@@ -65,6 +75,7 @@ class PlaceRecordInput(EnrichmentModel):
     latitude: float = Field(ge=1.1, le=1.5)
     longitude: float = Field(ge=103.5, le=104.1)
     source_updated_at: datetime | None = None
+    usable: bool = True
     raw_attributes: dict[str, str | int | float | bool | None] = Field(
         default_factory=dict
     )
@@ -89,6 +100,8 @@ class PlaceSnapshotInput(EnrichmentModel):
     expires_at: datetime
     records: list[PlaceRecordInput] = Field(default_factory=list, max_length=100_000)
     error_code: str | None = Field(default=None, max_length=200)
+    source_checksum: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    source_release_at: datetime | None = None
 
     @model_validator(mode="after")
     def failed_snapshot_has_no_records(self) -> PlaceSnapshotInput:
@@ -96,6 +109,15 @@ class PlaceSnapshotInput(EnrichmentModel):
             raise ValueError("failed snapshots cannot contain records")
         if self.status == "failed" and not self.error_code:
             raise ValueError("failed snapshots require error_code")
+        if any(
+            value is not None and value.tzinfo is None
+            for value in (
+                self.expires_at,
+                self.source_updated_at,
+                self.source_release_at,
+            )
+        ):
+            raise ValueError("snapshot timestamps require timezone")
         return self
 
 
