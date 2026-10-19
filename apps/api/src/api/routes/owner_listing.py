@@ -29,7 +29,13 @@ from api.security.auth import (
 )
 from api.services.media import store_upload, validate_upload
 from api.services.media_analysis import analyze_media
-from api.services.owner_listings import assess_owner_draft, publish_owner_listing
+from api.services.owner_listings import (
+    assess_owner_draft,
+    honest_owner_reply,
+    owner_media_policy_question,
+    publish_owner_listing,
+    reconcile_owner_chat_facts,
+)
 
 router = APIRouter(prefix="/api/v1", tags=["owner-listing"])
 
@@ -42,6 +48,7 @@ class ChatMessage(BaseModel):
 class OwnerChatRequest(BaseModel):
     messages: list[ChatMessage] = Field(min_length=1, max_length=40)
     task_id: uuid.UUID | None = None
+    current_draft: OwnerDraft | None = None
 
 
 class OwnerChatResponse(BaseModel):
@@ -131,7 +138,19 @@ def owner_chat(
             messages=[
                 {
                     "role": "system",
-                    "content": "发布必需地址、正数 SGD 月租和整租/合租模式。其他未知字段用 null，不推测卧室数或房产类型。图片由服务端校验。",
+                    "content": (
+                        "发布必需地址、正数 SGD 月租和整租/合租模式。"
+                        "请自然询问最多入住人数、房东是否同住、是否明确接受两人入住、两人月租、"
+                        "租金是否含水电网、能否做饭、是否独享浴室；"
+                        "在 listing JSON 中使用 max_occupants、landlord_resident、"
+                        "two_occupants_allowed、two_occupant_rent_sgd、"
+                        "utilities_included、cooking_allowed、private_bathroom 这些准确键名。"
+                        "已确认的字段记录为布尔值或正数 SGD 月租，未知用 null。"
+                        "最大入住人数不能推断两人入住政策或价格。"
+                        "不要从地址、图片、卧室数推断居住限制。"
+                        "发布媒体的页面规则仅要求至少一张图片、视频可选；"
+                        "不要自行声称示意图不合格或必须是真实室内照片。"
+                    ),
                 },
                 *[item.model_dump() for item in request.messages],
             ],
@@ -139,9 +158,20 @@ def owner_chat(
             schema_name="owner_chat_response",
             temperature=0.2,
         )
-        draft, issues = assess_owner_draft(generated.value.listing)
+        listing, unconfirmed = reconcile_owner_chat_facts(
+            generated.value.listing,
+            [item.content for item in request.messages if item.role == "user"],
+            confirmed_draft=request.current_draft,
+        )
+        draft, issues = assess_owner_draft(listing)
         return OwnerChatResponse(
-            reply=generated.value.reply,
+            reply=honest_owner_reply(
+                generated.value.reply,
+                unconfirmed,
+                media_question=owner_media_policy_question(
+                    [item.content for item in request.messages if item.role == "user"]
+                ),
+            ),
             listing=draft,
             ready=not issues,
             field_issues=issues,

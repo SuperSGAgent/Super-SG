@@ -137,6 +137,12 @@ class SearchListing(SearchModel):
     availability_date: date | None = None
     availability_text: str | None = None
     max_occupants: int | None = None
+    landlord_resident: bool | None = None
+    two_occupants_allowed: bool | None = None
+    two_occupant_rent_sgd: Decimal | None = None
+    utilities_included: bool | None = None
+    cooking_allowed: bool | None = None
+    private_bathroom: bool | None = None
     field_statuses: dict[str, FieldStatus]
     screening: SearchScreening
     eligibility: CandidateEligibility

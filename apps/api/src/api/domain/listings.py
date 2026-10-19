@@ -107,6 +107,12 @@ class ObservationCreate(ProvenanceEvidence):
     available_from: date | None = None
     availability_text: str | None = None
     max_occupants: int | None = Field(default=None, ge=1, le=99)
+    landlord_resident: bool | None = Field(default=None, strict=True)
+    two_occupants_allowed: bool | None = Field(default=None, strict=True)
+    two_occupant_rent_sgd: Decimal | None = Field(default=None, gt=0)
+    utilities_included: bool | None = Field(default=None, strict=True)
+    cooking_allowed: bool | None = Field(default=None, strict=True)
+    private_bathroom: bool | None = Field(default=None, strict=True)
     status: ListingStatus | None = None
     bedrooms: int | None = Field(default=None, ge=0)
     bathrooms: Decimal | None = Field(default=None, ge=0)

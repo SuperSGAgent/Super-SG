@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
+
 from sqlalchemy import select
 
 from api.domain.normalization import FieldStatus
 from api.domain.rental_candidate_evidence import inspect_candidate, months
 from api.domain.screening import (
     CriterionDecision,
+    CriterionKind,
+    CriterionType,
     HardOutcome,
     ReasonCode,
     ScreeningEvidence,
@@ -187,4 +191,215 @@ def advisor_rank_key(item, request, facts=None):
             else 0
         ),
         str(item.document.listing_id),
+    )
+
+
+def two_person_room_policy(screening, snapshot, listing_type, criteria):
+    """Screen room permission and price separately from capacity and base rent."""
+    if listing_type != "room":
+        return screening
+    requested = [
+        criterion
+        for criterion in criteria
+        if criterion.type == CriterionType.MIN_MAX_OCCUPANTS
+        and int(criterion.target) >= 2
+    ]
+    if not requested:
+        return screening
+    exact_two_person_request = all(int(item.target) == 2 for item in requested)
+    evidence = snapshot.evidence["two_occupants_allowed"]
+    allowed = (
+        evidence.normalized_value
+        if evidence.field_status == FieldStatus.PRESENT
+        else None
+    )
+
+    def status_for(kind, occupants):
+        if occupants != 2 or allowed is None:
+            return D.UNKNOWN
+        if kind == CriterionKind.HARD:
+            return D.HARD_PASS if allowed else D.HARD_FAIL
+        return D.SOFT_MATCH if allowed else D.SOFT_MISS
+
+    price_evidence = (
+        snapshot.evidence.get("two_occupant_rent_sgd")
+        if exact_two_person_request
+        else ScreeningEvidence(
+            field="monthly_rent_for_requested_occupants_sgd",
+            field_status=FieldStatus.MISSING,
+            normalization_provenance_reference=f"observation:{screening.observation_id}",
+        )
+    )
+    decisions = []
+    for old in screening.decisions:
+        if (
+            old.type == "price_period"
+            and exact_two_person_request
+            and price_evidence is not None
+            and price_evidence.field_status == FieldStatus.PRESENT
+        ):
+            decisions.append(
+                old.model_copy(
+                    update={
+                        "status": D.HARD_PASS,
+                        "rule_id": "advisor.room_two_occupant_price_period.v1",
+                        "reason_code": ReasonCode.SATISFIED,
+                        "evidence": price_evidence,
+                        "explanation": "房源已明确两人入住的月租计价。",
+                    }
+                )
+            )
+            continue
+        if old.type != CriterionType.MAX_MONTHLY_RENT_SGD:
+            decisions.append(old)
+            continue
+        price = (
+            price_evidence.normalized_value
+            if price_evidence is not None
+            and price_evidence.field_status == FieldStatus.PRESENT
+            else None
+        )
+        within_budget = price is not None and price <= Decimal(str(old.target))
+        if price is None:
+            status = D.UNKNOWN
+            explanation = (
+                "超过两人入住的月租尚未核实，不能用双人或基础月租判断预算。"
+                if not exact_two_person_request
+                else "房源尚未确认两人入住的月租，不能用单人或基础月租判断预算。"
+            )
+        elif within_budget:
+            status = D.HARD_PASS if old.kind == CriterionKind.HARD else D.SOFT_MATCH
+            explanation = f"两人月租 S${price} 不超过预算 S${old.target}。"
+        else:
+            status = D.HARD_FAIL if old.kind == CriterionKind.HARD else D.SOFT_MISS
+            explanation = f"两人月租 S${price} 超过预算 S${old.target}。"
+        decisions.append(
+            old.model_copy(
+                update={
+                    "status": status,
+                    "rule_id": "advisor.room_two_occupant_price.v1",
+                    "reason_code": (
+                        ReasonCode.MISSING_VALID_EVIDENCE
+                        if price is None
+                        else ReasonCode.SATISFIED
+                        if within_budget
+                        else ReasonCode.NOT_SATISFIED
+                    ),
+                    "evidence": price_evidence
+                    if price_evidence is not None
+                    else ScreeningEvidence(
+                        field="two_occupant_rent_sgd",
+                        field_status=FieldStatus.MISSING,
+                        normalization_provenance_reference=f"observation:{screening.observation_id}",
+                    ),
+                    "explanation": explanation,
+                }
+            )
+        )
+    decision = tuple(
+        CriterionDecision(
+            criterion_id=f"{criterion.criterion_id}:two_occupants_allowed",
+            kind=criterion.kind,
+            type="two_occupants_allowed",
+            operator="IS_TRUE",
+            target=True,
+            status=status_for(criterion.kind, int(criterion.target)),
+            rule_id="advisor.room_two_occupant_policy.v1",
+            rule_set_version=screening.rule_set_version,
+            listing_id=screening.listing_id,
+            observation_id=screening.observation_id,
+            evidence=evidence,
+            reason_code=(
+                ReasonCode.MISSING_VALID_EVIDENCE
+                if int(criterion.target) != 2
+                else ReasonCode.SATISFIED
+                if allowed is True
+                else ReasonCode.NOT_SATISFIED
+                if allowed is False
+                else ReasonCode.MISSING_VALID_EVIDENCE
+            ),
+            explanation=(
+                "房源只记录了双人政策，更多人数的入住许可仍需核实。"
+                if int(criterion.target) != 2
+                else "房源明确接受两人入住。"
+                if allowed is True
+                else "房源明确不接受两人入住。"
+                if allowed is False
+                else "房源尚未确认是否接受两人入住。"
+            ),
+        )
+        for criterion in requested
+    )
+    decisions = (*decisions, *decision)
+    hard = [item.status for item in decisions if item.kind == CriterionKind.HARD]
+    outcome = (
+        HardOutcome.HARD_FAIL
+        if D.HARD_FAIL in hard
+        else HardOutcome.UNKNOWN
+        if any(item in {D.UNKNOWN, D.UNSUPPORTED} for item in hard)
+        else HardOutcome.HARD_PASS
+        if hard
+        else HardOutcome.NO_HARD_CRITERIA
+    )
+    soft = [item.status for item in decisions if item.kind == CriterionKind.SOFT]
+    return screening.model_copy(
+        update={
+            "decisions": decisions,
+            "overall_hard_outcome": outcome,
+            "soft_summary": SoftSummary(
+                match_count=soft.count(D.SOFT_MATCH),
+                miss_count=soft.count(D.SOFT_MISS),
+                unknown_count=soft.count(D.UNKNOWN),
+                unsupported_count=soft.count(D.UNSUPPORTED),
+            ),
+        }
+    )
+
+
+def _verified_projection_price(
+    document, field: str, *, allow_missing_status: bool = False
+) -> Decimal | None:
+    price = getattr(document, field, None)
+    statuses = document.field_statuses or {}
+    raw_status = statuses.get(field)
+    accepted_status = (
+        isinstance(raw_status, dict) and raw_status.get("status") == FieldStatus.PRESENT
+    ) or (allow_missing_status and field not in statuses)
+    if (
+        accepted_status
+        and isinstance(price, Decimal)
+        and price.is_finite()
+        and price >= 0
+    ):
+        return price
+    return None
+
+
+def verified_two_occupant_monthly_price(document) -> Decimal | None:
+    """A separate, explicitly normalized monthly price for two room occupants."""
+    return _verified_projection_price(document, "two_occupant_rent_sgd")
+
+
+def verified_advisor_monthly_price(document, request, facts) -> Decimal | None:
+    """Return the price applicable to this party only when its unit is known."""
+    occupant_criteria = [
+        criterion
+        for criterion in request.criteria
+        if criterion.type == CriterionType.MIN_MAX_OCCUPANTS
+        and int(criterion.target) >= 2
+    ]
+    exact_two_person_room = (
+        document.listing_type == "room"
+        and bool(occupant_criteria)
+        and all(int(criterion.target) == 2 for criterion in occupant_criteria)
+    )
+    if exact_two_person_room:
+        return verified_two_occupant_monthly_price(document)
+    if facts is None or facts.monthly_status != "verified":
+        return None
+    # Pre-normalization observations can have an empty statuses map. Accept
+    # that legacy projection only when the separate source evidence establishes
+    # an explicit monthly period; an explicit AMBIGUOUS/MISSING status wins.
+    return _verified_projection_price(
+        document, "monthly_rent_sgd", allow_missing_status=True
     )

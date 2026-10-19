@@ -3,11 +3,11 @@ from __future__ import annotations
 import math
 import re
 import unicodedata
-from datetime import date
+from datetime import date, datetime
 from enum import StrEnum
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 from api.domain.furnishing import furnishing_literal, normalize_furnishing
 from api.domain.rental_language import (
@@ -45,11 +45,80 @@ class PreferenceField(StrEnum):
     FURNISHING = "furnishing"
     PRIORITY = "priority"
     MEDIA_REQUIRED = "media.required"
+    LANDLORD_RESIDENT_ACCEPTED = "landlord_resident.accepted"
+    PRIVATE_BATHROOM_REQUIRED = "private_bathroom.required"
+    COOKING_REQUIRED = "cooking.required"
+    UTILITIES_INCLUDED_REQUIRED = "utilities_included.required"
+    TWO_OCCUPANTS_REQUIRED = "two_occupants.required"
+    TWO_OCCUPANT_BUDGET = "budget.two_occupants_max_monthly_sgd"
+    COMMUTE_MODE = "commute.mode"
+    COMMUTE_TIME_SEMANTICS = "commute.time_semantics"
+    COMMUTE_TIME_WINDOW = "commute.time_window"
 
 
 class PreferenceStrength(StrEnum):
     HARD = "hard"
     SOFT = "soft"
+
+
+class PreferenceImportance(StrEnum):
+    PRIMARY = "primary"
+    IMPORTANT = "important"
+    NICE_TO_HAVE = "nice_to_have"
+
+
+ROOM_BOOLEAN_FIELDS = {
+    PreferenceField.LANDLORD_RESIDENT_ACCEPTED,
+    PreferenceField.PRIVATE_BATHROOM_REQUIRED,
+    PreferenceField.COOKING_REQUIRED,
+    PreferenceField.UTILITIES_INCLUDED_REQUIRED,
+    PreferenceField.TWO_OCCUPANTS_REQUIRED,
+}
+
+
+def room_requirement_literal(field: PreferenceField, quote: str) -> bool | None:
+    subjects = {
+        PreferenceField.LANDLORD_RESIDENT_ACCEPTED: r"屋主|房东|landlord|owner",
+        PreferenceField.PRIVATE_BATHROOM_REQUIRED: r"独卫|独立卫生间|独享浴室|private bathroom|ensuite",
+        PreferenceField.COOKING_REQUIRED: r"做饭|煮饭|开火|cook",
+        PreferenceField.UTILITIES_INCLUDED_REQUIRED: r"水电|utilities|all.inclusive",
+        PreferenceField.TWO_OCCUPANTS_REQUIRED: r"两人|双人|两个人|two people|two occupants",
+    }
+    if not re.search(subjects[field], quote, re.IGNORECASE):
+        return None
+    if field == PreferenceField.LANDLORD_RESIDENT_ACCEPTED:
+        if re.search(
+            r"没有|不要|不接受|不同住|不和|不与|不跟|无屋主|屋主不住|房东不住|without|no landlord|no owner|not.*live",
+            quote,
+            re.IGNORECASE,
+        ):
+            return False
+        if re.search(
+            r"接受|可以|没关系|不介意|accept|okay|fine|don't mind", quote, re.IGNORECASE
+        ):
+            return True
+        return None
+    if re.search(
+        r"可.{0,2}没有|不需要|不要求|不必|不是必须|无所谓|也行|not required|optional|don't need",
+        quote,
+        re.IGNORECASE,
+    ):
+        return False
+    if re.search(r"不要|不允许|禁止|cannot|must not", quote, re.IGNORECASE):
+        return None
+    return True
+
+
+class CommuteTimeWindow(PreferenceModel):
+    start: AwareDatetime
+    end: AwareDatetime | None = None
+    timezone: Literal["Asia/Singapore"] = "Asia/Singapore"
+
+    @model_validator(mode="after")
+    def ordered(self):
+        if self.end is not None and self.end < self.start:
+            raise ValueError("commute window end precedes start")
+        return self
 
 
 def requirement_clause(message: str, evidence: str) -> str:
@@ -121,7 +190,10 @@ def _bounded_text(value: Any, *, maximum: int = 240) -> str:
 
 
 def validate_preference_value(field: PreferenceField, value: Any) -> Any:
-    if field == PreferenceField.BUDGET_MAX_MONTHLY_SGD:
+    if field in {
+        PreferenceField.BUDGET_MAX_MONTHLY_SGD,
+        PreferenceField.TWO_OCCUPANT_BUDGET,
+    }:
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             raise ValueError("budget must be numeric")
         if value <= 0 or value > 100_000 or not math.isfinite(value):
@@ -185,7 +257,17 @@ def validate_preference_value(field: PreferenceField, value: Any) -> Any:
         if not isinstance(value, str) or value not in allowed:
             raise ValueError("unsupported property type")
         return value
-    if field == PreferenceField.MEDIA_REQUIRED:
+    if field == PreferenceField.COMMUTE_MODE:
+        if value not in ("public_transport", "walk", "drive", "cycle"):
+            raise ValueError("unsupported commute mode")
+        return value
+    if field == PreferenceField.COMMUTE_TIME_SEMANTICS:
+        if value not in ("depart_at", "arrive_by"):
+            raise ValueError("unsupported time semantics")
+        return value
+    if field == PreferenceField.COMMUTE_TIME_WINDOW:
+        return CommuteTimeWindow.model_validate(value).model_dump(mode="json")
+    if field == PreferenceField.MEDIA_REQUIRED or field in ROOM_BOOLEAN_FIELDS:
         if not isinstance(value, bool):
             raise ValueError("media requirement must be boolean")
         return value
@@ -199,6 +281,12 @@ class PreferenceValue(PreferenceModel):
     source_message_id: str = Field(min_length=1, max_length=128)
     evidence_text: str = Field(min_length=1, max_length=500)
     source: Literal["user_message", "legacy_task_snapshot"] = "user_message"
+    importance: PreferenceImportance = PreferenceImportance.IMPORTANT
+    importance_source_message_id: str | None = None
+    importance_evidence_text: str | None = None
+    updated_at: AwareDatetime | None = None
+    task_revision: int | None = Field(default=None, ge=0)
+    evidence_span: tuple[int, int] | None = None
 
     @model_validator(mode="after")
     def validate_value(self) -> PreferenceValue:
@@ -254,7 +342,10 @@ class PreferenceState(PreferenceModel):
 
 def preference_value_schema(field: PreferenceField) -> dict[str, Any]:
     """The wire contract mirrors validate_preference_value, including JSON types."""
-    if field == PreferenceField.BUDGET_MAX_MONTHLY_SGD:
+    if field in {
+        PreferenceField.BUDGET_MAX_MONTHLY_SGD,
+        PreferenceField.TWO_OCCUPANT_BUDGET,
+    }:
         return {"type": "number", "exclusiveMinimum": 0, "maximum": 100_000}
     if field in {PreferenceField.BEDROOMS_MINIMUM, PreferenceField.HOUSEHOLD_OCCUPANTS}:
         return {"type": "integer", "minimum": 1, "maximum": 20}
@@ -262,6 +353,8 @@ def preference_value_schema(field: PreferenceField) -> dict[str, Any]:
         return {"type": "number", "minimum": 1, "maximum": 240}
     if field == PreferenceField.MOVE_IN_DATE_RANGE:
         return DateRange.model_json_schema()
+    if field == PreferenceField.COMMUTE_TIME_WINDOW:
+        return CommuteTimeWindow.model_json_schema()
     enums = {
         PreferenceField.RENTAL_MODE: ["whole_unit", "shared", "any"],
         PreferenceField.RENTAL_PRIVACY: [
@@ -271,6 +364,8 @@ def preference_value_schema(field: PreferenceField) -> dict[str, Any]:
             "any",
         ],
         PreferenceField.PRIORITY: ["price", "comfort", "commute", "flexible"],
+        PreferenceField.COMMUTE_MODE: ["public_transport", "walk", "drive", "cycle"],
+        PreferenceField.COMMUTE_TIME_SEMANTICS: ["depart_at", "arrive_by"],
         PreferenceField.PROPERTY_TYPE: [
             "condominium",
             "apartment",
@@ -298,7 +393,7 @@ def preference_value_schema(field: PreferenceField) -> dict[str, Any]:
         }
     if field in enums:
         return {"type": "string", "enum": enums[field]}
-    if field == PreferenceField.MEDIA_REQUIRED:
+    if field == PreferenceField.MEDIA_REQUIRED or field in ROOM_BOOLEAN_FIELDS:
         return {"type": "boolean"}
     return {"type": "string", "minLength": 1, "maxLength": 240}
 
@@ -338,6 +433,7 @@ class PreferenceOperation(PreferenceModel):
     strength: PreferenceStrength | None = None
     source_message_id: str = Field(min_length=1, max_length=128)
     evidence_text: str = Field(min_length=1, max_length=500)
+    importance: PreferenceImportance | None = None
 
     @model_validator(mode="after")
     def operation_shape(self) -> PreferenceOperation:
@@ -345,7 +441,11 @@ class PreferenceOperation(PreferenceModel):
             if self.strength is None:
                 raise ValueError("set requires strength")
             self.value = validate_preference_value(self.field, self.value)
-        elif self.value is not None or self.strength is not None:
+        elif (
+            self.value is not None
+            or self.strength is not None
+            or self.importance is not None
+        ):
             raise ValueError("remove cannot include value or strength")
         return self
 
@@ -379,6 +479,27 @@ def _normalized(value: str) -> str:
 def _evidence_is_grounded(evidence: str, user_message: str) -> bool:
     quote = _normalized(evidence)
     return bool(quote) and quote in _normalized(user_message)
+
+
+def evidence_span(quote: str, message: str) -> tuple[int, int] | None:
+    start = message.find(quote)
+    if start >= 0:
+        return start, start + len(quote)
+    chars, offsets = [], []
+    for index, original in enumerate(message):
+        for char in unicodedata.normalize("NFKC", original).lower():
+            if char.isspace():
+                if not chars or chars[-1] == " ":
+                    continue
+                char = " "
+            chars.append(char)
+            offsets.append(index)
+    needle = _normalized(quote)
+    start = "".join(chars).find(needle)
+    if start < 0 or not needle:
+        return None
+    span = offsets[start], offsets[start + len(needle) - 1] + 1
+    return span if _normalized(message[span[0] : span[1]]) == needle else None
 
 
 _REMOVAL_MARKERS = re.compile(
@@ -426,6 +547,7 @@ def apply_preference_patch(
     client_message_id: str,
     user_message: str,
     proposed_profile: RentalProfile | None,
+    accepted_at: datetime | None = None,
 ) -> PreferenceTransition:
     if patch.base_revision != prior.revision:
         raise PreferencePatchError(
@@ -470,15 +592,41 @@ def apply_preference_patch(
                 reason="ambiguous_privacy",
                 field=operation.field,
             )
-        if operation.op == "set" and operation.field in {
-            PreferenceField.LOCATION_AREA,
-            PreferenceField.DESTINATION_SCHOOL,
-            PreferenceField.DESTINATION_WORKPLACE,
-            PreferenceField.FURNISHING,
-            PreferenceField.TRANSIT_MRT,
-            PreferenceField.COMMUTE_MAX_MINUTES,
-            PreferenceField.LEASE_TERM,
-        }:
+        if operation.op == "set" and operation.field in ROOM_BOOLEAN_FIELDS:
+            clause = requirement_clause(user_message, operation.evidence_text)
+            literal = room_requirement_literal(operation.field, clause)
+            if literal is None or literal is not operation.value:
+                raise PreferencePatchError(
+                    "room requirement is ambiguous or disagrees with evidence",
+                    path=f"patch.operations.{index}.value",
+                    reason="room_requirement_evidence_mismatch",
+                    field=operation.field,
+                )
+        inactive_room_permission = operation.field in ROOM_BOOLEAN_FIELDS and (
+            (
+                operation.field == PreferenceField.LANDLORD_RESIDENT_ACCEPTED
+                and operation.value is True
+            )
+            or (
+                operation.field != PreferenceField.LANDLORD_RESIDENT_ACCEPTED
+                and operation.value is False
+            )
+        )
+        if (
+            operation.op == "set"
+            and not inactive_room_permission
+            and operation.field
+            in {
+                PreferenceField.LOCATION_AREA,
+                PreferenceField.DESTINATION_SCHOOL,
+                PreferenceField.DESTINATION_WORKPLACE,
+                PreferenceField.FURNISHING,
+                PreferenceField.TRANSIT_MRT,
+                PreferenceField.COMMUTE_MAX_MINUTES,
+                PreferenceField.LEASE_TERM,
+                *ROOM_BOOLEAN_FIELDS,
+            }
+        ):
             clause = requirement_clause(user_message, operation.evidence_text)
             strength, conflict = explicit_strength(
                 clause,
@@ -566,12 +714,71 @@ def apply_preference_patch(
                 values.pop(operation.field)
                 changed = True
             continue
+        previous = values.get(operation.field)
+        importance = operation.importance or (
+            previous.importance if previous else PreferenceImportance.IMPORTANT
+        )
+        if operation.importance is not None:
+            importance_markers = {
+                PreferenceImportance.PRIMARY: r"最重要|首要|第一优先|top priority|most important",
+                PreferenceImportance.IMPORTANT: r"重要|其次|优先|important|priority",
+                PreferenceImportance.NICE_TO_HAVE: r"有更好|可有可无|顺便|nice.to.have|optional",
+            }
+            subjects = {
+                PreferenceField.BUDGET_MAX_MONTHLY_SGD: r"预算|租金|价格|budget|price|rent",
+                PreferenceField.TWO_OCCUPANT_BUDGET: r"双人|两人|two.person|two occupants",
+                PreferenceField.LOCATION_AREA: r"地点|位置|区域|location|area",
+                PreferenceField.COMMUTE_MAX_MINUTES: r"通勤|commute",
+                PreferenceField.FURNISHING: r"家具|furnish",
+                PreferenceField.RENTAL_PRIVACY: r"隐私|卧室|房间|privacy|bedroom|room",
+                PreferenceField.LANDLORD_RESIDENT_ACCEPTED: r"屋主|房东|landlord|owner",
+                PreferenceField.PRIVATE_BATHROOM_REQUIRED: r"独卫|独立卫生间|private bathroom|ensuite",
+                PreferenceField.COOKING_REQUIRED: r"做饭|煮饭|cook",
+                PreferenceField.UTILITIES_INCLUDED_REQUIRED: r"水电|utilities",
+                PreferenceField.LEASE_TERM: r"租期|lease",
+                PreferenceField.HOUSEHOLD_OCCUPANTS: r"人数|入住|occupant",
+            }
+            grounded_importance = any(
+                re.search(importance_markers[importance], clause, re.IGNORECASE)
+                and re.search(
+                    subjects.get(operation.field, re.escape(operation.field.value)),
+                    clause,
+                    re.IGNORECASE,
+                )
+                and not re.search(r"不重要|not important", clause, re.IGNORECASE)
+                for clause in re.split(r"[，,。；;!?！？\n]", operation.evidence_text)
+            )
+            if not grounded_importance:
+                raise PreferencePatchError(
+                    "importance lacks explicit evidence",
+                    path=f"patch.operations.{index}.importance",
+                    reason="ungrounded_importance",
+                    field=operation.field,
+                )
         item = PreferenceValue(
             field=operation.field,
             value=operation.value,
             strength=operation.strength,
             source_message_id=operation.source_message_id,
             evidence_text=operation.evidence_text,
+            importance=importance,
+            importance_source_message_id=(
+                operation.source_message_id
+                if operation.importance
+                else previous.importance_source_message_id
+                if previous
+                else None
+            ),
+            importance_evidence_text=(
+                operation.evidence_text
+                if operation.importance
+                else previous.importance_evidence_text
+                if previous
+                else None
+            ),
+            updated_at=accepted_at,
+            task_revision=prior.revision + 1,
+            evidence_span=evidence_span(operation.evidence_text, user_message),
         )
         if values.get(operation.field) != item:
             values[operation.field] = item
@@ -607,6 +814,15 @@ def apply_preference_patch(
         PreferenceField.DESTINATION_WORKPLACE: r"工作|公司|单位|work|office",
         PreferenceField.RENTAL_MODE: r"整租|合租|房间|租住|unit|room",
         PreferenceField.RENTAL_PRIVACY: r"卧室|房间|床位|搭房|room|privacy|bed",
+        PreferenceField.LANDLORD_RESIDENT_ACCEPTED: r"房东|屋主|landlord|owner",
+        PreferenceField.PRIVATE_BATHROOM_REQUIRED: r"独卫|独立卫生间|浴室|bathroom|ensuite",
+        PreferenceField.COOKING_REQUIRED: r"做饭|煮饭|cook",
+        PreferenceField.UTILITIES_INCLUDED_REQUIRED: r"水电|utilities",
+        PreferenceField.TWO_OCCUPANTS_REQUIRED: r"两人|双人|two people|two occupants",
+        PreferenceField.TWO_OCCUPANT_BUDGET: r"双人|两人|two.person",
+        PreferenceField.COMMUTE_MODE: r"交通|出行|通勤|transport|commute|mode",
+        PreferenceField.COMMUTE_TIME_SEMANTICS: r"出发|到达|depart|arrive",
+        PreferenceField.COMMUTE_TIME_WINDOW: r"时段|时间|出发|到达|time|depart|arrive",
     }
     for index, ack in enumerate(patch.acknowledgements):
         if ack.field in seen_acknowledgements:

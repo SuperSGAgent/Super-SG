@@ -18,7 +18,9 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from api.config import settings
+from api.domain.normalization import normalize_fields
 from api.domain.owner_listing import FinalizeRequest, OwnerIntakeError
+from api.domain.screening import CriterionKind, ScreeningCriterion
 from api.domain.search import ListingSearchRequest
 from api.main import app
 from api.persistence.models import (
@@ -55,7 +57,7 @@ def engine():
     try:
         script = ScriptDirectory(str(Path(__file__).parents[1] / "alembic"))
         migrations = list(
-            reversed(list(script.walk_revisions(base="base", head="20261011_0036")))
+            reversed(list(script.walk_revisions(base="base", head="20261019_0037")))
         )
         with db.begin() as connection:
             assert connection.scalar(text("SELECT current_schema()")) == schema
@@ -186,6 +188,106 @@ def test_optional_unknowns_persist_without_defaults(case):
         unit = session.get(Unit, listing.unit_id)
         assert unit.bedrooms is unit.bathrooms is unit.area_sqft is None
         assert session.get(Property, unit.property_id).property_type is None
+        observation = session.scalar(select(ListingObservation).where(ListingObservation.listing_id == listing.id))
+        assert observation.landlord_resident is None
+        assert observation.two_occupants_allowed is None
+        assert observation.two_occupant_rent_sgd is None
+
+
+def test_room_facts_survive_owner_normalization_projection_and_two_person_search(case):
+    request = request_for(
+        case,
+        rental_mode="shared",
+        max_occupants=2,
+        landlord_resident=False,
+        two_occupants_allowed=True,
+        two_occupant_rent_sgd="2700.00",
+        utilities_included=True,
+        cooking_allowed=False,
+        private_bathroom=True,
+    )
+    result = publish(case, request)
+    with Session(case.engine) as session:
+        observation = session.scalar(
+            select(ListingObservation).where(ListingObservation.listing_id == result.listing_id)
+        )
+        assert observation.max_occupants == 2
+        assert observation.landlord_resident is False
+        assert observation.two_occupants_allowed is True
+        assert observation.two_occupant_rent_sgd == 2700
+        assert observation.utilities_included is True
+        assert observation.cooking_allowed is False
+        assert observation.private_bathroom is True
+        assert observation.normalization_metadata["fields"]["two_occupants_allowed"]["status"] == "PRESENT"
+        assert observation.normalization_metadata["fields"]["cooking_allowed"]["value"] is False
+        search = search_listings(
+            session,
+            ListingSearchRequest(criteria=(ScreeningCriterion(
+                criterion_id="people", kind=CriterionKind.HARD,
+                type="minimum_supported_occupants", target=2,
+            ),), locations=("18 Example Road",)),
+        )
+        item = next(row for row in search.listings if row.listing_id == result.listing_id)
+        assert item.eligibility.value == "eligible"
+        assert item.two_occupants_allowed is True
+        assert item.two_occupant_rent_sgd == 2700
+        assert item.landlord_resident is False
+        assert item.field_statuses["two_occupants_allowed"] == "PRESENT"
+
+
+def test_room_capacity_without_two_person_permission_is_pending_and_false_excludes(case):
+    unknown = publish(case, request_for(case, rental_mode="shared", max_occupants=2))
+    refused = publish(case, request_for(
+        case, rental_mode="shared", max_occupants=2, two_occupants_allowed=False
+    ))
+    with Session(case.engine) as session:
+        search = search_listings(
+            session,
+            ListingSearchRequest(criteria=(ScreeningCriterion(
+                criterion_id="people", kind=CriterionKind.HARD,
+                type="minimum_supported_occupants", target=2,
+            ),), locations=("18 Example Road",)),
+        )
+        assert any(row.listing_id == unknown.listing_id and row.eligibility.value == "needs_confirmation" for row in search.listings)
+        assert all(row.listing_id != refused.listing_id for row in search.listings)
+        assert any(item.criterion_id == "people:two_occupants_allowed" for item in search.hard_failure_summary)
+
+
+def test_two_person_budget_uses_two_person_price_and_unknown_stays_pending(case):
+    expensive = publish(case, request_for(
+        case, rental_mode="shared", max_occupants=2,
+        two_occupants_allowed=True, two_occupant_rent_sgd="2700",
+    ))
+    unknown_price = publish(case, request_for(
+        case, rental_mode="shared", max_occupants=2,
+        two_occupants_allowed=True,
+    ))
+    with Session(case.engine) as session:
+        search = search_listings(
+            session,
+            ListingSearchRequest(
+                rental_mode="shared",
+                criteria=(
+                    ScreeningCriterion(
+                        criterion_id="people", kind=CriterionKind.HARD,
+                        type="minimum_supported_occupants", target=2,
+                    ),
+                    ScreeningCriterion(
+                        criterion_id="budget", kind=CriterionKind.HARD,
+                        type="maximum_monthly_rent_sgd", target=2500,
+                    ),
+                ),
+                locations=("18 Example Road",),
+            ),
+        )
+        assert all(row.listing_id != expensive.listing_id for row in search.listings)
+        pending = next(row for row in search.listings if row.listing_id == unknown_price.listing_id)
+        assert pending.eligibility.value == "needs_confirmation"
+        assert "two_occupant_rent_sgd" in pending.missing_fields
+        assert any(
+            item.criterion_id == "budget" and item.count >= 1
+            for item in search.hard_failure_summary
+        )
 
 
 def test_replay_after_commit_and_archive_is_historical_and_does_not_write(case):
@@ -201,6 +303,33 @@ def test_replay_after_commit_and_archive_is_historical_and_does_not_write(case):
     assert second.replayed and counts(case.engine) == before
     with Session(case.engine) as session:
         assert session.get(Listing, first.listing_id).publication_status == "archived"
+
+
+def test_pre_upgrade_owner_receipt_replays_and_deduplicates_without_new_facts(case):
+    request = request_for(case)
+    first = publish(case, request)
+    normalized = normalize_fields(request.listing.raw_fields(), approved_source_contract=False)
+    old_request_hash = owner_listings._legacy_request_hash(request)
+    old_content_hash = owner_listings._legacy_content_fingerprint(
+        normalized, request.listing, ["a" * 64]
+    )
+    assert old_request_hash and old_content_hash
+    with Session(case.engine) as session, session.begin():
+        receipt = session.get(OwnerListingSubmission, first.submission_id)
+        receipt.fingerprint_version = "owner-intake-v1"
+        receipt.request_hash = old_request_hash
+        receipt.content_fingerprint = old_content_hash
+    before = counts(case.engine)
+    assert publish(case, request).replayed
+    assert counts(case.engine) == before
+    duplicate = publish(case, request_for(case))
+    assert duplicate.outcome == "duplicate"
+    assert duplicate.listing_id == first.listing_id
+    changed = request.model_dump(mode="json")
+    changed["listing"]["two_occupants_allowed"] = True
+    with pytest.raises(OwnerIntakeError) as error:
+        publish(case, FinalizeRequest.model_validate(changed))
+    assert error.value.code == "OWNER_INTAKE.IDEMPOTENCY_CONFLICT"
 
 
 @pytest.mark.parametrize("change", ["price", "order"])
@@ -258,6 +387,12 @@ def test_duplicate_can_read_a_listing_with_more_media_than_one_upload_allows(cas
         {"rental_mode": "shared"},
         {"monthly_rent_sgd": 2401},
         {"description": "Different room"},
+        {"landlord_resident": False},
+        {"two_occupants_allowed": True},
+        {"two_occupant_rent_sgd": "2700"},
+        {"utilities_included": False},
+        {"cooking_allowed": True},
+        {"private_bathroom": True},
         {"hashes": ("c" * 64,)},
         {"lease_term": "6 months"},
     ],
@@ -496,6 +631,145 @@ def test_owner_chat_cannot_claim_ready_with_missing_or_invalid_facts(
         not response.json()["ready"]
         and response.json()["field_issues"][0]["field"] == "bathrooms"
     )
+
+
+@pytest.mark.parametrize(
+    ("message", "proposal", "expected"),
+    [
+        (
+            "合租单间，可住两人，两人月租2700，房东不住，允许做饭",
+            {"address": "18 Example Road", "monthly_rent_sgd": 2400, "rental_mode": "shared"},
+            {
+                "two_occupants_allowed": True,
+                "two_occupant_rent_sgd": "2700",
+                "landlord_resident": False,
+                "cooking_allowed": True,
+            },
+        ),
+        (
+            "房东可能不住，两人月租大概2700",
+            {
+                "address": "18 Example Road", "monthly_rent_sgd": 2400,
+                "rental_mode": "shared", "landlord_resident": False,
+                "two_occupant_rent_sgd": 2700,
+            },
+            {"landlord_resident": None, "two_occupant_rent_sgd": None},
+        ),
+        (
+            "这是合租单间，地址是 18 Example Road",
+            {
+                "address": "18 Example Road", "monthly_rent_sgd": 2400,
+                "rental_mode": "shared", "landlord_resident": False,
+                "two_occupants_allowed": True,
+            },
+            {"landlord_resident": None, "two_occupants_allowed": None},
+        ),
+    ],
+)
+def test_owner_chat_reconciles_explicit_facts_and_uncertainty(
+    case, client, monkeypatch, message, proposal, expected
+):
+    from contextlib import nullcontext
+
+    monkeypatch.setattr(
+        owner_listing, "SessionFactory",
+        SimpleNamespace(begin=lambda: nullcontext(None)),
+    )
+    monkeypatch.setattr(
+        owner_listing, "resolve_agent_release",
+        lambda *args, **kwargs: SimpleNamespace(id=uuid4()),
+    )
+
+    class Runtime:
+        def __init__(self, release):
+            pass
+
+        def generate_structured(self, **kwargs):
+            prompt = kwargs["messages"][0]["content"]
+            assert "two_occupants_allowed" in prompt
+            assert "two_occupant_rent_sgd" in prompt
+            return SimpleNamespace(
+                value=owner_listing.OwnerChatModelOutput(
+                    reply="居住条件已确认。", ready=True, listing=proposal
+                ),
+                generation=SimpleNamespace(model="fixture"),
+                fallback_used=False,
+            )
+
+    monkeypatch.setattr(owner_listing, "AgentRuntime", Runtime)
+    response = client.post(
+        "/api/v1/owner-chat",
+        json={"messages": [{"role": "user", "content": message}]},
+    )
+    assert response.status_code == 200
+    listing = response.json()["listing"]
+    assert all(listing[field] == value for field, value in expected.items())
+    if any(value is None for value in listing.values()):
+        assert "已确认" not in response.json()["reply"]
+        assert "待核实" in response.json()["reply"]
+
+
+def test_owner_chat_keeps_manually_confirmed_facts_until_latest_user_correction(
+    case, client, monkeypatch
+):
+    from contextlib import nullcontext
+
+    monkeypatch.setattr(
+        owner_listing,
+        "SessionFactory",
+        SimpleNamespace(begin=lambda: nullcontext(None)),
+    )
+    monkeypatch.setattr(
+        owner_listing,
+        "resolve_agent_release",
+        lambda *args, **kwargs: SimpleNamespace(id=uuid4()),
+    )
+
+    class Runtime:
+        def __init__(self, release):
+            pass
+
+        def generate_structured(self, **kwargs):
+            return SimpleNamespace(
+                value=owner_listing.OwnerChatModelOutput(
+                    reply="还有其他要求吗？",
+                    ready=True,
+                    listing={
+                        "address": "18 Example Road",
+                        "monthly_rent_sgd": 2400,
+                        "rental_mode": "shared",
+                        "landlord_resident": True,
+                    },
+                ),
+                generation=SimpleNamespace(model="fixture"),
+                fallback_used=False,
+            )
+
+    monkeypatch.setattr(owner_listing, "AgentRuntime", Runtime)
+    current_draft = {
+        "address": "18 Example Road",
+        "monthly_rent_sgd": 2400,
+        "rental_mode": "shared",
+        "landlord_resident": False,
+        "two_occupants_allowed": True,
+    }
+    body = {
+        "current_draft": current_draft,
+        "messages": [
+            {"role": "user", "content": "房东同住"},
+            {"role": "assistant", "content": "我记下了。"},
+            {"role": "user", "content": "还有停车位吗？"},
+        ],
+    }
+    retained = client.post("/api/v1/owner-chat", json=body)
+    assert retained.status_code == 200
+    assert retained.json()["listing"]["landlord_resident"] is False
+    assert retained.json()["listing"]["two_occupants_allowed"] is True
+    body["messages"][-1]["content"] = "更正：房东同住"
+    corrected = client.post("/api/v1/owner-chat", json=body)
+    assert corrected.status_code == 200
+    assert corrected.json()["listing"]["landlord_resident"] is True
+    assert corrected.json()["listing"]["two_occupants_allowed"] is True
 
 
 def test_database_constraints_and_backend_only_receipts(case):

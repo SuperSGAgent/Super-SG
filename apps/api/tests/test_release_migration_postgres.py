@@ -9,6 +9,8 @@ import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
+from api.services.migration_contract import expected_database_revision
+
 API = Path(__file__).parents[1]
 
 
@@ -55,7 +57,7 @@ def test_release_migrations_roundtrip(extension_schema):
         with engine.begin() as conn:
             assert (
                 conn.scalar(text("SELECT version_num FROM alembic_version"))
-                == "20261011_0036"
+                == expected_database_revision()
             )
             assert conn.scalar(
                 text("SELECT to_regclass('public.owner_listing_submissions')")
@@ -80,7 +82,7 @@ def test_release_migrations_roundtrip(extension_schema):
         with engine.connect() as conn:
             assert (
                 conn.scalar(text("SELECT version_num FROM alembic_version"))
-                == "20261011_0036"
+                == expected_database_revision()
             )
             assert (
                 conn.scalar(text("SELECT value FROM spec044_retained_evidence"))

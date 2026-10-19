@@ -44,6 +44,8 @@ from api.services.rental_candidate_evidence import (
     advisor_rank_key,
     evidence_screening,
     load_candidate_evidence,
+    two_person_room_policy,
+    verified_advisor_monthly_price,
 )
 
 PROJECTION_VERSION = "m05-v1"
@@ -308,6 +310,12 @@ def _projection_snapshot(document: ListingSearchDocument) -> ListingSnapshot:
         "furnished_status": document.furnished_status,
         "availability_date": document.availability_date,
         "max_occupants": document.max_occupants,
+        "landlord_resident": document.landlord_resident,
+        "private_bathroom": document.private_bathroom,
+        "utilities_included": document.utilities_included,
+        "cooking_allowed": document.cooking_allowed,
+        "two_occupants_allowed": document.two_occupants_allowed,
+        "two_occupant_rent_sgd": document.two_occupant_rent_sgd,
         "property_type": document.property_type,
     }
     evidence: dict[str, ScreeningEvidence] = {}
@@ -337,6 +345,14 @@ def _projection_snapshot(document: ListingSearchDocument) -> ListingSnapshot:
         observation_id=document.observation_id,
         evidence=evidence,
     )
+
+
+def _party_monthly_price(document, request, evidence, two_person_search):
+    if not request.advisor_policy and not (
+        two_person_search and document.listing_type == "room"
+    ):
+        return document.monthly_rent_sgd
+    return verified_advisor_monthly_price(document, request, evidence)
 
 
 def _score_candidate(screening: Any, missing_fields: tuple[str, ...]) -> Decimal:
@@ -545,6 +561,13 @@ def search_listings(
     )
     candidate_statement = base
     failure_summary: list[SearchFailureSummary] = []
+    two_person_search = (
+        any(
+            c.type == CriterionType.MIN_MAX_OCCUPANTS and int(c.target) >= 2
+            for c in request.criteria
+        )
+        and request.rental_mode != "whole_unit"
+    )
     for criterion in request.criteria:
         if (
             criterion.kind != CriterionKind.HARD
@@ -552,9 +575,8 @@ def search_listings(
         ):
             continue
         if (
-            request.advisor_policy
-            and criterion.type == CriterionType.MAX_MONTHLY_RENT_SGD
-        ):
+            request.advisor_policy or two_person_search
+        ) and criterion.type == CriterionType.MAX_MONTHLY_RENT_SGD:
             continue
         comparison = _criterion_comparison(criterion)
         if comparison is None:
@@ -601,6 +623,9 @@ def search_listings(
         )
         if request.advisor_policy:
             screening = evidence_screening(screening, facts[document.listing_id])
+        screening = two_person_room_policy(
+            screening, snapshot, document.listing_type, request.criteria
+        )
         if screening.overall_hard_outcome == HardOutcome.HARD_FAIL:
             for decision in screening.decisions:
                 if decision.status == DecisionStatus.HARD_FAIL:
@@ -714,10 +739,12 @@ def search_listings(
             property_type=item.document.property_type,
             media=tuple(media.get(item.document.listing_id, ())),
             monthly_rent_sgd=(
-                item.document.monthly_rent_sgd
-                if not request.advisor_policy
-                or facts[item.document.listing_id].monthly_status == "verified"
-                else None
+                _party_monthly_price(
+                    item.document,
+                    request,
+                    facts.get(item.document.listing_id),
+                    two_person_search,
+                )
             ),
             bedrooms=item.document.bedrooms,
             bathrooms=item.document.bathrooms,
@@ -726,17 +753,43 @@ def search_listings(
             availability_date=item.document.availability_date,
             availability_text=item.document.availability_text,
             max_occupants=item.document.max_occupants,
+            landlord_resident=item.document.landlord_resident,
+            two_occupants_allowed=item.document.two_occupants_allowed,
+            two_occupant_rent_sgd=item.document.two_occupant_rent_sgd,
+            utilities_included=item.document.utilities_included,
+            cooking_allowed=item.document.cooking_allowed,
+            private_bathroom=item.document.private_bathroom,
             field_statuses={
                 field: (
-                    FieldStatus.AMBIGUOUS
+                    (
+                        FieldStatus.PRESENT
+                        if _party_monthly_price(
+                            item.document,
+                            request,
+                            facts.get(item.document.listing_id),
+                            two_person_search,
+                        )
+                        is not None
+                        else FieldStatus.AMBIGUOUS
+                    )
                     if field == "monthly_rent_sgd"
-                    and request.advisor_policy
-                    and facts[item.document.listing_id].monthly_status != "verified"
+                    and (
+                        request.advisor_policy
+                        or (two_person_search and item.document.listing_type == "room")
+                    )
                     else _projection_snapshot(item.document)
                     .evidence[field]
                     .field_status
                 )
-                for field in CORE_FACT_FIELDS
+                for field in (
+                    *CORE_FACT_FIELDS,
+                    "landlord_resident",
+                    "private_bathroom",
+                    "utilities_included",
+                    "cooking_allowed",
+                    "two_occupants_allowed",
+                    "two_occupant_rent_sgd",
+                )
             },
             screening=SearchScreening(
                 listing_id=item.screening.listing_id,
@@ -784,16 +837,12 @@ def search_listings(
     )
     # Legacy projections can omit explicit field statuses. Python screening still
     # evaluates their actual facts; include these exclusions in the same totals.
-    for criterion in request.criteria:
-        count = evaluated_failures.get(criterion.criterion_id, 0)
+    criterion_types = {c.criterion_id: c.type for c in request.criteria}
+    for criterion_id, count in evaluated_failures.items():
         if not count:
             continue
         existing = next(
-            (
-                item
-                for item in failure_summary
-                if item.criterion_id == criterion.criterion_id
-            ),
+            (item for item in failure_summary if item.criterion_id == criterion_id),
             None,
         )
         if existing:
@@ -801,8 +850,10 @@ def search_listings(
         else:
             failure_summary.append(
                 SearchFailureSummary(
-                    criterion_id=criterion.criterion_id,
-                    criterion_type=criterion.type,
+                    criterion_id=criterion_id,
+                    criterion_type=criterion_types.get(
+                        criterion_id, "two_occupants_allowed"
+                    ),
                     count=count,
                 )
             )

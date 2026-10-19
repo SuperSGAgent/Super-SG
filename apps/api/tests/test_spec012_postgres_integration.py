@@ -1,6 +1,5 @@
 """Executable SPEC-012 conversation -> normalization -> PostgreSQL -> search coverage."""
 
-import importlib.util
 import os
 import uuid
 from collections.abc import Iterator
@@ -31,28 +30,15 @@ from api.services.search import search_listings
 
 
 def _migrations():
-    versions = Path(__file__).parents[1] / "alembic" / "versions"
-    modules = []
-    for name in (
-        "20260822_0001_listing_foundation.py",
-        "20260823_0002_listing_normalization.py",
-        "20260825_0003_shortlist.py",
-        "20260826_0004_shortlist_orphan_rows.py",
-        "20260907_0005_acquisition_staging.py",
-        "20260909_0006_admin_publication_workflow.py",
-        "20260909_0007_shared_room_listings.py",
-        "20260909_0008_listing_media.py",
-        "20260909_0009_media_analysis.py",
-        "20260909_0010_media_provenance.py",
-        "20260913_0018_listing_matching_facts.py",
-        "20260914_0024_search_projection_postgis.py",
-    ):
-        spec = importlib.util.spec_from_file_location(name, versions / name)
-        assert spec and spec.loader
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        modules.append(module)
-    return modules
+    from alembic.script import ScriptDirectory
+
+    script = ScriptDirectory(str(Path(__file__).parents[1] / "alembic"))
+    return [
+        revision.module
+        for revision in reversed(
+            list(script.walk_revisions(base="base", head="20261019_0037"))
+        )
+    ]
 
 
 @pytest.fixture(scope="module")

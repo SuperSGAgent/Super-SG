@@ -20,6 +20,12 @@ FIELD_COLUMNS = {
     "furnished_status": "furnishing",
     "availability_date": "available_from",
     "max_occupants": "max_occupants",
+    "landlord_resident": "landlord_resident",
+    "private_bathroom": "private_bathroom",
+    "utilities_included": "utilities_included",
+    "cooking_allowed": "cooking_allowed",
+    "two_occupants_allowed": "two_occupants_allowed",
+    "two_occupant_rent_sgd": "two_occupant_rent_sgd",
 }
 
 

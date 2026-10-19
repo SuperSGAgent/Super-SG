@@ -210,6 +210,10 @@ class ListingObservation(Base):
             name="ck_listing_observations_max_occupants",
         ),
         CheckConstraint(
+            "two_occupant_rent_sgd IS NULL OR two_occupant_rent_sgd > 0",
+            name="ck_listing_observations_two_occupant_rent",
+        ),
+        CheckConstraint(
             "currency IS NULL OR currency ~ '^[A-Z]{3}$'",
             name="ck_listing_observations_currency",
         ),
@@ -271,6 +275,12 @@ class ListingObservation(Base):
     available_from: Mapped[date | None] = mapped_column(Date)
     availability_text: Mapped[str | None] = mapped_column(Text)
     max_occupants: Mapped[int | None] = mapped_column(SmallInteger)
+    landlord_resident: Mapped[bool | None] = mapped_column(Boolean)
+    two_occupants_allowed: Mapped[bool | None] = mapped_column(Boolean)
+    two_occupant_rent_sgd: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    utilities_included: Mapped[bool | None] = mapped_column(Boolean)
+    cooking_allowed: Mapped[bool | None] = mapped_column(Boolean)
+    private_bathroom: Mapped[bool | None] = mapped_column(Boolean)
     status: Mapped[str | None] = mapped_column(Text)
     bedrooms: Mapped[int | None] = mapped_column(SmallInteger)
     bathrooms: Mapped[Decimal | None] = mapped_column(Numeric(3, 1))
@@ -430,6 +440,12 @@ class ListingSearchDocument(Base):
     availability_date: Mapped[date | None] = mapped_column(Date)
     availability_text: Mapped[str | None] = mapped_column(Text)
     max_occupants: Mapped[int | None] = mapped_column(SmallInteger)
+    landlord_resident: Mapped[bool | None] = mapped_column(Boolean)
+    two_occupants_allowed: Mapped[bool | None] = mapped_column(Boolean)
+    two_occupant_rent_sgd: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    utilities_included: Mapped[bool | None] = mapped_column(Boolean)
+    cooking_allowed: Mapped[bool | None] = mapped_column(Boolean)
+    private_bathroom: Mapped[bool | None] = mapped_column(Boolean)
     field_statuses: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
     has_media: Mapped[bool] = mapped_column(Boolean, nullable=False)
     source_updated_at: Mapped[datetime] = mapped_column(

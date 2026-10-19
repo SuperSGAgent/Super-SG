@@ -115,3 +115,18 @@ test("legacy and empty analysis are not presented as newly completed", () => {
   assert.equal(api.describeMediaAnalysis({ analysis: "旧的有效描述" }), "视觉分析完成");
   assert.doesNotMatch(api.describeMediaAnalysis({ analysis: " ", analysis_status: "completed" }), /分析完成/);
 });
+
+
+test("owner draft preflight distinguishes unknown from conflicting two-person facts", () => {
+  const { api } = client(() => Response.json({}));
+  assert.equal(api.ownerDraftValidationMessage(null), null);
+  assert.equal(api.ownerDraftValidationMessage({ ...draft, two_occupants_allowed: null, two_occupant_rent_sgd: null }), null);
+  assert.match(api.ownerDraftValidationMessage({ ...draft, two_occupants_allowed: false, two_occupant_rent_sgd: "2200" }), /不接受两人入住/);
+  assert.equal(api.ownerDraftValidationMessage({ ...draft, two_occupants_allowed: true, two_occupant_rent_sgd: "2200" }), null);
+});
+
+test("owner draft preflight rejects invalid amount and occupancy before media follow-up", () => {
+  const { api } = client(() => Response.json({}));
+  for (const price of [0, -1, "NaN", "Infinity"]) assert.match(api.ownerDraftValidationMessage({ ...draft, two_occupant_rent_sgd: price }), /大于 0/);
+  for (const count of [0, 1.5, 100]) assert.match(api.ownerDraftValidationMessage({ ...draft, max_occupants: count }), /1 到 99/);
+});
