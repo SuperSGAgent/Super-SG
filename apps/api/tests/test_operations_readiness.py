@@ -1,7 +1,16 @@
 from pathlib import Path
 
+import pytest
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+from fastapi.testclient import TestClient
+from sqlalchemy.exc import OperationalError
+
+from api.main import app
+from api.routes import operations as operations_routes
 from api.routes.operations import EXPECTED_DATABASE_REVISION
 from api.services import operations as operations_service
+from api.services.migration_contract import expected_database_revision
 
 ROOT = Path(__file__).parents[3]
 
@@ -29,8 +38,69 @@ def test_operations_status_exposes_only_configuration_presence() -> None:
 
 def test_expected_revision_tracks_active_migration_head() -> None:
     operations_source = (ROOT / "apps/api/src/api/routes/operations.py").read_text()
-    assert EXPECTED_DATABASE_REVISION == "20260915_0031"
+    graph = ScriptDirectory.from_config(Config(str(ROOT / "apps/api/alembic.ini")))
+    assert graph.get_heads() == [EXPECTED_DATABASE_REVISION]
+    assert EXPECTED_DATABASE_REVISION == expected_database_revision()
+    assert graph.get_revision("20261011_0036") is not None
+    assert not any(r.revision.startswith("20260903_") for r in graph.walk_revisions())
     assert "service_heartbeats" in operations_source
+
+
+@pytest.mark.parametrize(
+    ("revisions", "status"),
+    [
+        ([EXPECTED_DATABASE_REVISION], 200),
+        (["20260915_0031"], 503),
+        (["20260915_0035"], 503),
+        ([], 503),
+        ([EXPECTED_DATABASE_REVISION, "20260903_0008"], 503),
+    ],
+)
+def test_readiness_requires_exact_deployed_revision(monkeypatch, revisions, status):
+    class Session:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            pass
+
+        def execute(self, _):
+            pass
+
+    monkeypatch.setattr(operations_routes, "SessionFactory", Session)
+    monkeypatch.setattr(operations_routes, "_database_revisions", lambda _: revisions)
+    with TestClient(app) as client:
+        response = client.get("/ready")
+        assert response.status_code == status
+        assert response.json()["checks"]["migration"] == (
+            "ok" if status == 200 else "mismatch"
+        )
+        assert client.get("/health").status_code == 200
+
+
+def test_readiness_database_failure_is_redacted(monkeypatch):
+    def unavailable():
+        raise OperationalError("private database endpoint", {}, Exception("credential"))
+
+    monkeypatch.setattr(operations_routes, "SessionFactory", unavailable)
+    with TestClient(app) as client:
+        response = client.get("/ready")
+    assert response.status_code == 503
+    assert response.json() == {
+        "status": "not_ready",
+        "checks": {"database": "unavailable", "migration": "unknown"},
+    }
+
+
+def test_forked_release_graph_is_rejected(monkeypatch):
+    from alembic.util.exc import CommandError
+
+    def forked(_self):
+        raise CommandError("Multiple head revisions")
+
+    monkeypatch.setattr(ScriptDirectory, "get_current_head", forked)
+    with pytest.raises(CommandError, match="Multiple head"):
+        expected_database_revision()
 
 
 def test_worker_heartbeat_is_rate_limited_and_uses_upsert(monkeypatch) -> None:

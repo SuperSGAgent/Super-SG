@@ -12,9 +12,10 @@ from sqlalchemy.orm import Session
 from api.config import settings
 from api.persistence.session import SessionFactory
 from api.security.auth import AuthenticatedPrincipal, authorize_admin_audit
+from api.services.migration_contract import expected_database_revision
 from api.services.operations import source_sha
 
-EXPECTED_DATABASE_REVISION = "20260915_0031"
+EXPECTED_DATABASE_REVISION = expected_database_revision()
 WORKER_FRESHNESS_SECONDS = 45
 
 public_router = APIRouter(tags=["operations"])
