@@ -159,6 +159,10 @@ class OneMapRouteProvider:
                     item
                     for item in itineraries
                     if item.transfers <= query.max_transfers
+                    and sum(
+                        leg.distance_meters for leg in item.legs if leg.mode == "walk"
+                    )
+                    <= query.max_walk_distance_m
                 ]
                 if not itineraries:
                     raise RouteProviderConstraintError
@@ -166,6 +170,8 @@ class OneMapRouteProvider:
                 itineraries = self._walking_itineraries(payload)
                 if not itineraries:
                     raise RouteProviderMalformedError("missing_valid_walk_summary")
+                if itineraries[0].total_distance_meters > query.max_walk_distance_m:
+                    raise RouteProviderConstraintError
         except (ValueError, TypeError, KeyError, AttributeError) as exc:
             raise RouteProviderMalformedError(type(exc).__name__) from None
         return RouteResult(

@@ -87,3 +87,36 @@ def test_missing_measurement_never_becomes_zero_transfer_or_walking_evidence(mis
     ):
         OneMapRouteProvider("test-only").calculate(_query())
     assert not isinstance(caught.value, RouteProviderNoRouteError)
+
+
+def test_walking_limit_is_enforced_on_returned_measurements_not_just_query_parameter():
+    from api.commute.providers import RouteProviderConstraintError
+
+    with (
+        patch(
+            "api.commute.providers.httpx.get",
+            return_value=_response(
+                {"route_summary": {"total_time": 600, "total_distance": 1001}}
+            ),
+        ),
+        pytest.raises(RouteProviderConstraintError),
+    ):
+        OneMapRouteProvider("test-only").calculate(
+            _query(mode="walk", max_walk_distance_m=1000)
+        )
+    payload = {
+        "plan": {
+            "itineraries": [
+                {
+                    "duration": 600,
+                    "transfers": 0,
+                    "legs": [{"mode": "WALK", "duration": 600, "distance": 1001}],
+                }
+            ]
+        }
+    }
+    with (
+        patch("api.commute.providers.httpx.get", return_value=_response(payload)),
+        pytest.raises(RouteProviderConstraintError),
+    ):
+        OneMapRouteProvider("test-only").calculate(_query(max_walk_distance_m=1000))
