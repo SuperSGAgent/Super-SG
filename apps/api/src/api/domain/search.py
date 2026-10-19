@@ -34,6 +34,9 @@ class ListingSearchRequest(SearchModel):
     soft_locations: tuple[Annotated[str, Field(min_length=1, max_length=240)], ...] = (
         Field(default=(), max_length=20)
     )
+    destination_anchors: tuple[
+        Annotated[str, Field(min_length=1, max_length=240)], ...
+    ] = Field(default=(), max_length=20)
     rental_mode: Literal["whole_unit", "shared"] | None = None
     require_media: bool = False
     geo_circle: GeoCircle | None = None

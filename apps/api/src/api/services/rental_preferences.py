@@ -293,6 +293,20 @@ class RentalPreferenceService:
             state = PreferenceState.model_validate(turn.preference_state)
             decision = additions["advisor"]
             state.consultation.last_action = decision["action"]
+            state.consultation.policy_version = decision["policy_version"]
+            if decision.get("question_context_signature"):
+                from api.domain.preferences import AskedQuestion
+
+                new_questions = tuple(
+                    AskedQuestion(
+                        field=q["field"],
+                        context_signature=decision["question_context_signature"],
+                    )
+                    for q in decision["questions"]
+                )
+                state.consultation.question_history = (
+                    state.consultation.question_history + new_questions
+                )[-20:]
             state.consultation.last_question_fields = tuple(
                 PreferenceField(q["field"]) for q in decision["questions"]
             )

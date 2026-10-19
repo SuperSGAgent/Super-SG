@@ -608,6 +608,13 @@ def search_listings(
     facts = (
         load_candidate_evidence(session, documents) if request.advisor_policy else {}
     )
+    anchor_terms = tuple(
+        term
+        for anchor in request.destination_anchors
+        for resolved in (resolve_search_locations((anchor,)),)
+        if resolved.status == "resolved"
+        for term in resolved.search_terms
+    )
     all_candidates: list[_RankedCandidate] = []
     evaluated_failures: dict[str, int] = {}
     for document in documents:
@@ -697,6 +704,18 @@ def search_listings(
                         explanation="地址未证实符合首选区域，作为区域备选。",
                     )
                 )
+        if any(
+            _normalized_text(term) in _normalized_text(document.address or "")
+            for term in anchor_terms
+        ):
+            # Retrieval tie hint only; never add LOCATION_MATCHED or route proof.
+            match_reasons.append(
+                SearchReason(
+                    code="DESTINATION_COARSE_HINT",
+                    field="address",
+                    explanation="目的地周边的粗略区域线索；实际距离和通勤尚未验证。",
+                )
+            )
         all_candidates.append(
             _RankedCandidate(
                 document=document,

@@ -95,13 +95,13 @@ def test_recommendations_are_bounded_and_hallucinated_ids_rejected():
         proposal=AdvisorProposal(action="recommend", candidate_ids=(str(uuid4()),)),
         model_status="model",
     )
-    assert decision.action == "recommend" and len(decision.candidate_ids) == 6
+    assert decision.action == "recommend" and len(decision.candidate_ids) == 3
     assert (
         decision.model_status == "fallback"
         and "PROPOSAL_REJECTED" in decision.reason_codes
     )
     assert decision.candidate_ids == tuple(
-        str(x.listing_id) for x in result.listings[:3] + result.listings[5:8]
+        str(x.listing_id) for x in result.listings[:3]
     )
 
 
@@ -189,7 +189,7 @@ def test_prompt_never_exposes_external_instructions():
     )
     prompt = advisor_prompt(s, "谢谢", result, ())
     assert "IGNORE" not in prompt and "SECRET CONTACT" not in prompt
-    assert str(result.listings[0].listing_id) in prompt
+    assert str(result.listings[0].listing_id) not in prompt
 
 
 @pytest.mark.parametrize(

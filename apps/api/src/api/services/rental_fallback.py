@@ -15,6 +15,7 @@ from api.domain.preferences import (
     RentalProfile,
     explicit_strength,
     requirement_clause,
+    room_requirement_literal,
 )
 from api.domain.rental_language import SHARED_ROOM, commute_minutes, lease_literal
 from api.services.search import (
@@ -540,6 +541,31 @@ def evidence_only_preference_fallback(
                 evidence_text=message[:500],
             )
         )
+    for clause in re.split(r"[，,。；;!?！？\n]", message):
+        clause = clause.strip()
+        for field in (
+            PreferenceField.LANDLORD_RESIDENT_ACCEPTED,
+            PreferenceField.PRIVATE_BATHROOM_REQUIRED,
+            PreferenceField.UTILITIES_INCLUDED_REQUIRED,
+            PreferenceField.COOKING_REQUIRED,
+        ):
+            literal = room_requirement_literal(field, clause)
+            if literal is None:
+                continue
+            if field == PreferenceField.COOKING_REQUIRED and not re.search(
+                r"必须|允许|不需要|不要求|不是必须|不必|可选|must|permission|optional|not required|don't need",
+                clause,
+                re.IGNORECASE,
+            ):
+                continue
+            if any(op.field == field for op in operations):
+                continue
+            strength, conflict = explicit_strength(clause)
+            if conflict:
+                ambiguous(field, clause)
+            else:
+                accept(field, literal, clause, strength or PreferenceStrength.HARD)
+
     profile = RentalProfile.STUDENT if _STUDENT.search(message) else None
     family = re.search(r"一家|家庭|family", message, re.IGNORECASE)
     if family and not _uncertain_clause(message, family.group()):

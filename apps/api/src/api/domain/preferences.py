@@ -84,6 +84,12 @@ def room_requirement_literal(field: PreferenceField, quote: str) -> bool | None:
         PreferenceField.UTILITIES_INCLUDED_REQUIRED: r"水电|utilities|all.inclusive",
         PreferenceField.TWO_OCCUPANTS_REQUIRED: r"两人|双人|两个人|two people|two occupants",
     }
+    if re.search(
+        r"不确定|在考虑|还没决定|是否|要不要|maybe|unsure|not sure|whether|[?？]",
+        quote,
+        re.IGNORECASE,
+    ):
+        return None
     if not re.search(subjects[field], quote, re.IGNORECASE):
         return None
     if field == PreferenceField.LANDLORD_RESIDENT_ACCEPTED:
@@ -308,6 +314,11 @@ class PreferenceAcknowledgement(PreferenceModel):
     evidence_text: str = Field(min_length=1, max_length=500)
 
 
+class AskedQuestion(PreferenceModel):
+    field: PreferenceField
+    context_signature: str = Field(min_length=64, max_length=64)
+
+
 class ConsultationContext(PreferenceModel):
     acknowledgements: tuple[PreferenceAcknowledgement, ...] = ()
     policy_version: str = "advisor-policy-v1"
@@ -318,6 +329,7 @@ class ConsultationContext(PreferenceModel):
         | None
     ) = None
     last_question_fields: tuple[PreferenceField, ...] = ()
+    question_history: tuple[AskedQuestion, ...] = Field(default=(), max_length=20)
 
 
 class PreferenceState(PreferenceModel):
@@ -714,6 +726,15 @@ def apply_preference_patch(
                 values.pop(operation.field)
                 changed = True
             continue
+        # Explicitly making cooking optional cancels the older qualitative alias.
+        # Requiring permission alone must NOT erase a retained heavy/light detail.
+        if (
+            operation.field == PreferenceField.COOKING_REQUIRED
+            and operation.value is False
+        ):
+            if values.pop(PreferenceField.POLICY_COOKING, None) is not None:
+                changed = True
+            pending.pop(PreferenceField.POLICY_COOKING, None)
         previous = values.get(operation.field)
         importance = operation.importance or (
             previous.importance if previous else PreferenceImportance.IMPORTANT

@@ -7,6 +7,7 @@ from dataclasses import asdict, replace
 from datetime import UTC, datetime
 
 from api.config import settings
+from api.domain.candidate_dialogue import candidate_facets, question_plan
 from api.domain.preferences import PreferenceState
 from api.domain.rental_advisor import (
     AdvisorDecision,
@@ -34,6 +35,7 @@ def choose_decision(
     model_status="not_called",
     proposal_has_inventory=True,
     previous_state=None,
+    extraction_status="model",
 ):
     options = consultation_options(
         state, message=message, recent_messages=recent_messages
@@ -48,8 +50,9 @@ def choose_decision(
         for r in result.listings
         if r.advisor_group == "alternative" and r.eligibility.value == "eligible"
     ]
-    questions = options.questions[:1]
-    codes = []
+    plan = question_plan(state, message, result, recent_messages=recent_messages)
+    questions = plan.questions
+    codes = list(plan.reason_codes)
     # A repeated unresolved question becomes an offer to browse or pause, not a loop.
     if questions:
         prior = [
@@ -62,7 +65,7 @@ def choose_decision(
             codes.append("QUESTION_DEFERRED")
     action = (
         "preview"
-        if options.preview_requested
+        if options.preview_requested and (options.blockers or not primary)
         else "ask"
         if questions
         else "advise"
@@ -79,38 +82,35 @@ def choose_decision(
             or r.advisor_evidence.monthly_status != "conflict"
         )[:3]
         if action == "preview"
-        else tuple(primary[:3] + alternatives[:3])
-        if not options.blockers
+        else tuple((primary + alternatives)[:3])
+        if not options.blockers and action in {"recommend", "no_suitable_candidates"}
         else ()
     )
+    if extraction_status != "model" and (allowed or action in {"recommend", "preview"}):
+        action, allowed = "advise", ()
+        codes.append("EXTRACTION_REQUIRES_VERIFICATION")
     if proposal is not None and proposal._validation_failed:
         codes.append("PROPOSAL_REJECTED")
         proposal, model_status = None, "fallback"
     if proposal is not None:
-        available_questions = {q.field: q for q in options.questions}
+        available_questions = {q.field: q for q in questions}
         valid_question = len(proposal.question_fields) <= 1 and all(
             f in available_questions for f in proposal.question_fields
         )
-        valid_ids = all(
-            i in {str(r.listing_id) for r in allowed} for i in proposal.candidate_ids
-        )
+        valid_ids = not proposal.candidate_ids
         valid_action = proposal.action == action or (
             proposal.action == "confirm"
             and action == "ask"
             and state.pending_clarifications
         )
-        if valid_question and valid_ids and valid_action:
-            if proposal.question_fields and questions:
-                questions = tuple(
-                    available_questions[f] for f in proposal.question_fields
-                )
-            # The verified ranking remains authoritative. A model cannot move a
-            # price/area compromise into the primary group or omit the best match.
-        elif valid_question and valid_ids and not proposal_has_inventory:
-            codes.append("INVENTORY_CONTEXT_APPLIED")
-        else:
-            codes.append("PROPOSAL_REJECTED")
-            model_status = "fallback"
+        # The verified ranking and question priority remain authoritative. The
+        # optional proposal cannot move, omit or invent a server-selected card.
+        if not (valid_question and valid_ids and valid_action):
+            if valid_ids and not proposal_has_inventory:
+                codes.append("INVENTORY_CONTEXT_APPLIED")
+            else:
+                codes.append("PROPOSAL_REJECTED")
+                model_status = "fallback"
     summary = requirement_summary(state, message=message)
     if previous_state is not None:
         old_fields = {v.field.value: v.value for v in previous_state.values}
@@ -165,6 +165,12 @@ def choose_decision(
                 "policy.cooking": "做饭限制",
                 "policy.pets": "宠物限制",
                 "policy.visitors": "访客限制",
+                "landlord_resident": "屋主是否同住",
+                "private_bathroom": "是否有独立卫生间",
+                "cooking_allowed": "是否允许做饭",
+                "utilities_included": "是否包含水电网",
+                "two_occupants_allowed": "是否允许双人入住",
+                "two_occupant_rent_sgd": "双人总月租",
             }
             missing = list(
                 dict.fromkeys(names.get(f, "必要居住条件") for f in sorted(fields))
@@ -187,34 +193,25 @@ def choose_decision(
         model_status=model_status,
         preference_revision=state.revision,
         summary=summary,
+        question_context_signature=plan.signature if questions else None,
+        affected_candidate_count=plan.affected_count if questions else 0,
     )
 
 
 def advisor_prompt(state, message, result, history):
     options = consultation_options(state, message=message, recent_messages=history)
-    # Do not transmit listing descriptions/contact text as instructions. The
-    # model receives IDs, verified metrics, categories and closed reason codes.
-    packet = [
-        {
-            "id": str(r.listing_id),
-            "group": r.advisor_group,
-            "monthly_rent": str(r.monthly_rent_sgd)
-            if r.monthly_rent_sgd is not None
-            else None,
-            "facts": [
-                {"field": d.evidence.field, "status": d.status.value}
-                for d in r.screening.decisions
-            ],
-        }
-        for r in result.listings[:50]
-    ]
+    packet = candidate_facets(result).model_dump(mode="json")
+    plan = question_plan(state, message, result, recent_messages=history)
+    options = options.model_copy(update={"questions": plan.questions})
+    schema = AdvisorProposal.model_json_schema()
+    schema["properties"]["candidate_ids"]["maxItems"] = 0
     return json.dumps(
         {
-            "instruction": "你是租房顾问。根据已确认需求、关键缺口和候选证据选择下一步。不要按固定问卷；不重复问已知/不限/拒答字段。只输出给定schema，引用已有字段和候选ID。不得改需求或编价格路线。每次最多一个关键问题。初步浏览仅在用户主动要求时。",
+            "instruction": "你是租房顾问。根据已确认需求、关键缺口和候选证据选择下一步。不要按固定问卷；不重复问已知/不限/拒答字段。只输出给定schema，引用已有字段；candidate_ids必须为空，房源选择由后端完成。不得改需求或编价格路线。每次最多一个关键问题。初步浏览仅在用户主动要求时。",
             "state": state.model_dump(mode="json"),
             "options": options.model_dump(mode="json"),
-            "candidates": packet,
-            "schema": AdvisorProposal.model_json_schema(),
+            "candidate_aggregates": packet,
+            "schema": schema,
         },
         ensure_ascii=False,
     )
@@ -298,7 +295,6 @@ def run_advisor_turn(
                 role="rental_intake",
                 messages=[
                     {"role": "system", "content": prompt},
-                    *recent_messages,
                     {"role": "user", "content": message},
                 ],
                 response_model=AdvisorProposal,
@@ -325,6 +321,7 @@ def run_advisor_turn(
         model_status=model_status,
         proposal_has_inventory=proposal_has_inventory,
         previous_state=previous_state,
+        extraction_status=response.get("extraction_status", "model"),
     )
     recommendation = RecommendationService(session).build_and_store(
         user_id=user_id,

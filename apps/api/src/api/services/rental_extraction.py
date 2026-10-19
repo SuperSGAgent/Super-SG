@@ -2,6 +2,7 @@
 
 import json
 import logging
+import re
 from datetime import UTC, datetime
 from typing import Literal
 
@@ -64,7 +65,7 @@ def preference_model_context(state: PreferenceState, message_id: str) -> str:
         "本轮明确说‘一家三口’就是 family，并提取 household.occupants=3；‘整租两房’对应 whole_unit 和 bedrooms.minimum=2。这些只是映射示例，原文没有的条件绝不能添加。"
         "本轮未说明身份则 profile=null，即使历史提到家庭，也不要重新输出 family。"
         "每个 set 的 value 必须满足其 field 对应 JSON 类型，不能用数字字符串、对象或数组替代。"
-        "location.area 使用区域原文字符串；household.occupants/bedrooms.minimum 使用整数。"
+        "location.area 只用于居住区域；NUS/NTU等学校及其附近只用destination.school，不得同时写成location.area。工作目的地同理。household.occupants/bedrooms.minimum 使用整数。"
         "地点/学校/工作地点：最好/优先/尽量/prefer/ideally 表示 soft；必须/只能/must/only 表示 hard，矛盾则 clarification。evidence_text 包含强度措辞。"
         "家具保留明确原话：家具齐全/全套家具/全配家具；部分家具/半配家具；无家具/没有家具/不带家具；有家具/带家具可接受部分或全家具。"
         "家具一般、不要没有家具、不一定要家具等未知或否定表达必须 clarification；明确取消家具要求使用 remove，不能猜成 unfurnished。"
@@ -142,6 +143,16 @@ def recover_model_preferences(
     accepted = {}
     pending = {}
     for index, op in enumerate(output.patch.operations):
+        # School-only phrases denote a destination anchor, never a residential
+        # boundary. Normalize only this closed literal case; preserve real areas.
+        if op.op == "set" and op.field == PreferenceField.LOCATION_AREA:
+            school_only = re.fullmatch(
+                r"\s*(NUS|NTU|SMU|SUTD|SIT|SUSS)\s*(?:附近|周边|nearby)?\s*",
+                str(op.value),
+                re.IGNORECASE,
+            )
+            if school_only and PreferenceField.DESTINATION_SCHOOL in literal:
+                op = literal[PreferenceField.DESTINATION_SCHOOL]
         try:
             validate(single(operations=(op,)))
             accepted[op.field] = op
