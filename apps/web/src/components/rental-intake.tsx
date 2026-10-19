@@ -1,8 +1,9 @@
 "use client";
 import { rentalValueLabel } from "@/lib/search-api";
 
+import { AdvisorRoutePanel } from "@/components/advisor-route-panel";
 import { ProtectedMedia } from "@/components/protected-media";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
 import { formatRentalReply } from "@/lib/rental-feedback";
@@ -42,6 +43,11 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
   const [hydrated, setHydrated] = useState(false);
   const [saveWarning, setSaveWarning] = useState<string | null>(null);
   const historical = isHistoricalSearchSession(searchSession);
+  const activeSearchRef = useRef<SearchSession | null>(null);
+  const updateSearchSession = useCallback((value: SearchSession | null) => {
+    activeSearchRef.current = value;
+    setSearchSession(value);
+  }, []);
   const initialSent = useRef(false);
   const taskRef = useRef<UserTask<RentalTaskState> | null>(null);
 
@@ -49,14 +55,14 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
     return { messages, input, constraints, searchSession, ...overrides };
   }
 
-  function restoreCachedState(state: RentalTaskState) {
+  const restoreCachedState = useCallback((state: RentalTaskState) => {
     if (Array.isArray(state.messages) && state.messages.length) setMessages(state.messages);
     if (typeof state.input === "string") setInput(state.input);
     if (Array.isArray(state.constraints)) setConstraints(state.constraints);
-    setSearchSession(state.searchSession ?? null);
-  }
+    updateSearchSession(state.searchSession ?? null);
+  }, [updateSearchSession]);
 
-  function restoreRemoteTask(remote: UserTask<RentalTaskState>) {
+  const restoreRemoteTask = useCallback((remote: UserTask<RentalTaskState>) => {
     if (remote.conversationMessages.length) {
       setMessages([
         { id: "opening", role: "assistant", text: initialMessage },
@@ -67,8 +73,8 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
     }
     setInput(typeof remote.state.input === "string" ? remote.state.input : "");
     setConstraints(remote.preferenceConstraints.map((item, index) => ({ ...item, id: index + 1 })) as Constraint[]);
-    setSearchSession(remote.state.searchSession ?? null);
-  }
+    updateSearchSession(remote.state.searchSession ?? null);
+  }, [updateSearchSession]);
 
   async function persist(state: RentalTaskState, title?: string, status?: "active" | "completed") {
     saveTaskCache("find_home", state, taskRef.current);
@@ -107,7 +113,7 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
               remote.preferenceConstraints as RentalConstraint[],
               (remote.state.searchSession?.profile ?? "general") as SearchSession["profile"],
             );
-            setSearchSession(restored);
+            updateSearchSession(restored);
             saveSearchSession(restored);
             restoredSearchSession = restored;
           }
@@ -118,7 +124,7 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
       } finally { if (active) setHydrated(true); }
     })();
     return () => { active = false; };
-  }, []);
+  }, [restoreCachedState, restoreRemoteTask, updateSearchSession]);
 
   useEffect(() => {
     if (hydrated) saveTaskCache("find_home", snapshot(), task);
@@ -150,7 +156,7 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
         ? searchSessionFromRecommendation(response.recommendation, incoming, response.profile)
         : null;
       if (recommendationSession) saveSearchSession(recommendationSession);
-      setSearchSession(recommendationSession);
+      updateSearchSession(recommendationSession);
       const replyMessage = { id: `${clientMessageId}:assistant`, role: "assistant" as const, text: formatRentalReply(response.reply, response.model, response.extractionStatus) };
       const replied = [...chatHistory, replyMessage];
       setMessages(replied);
@@ -188,7 +194,7 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
     setMessages([{ id: 1, role: "assistant", text: initialMessage }]);
     setInput("");
     setConstraints([]);
-    setSearchSession(null);
+    updateSearchSession(null);
     setError(null);
     setSaveWarning(null);
     initialSent.current = true;
@@ -243,6 +249,13 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
               <Button type="button" className="w-full" onClick={() => router.push("/rentals/results")}>查看完整匹配依据与全部房源<ArrowRight className="size-4" /></Button>
             </div>}
           </div>
+          {searchSession && !historical && <AdvisorRoutePanel key={`${searchSession.taskId}-${searchSession.preferenceRevision}`} session={searchSession} onRecommendation={(value) => {
+            const active = activeSearchRef.current;
+            if (!active || active.taskId !== value.binding.task_id || active.preferenceRevision !== value.binding.preference_revision) return;
+            const updated = searchSessionFromRecommendation(value, active.constraints, active.profile);
+            updateSearchSession(updated); saveSearchSession(updated);
+            void persist(snapshot({ searchSession: updated }));
+          }} />}
           {saveWarning && <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">{saveWarning}</p>}
           {error && <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
           <div className="flex flex-wrap gap-2">

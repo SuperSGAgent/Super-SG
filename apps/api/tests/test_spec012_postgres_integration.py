@@ -258,7 +258,7 @@ def test_postgis_radius_search_uses_approved_coordinates(
         near_property = session.scalar(select(Property).where(Property.name == "Toa Payoh"))
         # Fixture coordinates are explicitly audited, never inferred from an area label.
         session.add(PropertyGeoFact(property_id=near_property.id, revision=1, is_current=True,
-            query_text="Toa Payoh fixture", latitude=near_property.latitude, longitude=near_property.longitude,
+            query_text="Toa Payoh fixture", standardized_address="Toa Payoh", latitude=near_property.latitude, longitude=near_property.longitude,
             precision="manual", provider="manual", provider_version="admin-v1", ambiguous=False,
             candidates=[], resolved_at=now, expires_at=now + timedelta(days=1),
             manual_actor="integration-test", manual_reason="Explicit synthetic geo fixture"))

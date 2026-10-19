@@ -1,35 +1,35 @@
 from __future__ import annotations
 
-import hashlib
-import json
 import uuid
 from collections.abc import Iterator
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from api.commute.advisor_domain import AdvisorRouteProgress, AdvisorRouteRequest
 from api.commute.domain import (
     CommuteBatchRequest,
     DestinationConfirmRequest,
     DestinationResolveRequest,
     TimeSemantics,
 )
-from api.domain.workflows import WorkflowPhase
-from api.enrichment.providers import OneMapAddressProvider
+from api.config import settings
+from api.enrichment.providers import AddressProviderError, OneMapAddressProvider
+from api.persistence.models import AdvisorRouteBatch
 from api.persistence.session import SessionFactory
 from api.security.auth import (
     AuthenticatedPrincipal,
     authorize_listing_search,
-    permissions_for,
 )
+from api.services.advisor_routes import AdvisorRouteService
 from api.services.commutes import (
     CommuteConflictError,
     CommuteNotFoundError,
     CommuteService,
 )
-from api.services.workflows import RentalWorkflowService
 
 router = APIRouter(prefix="/api/v1/commutes", tags=["commutes"])
 
@@ -75,10 +75,15 @@ def resolve_destination(
             kind=request.kind,
             raw_text=request.raw_text,
             preference_revision=request.preference_revision,
-            provider=OneMapAddressProvider(),
+            provider=OneMapAddressProvider(
+                token=settings.ONEMAP_SEARCH_TOKEN or settings.ONEMAP_ROUTE_TOKEN
+            ),
         )
         session.commit()
         return _destination(item)
+    except AddressProviderError as exc:
+        session.rollback()
+        raise HTTPException(status_code=503, detail={"code": exc.code}) from None
     except CommuteNotFoundError as exc:
         session.rollback()
         raise HTTPException(status_code=404, detail={"code": exc.code}) from exc
@@ -130,63 +135,41 @@ def list_destinations(
 def create_commute_job(
     request: CommuteBatchRequest, principal: User, session: Db
 ) -> dict[str, object]:
-    task_id = UUID(request.task_id)
+    if request.time_semantics is TimeSemantics.ARRIVE_BY:
+        raise HTTPException(
+            status_code=422, detail={"code": "ROUTE.TIME_SEMANTICS_UNSUPPORTED"}
+        )
+    typed = AdvisorRouteRequest(
+        client_request_id=uuid.uuid4(),
+        task_id=UUID(request.task_id),
+        destination_id=UUID(request.destination_id),
+        preference_revision=request.preference_revision,
+        mode=request.mode,
+        time_semantics="depart_at",
+        travel_at=request.travel_at,
+        timezone=request.timezone,
+        max_walk_distance_m=request.max_walk_distance_m,
+        max_transfers=request.max_transfers,
+    )
     try:
-        if request.time_semantics is TimeSemantics.ARRIVE_BY:
-            raise HTTPException(
-                status_code=422,
-                detail={"code": "ROUTE.TIME_SEMANTICS_UNSUPPORTED"},
-            )
-        CommuteService(session).require_route_destination(
+        batch = AdvisorRouteService(session).start(
             user_id=principal.subject,
-            task_id=task_id,
-            destination_id=UUID(request.destination_id),
-            preference_revision=request.preference_revision,
-        )
-        digest = hashlib.sha256(
-            json.dumps(request.model_dump(mode="json"), sort_keys=True).encode()
-        ).hexdigest()
-        workflow = RentalWorkflowService(session)
-        started = workflow.start(
-            user_id=principal.subject,
-            task_id=task_id,
-            client_message_id=f"commute:{uuid.uuid4()}",
-            request_hash=digest,
-            expected_preference_revision=request.preference_revision,
-            release_id=None,
-            max_tool_calls=1,
-            time_budget_ms=60_000,
-            lease_owner=f"api:commute:{uuid.uuid4()}",
-            lease_seconds=45,
-        )
-        run = started.run
-        workflow.transition(
-            run, WorkflowPhase.VALIDATING, reason="commute_request_validated"
-        )
-        workflow.transition(
-            run, WorkflowPhase.QUERYING, reason="ranked_candidates_received"
-        )
-        workflow.transition(run, WorkflowPhase.ENRICHING, reason="route_batch_queued")
-        tool = workflow.authorize_tool(
-            run,
-            tool_name="routes.calculate_commutes",
-            proposal_id="ranked-top-k-route-batch",
-            parameters={"request": request.model_dump(mode="json")},
-            permissions=permissions_for(principal),
-            expected_preference_revision=request.preference_revision,
+            request=typed,
+            top_n_limit=request.max_provider_calls,
         )
         session.commit()
         return {
-            "run_id": str(run.id),
-            "tool_run_id": str(tool.id),
-            "status": tool.status,
+            "run_id": str(batch.workflow_run_id),
+            "tool_run_id": str(batch.id),
+            "batch_id": str(batch.id),
+            "status": batch.status,
         }
     except CommuteNotFoundError as exc:
         session.rollback()
-        raise HTTPException(status_code=404, detail={"code": exc.code}) from exc
+        raise HTTPException(status_code=404, detail={"code": exc.code}) from None
     except CommuteConflictError as exc:
         session.rollback()
-        raise HTTPException(status_code=409, detail={"code": exc.code}) from exc
+        raise HTTPException(status_code=409, detail={"code": exc.code}) from None
 
 
 @router.get("/routes")
@@ -202,3 +185,71 @@ def list_routes(
     except CommuteNotFoundError as exc:
         session.rollback()
         raise HTTPException(status_code=404, detail={"code": exc.code}) from exc
+
+
+@router.get("/advisor-status")
+def advisor_route_status(_principal: User) -> dict[str, object]:
+    return {
+        "available": settings.route_provider_ready,
+        "reason_code": None
+        if settings.route_provider_ready
+        else "ROUTE.PROVIDER_NOT_CONFIGURED",
+        "supported_modes": ["transit", "walk"],
+        "supports_arrive_by": False,
+    }
+
+
+@router.post(
+    "/advisor-batches",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=AdvisorRouteProgress,
+)
+def create_advisor_route_batch(
+    request: AdvisorRouteRequest, principal: User, session: Db
+) -> dict[str, object]:
+    try:
+        service = AdvisorRouteService(session)
+        batch = service.start(user_id=principal.subject, request=request)
+        session.commit()
+        return service.progress(batch)
+    except CommuteNotFoundError as exc:
+        session.rollback()
+        raise HTTPException(status_code=404, detail={"code": exc.code}) from None
+    except CommuteConflictError as exc:
+        session.rollback()
+        raise HTTPException(status_code=409, detail={"code": exc.code}) from None
+
+
+@router.get("/advisor-batches/{batch_id}", response_model=AdvisorRouteProgress)
+def get_advisor_route_batch(
+    batch_id: UUID, principal: User, session: Db
+) -> dict[str, object]:
+    service = AdvisorRouteService(session)
+    try:
+        return service.progress(
+            service.owned(user_id=principal.subject, batch_id=batch_id)
+        )
+    except CommuteNotFoundError as exc:
+        raise HTTPException(status_code=404, detail={"code": exc.code}) from None
+
+
+@router.get("/advisor-batches")
+def latest_advisor_route_batch(
+    task_id: Annotated[UUID, Query()], principal: User, session: Db
+) -> dict[str, object]:
+    try:
+        CommuteService(session)._owned_task(principal.subject, task_id)
+        batch = session.scalar(
+            select(AdvisorRouteBatch)
+            .where(
+                AdvisorRouteBatch.user_id == principal.subject,
+                AdvisorRouteBatch.task_id == task_id,
+            )
+            .order_by(AdvisorRouteBatch.created_at.desc())
+            .limit(1)
+        )
+        return {
+            "batch": AdvisorRouteService(session).progress(batch) if batch else None
+        }
+    except CommuteNotFoundError as exc:
+        raise HTTPException(status_code=404, detail={"code": exc.code}) from None

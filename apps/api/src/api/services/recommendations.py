@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from decimal import ROUND_CEILING, Decimal
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -53,6 +54,7 @@ class RecommendationService:
         search_request: ListingSearchRequest,
         search_result: ListingSearchResult,
         advisor=None,
+        route_context=None,
     ) -> RecommendationExperience:
         task = self.session.scalar(
             select(UserTask).where(UserTask.id == task_id, UserTask.user_id == user_id)
@@ -76,9 +78,21 @@ class RecommendationService:
         )
         alternatives = ()
         preview = ()
-        routes = self._routes(user_id=user_id, task_id=task_id, revision=state.revision)
+        routes = (
+            self._routes(
+                user_id=user_id,
+                task_id=task_id,
+                revision=state.revision,
+                context=route_context,
+            )
+            if route_context
+            else {}
+        )
         candidates = tuple(
-            self._candidate(item, routes.get(item.listing_id)) for item in selected
+            self._candidate(
+                item, routes.get(item.listing_id), route_validated=bool(route_context)
+            )
+            for item in selected
         )
         confirmed = tuple(
             item for item in candidates if item.category == "confirmed_match"
@@ -139,19 +153,19 @@ class RecommendationService:
             listing_fact_revisions={
                 str(item.listing_id): str(item.observation_id) for item in selected
             },
+            route_context_id=UUID(route_context["batch_id"]) if route_context else None,
+            route_policy_version="advisor-route-v1" if route_context else None,
+            origin_geo_revisions={
+                str(listing_id): str(route.origin_geo_fact_id)
+                for listing_id, route in routes.items()
+            },
             route_evidence_revisions={
-                str(item.listing_id): str(routes[item.listing_id].id)
-                for item in selected
-                if item.listing_id in routes
+                str(listing_id): str(route.id) for listing_id, route in routes.items()
             },
             expires_at=min(
                 [
                     generated_at + timedelta(minutes=30),
-                    *(
-                        routes[item.listing_id].expires_at
-                        for item in selected
-                        if item.listing_id in routes
-                    ),
+                    *(route.expires_at for route in routes.values()),
                 ]
             )
             if advisor is not None
@@ -264,20 +278,56 @@ class RecommendationService:
         )
         if row is None:
             raise RentalPreferenceNotFoundError
-        return RecommendationExperience.model_validate(
+        experience = RecommendationExperience.model_validate(
             restore_recommendation_media(self.session, row.response_payload)
         )
+        if experience.binding.route_context_id:
+            from api.persistence.models import AdvisorRouteBatch
+            from api.services.advisor_routes import AdvisorRouteService
+
+            batch = self.session.get(
+                AdvisorRouteBatch, experience.binding.route_context_id
+            )
+            current = bool(
+                batch
+                and batch.status == "completed"
+                and AdvisorRouteService(self.session).fence(batch)
+            )
+            experience = experience.model_copy(
+                update={
+                    "binding": experience.binding.model_copy(
+                        update={"context_current": current}
+                    )
+                }
+            )
+        return experience
 
     def _routes(
-        self, *, user_id: str, task_id: UUID, revision: int
+        self, *, user_id: str, task_id: UUID, revision: int, context=None
     ) -> dict[UUID, CommuteRouteCache]:
+        if not context:
+            return {}
         now = datetime.now(UTC)
+        from api.persistence.models import AdvisorRouteBatch
+        from api.services.advisor_routes import AdvisorRouteService
+
+        batch = self.session.get(AdvisorRouteBatch, UUID(context["batch_id"]))
+        if (
+            batch is None
+            or batch.user_id != user_id
+            or batch.task_id != task_id
+            or not AdvisorRouteService(self.session).fence(batch)
+        ):
+            return {}
         rows = self.session.scalars(
             select(CommuteRouteCache).where(
+                CommuteRouteCache.id.in_(
+                    [UUID(value) for value in context["cache_ids"]]
+                ),
                 CommuteRouteCache.user_id == user_id,
                 CommuteRouteCache.task_id == task_id,
                 CommuteRouteCache.preference_revision == revision,
-                CommuteRouteCache.status == "available",
+                CommuteRouteCache.status.in_(("available", "unavailable")),
                 CommuteRouteCache.stale.is_(False),
                 CommuteRouteCache.expires_at > now,
             )
@@ -285,7 +335,11 @@ class RecommendationService:
         return {item.listing_id: item for item in rows}
 
     @staticmethod
-    def _candidate(listing, route: CommuteRouteCache | None) -> RecommendationCandidate:
+    def _candidate(
+        listing, route: CommuteRouteCache | None, *, route_validated=False
+    ) -> RecommendationCandidate:
+        if not route_validated:
+            route = None
         misses = []
         unknowns = list(listing.missing_fields)
         for decision in listing.screening.decisions:
@@ -396,6 +450,20 @@ class RecommendationService:
                     if listing.ranking_components[0].weight == 3
                     else "已按你表达的价格偏好及当前重要度，比较同组已核实月租。"
                 ),
+            )
+        if route is not None and route.status == "available":
+            walking = (
+                f"步行{route.walking_seconds / 60:.1f}分钟"
+                if route.walking_seconds is not None
+                else "步行时间未提供"
+            )
+            transfers = (
+                f"换乘{route.transfers}次"
+                if route.transfers is not None
+                else "换乘数未提供"
+            )
+            satisfied += (
+                f"{route.travel_at.astimezone(ZoneInfo(route.timezone)).isoformat()} 出发 · {'公共交通' if route.mode == 'transit' else '步行'} · {route.total_seconds / 60:.1f}分钟；{walking}，{transfers}。",
             )
         return RecommendationCandidate(
             listing=listing,

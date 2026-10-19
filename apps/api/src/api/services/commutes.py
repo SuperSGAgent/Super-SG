@@ -5,7 +5,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, select, text, update
 from sqlalchemy.orm import Session
 
 from api.commute.domain import (
@@ -16,6 +16,8 @@ from api.commute.domain import (
 )
 from api.commute.providers import (
     RouteProvider,
+    RouteProviderAuthenticationError,
+    RouteProviderConfigurationError,
     RouteProviderError,
     RouteProviderNoRouteError,
 )
@@ -26,6 +28,7 @@ from api.persistence.models import (
     CommuteDestination,
     CommuteRouteCache,
     Listing,
+    ListingSearchDocument,
     PropertyGeoFact,
     RouteProviderHealth,
     Unit,
@@ -149,6 +152,17 @@ class CommuteService:
             candidate = current.candidates[candidate_index]
         except IndexError as exc:
             raise CommuteConflictError("candidate no longer exists") from exc
+        if not (
+            candidate.get("postal_code")
+            or (candidate.get("block") and candidate.get("road"))
+            or (
+                candidate.get("building")
+                and str(candidate["building"]).upper() != "NIL"
+            )
+        ):
+            raise CommuteConflictError(
+                "select a specific building or postal destination, not an area point"
+            )
         current.is_current = False
         self.session.execute(
             update(CommuteRouteCache)
@@ -207,12 +221,14 @@ class CommuteService:
         task = self._owned_task(user_id, task_id)
         self._require_revision(task, preference_revision)
         destination = self.session.scalar(
-            select(CommuteDestination).where(
+            select(CommuteDestination)
+            .where(
                 CommuteDestination.id == destination_id,
                 CommuteDestination.task_id == task_id,
                 CommuteDestination.user_id == user_id,
                 CommuteDestination.is_current.is_(True),
             )
+            .execution_options(populate_existing=True)
         )
         if destination is None:
             raise CommuteNotFoundError
@@ -220,6 +236,11 @@ class CommuteService:
             destination.ambiguous
             or destination.latitude is None
             or destination.longitude is None
+            or destination.expires_at <= _now()
+            or (
+                not destination.confirmed_by_user
+                and destination.provider_version != "common-elastic-v2"
+            )
         ):
             raise DestinationAmbiguousError
         return destination
@@ -230,6 +251,8 @@ class CommuteService:
         user_id: str,
         request: CommuteBatchRequest,
         provider: RouteProvider,
+        qualified_pool=None,
+        catalog_fence=None,
     ) -> dict[str, object]:
         task_id = uuid.UUID(request.task_id)
         task = self._owned_task(user_id, task_id)
@@ -241,6 +264,27 @@ class CommuteService:
             preference_revision=request.preference_revision,
         )
         self._require_circuit(provider.name)
+        from api.domain.advisor_ranking import rank_search_result
+        from api.domain.preferences import PreferenceState
+        from api.services.rental_search import search_request_for_preferences
+        from api.services.search import _projection_metadata, search_listings
+
+        if qualified_pool is None:
+            state = PreferenceState.model_validate(task.preference_state or {})
+            qualified = rank_search_result(
+                state,
+                search_listings(self.session, search_request_for_preferences(state)),
+            )
+            qualified_ids = {str(item.listing_id) for item in qualified.listings}
+        else:
+            qualified_ids = set(qualified_pool)
+        if any(raw_id not in qualified_ids for raw_id in request.listing_ids):
+            raise CommuteConflictError(
+                "candidate is not in the current qualified internal pool"
+            )
+        catalog_revision = (
+            catalog_fence or _projection_metadata(self.session).catalog_revision
+        )
         results: list[dict[str, object]] = []
         calls = 0
         for raw_listing_id in request.listing_ids:
@@ -266,16 +310,44 @@ class CommuteService:
                 max_walk_distance_m=request.max_walk_distance_m,
                 max_transfers=request.max_transfers,
             )
-            cache_key = self._tenant_cache_key(
-                user_id, task_id, destination.id, listing_id, query, provider
+            observation_id = self.session.scalar(
+                select(ListingSearchDocument.observation_id).where(
+                    ListingSearchDocument.listing_id == listing_id
+                )
             )
+            cache_key = self._tenant_cache_key(
+                user_id,
+                task_id,
+                destination.id,
+                listing_id,
+                query,
+                provider,
+                preference_revision=request.preference_revision,
+                origin_fact_id=origin.id,
+                observation_id=observation_id,
+                catalog_revision=catalog_revision,
+            )
+            if not self.session.scalar(
+                text("SELECT pg_try_advisory_xact_lock(hashtext(:key))"),
+                {"key": "route-cache:" + cache_key},
+            ):
+                from api.services.route_budget import RouteConcurrencyError
+
+                raise RouteConcurrencyError("same route context is already in flight")
             cached = self.session.scalar(
-                select(CommuteRouteCache).where(
+                select(CommuteRouteCache)
+                .where(
                     CommuteRouteCache.cache_key == cache_key,
                     CommuteRouteCache.user_id == user_id,
                     CommuteRouteCache.stale.is_(False),
                     CommuteRouteCache.expires_at > _now(),
+                    CommuteRouteCache.preference_revision
+                    == request.preference_revision,
+                    CommuteRouteCache.origin_geo_fact_id == origin.id,
+                    CommuteRouteCache.destination_id == destination.id,
                 )
+                .order_by(CommuteRouteCache.queried_at.desc())
+                .limit(1)
             )
             if cached:
                 results.append(self._cache_payload(cached, cache_hit=True))
@@ -288,6 +360,15 @@ class CommuteService:
             calls += 1
             try:
                 route = provider.calculate(query)
+                self._fence_result(
+                    user_id,
+                    task_id,
+                    request.preference_revision,
+                    destination.id,
+                    origin.id,
+                    listing_id,
+                    catalog_revision,
+                )
                 self._provider_success(provider.name)
                 itinerary = route.itineraries[0]
                 cache = CommuteRouteCache(
@@ -315,11 +396,18 @@ class CommuteService:
                     evidence={
                         **route.evidence,
                         "queried_at": route.queried_at.isoformat(),
+                        "catalog_revision": catalog_revision,
+                        "observation_id": str(observation_id),
+                        "context_version": "advisor-route-v1",
                     },
                     request_id=route.request_id,
                     queried_at=route.queried_at,
-                    expires_at=route.queried_at
-                    + timedelta(seconds=settings.ROUTE_CACHE_TTL_SECONDS),
+                    expires_at=min(
+                        route.queried_at
+                        + timedelta(seconds=settings.ROUTE_CACHE_TTL_SECONDS),
+                        origin.expires_at,
+                        destination.expires_at,
+                    ),
                     purge_after=route.queried_at + PRIVATE_RETENTION,
                     stale=False,
                 )
@@ -327,6 +415,15 @@ class CommuteService:
                 self.session.flush()
                 results.append(self._cache_payload(cache, cache_hit=False))
             except RouteProviderNoRouteError as exc:
+                self._fence_result(
+                    user_id,
+                    task_id,
+                    request.preference_revision,
+                    destination.id,
+                    origin.id,
+                    listing_id,
+                    catalog_revision,
+                )
                 self._provider_success(provider.name)
                 queried_at = _now()
                 cache = CommuteRouteCache(
@@ -347,10 +444,19 @@ class CommuteService:
                     max_transfers=request.max_transfers,
                     status="unavailable",
                     legs=[],
-                    evidence={"queried_at": queried_at.isoformat()},
+                    evidence={
+                        "queried_at": queried_at.isoformat(),
+                        "catalog_revision": catalog_revision,
+                        "observation_id": str(observation_id),
+                        "context_version": "advisor-route-v1",
+                    },
                     queried_at=queried_at,
-                    expires_at=queried_at
-                    + timedelta(seconds=settings.ROUTE_CACHE_TTL_SECONDS),
+                    expires_at=min(
+                        queried_at
+                        + timedelta(seconds=settings.ROUTE_CACHE_TTL_SECONDS),
+                        origin.expires_at,
+                        destination.expires_at,
+                    ),
                     purge_after=queried_at + PRIVATE_RETENTION,
                     stale=False,
                     failure_code=exc.code,
@@ -358,7 +464,20 @@ class CommuteService:
                 self.session.add(cache)
                 self.session.flush()
                 results.append(self._cache_payload(cache, cache_hit=False))
+            except RouteProviderAuthenticationError as exc:
+                self._provider_failure(provider.name, exc.code)
+                self.session.get(
+                    RouteProviderHealth, provider.name
+                ).circuit_open_until = _now() + CIRCUIT_COOLDOWN
+                raise
+            except RouteProviderConfigurationError:
+                raise
             except RouteProviderError as exc:
+                if exc.code in {
+                    "ROUTE.CONCURRENCY_LIMIT",
+                    "ROUTE.CALL_BUDGET_EXHAUSTED",
+                }:
+                    raise
                 self._provider_failure(provider.name, exc.code)
                 raise
         return {
@@ -383,6 +502,22 @@ class CommuteService:
                 CommuteRouteCache.task_id == task_id,
                 CommuteRouteCache.preference_revision == task.preference_revision,
                 CommuteRouteCache.stale.is_(False),
+                CommuteRouteCache.expires_at > _now(),
+                CommuteRouteCache.evidence["context_version"].astext
+                == "advisor-route-v1",
+                select(PropertyGeoFact.id)
+                .where(
+                    PropertyGeoFact.id == CommuteRouteCache.origin_geo_fact_id,
+                    precise_geo_predicate(),
+                )
+                .exists(),
+                select(CommuteDestination.id)
+                .where(
+                    CommuteDestination.id == CommuteRouteCache.destination_id,
+                    CommuteDestination.is_current.is_(True),
+                    CommuteDestination.expires_at > _now(),
+                )
+                .exists(),
             )
             .order_by(CommuteRouteCache.queried_at.desc())
             .limit(100)
@@ -405,7 +540,23 @@ class CommuteService:
         )
 
     def purge_private_data(self, *, now: datetime | None = None) -> dict[str, int]:
+        from api.persistence.models import AdvisorRouteBatch, RouteProviderCall
+
         cutoff = now or _now()
+        calls = (
+            self.session.execute(
+                delete(RouteProviderCall).where(
+                    RouteProviderCall.reserved_at <= cutoff - PRIVATE_RETENTION
+                )
+            ).rowcount
+            or 0
+        )
+        batches = (
+            self.session.execute(
+                delete(AdvisorRouteBatch).where(AdvisorRouteBatch.purge_after <= cutoff)
+            ).rowcount
+            or 0
+        )
         routes = (
             self.session.execute(
                 delete(CommuteRouteCache).where(CommuteRouteCache.purge_after <= cutoff)
@@ -420,13 +571,20 @@ class CommuteService:
             ).rowcount
             or 0
         )
-        return {"routes": routes, "destinations": destinations}
+        return {
+            "routes": routes,
+            "destinations": destinations,
+            "batches": batches,
+            "calls": calls,
+        }
 
     def _owned_task(
         self, user_id: str, task_id: uuid.UUID, *, lock: bool = False
     ) -> UserTask:
-        statement = select(UserTask).where(
-            UserTask.id == task_id, UserTask.user_id == user_id
+        statement = (
+            select(UserTask)
+            .where(UserTask.id == task_id, UserTask.user_id == user_id)
+            .execution_options(populate_existing=True)
         )
         if lock:
             statement = statement.with_for_update()
@@ -460,13 +618,40 @@ class CommuteService:
         listing_id: uuid.UUID,
         query: RouteQuery,
         provider: RouteProvider,
+        *,
+        preference_revision: int = 0,
+        origin_fact_id: uuid.UUID | None = None,
+        observation_id: uuid.UUID | None = None,
+        catalog_revision: str = "",
     ) -> str:
         base = route_cache_key(
             query, provider=provider.name, provider_version=provider.version
         )
         return hashlib.sha256(
-            f"{user_id}|{task_id}|{destination_id}|{listing_id}|{base}".encode()
+            f"{user_id}|{task_id}|{preference_revision}|{destination_id}|{listing_id}|{origin_fact_id}|{observation_id}|{catalog_revision}|{base}".encode()
         ).hexdigest()
+
+    def _fence_result(
+        self, user_id, task_id, revision, destination_id, origin_id, listing_id, catalog
+    ):
+        from api.services.search import _projection_metadata
+
+        task = self._owned_task(user_id, task_id, lock=True)
+        self._require_revision(task, revision)
+        destination = self.require_route_destination(
+            user_id=user_id,
+            task_id=task_id,
+            destination_id=destination_id,
+            preference_revision=revision,
+        )
+        origin = self._origin(listing_id)
+        if (
+            origin is None
+            or origin.id != origin_id
+            or not destination.is_current
+            or _projection_metadata(self.session).catalog_revision != catalog
+        ):
+            raise CommuteConflictError("in-flight route evidence became stale")
 
     def _require_circuit(self, provider: str) -> None:
         health = self.session.get(RouteProviderHealth, provider)
@@ -495,12 +680,18 @@ class CommuteService:
     @staticmethod
     def _cache_payload(row: CommuteRouteCache, *, cache_hit: bool) -> dict[str, object]:
         return {
+            "cache_id": str(row.id),
             "listing_id": str(row.listing_id),
             "status": row.status,
             "mode": row.mode,
+            "destination_id": str(row.destination_id),
+            "travel_at": row.travel_at.isoformat(),
+            "timezone": row.timezone,
+            "max_walk_distance_m": row.max_walk_distance_m,
+            "max_transfers": row.max_transfers,
             "time_semantics": row.time_semantics,
             "total_seconds": row.total_seconds,
-            "total_minutes": round(row.total_seconds / 60)
+            "total_minutes": round(row.total_seconds / 60, 1)
             if row.total_seconds is not None
             else None,
             "walking_seconds": row.walking_seconds,

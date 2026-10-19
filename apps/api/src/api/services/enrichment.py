@@ -92,6 +92,14 @@ class EnrichmentService:
             or property_record.name
         )
         resolution = provider.resolve(query)
+        self.session.refresh(property_record, with_for_update=True)
+        current_query = (
+            property_record.postal_code
+            or property_record.address
+            or property_record.name
+        )
+        if current_query != query:
+            raise EnrichmentConflictError("property query changed during resolution")
         return self._append_geo_fact(property_record, resolution)
 
     def correct_property(
@@ -333,7 +341,7 @@ class EnrichmentService:
                 PropertyGeoFact.is_current.is_(True),
             )
         )
-        if not usable_geo_fact(fact):
+        if not usable_geo_fact(fact, property_record=property_record):
             raise EnrichmentConflictError("property has no precise current geo fact")
         now = _now()
         states = self.dataset_health()
@@ -474,7 +482,7 @@ class EnrichmentService:
         amenities = self._summary_payload(summary) if summary else None
         if amenities is not None and (
             summary.expires_at <= _now()
-            or not usable_geo_fact(fact)
+            or not usable_geo_fact(fact, property_record=property_record)
             or summary.geo_revision != fact.revision
         ):
             amenities.update(
@@ -485,7 +493,9 @@ class EnrichmentService:
         return {
             "listing_id": str(listing.id),
             "property_id": str(property_record.id),
-            "geo_fact": self._fact_payload(fact) if fact else None,
+            "geo_fact": self._fact_payload(fact, property_record=property_record)
+            if fact
+            else None,
             "amenities": amenities,
         }
 
@@ -559,7 +569,9 @@ class EnrichmentService:
         return result
 
     @staticmethod
-    def _fact_payload(fact: PropertyGeoFact) -> dict[str, Any]:
+    def _fact_payload(
+        fact: PropertyGeoFact, *, property_record: Property | None = None
+    ) -> dict[str, Any]:
         return {
             "id": str(fact.id),
             "revision": fact.revision,
@@ -569,7 +581,7 @@ class EnrichmentService:
             "latitude": float(fact.latitude) if fact.latitude is not None else None,
             "longitude": float(fact.longitude) if fact.longitude is not None else None,
             "precision": fact.precision,
-            "usable": usable_geo_fact(fact),
+            "usable": usable_geo_fact(fact, property_record=property_record),
             "provider": fact.provider,
             "provider_version": fact.provider_version,
             "confidence": float(fact.confidence)

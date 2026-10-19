@@ -133,7 +133,15 @@ def test_onemap_transit_parses_leg_evidence_and_preferences() -> None:
 
 def test_onemap_filters_routes_above_transfer_limit() -> None:
     payload = {
-        "plan": {"itineraries": [{"duration": 1200, "transfers": 3, "legs": []}]}
+        "plan": {
+            "itineraries": [
+                {
+                    "duration": 1200,
+                    "transfers": 3,
+                    "legs": [{"mode": "BUS", "duration": 1200, "distance": 3000}],
+                }
+            ]
+        }
     }
     with (
         patch("api.commute.providers.httpx.get", return_value=_response(payload)),

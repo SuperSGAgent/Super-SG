@@ -588,7 +588,7 @@ class CommuteDestination(Base):
 class CommuteRouteCache(Base):
     __tablename__ = "commute_route_cache"
     __table_args__ = (
-        UniqueConstraint("cache_key", name="uq_commute_route_cache_key"),
+        Index("ix_commute_route_cache_key", "cache_key"),
         CheckConstraint("mode IN ('walk','transit')", name="ck_commute_route_mode"),
         CheckConstraint("time_semantics IN ('depart_at','arrive_by')", name="ck_commute_route_time_semantics"),
         CheckConstraint("status IN ('available','unavailable','failed','stale')", name="ck_commute_route_status"),
@@ -629,6 +629,7 @@ class CommuteRouteCache(Base):
 
 class RouteProviderHealth(TimestampMixin, Base):
     __tablename__ = "route_provider_health"
+    call_budget_state: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
     provider: Mapped[str] = mapped_column(Text, primary_key=True)
     consecutive_failures: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     circuit_open_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -1265,3 +1266,59 @@ class RentalWorkflowToolRun(Base):
     )
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class AdvisorRouteBatch(Base):
+    __tablename__ = "advisor_route_batches"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[str] = mapped_column(Text, nullable=False)
+    task_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("user_tasks.id", ondelete="CASCADE"), nullable=False)
+    workflow_run_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("rental_workflow_runs.id", ondelete="CASCADE"), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    preference_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    catalog_revision: Mapped[str] = mapped_column(Text, nullable=False)
+    destination_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("commute_destinations.id", ondelete="CASCADE"), nullable=False)
+    destination_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    query: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    pool: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+    snapshot_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("rental_recommendation_snapshots.id", ondelete="SET NULL"))
+    failure_code: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    purge_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class AdvisorEnrichmentOutbox(Base):
+    __tablename__ = "advisor_enrichment_outbox"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
+    batch_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("advisor_route_batches.id", ondelete="CASCADE"))
+    listing_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("listings.id", ondelete="CASCADE"))
+    property_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("properties.id", ondelete="CASCADE"))
+    identity_key: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False)
+    lease_owner: Mapped[str | None] = mapped_column(Text)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_error_code: Mapped[str | None] = mapped_column(Text)
+    cache_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("commute_route_cache.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class RouteProviderCall(Base):
+    __tablename__ = "route_provider_calls"
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    provider: Mapped[str] = mapped_column(Text, nullable=False)
+    user_id: Mapped[str] = mapped_column(Text, nullable=False)
+    task_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("user_tasks.id", ondelete="CASCADE"), nullable=False)
+    item_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("advisor_enrichment_outbox.id", ondelete="SET NULL"))
+    status: Mapped[str] = mapped_column(Text, nullable=False)
+    reserved_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    lease_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    latency_ms: Mapped[int | None] = mapped_column(Integer)
+    reason_code: Mapped[str | None] = mapped_column(Text)

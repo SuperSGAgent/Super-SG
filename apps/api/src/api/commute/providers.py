@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime
 from typing import Any, Protocol
 from zoneinfo import ZoneInfo
@@ -27,6 +28,10 @@ class RouteProviderConfigurationError(RouteProviderError):
     retryable = False
 
 
+class RouteProviderAuthenticationError(RouteProviderConfigurationError):
+    code = "ROUTE.PROVIDER_AUTHENTICATION_FAILED"
+
+
 class RouteProviderUnsupportedError(RouteProviderError):
     code = "ROUTE.TIME_SEMANTICS_UNSUPPORTED"
     retryable = False
@@ -35,6 +40,14 @@ class RouteProviderUnsupportedError(RouteProviderError):
 class RouteProviderNoRouteError(RouteProviderError):
     code = "ROUTE.NO_ROUTE"
     retryable = False
+
+
+class RouteProviderMalformedError(RouteProviderError):
+    code = "ROUTE.PROVIDER_MALFORMED"
+
+
+class RouteProviderConstraintError(RouteProviderNoRouteError):
+    code = "ROUTE.NO_ITINERARY_WITHIN_LIMIT"
 
 
 class RouteProviderRateLimitError(RouteProviderError):
@@ -52,7 +65,7 @@ class OneMapRouteProvider:
     """Fixed-endpoint OneMap client. Arrival-time routing is not documented."""
 
     name = "onemap"
-    version = "routing-v1"
+    version = "routing-v2"
 
     def __init__(self, token: str, *, timeout_seconds: float = 12.0) -> None:
         self.token = token.strip()
@@ -90,8 +103,21 @@ class OneMapRouteProvider:
                 },
                 timeout=self.timeout_seconds,
             )
+            if response.status_code in {401, 403}:
+                raise RouteProviderAuthenticationError
             if response.status_code == 404:
-                raise RouteProviderNoRouteError
+                try:
+                    failure = response.json()
+                except ValueError:
+                    failure = None
+                message = failure.get("error") if isinstance(failure, dict) else None
+                if isinstance(message, str) and re.fullmatch(
+                    r"No (?:driving|walking|public transport) route found between the specified locations(?:\: (?:start|destination) location is outside the supported area)?\.?",
+                    message.strip(),
+                    flags=re.IGNORECASE,
+                ):
+                    raise RouteProviderNoRouteError
+                raise RouteProviderError("unexpected_404")
             if response.status_code == 429:
                 raise RouteProviderRateLimitError
             response.raise_for_status()
@@ -99,15 +125,37 @@ class OneMapRouteProvider:
         except RouteProviderError:
             raise
         except (httpx.HTTPError, ValueError) as exc:
-            raise RouteProviderError(type(exc).__name__) from exc
+            raise RouteProviderError(type(exc).__name__) from None
         request_id = response.headers.get("x-request-id")
-        itineraries = (
-            self._transit_itineraries(payload, query.max_transfers)
-            if query.mode.value == "transit"
-            else self._walking_itineraries(payload)
-        )
-        if not itineraries:
-            raise RouteProviderNoRouteError
+        try:
+            if query.mode.value == "transit":
+                plan = payload.get("plan") if isinstance(payload, dict) else None
+                raw = plan.get("itineraries") if isinstance(plan, dict) else None
+                if not isinstance(raw, list) or not raw:
+                    raise RouteProviderMalformedError("missing_valid_itineraries")
+                if any(
+                    not isinstance(item, dict)
+                    or not isinstance(item.get("legs"), list)
+                    or not item["legs"]
+                    for item in raw[:3]
+                ):
+                    raise RouteProviderMalformedError("missing_leg_evidence")
+                itineraries = self._transit_itineraries(payload, 100)
+                if not itineraries:
+                    raise RouteProviderMalformedError("no_positive_duration")
+                itineraries = [
+                    item
+                    for item in itineraries
+                    if item.transfers <= query.max_transfers
+                ]
+                if not itineraries:
+                    raise RouteProviderConstraintError
+            else:
+                itineraries = self._walking_itineraries(payload)
+                if not itineraries:
+                    raise RouteProviderMalformedError("missing_valid_walk_summary")
+        except (ValueError, TypeError, KeyError, AttributeError) as exc:
+            raise RouteProviderMalformedError(type(exc).__name__) from None
         return RouteResult(
             status="available",
             itineraries=tuple(itineraries),
