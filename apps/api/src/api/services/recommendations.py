@@ -135,7 +135,7 @@ class RecommendationService:
                     field=advisor.questions[0].field.value,
                     question=advisor.questions[0].question,
                     reason=advisor.questions[0].reason,
-                    affected_candidate_count=0,
+                    affected_candidate_count=advisor.affected_candidate_count,
                 )
                 if advisor.questions
                 else None

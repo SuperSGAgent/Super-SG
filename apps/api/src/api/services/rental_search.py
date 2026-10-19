@@ -11,6 +11,7 @@ def search_request_for_preferences(state: PreferenceState) -> ListingSearchReque
     criteria: list[ScreeningCriterion] = []
     locations: list[str] = []
     soft_locations: list[str] = []
+    destination_anchors: list[str] = []
     rental_mode: str | None = None
     require_media = False
 
@@ -139,14 +140,16 @@ def search_request_for_preferences(state: PreferenceState) -> ListingSearchReque
                         target=deadline,
                     )
                 )
-        elif item.field in {
-            PreferenceField.LOCATION_AREA,
-            PreferenceField.DESTINATION_SCHOOL,
-            PreferenceField.DESTINATION_WORKPLACE,
-        }:
+        elif item.field == PreferenceField.LOCATION_AREA:
             (locations if kind == CriterionKind.HARD else soft_locations).append(
                 str(item.value)
             )
+        elif item.field in {
+            PreferenceField.DESTINATION_SCHOOL,
+            PreferenceField.DESTINATION_WORKPLACE,
+        }:
+            # A destination is not a residential area or proof of travel time.
+            destination_anchors.append(str(item.value))
         elif item.field == PreferenceField.RENTAL_MODE:
             value = str(item.value)
             if value in {"shared", "whole_unit"}:
@@ -163,6 +166,7 @@ def search_request_for_preferences(state: PreferenceState) -> ListingSearchReque
         criteria=tuple(criteria),
         locations=tuple(dict.fromkeys(locations)),
         soft_locations=tuple(dict.fromkeys(soft_locations)),
+        destination_anchors=tuple(dict.fromkeys(destination_anchors)),
         rental_mode=rental_mode,
         require_media=require_media,
         limit=50,

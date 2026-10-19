@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 from api.domain.preferences import PreferenceField as F
 from api.domain.preferences import PreferenceState
 
-POLICY_VERSION = "advisor-policy-v1"
+POLICY_VERSION = "advisor-policy-v5"
 Action = Literal[
     "ask", "confirm", "advise", "recommend", "preview", "no_suitable_candidates"
 ]
@@ -56,6 +56,8 @@ class AdvisorDecision(AdvisorModel):
     model_status: Literal["model", "fallback", "not_called"] = "not_called"
     preference_revision: int
     summary: str
+    question_context_signature: str | None = None
+    affected_candidate_count: int = 0
 
 
 QUESTIONS = {
@@ -145,15 +147,23 @@ def consultation_options(
     acks = {a.field: a.status for a in state.consultation.acknowledgements}
     flexible = {f for f, status in acks.items() if status == "flexible"}
     declined = {f for f, status in acks.items() if status == "declined"}
+    for fields in (flexible, declined):
+        if fields & {F.COOKING_REQUIRED, F.POLICY_COOKING}:
+            fields.update((F.COOKING_REQUIRED, F.POLICY_COOKING))
     locations = {F.LOCATION_AREA, F.DESTINATION_SCHOOL, F.DESTINATION_WORKPLACE}
     questions = []
     blockers = []
 
     def require(field, question=None, reason=None):
-        if field in blockers or field in flexible:
+        if field in blockers or (
+            field in flexible
+            and not any(p.field == field for p in state.pending_clarifications)
+        ):
             return
         blockers.append(field)
-        if field not in declined:
+        if field not in declined or any(
+            p.field == field for p in state.pending_clarifications
+        ):
             default = QUESTIONS.get(
                 field,
                 (
@@ -209,12 +219,9 @@ def consultation_options(
         and F.MOVE_IN_DATE_RANGE not in values
     ):
         require(F.MOVE_IN_DATE_RANGE)
-    if (
-        re.search(
-            r"(?:WFH|居家办公|在家工作).*(?:做饭|煮饭|cook)", context, re.IGNORECASE
-        )
-        and F.POLICY_COOKING not in values
-    ):
+    if re.search(
+        r"(?:WFH|居家办公|在家工作).*(?:做饭|煮饭|cook)", context, re.IGNORECASE
+    ) and not ({F.POLICY_COOKING, F.COOKING_REQUIRED} & values.keys()):
         require(F.POLICY_COOKING)
     preview = bool(
         re.search(
@@ -248,7 +255,9 @@ def consultation_options(
         context,
         re.IGNORECASE,
     )
-    if undecided_area:
+    if undecided_area and not any(
+        p.field == F.LOCATION_AREA for p in state.pending_clarifications
+    ):
         questions = [q for q in questions if q.field != F.LOCATION_AREA]
     if F.DESTINATION_WORKPLACE in declined:
         questions = [
@@ -294,6 +303,15 @@ def requirement_summary(state: PreferenceState, *, message="") -> str:
         F.POLICY_COOKING: "做饭",
         F.POLICY_PETS: "宠物",
         F.POLICY_VISITORS: "访客",
+        F.LANDLORD_RESIDENT_ACCEPTED: "接受屋主同住",
+        F.PRIVATE_BATHROOM_REQUIRED: "必须独立卫生间",
+        F.COOKING_REQUIRED: "必须允许做饭",
+        F.UTILITIES_INCLUDED_REQUIRED: "必须包水电网",
+        F.TWO_OCCUPANTS_REQUIRED: "必须允许双人入住",
+        F.TWO_OCCUPANT_BUDGET: "双人总月租上限",
+        F.COMMUTE_MODE: "通勤方式",
+        F.COMMUTE_TIME_SEMANTICS: "通勤时间语义",
+        F.COMMUTE_TIME_WINDOW: "通勤时间范围",
     }
     enums = {
         "whole_unit": "整租",
@@ -346,6 +364,12 @@ def requirement_summary(state: PreferenceState, *, message="") -> str:
         if v.field not in labels:
             continue
         value = enums.get(str(v.value), str(v.value))
+        if isinstance(v.value, bool):
+            value = (
+                ("yes" if v.value else "no")
+                if is_english
+                else ("是" if v.value else "否")
+            )
         if v.field == F.PROPERTY_TYPE:
             aliases = {
                 "hdb_block": "HDB",

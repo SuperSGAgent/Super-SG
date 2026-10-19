@@ -71,7 +71,7 @@ export type SearchSession = {
 // Presentation guard only: never re-screen or rewrite a historical snapshot.
 export function isHistoricalSearchSession(session: SearchSession | null): boolean {
   if (!session) return false;
-  if (session.recommendation) return session.recommendation.binding.score_version !== "m05-score-v4";
+  if (session.recommendation) return session.recommendation.binding.score_version !== "m05-score-v4" || (session.recommendation.advisor != null && session.recommendation.advisor.policy_version !== "advisor-policy-v5");
   return session.normalizedListings.some((listing) => listing.score_version !== "m05-score-v4");
 }
 

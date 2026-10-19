@@ -195,6 +195,14 @@ def test_nus_two_turn_api_atomic_recovery_replay_and_ownership(
         assert response.status_code == 200, response.text
         result = response.json()
         assert result["preference_revision"] == index + 1
+        if result["advisor"]["questions"]:
+            persisted = result["preference_state"]["consultation"]
+            assert persisted["policy_version"] == "advisor-policy-v5"
+            assert persisted["question_history"][-1] == {
+                "field": result["advisor"]["questions"][0]["field"],
+                "context_signature": result["advisor"]["question_context_signature"],
+            }
+            assert len(persisted["question_history"]) <= 20
         if index == 1:
             fields = {
                 item["field"]: item for item in result["preference_state"]["values"]

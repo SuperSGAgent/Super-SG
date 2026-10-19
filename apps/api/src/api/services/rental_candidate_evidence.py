@@ -185,6 +185,9 @@ def advisor_rank_key(item, request, facts=None):
         {"verified": 0, "unknown": 1, "conflict": 2}.get(facts.monthly_status, 1)
         if facts is not None
         else 0,
+        not any(r.code == "DESTINATION_COARSE_HINT" for r in item.match_reasons)
+        if request.destination_anchors
+        else False,
         -(
             item.document.source_updated_at.timestamp()
             if item.document.source_updated_at
