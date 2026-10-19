@@ -32,11 +32,13 @@ export type RecommendationCandidate = {
   unknowns: string[];
   route_evidence_id: string | null;
   route_queried_at: string | null;
+  why_suitable?: string | null;
+  next_verification?: string | null;
 };
 
 export type RecommendationExperience = {
   status: "results" | "no_results" | "ambiguous";
-  binding: { snapshot_id: string; task_id: string; workflow_run_id: string; preference_revision: number; catalog_revision: string; rule_set_version: string; score_version: string; observation_ids: string[]; generated_at: string };
+  binding: { snapshot_id: string; task_id: string; workflow_run_id: string; preference_revision: number; catalog_revision: string; rule_set_version: string; score_version: string; observation_ids: string[]; generated_at: string; ranking_policy_version?: string | null; expires_at?: string | null };
   search_result: BackendSearchResponse;
   confirmed_matches: RecommendationCandidate[];
   needs_confirmation: RecommendationCandidate[];
@@ -71,7 +73,11 @@ export type SearchSession = {
 // Presentation guard only: never re-screen or rewrite a historical snapshot.
 export function isHistoricalSearchSession(session: SearchSession | null): boolean {
   if (!session) return false;
-  if (session.recommendation) return session.recommendation.binding.score_version !== "m05-score-v4" || (session.recommendation.advisor != null && session.recommendation.advisor.policy_version !== "advisor-policy-v5");
+  if (session.recommendation) {
+    const { binding, advisor } = session.recommendation;
+    if (advisor) return binding.score_version !== "advisor-ordinal-v1" || advisor.policy_version !== "advisor-policy-v6" || binding.ranking_policy_version !== "advisor-ranking-v1" || (!binding.expires_at || !Number.isFinite(Date.parse(binding.expires_at)) || Date.parse(binding.expires_at) <= Date.now());
+    return true; // legacy snapshots lack the current advisor policy/evidence binding
+  }
   return session.normalizedListings.some((listing) => listing.score_version !== "m05-score-v4");
 }
 
@@ -198,7 +204,7 @@ export function searchSessionFromRecommendation(
     const cards = recommendationCandidates(recommendation);
     session.listings = session.listings.map((listing) => {
       const card = cards.find((candidate) => candidate.listing.listing_id === listing.id);
-      return { ...listing, advisorGroup: recommendation.advisor?.action === "preview" ? "pending" as const : listing.advisorGroup, recommendationReasons: card ? [...card.satisfied, ...card.tradeoffs, ...card.unknowns] : [] };
+      return { ...listing, advisorGroup: recommendation.advisor?.action === "preview" ? "pending" as const : listing.advisorGroup, recommendationReasons: card ? [...(card.why_suitable ? [`为什么适合：${card.why_suitable}`] : []), ...card.satisfied.map((reason) => `已满足：${reason}`), ...card.tradeoffs.map((reason) => `取舍：${reason}`), ...card.unknowns.map((reason) => `待核实：${reason}`), ...(card.next_verification ? [`下一步：${card.next_verification}`] : [])] : [] };
     });
   }
   return { ...session, recommendation };

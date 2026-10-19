@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from decimal import ROUND_CEILING, Decimal
 from uuid import UUID, uuid4
 
@@ -28,7 +28,10 @@ from api.persistence.models import (
     UserTask,
 )
 from api.services.media import restore_recommendation_media
-from api.services.rental_preferences import RentalPreferenceNotFoundError
+from api.services.rental_preferences import (
+    RentalPreferenceNotFoundError,
+    RentalPreferenceRevisionConflictError,
+)
 
 
 def should_search(state: PreferenceState) -> bool:
@@ -56,6 +59,9 @@ class RecommendationService:
         )
         if task is None:
             raise RentalPreferenceNotFoundError
+
+        if advisor is not None and task.preference_revision != state.revision:
+            raise RentalPreferenceRevisionConflictError
 
         generated_at = datetime.now(UTC)
         snapshot_id = uuid4()
@@ -93,7 +99,11 @@ class RecommendationService:
                 if advisor.action == "recommend"
                 else ()
             )
-            needs_confirmation = ()
+            needs_confirmation = (
+                tuple(c for c in candidates if c.listing.advisor_group == "pending")
+                if advisor.action not in {"preview", "ask", "confirm", "advise"}
+                else ()
+            )
 
         if search_result.location_resolution.status == "ambiguous":
             status = RecommendationStatus.AMBIGUOUS
@@ -107,7 +117,13 @@ class RecommendationService:
             if search_result.projection
             else "unavailable"
         )
-        score_version = selected[0].score_version if selected else SEARCH_SCORE_VERSION
+        from api.domain.advisor_ranking import RANKING_VERSION, SCORE_VERSION
+
+        score_version = (
+            (selected[0].score_version if selected else SCORE_VERSION)
+            if advisor is not None
+            else (selected[0].score_version if selected else SEARCH_SCORE_VERSION)
+        )
         binding = RecommendationBinding(
             snapshot_id=snapshot_id,
             task_id=task_id,
@@ -118,6 +134,28 @@ class RecommendationService:
             score_version=score_version,
             observation_ids=tuple(item.observation_id for item in selected),
             generated_at=generated_at,
+            ranking_policy_version=RANKING_VERSION if advisor is not None else None,
+            owner_scope=user_id if advisor is not None else None,
+            listing_fact_revisions={
+                str(item.listing_id): str(item.observation_id) for item in selected
+            },
+            route_evidence_revisions={
+                str(item.listing_id): str(routes[item.listing_id].id)
+                for item in selected
+                if item.listing_id in routes
+            },
+            expires_at=min(
+                [
+                    generated_at + timedelta(minutes=30),
+                    *(
+                        routes[item.listing_id].expires_at
+                        for item in selected
+                        if item.listing_id in routes
+                    ),
+                ]
+            )
+            if advisor is not None
+            else None,
         )
         disclosures = (
             self._disclosures(search_result, candidates) if advisor is None else ()
@@ -185,6 +223,12 @@ class RecommendationService:
             alternatives=alternatives,
             preview=preview,
         )
+        if advisor is not None and search_result.projection is not None:
+            from api.services.search import _projection_metadata
+
+            if _projection_metadata(self.session).catalog_revision != catalog_revision:
+                raise RentalPreferenceRevisionConflictError
+
         self.session.add(
             RentalRecommendationSnapshot(
                 id=snapshot_id,
@@ -266,6 +310,12 @@ class RecommendationService:
                 "commute.max_minutes": "通勤",
                 "transit.mrt": "地铁距离",
                 "price_period": "月租计价",
+                "landlord_resident": "屋主同住条件",
+                "private_bathroom": "独立卫生间",
+                "cooking_allowed": "做饭政策",
+                "utilities_included": "包含水电网",
+                "two_occupants_allowed": "双人入住政策",
+                "two_occupant_rent_sgd": "双人总月租",
                 "policy.pets": "宠物要求",
                 "policy.cooking": "做饭要求",
                 "policy.visitors": "访客要求",
@@ -308,7 +358,45 @@ class RecommendationService:
                     if d.status.value in {"UNKNOWN", "UNSUPPORTED"}
                 )
             )
-            unknowns.append("下一步可打开来源核对可租状态及以上待核实信息。")
+            if not listing.advisor_evaluation:
+                unknowns.append("下一步可打开来源核对可租状态及以上待核实信息。")
+        verification = "打开来源核对当前可租状态。"
+        if (
+            listing.advisor_evaluation is not None
+            and listing.advisor_evidence is not None
+        ):
+            from api.domain.advisor_ranking import WEIGHTS
+            from api.domain.candidate_evaluation import FIELD_MAP
+
+            missing = sorted(
+                (
+                    c
+                    for c in listing.advisor_evaluation.criteria
+                    if c.result == "unknown"
+                ),
+                key=lambda c: (
+                    c.severity != "hard",
+                    -WEIGHTS[c.importance.value],
+                    c.criterion.value,
+                ),
+            )
+            if missing:
+                criterion = missing[0].criterion
+                verification = (
+                    "请先核实："
+                    + names.get(
+                        FIELD_MAP.get(criterion, criterion.value), "关键居住条件"
+                    )
+                    + "；现有资料尚无可验证依据。"
+                )
+        if listing.ranking_components:
+            satisfied += (
+                (
+                    "已按你明确表达的价格优先，对同组已核实月租作比较。"
+                    if listing.ranking_components[0].weight == 3
+                    else "已按你表达的价格偏好及当前重要度，比较同组已核实月租。"
+                ),
+            )
         return RecommendationCandidate(
             listing=listing,
             category=(
@@ -321,6 +409,16 @@ class RecommendationService:
             unknowns=tuple(dict.fromkeys(unknowns)),
             route_evidence_id=route.id if route else None,
             route_queried_at=route.queried_at if route else None,
+            why_suitable=(
+                "已核实条件符合，没有已知硬条件冲突。"
+                if listing.advisor_group == "primary"
+                else "没有已知硬条件冲突，但存在明确偏好取舍。"
+                if listing.advisor_group == "alternative"
+                else "仅供初步核对，关键证据仍待确认。"
+            )
+            if listing.advisor_evaluation
+            else None,
+            next_verification=verification if listing.advisor_evaluation else None,
         )
 
     @staticmethod

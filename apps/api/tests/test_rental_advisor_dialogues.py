@@ -60,7 +60,7 @@ def test_reported_nus_journey_separates_user_ambiguity_from_inventory_gap():
         s, "一个人住，要独立卧室，入住灵活", inventory("pending")
     )
     assert decision.action == "no_suitable_candidates"
-    assert not decision.questions and not decision.candidate_ids
+    assert not decision.questions and len(decision.candidate_ids) == 1
     assert "房源" in decision.summary and "不需要重复提供" in decision.summary
 
 
@@ -273,7 +273,7 @@ def test_complete_one_turn_request_is_not_forced_through_a_questionnaire():
     from api.services.rental_search import search_request_for_preferences
 
     request = search_request_for_preferences(s)
-    assert any(c.type == "budget.includes_utilities" for c in request.criteria)
+    assert any(c.type == "utilities_included" for c in request.criteria)
     assert request.priority == "price"
     assert not consultation_options(s, message=message).questions
     decision = choose_decision(s, message, inventory("primary"))

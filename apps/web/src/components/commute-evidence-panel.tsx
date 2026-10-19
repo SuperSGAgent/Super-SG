@@ -18,13 +18,6 @@ import type { SearchSession } from "@/lib/search-api";
 
 const BATCH_SIZE = 5;
 
-function defaultDeparture() {
-  const date = new Date(Date.now() + 24 * 60 * 60 * 1000);
-  date.setHours(8, 30, 0, 0);
-  const offset = date.getTimezoneOffset();
-  return new Date(date.getTime() - offset * 60_000).toISOString().slice(0, 16);
-}
-
 export function CommuteEvidencePanel({
   session,
   listingIds,
@@ -43,7 +36,7 @@ export function CommuteEvidencePanel({
   );
   const [rawText, setRawText] = useState(suggested?.value ?? "");
   const [destination, setDestination] = useState<CommuteDestination | null>(null);
-  const [travelAt, setTravelAt] = useState(defaultDeparture);
+  const [travelAt, setTravelAt] = useState("");
   const [maxWalk, setMaxWalk] = useState(1000);
   const [maxTransfers, setMaxTransfers] = useState(2);
   const [offset, setOffset] = useState(0);
@@ -142,7 +135,7 @@ export function CommuteEvidencePanel({
 
   return <Card className="mb-6" aria-labelledby="commute-evidence-title">
     <CardHeader>
-      <CardTitle id="commute-evidence-title" className="flex items-center gap-2 text-base"><Route className="size-4" />Verified public-transit commute</CardTitle>
+      <CardTitle id="commute-evidence-title" className="flex items-center gap-2 text-base"><Route className="size-4" />Public-transit evidence</CardTitle>
       <CardDescription>Departure-time evidence is calculated in ranked batches of five. OneMap arrival-time routing is not documented, so the interface does not claim it.</CardDescription>
     </CardHeader>
     <CardContent className="space-y-4">
@@ -154,7 +147,7 @@ export function CommuteEvidencePanel({
       </div>
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" onClick={() => void resolve()} disabled={busy || rawText.trim().length < 2}><MapPin className="mr-2 size-4" />Resolve destination</Button>
-        <Button onClick={() => void calculate()} disabled={busy || !destination || destination.ambiguous || destination.latitude == null || offset >= listingIds.length}><Clock3 className="mr-2 size-4" />{offset ? "Calculate next ranked batch" : "Calculate first ranked batch"}</Button>
+        <Button onClick={() => void calculate()} disabled={busy || !travelAt || !destination || destination.ambiguous || destination.latitude == null || offset >= listingIds.length}><Clock3 className="mr-2 size-4" />{offset ? "Calculate next ranked batch" : "Calculate first ranked batch"}</Button>
       </div>
       {destination?.ambiguous && <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"><p className="font-medium">Multiple places match. Select the exact destination:</p>{destination.candidates.map((candidate, index) => <Button key={`${candidate.address}-${index}`} variant="outline" size="sm" className="mr-2 h-auto whitespace-normal text-left" onClick={() => void confirm(index)} disabled={busy}>{candidate.address}{candidate.postal_code ? ` · ${candidate.postal_code}` : ""}</Button>)}</div>}
       {status && <p role="status" className="text-sm text-muted-foreground">{status}</p>}

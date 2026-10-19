@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import AwareDatetime, BaseModel, ConfigDict
 
 
 class CandidateEvidence(BaseModel):
@@ -18,6 +18,7 @@ class CandidateEvidence(BaseModel):
     lease_months: tuple[int, ...] = ()
     flexible_lease: bool = False
     references: tuple[str, ...] = ()
+    observed_at: AwareDatetime | None = None
 
 
 def months(text: str) -> tuple[int, ...]:

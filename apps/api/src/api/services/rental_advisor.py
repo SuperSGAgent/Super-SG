@@ -7,6 +7,7 @@ from dataclasses import asdict, replace
 from datetime import UTC, datetime
 
 from api.config import settings
+from api.domain.advisor_ranking import rank_search_result
 from api.domain.candidate_dialogue import candidate_facets, question_plan
 from api.domain.preferences import PreferenceState
 from api.domain.rental_advisor import (
@@ -50,6 +51,16 @@ def choose_decision(
         for r in result.listings
         if r.advisor_group == "alternative" and r.eligibility.value == "eligible"
     ]
+    pending = [
+        r
+        for r in result.listings
+        if r.advisor_group == "pending"
+        and r.eligibility.value == "needs_confirmation"
+        and (
+            r.advisor_evidence is None
+            or r.advisor_evidence.monthly_status != "conflict"
+        )
+    ]
     plan = question_plan(state, message, result, recent_messages=recent_messages)
     questions = plan.questions
     codes = list(plan.reason_codes)
@@ -82,7 +93,7 @@ def choose_decision(
             or r.advisor_evidence.monthly_status != "conflict"
         )[:3]
         if action == "preview"
-        else tuple((primary + alternatives)[:3])
+        else tuple((primary + alternatives + pending)[:3])
         if not options.blockers and action in {"recommend", "no_suitable_candidates"}
         else ()
     )
@@ -177,7 +188,7 @@ def choose_decision(
             )
             if missing:
                 summary += " 房源侧需要核实：" + "、".join(missing[:4]) + "。"
-            summary += " 你的要求已记下，不需要重复提供。你可以先看明确标注的初步候选，再选择值得进一步核实的房源。"
+            summary += " 你的要求已记下，不需要重复提供。下方仅列待核实候选，不代表硬条件已满足；请先核对标注的房源证据。"
         else:
             summary += " 当前库存没有符合这些要求的可用候选，这不代表整个市场都没有。你希望保留目前范围，还是讨论其他区域或预算取舍？调整前我会与你确认。"
     elif action == "recommend":
@@ -254,7 +265,7 @@ def run_advisor_turn(
             permissions=permissions,
             expected_preference_revision=state.revision,
         )
-        result = search_listings(session, request)
+        result = rank_search_result(state, search_listings(session, request))
         workflows.succeed_sync_tool(
             run,
             tool,

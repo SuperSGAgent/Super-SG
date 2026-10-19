@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 from api.domain.preferences import PreferenceField as F
 from api.domain.preferences import PreferenceState
 
-POLICY_VERSION = "advisor-policy-v5"
+POLICY_VERSION = "advisor-policy-v6"
 Action = Literal[
     "ask", "confirm", "advise", "recommend", "preview", "no_suitable_candidates"
 ]
@@ -361,6 +361,12 @@ def requirement_summary(state: PreferenceState, *, message="") -> str:
         }
     parts = []
     for v in state.values:
+        if v.field == F.PRIORITY and any(
+            item.importance_source_message_id
+            for item in state.values
+            if item.field == F.BUDGET_MAX_MONTHLY_SGD
+        ):
+            continue
         if v.field not in labels:
             continue
         value = enums.get(str(v.value), str(v.value))
@@ -400,6 +406,13 @@ def requirement_summary(state: PreferenceState, *, message="") -> str:
             value = (
                 "ideally " if v.strength.value == "soft" else "at most "
             ) + f"{v.value:g} minutes (route unverified)"
+        if v.importance_source_message_id:
+            priority_label = {
+                "primary": "top priority" if is_english else "最重要",
+                "important": "important" if is_english else "重要",
+                "nice_to_have": "nice to have" if is_english else "有更好",
+            }[v.importance.value]
+            value += f"（{priority_label}）"
         parts.append(f"{labels[v.field]}: {value}")
     for ack in state.consultation.acknowledgements:
         if ack.field not in labels or any(v.field == ack.field for v in state.values):

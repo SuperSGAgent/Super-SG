@@ -59,7 +59,10 @@ def search_request_for_preferences(state: PreferenceState) -> ListingSearchReque
                     target=item.value,
                 )
             )
-            if re.search(
+            if not any(
+                v.field == PreferenceField.UTILITIES_INCLUDED_REQUIRED
+                for v in state.values
+            ) and re.search(
                 r"含水电|包水电|含水电网|including utilities|all[- ]inclusive",
                 item.evidence_text,
                 re.IGNORECASE,
@@ -68,7 +71,7 @@ def search_request_for_preferences(state: PreferenceState) -> ListingSearchReque
                     ScreeningCriterion(
                         criterion_id="preference:budget_utilities",
                         kind=kind,
-                        type="budget.includes_utilities",
+                        type="utilities_included",
                         target=True,
                     )
                 )
@@ -159,6 +162,7 @@ def search_request_for_preferences(state: PreferenceState) -> ListingSearchReque
 
     return ListingSearchRequest(
         advisor_policy=True,
+        preference_importance={v.field: v.importance for v in state.values},
         priority=next(
             (str(v.value) for v in state.values if v.field == PreferenceField.PRIORITY),
             None,

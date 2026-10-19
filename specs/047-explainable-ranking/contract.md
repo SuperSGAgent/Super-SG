@@ -1,0 +1,19 @@
+# M3 policy and snapshot contract
+
+Canonical advisor policy: advisor-policy-v6; ranking: advisor-ranking-v1; score: advisor-ordinal-v1; question planner: candidate-question-v2. Existing v1–v5 snapshots remain immutable historical records. Browse retains compatible numeric API fields but no longer renders an unsupported percentage.
+
+Eligibility precedes utility: known hard failure excluded; evidence-complete rows verified; known soft misses separate alternatives; unknown required evidence separate provisional group. Complete user context may show provisional cards without another opt-in, but never a confirmed badge or invented price/minutes. Explicit preview remains distinct and preserves user blockers. Total disclosed cards across all groups <=3. A degraded semantic extraction cannot disclose fresh cards based on potentially stale intent.
+
+Weights are ordinal3/2/1, once per canonical field, known pass only. Unknown/unsupported/non-applicable gives no positive utility. Duplicate rules with any unknown cannot reward the same preference. Server pre-page recall uses these weights before selecting50; final typed evaluation repeats the guarantee and gives stable freshness/ID ties. An explicit legacy price-first goal may use same-group known-price ordinal quality normalized to a maximum primary reward3; explicit budget/price importance supersedes that shorthand weight without dropping the goal or letting unrelated edits erase it. Ranking components link both observed price and preference evidence, never an unexplained percent.
+
+Only explicit grounded importance can change importance. Metadata-only changes retain original value source/quote/span/value revision and numeric strength; current explicit value/strictness changes remain separate. Active optional feature semantics never forbid the feature. Independent valid compact operations survive a malformed neighbour; incomplete extraction is reported as rules, not falsely model success.
+
+The compact unmanaged wire retains field-dependent canonical types/enums and bounded quotes,40operation cap, original800-output-token/1-call limits. Server fills only current message identity/schema version; normal canonical owner/revision/quote/type/strength validators remain authoritative. Managed/published releases keep their original transport/prompt contract.
+
+Snapshot binds owner/task/preference revision, strong catalog-v2 identity of every projection row, selected observation/fact revisions, policy/score, optional route/POI evidence revisions, generated_at and expiry. Expiry30min, capped by any included route expiry. Service checks task revision and catalog immediately before write; source observations are immutable. Refresh returns stored snapshot without model/search/provider calls. UI historical/expiry checks only change presentation, never saved evidence. Existing replay content is identical except replayed=true transport metadata.
+
+Every card provides why, satisfied, tradeoffs, unknowns and next verification. Verification prioritizes missing hard eligibility, then importance; listing-side unknown is never a repeated user-preference question. A true conflict between two explicit soft primary goals with disjoint qualified supporters asks one priority tradeoff, reports observed affected count and never relaxes a hard condition.
+
+No Geo/POI/route enrichment, provider token change, new infrastructure, external contact or original-business cutover is activated by M3.
+
+Legacy full-results route controls are gated off for advisor/historical snapshots untilM5's explicit time/route contract is wired. The old standalone panel no longer chooses08:30: its input starts blank and calculation requires user time. Canonical advisor explanations supersede old unverified lease/pet/commute placeholders; pending counts remain consistent across chat and results.

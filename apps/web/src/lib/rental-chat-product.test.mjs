@@ -18,7 +18,7 @@ test("chat renders verified search media inline before optional results navigati
   assert.match(intake, /房源图片/);
   assert.match(intake, /核对图片来源/);
   assert.match(intake, /router\.push\("\/rentals\/results"\)/);
-  assert.match(intake, /待确认 · 部分硬条件缺少证据/);
+  assert.match(intake, /待核实 · 部分条件缺少证据/);
   assert.match(intake, /recommendation\.confirmed_matches/);
 });
 

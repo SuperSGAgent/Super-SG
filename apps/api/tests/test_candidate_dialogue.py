@@ -243,3 +243,14 @@ def test_genuine_ambiguity_dominates_even_a_large_candidate_split():
     plan = question_plan(state, "地点不确定", result)
     assert plan.questions[0].field == F.LOCATION_AREA
     assert plan.reason_codes == ("AMBIGUITY_FIRST",)
+
+
+def test_complete_unknown_only_discloses_separate_provisional_cards_not_verified_matches():
+    state = complete()
+    decision = choose_decision(
+        state, "谢谢", inventory("pending", "pending", "pending", "pending")
+    )
+    assert decision.action == "no_suitable_candidates"
+    assert len(decision.candidate_ids) == 3
+    assert not decision.questions
+    assert "不代表硬条件已满足" in decision.summary

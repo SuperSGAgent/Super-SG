@@ -13,6 +13,7 @@ from api.llm.contracts import ModelEndpoint
 from api.llm.prompts import (
     INTENT_SYSTEM_PROMPT,
     OWNER_SYSTEM_PROMPT,
+    PREFERENCE_COMPACT_SYSTEM_PROMPT,
     PREFERENCE_PATCH_SYSTEM_PROMPT,
     RENTAL_SYSTEM_PROMPT,
 )
@@ -53,6 +54,7 @@ class ResolvedAgentRelease:
         defaults = {
             "rental_intake": RENTAL_SYSTEM_PROMPT,
             "preference_patch": PREFERENCE_PATCH_SYSTEM_PROMPT,
+            "preference_patch_compact": PREFERENCE_COMPACT_SYSTEM_PROMPT,
             "owner_intake": OWNER_SYSTEM_PROMPT,
             "intent": INTENT_SYSTEM_PROMPT,
         }
