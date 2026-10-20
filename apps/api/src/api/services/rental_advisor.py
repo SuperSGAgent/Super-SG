@@ -259,6 +259,11 @@ def run_advisor_turn(
         rule_set_version=request.rule_set_version, total=0, listings=()
     )
     if options.can_query_inventory:
+        if state.consultation.listing_feedback.revision:
+            workflows.append_event(run, "advisor.feedback_context", {
+                "feedback_revision": state.consultation.listing_feedback.revision,
+                "excluded_listing_ids": [str(v) for v in state.consultation.listing_feedback.rejected_listing_ids],
+            })
         workflows.transition(
             run, WorkflowPhase.QUERYING, reason="advisor_inventory_context"
         )
@@ -270,7 +275,7 @@ def run_advisor_turn(
             permissions=permissions,
             expected_preference_revision=state.revision,
         )
-        result = rank_search_result(state, search_listings(session, request))
+        result = rank_search_result(state, search_listings(session, request, excluded_listing_ids=state.consultation.listing_feedback.rejected_listing_ids))
         workflows.succeed_sync_tool(
             run,
             tool,

@@ -16,6 +16,7 @@ export type UserTask<TState extends Record<string, unknown> = Record<string, unk
   lastActivityAt: string;
   preferenceState: Record<string, unknown>;
   preferenceRevision: number;
+  feedbackRevision: number;
   conversationTurnSequence: number;
   conversationMessages: TaskConversationMessage[];
   preferenceConstraints: Array<{ kind: string; label: string; value: string; strength: "hard" | "soft"; numericValue?: number; field?: string; sourceMessageId?: string }>;
@@ -35,6 +36,7 @@ type ApiTask = {
   last_activity_at: string;
   preference_state?: Record<string, unknown>;
   preference_revision?: number;
+  feedback_revision?: number;
   conversation_turn_sequence?: number;
   conversation_messages?: Array<{ id: string; sequence: number; role: "user" | "assistant"; content: string }>;
   preference_constraints?: Array<{ kind: string; label: string; value: string; strength: "hard" | "soft"; numericValue?: number; field?: string; sourceMessageId?: string }>;
@@ -74,6 +76,7 @@ function normalize<TState extends Record<string, unknown>>(task: ApiTask): UserT
     lastActivityAt: task.last_activity_at,
     preferenceState: task.preference_state ?? {},
     preferenceRevision: task.preference_revision ?? 0,
+    feedbackRevision: task.feedback_revision ?? 0,
     conversationTurnSequence: task.conversation_turn_sequence ?? 0,
     conversationMessages: task.conversation_messages ?? [],
     preferenceConstraints: task.preference_constraints ?? [],

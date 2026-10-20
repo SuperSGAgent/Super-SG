@@ -5,7 +5,7 @@ from decimal import ROUND_CEILING, Decimal
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from api.domain.preferences import PreferenceField, PreferenceState
@@ -57,11 +57,15 @@ class RecommendationService:
         route_context=None,
     ) -> RecommendationExperience:
         task = self.session.scalar(
-            select(UserTask).where(UserTask.id == task_id, UserTask.user_id == user_id)
+            select(UserTask).where(UserTask.id == task_id, UserTask.user_id == user_id).with_for_update()
         )
         if task is None:
             raise RentalPreferenceNotFoundError
 
+        feedback = state.consultation.listing_feedback
+        current_feedback = PreferenceState.model_validate(getattr(task, "preference_state", None) or {}).consultation.listing_feedback
+        if current_feedback.revision != feedback.revision:
+            raise RentalPreferenceRevisionConflictError
         if advisor is not None and task.preference_revision != state.revision:
             raise RentalPreferenceRevisionConflictError
 
@@ -76,6 +80,7 @@ class RecommendationService:
                 if str(r.listing_id) in advisor.candidate_ids
             ]
         )
+        selected = [r for r in selected if r.listing_id not in feedback.rejected_listing_ids]
         alternatives = ()
         preview = ()
         routes = (
@@ -139,6 +144,7 @@ class RecommendationService:
             else (selected[0].score_version if selected else SEARCH_SCORE_VERSION)
         )
         binding = RecommendationBinding(
+            feedback_revision=feedback.revision,
             snapshot_id=snapshot_id,
             task_id=task_id,
             workflow_run_id=workflow_run_id,
@@ -266,10 +272,12 @@ class RecommendationService:
         )
         if task is None:
             raise RentalPreferenceNotFoundError
+        feedback_revision = PreferenceState.model_validate(getattr(task, "preference_state", None) or {}).consultation.listing_feedback.revision
         row = self.session.scalar(
             select(RentalRecommendationSnapshot)
             .where(
                 RentalRecommendationSnapshot.task_id == task_id,
+                func.coalesce(RentalRecommendationSnapshot.response_payload["binding"]["feedback_revision"].astext, "0") == str(feedback_revision),
                 RentalRecommendationSnapshot.preference_revision
                 == task.preference_revision,
             )

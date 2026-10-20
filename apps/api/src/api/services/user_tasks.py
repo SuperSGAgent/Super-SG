@@ -121,6 +121,15 @@ class UserTaskService:
             raise UserTaskNotFoundError
         return task
 
+    @staticmethod
+    def _current_ui_state(task: UserTask, preferences: PreferenceState):
+        state = scrub_media_state(task.state or {})
+        if preferences.consultation.listing_feedback.revision > 0 and state.get("searchSession") is not None:
+            # UI state is client-writable. Even a forged matching version must
+            # not revive rejected cards: restore only through current snapshots.
+            state = {**state, "searchSession": None}
+        return state
+
     def _to_item(self, task: UserTask) -> UserTaskItem:
         turns = self.session.scalars(
             select(RentalPreferenceTurn)
@@ -158,7 +167,7 @@ class UserTaskService:
             task_type=task.task_type,
             status=task.status,
             title=task.title,
-            state=scrub_media_state(task.state or {}),
+            state=self._current_ui_state(task, canonical_state),
             revision=task.revision,
             created_at=task.created_at,
             updated_at=task.updated_at,
@@ -166,6 +175,7 @@ class UserTaskService:
             agent_release_id=task.agent_release_id,
             agent_release_assigned_at=task.agent_release_assigned_at,
             preference_state=preference_state,
+            feedback_revision=canonical_state.consultation.listing_feedback.revision,
             preference_revision=task.preference_revision or 0,
             conversation_turn_sequence=task.conversation_turn_sequence or 0,
             conversation_messages=tuple(messages),

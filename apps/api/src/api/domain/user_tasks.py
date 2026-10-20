@@ -33,6 +33,7 @@ class TaskConversationMessage(UserTaskModel):
 
 
 class UserTaskItem(UserTaskModel):
+    feedback_revision: int = Field(default=0, ge=0)
     id: UUID
     task_type: TaskType
     status: TaskStatus

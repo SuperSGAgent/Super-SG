@@ -12,6 +12,7 @@ const terminal = (batch: AdvisorRouteBatch) => ["completed", "failed", "stale"].
 export function AdvisorRoutePanel({ session, onRecommendation }: { session: SearchSession; onRecommendation: (value: RecommendationExperience) => void }) {
   const taskId = session.taskId;
   const revision = session.preferenceRevision;
+  const feedbackRevision = session.recommendation?.binding.feedback_revision ?? 0;
   const [rawText, setRawText] = useState("");
   const [destination, setDestination] = useState<CommuteDestination | null>(null);
   const [mode, setMode] = useState<"" | "transit" | "walk">("");
@@ -29,11 +30,11 @@ export function AdvisorRoutePanel({ session, onRecommendation }: { session: Sear
   useEffect(() => { onResult.current = onRecommendation; }, [onRecommendation]);
   const accept = useCallback((value: AdvisorRouteBatch) => {
     setBatch(value);
-    if (value.status === "completed" && value.recommendation && value.preference_revision === revision && applied.current !== value.id) {
+    if (value.status === "completed" && value.recommendation && value.preference_revision === revision && (value.feedback_revision ?? 0) === feedbackRevision && (value.recommendation.binding.feedback_revision ?? 0) === feedbackRevision && applied.current !== value.id) {
       applied.current = value.id;
       onResult.current(value.recommendation);
     }
-  }, [revision]);
+  }, [revision, feedbackRevision]);
   useEffect(() => {
     if (!taskId) return;
     let active = true;
@@ -88,7 +89,7 @@ export function AdvisorRoutePanel({ session, onRecommendation }: { session: Sear
     const queryGeneration = ++generation.current;
     try {
       // The field is explicitly Singapore local time, independent of browser timezone.
-      let value = await queueAdvisorRoutes({ taskId, preferenceRevision: revision, destinationId: destination.id, clientRequestId: crypto.randomUUID(), mode, travelAt: singaporeDepartureIso(travelAt), maxWalkDistanceM: maxWalk, maxTransfers });
+      let value = await queueAdvisorRoutes({ taskId, preferenceRevision: revision, feedbackRevision, destinationId: destination.id, clientRequestId: crypto.randomUUID(), mode, travelAt: singaporeDepartureIso(travelAt), maxWalkDistanceM: maxWalk, maxTransfers });
       if (generation.current !== queryGeneration) return;
       accept(value);
       // One short foreground budget; then the independent worker/polling continues.

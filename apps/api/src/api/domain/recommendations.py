@@ -51,6 +51,7 @@ class RelaxationProposal(RecommendationModel):
 
 
 class RecommendationBinding(RecommendationModel):
+    feedback_revision: int = Field(default=0, ge=0)
     snapshot_id: UUID
     task_id: UUID
     workflow_run_id: UUID
