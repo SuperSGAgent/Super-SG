@@ -9,6 +9,7 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from api.domain.rental_advisor import AdvisorDecision
 from api.domain.search import ListingSearchResult, SearchListing
+from api.domain.selection_advice import SelectionAdvice
 
 
 class RecommendationModel(BaseModel):
@@ -74,6 +75,7 @@ class RecommendationBinding(RecommendationModel):
 
 
 class RecommendationExperience(RecommendationModel):
+    selection_advice: SelectionAdvice | None = None
     status: RecommendationStatus
     binding: RecommendationBinding
     search_result: ListingSearchResult
