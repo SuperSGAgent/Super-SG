@@ -150,7 +150,7 @@ def consultation_options(
     for fields in (flexible, declined):
         if fields & {F.COOKING_REQUIRED, F.POLICY_COOKING}:
             fields.update((F.COOKING_REQUIRED, F.POLICY_COOKING))
-    locations = {F.LOCATION_AREA, F.DESTINATION_SCHOOL, F.DESTINATION_WORKPLACE}
+    locations = {F.LOCATION_AREA, F.DESTINATION_SCHOOL, F.DESTINATION_WORKPLACE, F.DESTINATION_FREQUENT}
     questions = []
     blockers = []
 
@@ -290,6 +290,8 @@ def requirement_summary(state: PreferenceState, *, message="") -> str:
         F.LOCATION_AREA: "区域",
         F.DESTINATION_SCHOOL: "学校",
         F.DESTINATION_WORKPLACE: "工作地点",
+        F.DESTINATION_FREQUENT: "常去地点",
+        F.COMMUTE_FREQUENCY: "出行频率",
         F.HOUSEHOLD_OCCUPANTS: "入住人数",
         F.BEDROOMS_MINIMUM: "至少卧室数",
         F.COMMUTE_MAX_MINUTES: "通勤",
@@ -333,6 +335,8 @@ def requirement_summary(state: PreferenceState, *, message="") -> str:
                 F.LOCATION_AREA: "Area",
                 F.DESTINATION_SCHOOL: "School",
                 F.DESTINATION_WORKPLACE: "Workplace",
+                F.DESTINATION_FREQUENT: "Frequent destination",
+                F.COMMUTE_FREQUENCY: "Visit frequency",
                 F.HOUSEHOLD_OCCUPANTS: "People",
                 F.BEDROOMS_MINIMUM: "Bedrooms",
                 F.COMMUTE_MAX_MINUTES: "Commute",

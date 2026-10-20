@@ -137,7 +137,7 @@ export interface AdvisorRouteBatch {
   failed_candidates: number;
   failure_code: string | null;
   expires_at: string;
-  query: { mode: "transit" | "walk"; travel_at: string; timezone: string; time_semantics: "depart_at"; max_walk_distance_m: number; max_transfers: number };
+  query: { mode: "transit" | "walk"; travel_at: string; timezone: string; time_semantics: "depart_at"; max_walk_distance_m: number; max_transfers: number; estimate_basis?: "explicit" | "reference_weekday" };
   routes: CommuteRoute[];
   recommendation: import("@/lib/search-api").RecommendationExperience | null;
 }
@@ -164,4 +164,16 @@ export function getAdvisorRouteBatch(batchId: string) {
 
 export async function latestAdvisorRouteBatch(taskId: string) {
   return (await request<{ batch: AdvisorRouteBatch | null }>(`/advisor-batches?task_id=${encodeURIComponent(taskId)}`)).batch;
+}
+
+export type CommuteEstimate = {
+  status: "needs_destination" | "needs_minutes" | "needs_primary_destination" | "needs_confirmation" | "unsupported" | "unavailable" | "queued";
+  message: string;
+  destination_options: string[];
+  destination: { id: string; raw_text: string; standardized_address: string | null; ambiguous: boolean; candidates: CommuteCandidate[] } | null;
+  batch: AdvisorRouteBatch | null;
+};
+
+export function estimateAdvisorCommute(input: { taskId: string; preferenceRevision: number; feedbackRevision: number; clientRequestId: string; destinationText?: string }) {
+  return request<CommuteEstimate>("/advisor-estimates", { method: "POST", body: JSON.stringify({ task_id: input.taskId, preference_revision: input.preferenceRevision, feedback_revision: input.feedbackRevision, client_request_id: input.clientRequestId, destination_text: input.destinationText ?? null }) });
 }

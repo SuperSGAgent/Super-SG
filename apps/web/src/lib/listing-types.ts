@@ -66,6 +66,8 @@ export type ConstraintKind =
   | "household"
   | "school"
   | "workplace"
+  | "destination"
+  | "frequency"
   | "mrt"
   | "amenities"
   | "furnishing"

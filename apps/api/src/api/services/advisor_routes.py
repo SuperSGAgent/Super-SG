@@ -374,7 +374,7 @@ class AdvisorRouteService:
                     "max_walk_distance_m",
                     "max_transfers",
                 )
-            },
+            } | {"estimate_basis": batch.query.get("estimate_basis", "explicit")},
             "recommendation": None,
             "routes": [],
         }
@@ -510,7 +510,7 @@ class AdvisorRouteService:
                 )
             }
         )
-        ranked = apply_route_evidence(state, current, routes)
+        ranked = apply_route_evidence(state, current, routes, estimated=batch.query.get("estimate_basis", "explicit") != "explicit")
         decision = choose_decision(
             state,
             "",
@@ -589,8 +589,8 @@ def run_route_outbox_once(*, bind=None, provider=None, worker_id=None):
                 )
             parameters = {
                 key: batch.query[key]
-                for key in AdvisorRouteRequest.model_fields
-                if key not in {"client_request_id", "feedback_revision"}
+                for key in CommuteBatchRequest.model_fields
+                if key in batch.query
             }
             request = CommuteBatchRequest.model_validate(
                 parameters

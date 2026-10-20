@@ -23,6 +23,7 @@ class AdvisorRouteRequest(CommuteModel):
     timezone: Literal["Asia/Singapore"] = "Asia/Singapore"
     max_walk_distance_m: int = Field(default=1000, ge=100, le=5000)
     max_transfers: int = Field(default=2, ge=0, le=5)
+    estimate_basis: Literal["explicit", "reference_weekday"] = "explicit"
 
 
 class AdvisorRouteProgress(CommuteModel):
@@ -48,6 +49,7 @@ class AdvisorRouteQueryView(CommuteModel):
     timezone: Literal["Asia/Singapore"]
     max_walk_distance_m: int = Field(ge=100, le=5000)
     max_transfers: int = Field(ge=0, le=5)
+    estimate_basis: Literal["explicit", "reference_weekday"] = "explicit"
 
 
 class PrivateRouteView(CommuteModel):

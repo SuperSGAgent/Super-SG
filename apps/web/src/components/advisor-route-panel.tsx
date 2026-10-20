@@ -9,7 +9,7 @@ import type { RecommendationExperience, SearchSession } from "@/lib/search-api";
 
 const terminal = (batch: AdvisorRouteBatch) => ["completed", "failed", "stale"].includes(batch.status);
 
-export function AdvisorRoutePanel({ session, onRecommendation }: { session: SearchSession; onRecommendation: (value: RecommendationExperience) => void }) {
+export function ExplicitRoutePanel({ session, onRecommendation }: { session: SearchSession; onRecommendation: (value: RecommendationExperience) => void }) {
   const taskId = session.taskId;
   const revision = session.preferenceRevision;
   const feedbackRevision = session.recommendation?.binding.feedback_revision ?? 0;

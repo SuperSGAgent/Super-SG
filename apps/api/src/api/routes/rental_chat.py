@@ -68,7 +68,7 @@ class ChatMessage(BaseModel):
 
 class RentalConstraint(BaseModel):
     kind: str = Field(
-        pattern="^(budget|bedrooms|area|commute|moveIn|lease|property|pets|rentalMode|household|school|workplace|mrt|amenities|furnishing|priority|media|privacy)$"
+        pattern="^(budget|bedrooms|area|commute|moveIn|lease|property|pets|rentalMode|household|school|workplace|destination|frequency|mrt|amenities|furnishing|priority|media|privacy)$"
     )
     label: str = Field(min_length=1, max_length=80)
     value: str = Field(min_length=1, max_length=240)

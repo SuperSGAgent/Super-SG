@@ -14,7 +14,7 @@ from api.domain.screening import (
 )
 
 
-def apply_route_evidence(state, result, routes):
+def apply_route_evidence(state, result, routes, *, estimated=False):
     preference = next(
         (value for value in state.values if value.field == F.COMMUTE_MAX_MINUTES), None
     )
@@ -39,6 +39,9 @@ def apply_route_evidence(state, result, routes):
             if hard
             else (DecisionStatus.SOFT_MATCH if passed else DecisionStatus.SOFT_MISS)
         )
+        if estimated and hard:
+            # One assumed departure is not proof of an all-scenarios hard limit.
+            status = DecisionStatus.UNKNOWN
         decision = CriterionDecision(
             criterion_id=f"preference:{F.COMMUTE_MAX_MINUTES.value}",
             kind=CriterionKind.HARD if hard else CriterionKind.SOFT,
@@ -60,6 +63,9 @@ def apply_route_evidence(state, result, routes):
             ),
             reason_code=ReasonCode.SATISFIED if passed else ReasonCode.NOT_SATISFIED,
             explanation=(
+                f"参考出行场景约{max(5, ((route.total_seconds + 299) // 300) * 5):g}分钟；{'估算在' if passed else '估算超出'}期望上限，不代表每次出行或硬条件已核实。"
+                if estimated and route.total_seconds is not None
+                else
                 f"按明确出发时刻和交通方式查询，通勤{route.total_seconds / 60:.1f}分钟；{'符合' if passed else '超出'}期望上限。"
                 if route.total_seconds is not None
                 else "在明确时刻、方式和步行换乘约束下无可用路线，不代表其他时刻无路线。"
@@ -103,7 +109,7 @@ def apply_route_evidence(state, result, routes):
                     "missing_fields": tuple(
                         field
                         for field in listing.missing_fields
-                        if field not in {"commute", F.COMMUTE_MAX_MINUTES.value}
+                        if (estimated and hard) or field not in {"commute", F.COMMUTE_MAX_MINUTES.value}
                     ),
                 }
             )
