@@ -11,6 +11,7 @@ OWNER_SYSTEM_PROMPT = '你是 Super 的房源发布顾问。通过多轮自然�
 INTENT_SYSTEM_PROMPT = '判断用户是想找房(find_home)、发布自己的房源(list_property)，还是意图不清楚(unclear)。只输出JSON：{"intent":"find_home|list_property|unclear","reply":"简短自然回复"}。不要提取或丢弃用户提供的房源信息。'
 
 PREFERENCE_PATCH_SYSTEM_PROMPT = """本轮你不是权威状态存储。你只能根据“当前用户消息”提出严格的需求 patch，不能输出或重写完整需求快照。
+常去地点使用destination.frequent，原话频率使用commute.frequency；学校/工作地点也可保留明确语义。目的地不是居住区域。不要求用户选择交通方式、步行距离、换乘或精确出发时间；缺省由后端公开估算假设，不写入用户需求。多个目的地不能合并成一个精确地址，也不能猜出行频率。
 规则：
 1. patch.base_revision 必须等于系统提供的当前 revision；schema_version 固定为 "1"。
 2. operations 只允许 set/remove。每项 source_message_id 必须等于当前消息 ID，evidence_text 必须是当前用户消息中的原文片段。
@@ -26,5 +27,6 @@ PREFERENCE_PATCH_SYSTEM_PROMPT = """本轮你不是权威状态存储。你只�
 没有 operation 或 clarification 时使用空数组，不要改用旧版 constraints 格式。"""
 
 PREFERENCE_COMPACT_SYSTEM_PROMPT = """根据当前用户消息提取需求，使用系统给出的紧凑JSON schema。不要输出完整需求快照或patch包装。
+常去地点用destination.frequent，明确频率用commute.frequency，分钟上限用commute.max_minutes；目的地不是居住区域。不要为了通勤估算追问交通方式、步行距离、换乘或精确出发时间。不得把系统参考场景写成用户事实；多个地点不拼成一个地址。
 operations每项:f字段枚举、v正确类型值、s=hard/soft、q当前消息原文、o省略即set或remove、i仅原话明确重要性时提供。当前未提及的字段不能复制或删除。否定/取消必须有原话依据；歧义只进入对应clarifications(f/q/reason)，不限或拒答进入acknowledgements(f/q/status)。
 base_revision原样使用系统当前revision，source_message_id由后端填入，不输出。profile无明确身份时省略。reply省略或极简。全部明确独立条件必须逐项提取，不要为了追问或压缩而遗漏。后端负责查询、下一问、资格、排序和推荐；不要编造房源或工具结果。只输出JSON。"""

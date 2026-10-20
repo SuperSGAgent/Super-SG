@@ -16,6 +16,7 @@ from api.commute.domain import (
     DestinationResolveRequest,
     TimeSemantics,
 )
+from api.commute.estimates import CommuteEstimateRequest, CommuteEstimateResponse
 from api.config import settings
 from api.enrichment.providers import AddressProviderError, OneMapAddressProvider
 from api.persistence.models import AdvisorRouteBatch
@@ -25,6 +26,7 @@ from api.security.auth import (
     authorize_listing_search,
 )
 from api.services.advisor_routes import AdvisorRouteService
+from api.services.commute_estimates import CommuteEstimateService
 from api.services.commutes import (
     CommuteConflictError,
     CommuteNotFoundError,
@@ -197,6 +199,23 @@ def advisor_route_status(_principal: User) -> dict[str, object]:
         "supported_modes": ["transit", "walk"],
         "supports_arrive_by": False,
     }
+
+
+@router.post("/advisor-estimates", response_model=CommuteEstimateResponse)
+def estimate_advisor_commute(request: CommuteEstimateRequest, principal: User, session: Db):
+    try:
+        result = CommuteEstimateService(session).start(user_id=principal.subject, request=request)
+        session.commit()
+        return result
+    except AddressProviderError as exc:
+        session.rollback()
+        raise HTTPException(status_code=503, detail={"code": exc.code}) from None
+    except CommuteNotFoundError as exc:
+        session.rollback()
+        raise HTTPException(status_code=404, detail={"code": exc.code}) from None
+    except CommuteConflictError as exc:
+        session.rollback()
+        raise HTTPException(status_code=409, detail={"code": exc.code}) from None
 
 
 @router.post(

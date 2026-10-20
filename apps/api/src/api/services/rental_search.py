@@ -150,6 +150,7 @@ def search_request_for_preferences(state: PreferenceState) -> ListingSearchReque
         elif item.field in {
             PreferenceField.DESTINATION_SCHOOL,
             PreferenceField.DESTINATION_WORKPLACE,
+            PreferenceField.DESTINATION_FREQUENT,
         }:
             # A destination is not a residential area or proof of travel time.
             destination_anchors.append(str(item.value))

@@ -64,6 +64,7 @@ _LOCATION_FIELDS = {
     PreferenceField.LOCATION_AREA,
     PreferenceField.DESTINATION_SCHOOL,
     PreferenceField.DESTINATION_WORKPLACE,
+    PreferenceField.DESTINATION_FREQUENT,
 }
 _IMMEDIATE_SEARCH = re.compile(
     r"(?:直接|立即|马上|先).{0,6}(?:推荐|给我看|看看|看房源|出结果)|"
@@ -409,6 +410,7 @@ def _legacy_value(raw: dict[str, Any]) -> tuple[PreferenceField, Any] | None:
         "household": PreferenceField.HOUSEHOLD_OCCUPANTS,
         "school": PreferenceField.DESTINATION_SCHOOL,
         "workplace": PreferenceField.DESTINATION_WORKPLACE,
+        "destination": PreferenceField.DESTINATION_FREQUENT,
         "mrt": PreferenceField.TRANSIT_MRT,
         "amenities": PreferenceField.AMENITIES,
         "furnishing": PreferenceField.FURNISHING,
@@ -450,6 +452,8 @@ _LABELS = {
     PreferenceField.HOUSEHOLD_OCCUPANTS: ("household", "入住人数"),
     PreferenceField.DESTINATION_SCHOOL: ("school", "学校"),
     PreferenceField.DESTINATION_WORKPLACE: ("workplace", "工作地点"),
+    PreferenceField.DESTINATION_FREQUENT: ("destination", "常去地点"),
+    PreferenceField.COMMUTE_FREQUENCY: ("frequency", "出行频率"),
     PreferenceField.TRANSIT_MRT: ("mrt", "MRT 要求"),
     PreferenceField.AMENITIES: ("amenities", "设施要求"),
     PreferenceField.FURNISHING: ("furnishing", "家具要求"),

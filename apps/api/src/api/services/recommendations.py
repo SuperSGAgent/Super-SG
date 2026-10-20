@@ -300,6 +300,10 @@ class RecommendationService:
         experience = RecommendationExperience.model_validate(
             restore_recommendation_media(self.session, row.response_payload)
         )
+        from api.services.search import _projection_metadata
+
+        catalog_current = _projection_metadata(self.session).catalog_revision == experience.binding.catalog_revision
+        experience = experience.model_copy(update={"binding": experience.binding.model_copy(update={"context_current": catalog_current})})
         if experience.binding.route_context_id:
             from api.persistence.models import AdvisorRouteBatch
             from api.services.advisor_routes import AdvisorRouteService
@@ -315,7 +319,7 @@ class RecommendationService:
             experience = experience.model_copy(
                 update={
                     "binding": experience.binding.model_copy(
-                        update={"context_current": current}
+                        update={"context_current": current and catalog_current}
                     )
                 }
             )

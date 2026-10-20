@@ -41,6 +41,8 @@ class PreferenceField(StrEnum):
     HOUSEHOLD_OCCUPANTS = "household.occupants"
     DESTINATION_SCHOOL = "destination.school"
     DESTINATION_WORKPLACE = "destination.workplace"
+    DESTINATION_FREQUENT = "destination.frequent"
+    COMMUTE_FREQUENCY = "commute.frequency"
     TRANSIT_MRT = "transit.mrt"
     AMENITIES = "amenities"
     FURNISHING = "furnishing"
@@ -702,6 +704,8 @@ def apply_preference_patch(
                 and operation.value is False
             )
         )
+        if operation.op == "set" and operation.field in {PreferenceField.DESTINATION_FREQUENT, PreferenceField.COMMUTE_FREQUENCY} and _normalized(str(operation.value)) not in _normalized(operation.evidence_text):
+            raise PreferencePatchError("frequent destination/frequency must quote the renter", path=f"patch.operations.{index}.value", reason="ungrounded_frequent_destination", field=operation.field)
         if (
             operation.op == "set"
             and not inactive_room_permission
@@ -711,6 +715,7 @@ def apply_preference_patch(
                 PreferenceField.LOCATION_AREA,
                 PreferenceField.DESTINATION_SCHOOL,
                 PreferenceField.DESTINATION_WORKPLACE,
+                PreferenceField.DESTINATION_FREQUENT,
                 PreferenceField.FURNISHING,
                 PreferenceField.TRANSIT_MRT,
                 PreferenceField.COMMUTE_MAX_MINUTES,

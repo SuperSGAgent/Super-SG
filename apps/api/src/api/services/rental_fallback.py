@@ -68,6 +68,7 @@ _LOCATION_FIELDS = {
     PreferenceField.LOCATION_AREA,
     PreferenceField.DESTINATION_SCHOOL,
     PreferenceField.DESTINATION_WORKPLACE,
+    PreferenceField.DESTINATION_FREQUENT,
 }
 
 
@@ -291,6 +292,34 @@ def evidence_only_preference_fallback(
     elif len(schools) > 1:
         ambiguous(PreferenceField.DESTINATION_SCHOOL, message)
 
+    frequent_clauses = []
+    for clause in re.split(r"[，,。；;!?！？\n]", message):
+        match = re.search(
+            r"(?:经常去|常去|一般去|通常去|每天去|每周.{0,8}去|frequently visit\s+|often go to\s+)(.+?)(?:上班|工作|学习|读书|通勤|希望|$)",
+            clause, re.IGNORECASE,
+        )
+        if not match:
+            continue
+        frequent_clauses.append(clause)
+        destination = match.group(1).strip()
+        if destination and not _SCHOOL.fullmatch(destination):
+            if re.search(r"和|以及|或者|或|、|\band\b|\bor\b", destination, re.IGNORECASE):
+                ambiguous(PreferenceField.DESTINATION_FREQUENT, clause)
+            else:
+                location(PreferenceField.DESTINATION_FREQUENT, destination, clause)
+        frequency = re.search(r"每天|每日|每周.{0,8}?(?:次|天)|daily|weekly", clause, re.IGNORECASE)
+        if frequency:
+            accept(PreferenceField.COMMUTE_FREQUENCY, frequency.group(), frequency.group(), PreferenceStrength.SOFT)
+
+    for field in (PreferenceField.DESTINATION_FREQUENT, PreferenceField.COMMUTE_FREQUENCY):
+        proposals = [op for op in operations if op.field == field]
+        if len(proposals) > 1:
+            operations[:] = [op for op in operations if op.field != field]
+            if len({op.value for op in proposals}) == 1:
+                operations.append(proposals[0])
+            else:
+                ambiguous(field, message[:500])
+
     # Catalog matching supplies aliases only. No geocoding, fuzzy locations, or
     # inferred commute facts. Preserve exact source spelling as the evidence.
     areas: dict[str, str] = {}
@@ -304,6 +333,7 @@ def evidence_only_preference_fallback(
             match = re.search(pattern, message, re.IGNORECASE)
             if (
                 match
+                and not any(match.group() in clause for clause in frequent_clauses)
                 and resolve_search_locations((match.group(),)).status == "resolved"
             ):
                 areas[area.key] = match.group()
