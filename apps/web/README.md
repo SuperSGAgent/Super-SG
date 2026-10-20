@@ -20,8 +20,15 @@ The Rental Intake search uses the backend when these local environment variables
 
 ```bash
 NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000
-NEXT_PUBLIC_API_TOKEN=<development JWT with listing:search permission>
+NEXT_PUBLIC_SUPABASE_URL=<your Supabase API URL>
+NEXT_PUBLIC_SUPABASE_ANON_KEY=<your Supabase public anonymous key>
 ```
+
+All browser API calls use the current Supabase session. Never bundle a shared
+administrator JWT in `NEXT_PUBLIC_*` configuration. Admin navigation and pages
+require capabilities verified by `/api/v1/auth/session`; the API independently
+checks each operation. Explicit administrator grants belong in server-managed
+`app_metadata.permissions`, never user-editable metadata or an email/name check.
 
 The Intake-to-Results path currently sends budget, bedroom, and move-in constraints to `POST /api/v1/listings/search`. Direct access to the results page still shows the deterministic mock dataset.
 

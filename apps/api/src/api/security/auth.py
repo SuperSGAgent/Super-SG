@@ -100,6 +100,28 @@ def _permissions(claims: dict[str, Any]) -> set[str]:
     else:
         result = set()
 
+    administrator_permissions = {
+        settings.LISTING_ACQUIRE_PERMISSION.strip(),
+        settings.LISTING_REVIEW_PERMISSION.strip(),
+        settings.ADMIN_DATA_PERMISSION.strip(),
+        settings.ADMIN_MODEL_PERMISSION.strip(),
+        settings.ADMIN_RELEASE_PERMISSION.strip(),
+        settings.ADMIN_AUDIT_PERMISSION.strip(),
+    }
+    # app_metadata is server-controlled and signed; user_metadata is editable
+    # by the account and must NEVER be an authorization source.
+    metadata = claims.get("app_metadata")
+    granted = metadata.get("permissions") if isinstance(metadata, dict) else None
+    if (
+        claims.get("role") == "authenticated"
+        and claims.get("is_anonymous") is not True
+        and isinstance(granted, list)
+        and all(isinstance(p, str) for p in granted)
+    ):
+        result.update(set(granted) & administrator_permissions)
+    if claims.get("is_anonymous") is True:
+        result.difference_update(administrator_permissions)
+
     # Supabase Auth signs these claims with the same trusted issuer/key. Keep
     # administrator permissions explicit while deriving only bounded user
     # capabilities from the authenticated role.

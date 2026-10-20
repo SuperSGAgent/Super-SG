@@ -1,5 +1,4 @@
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
-const API_TOKEN = process.env.NEXT_PUBLIC_API_TOKEN;
+import { authorizedUserFetch } from "@/lib/auth-client";
 
 export type ExecutorMode = "http" | "browser";
 export function acquisitionExecutorLabel(mode: unknown): string {
@@ -86,8 +85,7 @@ function camelize(value: unknown): unknown {
 }
 function apiDetail(value: unknown): string { if (typeof value === "string") return value; if (value && typeof value === "object" && "code" in value) return String((value as { code: unknown }).code); return ""; }
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  if (!API_TOKEN) throw new Error("Administrator API token is not configured.");
-  const response = await fetch(`${API_BASE_URL}/api/v1/acquisition${path}`, { ...init, headers: { "Content-Type": "application/json", Authorization: `Bearer ${API_TOKEN}`, ...init?.headers }, cache: "no-store" });
+  const response = await authorizedUserFetch(`/api/v1/acquisition${path}`, { ...init, headers: { "Content-Type": "application/json", ...init?.headers }, cache: "no-store" });
   if (response.status === 401 || response.status === 403) throw new Error("You are not authorized for this acquisition operation.");
   if (!response.ok) { let detail = ""; try { detail = apiDetail((await response.json() as { detail?: unknown }).detail); } catch { /* response may not be JSON */ } throw new Error(detail === "ADAPTER.VERSION_MISMATCH" ? "解析器已升级，请从采集源新建任务；旧任务快照保留用于追溯。" : detail || `Acquisition API failed (${response.status}).`); }
   if (response.status === 204) return undefined as T;

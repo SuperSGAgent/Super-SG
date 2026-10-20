@@ -3,7 +3,6 @@ import { authorizedUserFetch } from "@/lib/auth-client";
 export type MediaReference = { id: string; kind: "core" | "staged" };
 export type MediaGrant = MediaReference & { url: string | null; expires_at: string | null; availability: "available" | "unavailable" };
 type Pending = { ref: MediaReference; resolve: (value: MediaGrant | null) => void };
-const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
 let subject: string | null = null;
 let generation = 0;
 const grants = new Map<string, MediaGrant>();
@@ -44,9 +43,7 @@ async function flush() {
       try {
         if (started !== generation) throw new Error("session changed");
         const init = { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ references: batch.map(([, items]) => items[0].ref) }), signal: AbortSignal.timeout(15000) };
-        const response = admin
-          ? await fetch(`${baseUrl}/api/v1/media/read-urls`, { ...init, headers: { ...init.headers, Authorization: `Bearer ${process.env.NEXT_PUBLIC_API_TOKEN ?? ""}` } })
-          : await authorizedUserFetch("/api/v1/media/read-urls", init);
+        const response = await authorizedUserFetch("/api/v1/media/read-urls", init);
         if (response.ok) values = (await response.json()).items;
       } catch { /* A bounded unavailable state; never fall back to stored URLs. */ }
       for (const [key, items] of batch) {

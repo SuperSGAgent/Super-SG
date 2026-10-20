@@ -41,10 +41,11 @@ test('cache expiry and manual refresh obtain new grants',async()=>{
   advance(300000);await api.requestMediaGrant(ref,'owner');assert.equal(calls.length,2);
   await api.requestMediaGrant(ref,'owner',false,true);assert.equal(calls.length,3);
 });
-test('review requests use the existing admin boundary and cannot reuse renter grants',async()=>{
+test('review and renter caches stay separate but both use current-session transport',async()=>{
   const {api,calls}=client(response);api.resetMediaSession('user');
   await api.requestMediaGrant(ref,'user');await api.requestMediaGrant(ref,'user',true);
-  assert.deepEqual(calls.map(c=>c.admin),[false,true]);
+  assert.equal(calls.length,2); // review cannot reuse the renter cache
+  assert.deepEqual(calls.map(c=>c.admin),[false,false]); // no shared build-token bypass
 });
 test('logout and account switch discard inflight and cached capabilities',async()=>{
   let release;

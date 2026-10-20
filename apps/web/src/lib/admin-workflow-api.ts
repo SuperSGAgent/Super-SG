@@ -1,5 +1,4 @@
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
-const API_TOKEN = process.env.NEXT_PUBLIC_API_TOKEN;
+import { authorizedUserFetch } from "@/lib/auth-client";
 
 export type WorkflowToolStatus = "queued" | "running" | "retryable" | "succeeded" | "failed" | "cancelled" | "stale";
 
@@ -27,10 +26,9 @@ function camelize(value: unknown): unknown {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  if (!API_TOKEN) throw new Error("Administrator API token is not configured.");
-  const response = await fetch(`${API_BASE_URL}/api/v1/admin/rental-workflows${path}`, {
+  const response = await authorizedUserFetch(`/api/v1/admin/rental-workflows${path}`, {
     ...init,
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${API_TOKEN}`, ...init?.headers },
+    headers: { "Content-Type": "application/json", ...init?.headers },
     cache: "no-store",
   });
   if (response.status === 401 || response.status === 403) throw new Error("You are not authorized to manage workflow runs.");

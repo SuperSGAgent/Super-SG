@@ -117,12 +117,75 @@ def test_session_profile_distinguishes_guest_and_account() -> None:
         "user_id": "guest",
         "is_guest": True,
         "can_save_history": False,
+        "permissions": [settings.LISTING_SEARCH_PERMISSION],
     }
     assert account.json() == {
         "user_id": "account",
         "is_guest": False,
         "can_save_history": True,
+        "permissions": sorted(
+            [
+                settings.LISTING_SEARCH_PERMISSION,
+                settings.SHORTLIST_PERMISSION,
+                settings.LISTING_INTAKE_PERMISSION,
+                settings.LISTING_SCREENING_PERMISSION,
+            ]
+        ),
     }
+
+
+@pytest.mark.parametrize(
+    "anonymous,metadata,expected",
+    [
+        (False, {"app_metadata": {"permissions": ["admin:data"]}}, True),
+        (
+            False,
+            {"user_metadata": {"permissions": ["admin:data"], "role": "admin"}},
+            False,
+        ),
+        (False, {"app_metadata": {"role": "admin"}}, False),
+        (False, {"app_metadata": {"permissions": "admin:data"}}, False),
+        (
+            True,
+            {
+                "app_metadata": {"permissions": ["admin:data"]},
+                "permissions": ["admin:data"],
+            },
+            False,
+        ),
+    ],
+)
+def test_signed_session_capabilities_only_explicit_server_metadata(
+    anonymous, metadata, expected
+):
+    claims = (
+        jwt.decode(
+            token("account", anonymous=anonymous),
+            KEY,
+            algorithms=["HS256"],
+            audience=AUDIENCE,
+            issuer=ISSUER,
+        )
+        | metadata
+    )
+    signed = jwt.encode(claims, KEY, algorithm="HS256")
+    client = TestClient(app)
+    response = client.get(
+        "/api/v1/auth/session", headers={"Authorization": "Bearer " + signed}
+    )
+    assert response.status_code == 200
+    assert ("admin:data" in response.json()["permissions"]) is expected
+    assert "admin:release" not in response.json()["permissions"]
+    if not expected:
+        denied = client.get(
+            "/api/v1/admin/governance/data-quality",
+            headers={"Authorization": "Bearer " + signed},
+        )
+        assert denied.status_code == 403
+
+
+def test_anonymous_http_without_session_cannot_introspect_permissions():
+    assert TestClient(app).get("/api/v1/auth/session").status_code == 401
 
 
 def test_guest_owner_intake_is_blocked_before_model_or_storage_work() -> None:
@@ -165,7 +228,9 @@ def test_claim_requires_permanent_current_and_anonymous_previous_token(
         task_count=2,
         claimed_at=now,
     )
-    monkeypatch.setattr(user_auth_route, "GuestAccountService", lambda _session: service)
+    monkeypatch.setattr(
+        user_auth_route, "GuestAccountService", lambda _session: service
+    )
     client = TestClient(app)
 
     response = client.post(
