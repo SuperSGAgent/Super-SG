@@ -280,13 +280,21 @@ def validate_preference_value(field: PreferenceField, value: Any) -> Any:
     return _bounded_text(value)
 
 
+class MemoryOrigin(PreferenceModel):
+    profile_revision: int = Field(ge=1)
+    source_task_id: str = Field(min_length=36, max_length=36)
+
+
 class PreferenceValue(PreferenceModel):
     field: PreferenceField
     value: Any
     strength: PreferenceStrength
     source_message_id: str = Field(min_length=1, max_length=128)
     evidence_text: str = Field(min_length=1, max_length=500)
-    source: Literal["user_message", "legacy_task_snapshot"] = "user_message"
+    source: Literal["user_message", "legacy_task_snapshot", "confirmed_memory"] = (
+        "user_message"
+    )
+    memory_origin: MemoryOrigin | None = None
     importance: PreferenceImportance = PreferenceImportance.IMPORTANT
     importance_source_message_id: str | None = None
     importance_evidence_text: str | None = None
@@ -877,6 +885,8 @@ def apply_preference_patch(
                     "evidence_text": previous.evidence_text,
                     "evidence_span": previous.evidence_span,
                     "task_revision": previous.task_revision,
+                    "source": previous.source,
+                    "memory_origin": previous.memory_origin,
                 }
             )
         if values.get(operation.field) != item:

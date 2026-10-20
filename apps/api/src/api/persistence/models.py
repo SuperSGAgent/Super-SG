@@ -1326,3 +1326,23 @@ class RouteProviderCall(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     latency_ms: Mapped[int | None] = mapped_column(Integer)
     reason_code: Mapped[str | None] = mapped_column(Text)
+
+
+class RenterPreferenceMemory(Base):
+    __tablename__ = "renter_preference_memories"
+    __table_args__ = (
+        CheckConstraint("revision >= 0", name="ck_renter_memory_revision"),
+    )
+    user_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    revision: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    entries: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+        onupdate=func.now(),
+    )

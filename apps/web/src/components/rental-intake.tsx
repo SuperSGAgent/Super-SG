@@ -1,6 +1,7 @@
 "use client";
 import { rentalValueLabel } from "@/lib/search-api";
 
+import { RenterMemoryPanel } from "@/components/renter-memory-panel";
 import { AdvisorRoutePanel } from "@/components/advisor-route-panel";
 import { ProtectedMedia } from "@/components/protected-media";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -187,7 +188,9 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hydrated, initialUserMessage]); // send the routed opening message once after restore
 
-  function startNewTask() {
+  async function startNewTask() {
+    if (sending) return;
+    setSending(true);
     clearTaskCache("find_home");
     taskRef.current = null;
     setTask(null);
@@ -198,15 +201,20 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
     setError(null);
     setSaveWarning(null);
     initialSent.current = true;
+    try {
+      await persist({ messages: [{ id: 1, role: "assistant", text: initialMessage }], input: "", constraints: [], searchSession: null });
+      if (taskRef.current) restoreRemoteTask(taskRef.current);
+    } finally { setSending(false); }
   }
 
   if (!hydrated) return <div className="flex min-h-64 items-center justify-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />正在恢复对话和任务进度…</div>;
 
   return <>
     {!embedded && <PageHeader eyebrow="Rental concierge" title="像聊天一样找到合适的房子" description="告诉我你的想法，我会逐步确认需求，再为你筛选匹配的房源。" />}
+    <div className="mb-5"><RenterMemoryPanel key={task?.id ?? "new"} task={task} /></div>
     <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <Card className="overflow-hidden">
-        <CardHeader className="border-b bg-muted/20"><div className="flex items-start justify-between gap-3"><div><CardTitle className="flex items-center gap-2"><Bot className="size-5 text-primary" />租房顾问</CardTitle><CardDescription className="mt-1">可以用中文、英文或中英混合描述，不需要填写表格。</CardDescription></div><div className="flex gap-2"><Link href="/tasks" className={buttonVariants({ variant: "ghost", size: "sm" })}><History />记录</Link><Button type="button" variant="outline" size="sm" onClick={startNewTask}><Plus />新任务</Button></div></div></CardHeader>
+        <CardHeader className="border-b bg-muted/20"><div className="flex items-start justify-between gap-3"><div><CardTitle className="flex items-center gap-2"><Bot className="size-5 text-primary" />租房顾问</CardTitle><CardDescription className="mt-1">可以用中文、英文或中英混合描述，不需要填写表格。</CardDescription></div><div className="flex gap-2"><Link href="/tasks" className={buttonVariants({ variant: "ghost", size: "sm" })}><History />记录</Link><Button type="button" variant="outline" size="sm" onClick={() => void startNewTask()} disabled={sending}><Plus />新任务</Button></div></div></CardHeader>
         <CardContent className="flex min-h-[34rem] flex-col gap-4 p-4 sm:p-6">
           <div className="flex-1 space-y-4" aria-live="polite">
             {messages.map((message) => <div key={message.id} className={`flex gap-3 ${message.role === "user" ? "justify-end" : "justify-start"}`}>

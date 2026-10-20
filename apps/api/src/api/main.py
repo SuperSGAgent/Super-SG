@@ -19,6 +19,7 @@ from api.routes.operations import public_router as operations_router
 from api.routes.owner_listing import router as owner_listing_router
 from api.routes.recommendations import router as recommendations_router
 from api.routes.rental_chat import router as rental_chat_router
+from api.routes.renter_memory import router as renter_memory_router
 from api.routes.rollouts import router as rollout_router
 from api.routes.shortlist import router as shortlist_router
 from api.routes.speech import router as speech_router
@@ -55,6 +56,7 @@ app.include_router(shortlist_router)
 app.include_router(listing_conversation_router)
 app.include_router(speech_router)
 app.include_router(user_tasks_router)
+app.include_router(renter_memory_router)
 app.include_router(user_auth_router)
 app.include_router(acquisition_router)
 app.include_router(admin_llm_router)
