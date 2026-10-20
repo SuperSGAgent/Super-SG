@@ -174,29 +174,31 @@ def test_job_rejects_unbounded_strict_or_reconciliation_runs(monkeypatch) -> Non
         )
 
 
-def test_job_reports_adapter_version_drift_as_a_bounded_client_error(
-    monkeypatch,
-) -> None:
+def test_new_job_accepts_old_version_for_repository_resolution(monkeypatch) -> None:
+    recorded = []
+
     class Repository:
-        def create_job(self, **_values):
-            raise AssertionError("invalid snapshots must not be persisted")
+        def create_job(self, **values):
+            recorded.append(values)
+            return {"id": "new-job"}
 
     monkeypatch.setattr(settings, "APP_ENV", "local")
     snapshot = _snapshot().model_copy(update={"parser_version": "hozuko-html-v1"})
-    with pytest.raises(HTTPException) as error:
-        create_job(
-            JobCreate(
-                source_id="source",
-                snapshot=snapshot,
-                parameters=JobParameters(
-                    item_limit=1,
-                    page_limit=1,
-                    request_interval_ms=2_000,
-                    strict_publication_window=False,
-                ),
+    result = create_job(
+        JobCreate(
+            source_id="source",
+            snapshot=snapshot,
+            parameters=JobParameters(
+                item_limit=1,
+                page_limit=1,
+                request_interval_ms=2_000,
+                strict_publication_window=False,
             ),
-            AuthenticatedPrincipal("admin", {}),
-            Repository(),
-        )
-    assert error.value.status_code == 422
-    assert error.value.detail["code"] == "ADAPTER.VERSION_MISMATCH"
+        ),
+        AuthenticatedPrincipal("admin", {}),
+        Repository(),
+    )
+    assert result == {"id": "new-job"}
+    # Pass the requested version to persistence so the version upgrade is audited.
+    assert recorded[0]["snapshot"] == snapshot
+    assert snapshot.parser_version == "hozuko-html-v1"

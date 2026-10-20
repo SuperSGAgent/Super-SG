@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import {
   createAcquisitionJob,
   listAcquisitionSources,
+  getAcquisitionWorkerStatus,
   sourceJobDefaults,
   updateAcquisitionSourceSchedule,
   type AcquisitionJob,
@@ -25,6 +26,7 @@ function localInput(value?: string | null) {
 function isoInput(value: string) { return value ? new Date(value).toISOString() : null; }
 
 export function AcquisitionSources({ onError, onJobCreated }: { onError: (message: string | null) => void; onJobCreated: (job: AcquisitionJob) => void }) {
+  const [workerAvailable, setWorkerAvailable] = useState<boolean | null>(null);
   const [sources, setSources] = useState<AcquisitionSource[]>([]);
   const [drafts, setDrafts] = useState<Record<string, CreateJobInput>>({});
   const [scheduleDrafts, setScheduleDrafts] = useState<Record<string, SourceScheduleInput>>({});
@@ -46,6 +48,16 @@ export function AcquisitionSources({ onError, onJobCreated }: { onError: (messag
   };
 
   useEffect(() => { const timer = window.setTimeout(load, 0); return () => window.clearTimeout(timer); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    let active = true;
+    const check = () => getAcquisitionWorkerStatus()
+      .then((value) => { if (active) setWorkerAvailable(value.available); })
+      .catch(() => { if (active) setWorkerAvailable(null); });
+    void check();
+    const timer = window.setInterval(() => void check(), 10000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, []);
 
   function updateParameters(sourceId: string, next: Partial<CreateJobInput["parameters"]>) {
     setDrafts((current) => ({ ...current, [sourceId]: { ...current[sourceId], parameters: { ...current[sourceId].parameters, ...next } } }));
@@ -72,6 +84,7 @@ export function AcquisitionSources({ onError, onJobCreated }: { onError: (messag
   if (loading) return <p role="status">Loading approved sources…</p>;
   return <section aria-labelledby="sources-heading" className="space-y-5">
     <div className="max-w-3xl"><h2 id="sources-heading" className="text-xl font-semibold">Collection plan</h2><p className="mt-1 text-sm leading-6 text-muted-foreground">Collect a publication window for new inventory, or run a complete reconciliation to detect unavailable listings safely.</p></div>
+    <p role="status" className="rounded-lg border p-3 text-sm">{workerAvailable === true ? "Collection worker connected. New jobs will be picked up automatically." : workerAvailable === false ? "Collection worker is offline. Jobs can be queued but will not run until the worker reconnects. Ask the operator to start the acquisition worker." : "Collection worker status is not confirmed. Queued does not mean running."}</p>
     {error && <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error} <Button variant="link" onClick={load}>Retry</Button></div>}
     {!error && sources.length === 0 && <p>No acquisition sources are configured.</p>}
     <div className="grid gap-5">{sources.map((source) => { const draft = drafts[source.id]; const localOnly = source.adapterKey === "rentinsingapore" || source.adapterKey === "hozuko"; return <Card key={source.id} className="overflow-hidden">

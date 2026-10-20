@@ -5,6 +5,7 @@ from uuid import UUID
 from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session
 
+from api.acquisition.adapters import adapter_for_key, installed_snapshot
 from api.acquisition.domain import (
     ClaimedJob,
     ContactData,
@@ -59,7 +60,7 @@ class AcquisitionRepository:
         return dict(row)
 
     def list_sources(self) -> list[dict[str, Any]]:
-        return [
+        sources = [
             dict(row)
             for row in self.session.execute(
                 text(
@@ -67,6 +68,14 @@ class AcquisitionRepository:
                 )
             ).mappings()
         ]
+        for source in sources:
+            adapter = adapter_for_key(source["adapter_key"])
+            source["configuration"] = {
+                **(source["configuration"] or {}),
+                "adapterVersion": adapter.adapter_version,
+                "parserVersion": adapter.parser_version,
+            }
+        return sources
 
     def list_listing_sources(self) -> list[dict[str, Any]]:
         """Return canonical listing sources for source-neutral admin tabs."""
@@ -150,6 +159,15 @@ class AcquisitionRepository:
         )
         created = 0
         for row in rows:
+            # Restored configuration must not bypass the public/manual boundary.
+            from api.config import settings
+
+            if row["adapter_key"] == "hozuko" or (
+                row["adapter_key"] == "rentinsingapore"
+                and settings.APP_ENV.strip().lower()
+                not in {"local", "development", "test"}
+            ):
+                continue
             configuration = row["configuration"] or {}
             snapshot = SourceSnapshot(
                 adapter_key=row["adapter_key"],
@@ -257,6 +275,8 @@ class AcquisitionRepository:
     ) -> dict[str, Any]:
         import json
 
+        requested_snapshot = snapshot
+        snapshot = installed_snapshot(snapshot)
         row = (
             self.session.execute(
                 text("""
@@ -282,7 +302,51 @@ class AcquisitionRepository:
         if row is None:
             raise LookupError("enabled source not found")
         self.add_event(row["id"], "job.created", {"requested_by": requested_by})
+        if requested_snapshot != snapshot:
+            self.add_event(
+                row["id"],
+                "job.versions_resolved",
+                {
+                    "requested_adapter_version": requested_snapshot.adapter_version,
+                    "requested_parser_version": requested_snapshot.parser_version,
+                    "adapter_version": snapshot.adapter_version,
+                    "parser_version": snapshot.parser_version,
+                },
+            )
         return dict(row)
+
+    def worker_status(self) -> dict[str, Any]:
+        row = (
+            self.session.execute(
+                text("""
+            SELECT instance_id,last_seen_at,status FROM service_heartbeats
+            WHERE service_name='acquisition_worker'
+            ORDER BY last_seen_at DESC LIMIT 1
+        """)
+            )
+            .mappings()
+            .one_or_none()
+        )
+        now = datetime.now(UTC)
+        # Long collection runs also renew their durable job lease heartbeat.
+        job_heartbeat = self.session.execute(
+            text("""
+            SELECT max(heartbeat_at) FROM acquisition_jobs
+            WHERE status='running' AND lease_expires_at>now()
+        """)
+        ).scalar_one_or_none()
+        observed = max(
+            (
+                value
+                for value in [row["last_seen_at"] if row else None, job_heartbeat]
+                if value is not None
+            ),
+            default=None,
+        )
+        return {
+            "available": observed is not None and (now - observed).total_seconds() < 90,
+            "last_seen_at": observed,
+        }
 
     def get_job(self, job_id: str) -> dict[str, Any] | None:
         row = (
@@ -533,6 +597,21 @@ class AcquisitionRepository:
         if result.rowcount != 1:
             raise RuntimeError("job lease was lost")
         self.add_event(job_id, f"job.{status}", {"code": code, "detail": detail})
+
+    def fail_owned_job(
+        self, job_id: str, worker_id: str, status: str, *, code: str, detail: str
+    ) -> bool:
+        """A late failure must not overwrite pause/cancel or another worker lease."""
+        result = self.session.execute(text("""
+            UPDATE acquisition_jobs SET status=:status,last_error_code=:code,
+              last_error_detail=:detail,lease_owner=NULL,lease_expires_at=NULL,updated_at=now()
+            WHERE id=CAST(:id AS uuid) AND status='running' AND lease_owner=:worker
+              AND lease_expires_at>=now()
+        """), {"id": job_id, "worker": worker_id, "status": status, "code": code, "detail": detail})
+        if result.rowcount != 1:
+            return False
+        self.add_event(job_id, f"job.{status}", {"code": code, "detail": detail})
+        return True
 
     def _record_comparable_run_omissions(self, job_id: str) -> None:
         """Soft-downlist after two omissions in comparable publication coverage.
@@ -856,17 +935,23 @@ class AcquisitionRepository:
             and ContactData.model_validate(row["contact_payload"] or {}) == contact
         )
 
-    def revision_contacts(self, item_id: str, revision_id: str) -> dict[str, Any] | None:
-        row = self.session.execute(
-            text("""
+    def revision_contacts(
+        self, item_id: str, revision_id: str
+    ) -> dict[str, Any] | None:
+        row = (
+            self.session.execute(
+                text("""
             SELECT r.item_id::text, r.id::text AS revision_id, r.parser_version,
                    COALESCE(c.contact_payload, '{}'::jsonb) AS contact
             FROM acquisition_revisions r
             LEFT JOIN acquisition_contacts c ON c.revision_id=r.id
             WHERE r.item_id=CAST(:item AS uuid) AND r.id=CAST(:revision AS uuid)
             """),
-            {"item": item_id, "revision": revision_id},
-        ).mappings().one_or_none()
+                {"item": item_id, "revision": revision_id},
+            )
+            .mappings()
+            .one_or_none()
+        )
         return dict(row) if row is not None else None
 
     def known_stored_object(

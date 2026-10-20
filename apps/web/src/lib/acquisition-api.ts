@@ -87,7 +87,7 @@ function apiDetail(value: unknown): string { if (typeof value === "string") retu
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await authorizedUserFetch(`/api/v1/acquisition${path}`, { ...init, headers: { "Content-Type": "application/json", ...init?.headers }, cache: "no-store" });
   if (response.status === 401 || response.status === 403) throw new Error("You are not authorized for this acquisition operation.");
-  if (!response.ok) { let detail = ""; try { detail = apiDetail((await response.json() as { detail?: unknown }).detail); } catch { /* response may not be JSON */ } throw new Error(detail === "ADAPTER.VERSION_MISMATCH" ? "解析器已升级，请从采集源新建任务；旧任务快照保留用于追溯。" : detail || `Acquisition API failed (${response.status}).`); }
+  if (!response.ok) { let detail = ""; try { detail = apiDetail((await response.json() as { detail?: unknown }).detail); } catch { /* response may not be JSON */ } throw new Error(detail === "ADAPTER.VERSION_MISMATCH" ? "此旧任务绑定的解析器已停用。请使用“Re-run window with current parser”建立新任务；旧进度不会被覆盖。" : detail || `Acquisition API failed (${response.status}).`); }
   if (response.status === 204) return undefined as T;
   return camelize(await response.json()) as T;
 }
@@ -111,6 +111,7 @@ export async function updateAcquisitionSourceSchedule(sourceId: string, input: S
 export async function createAcquisitionJob(input: CreateJobInput): Promise<AcquisitionJob> {
   return request("/jobs", { method: "POST", body: JSON.stringify({ source_id: input.sourceId, snapshot: { adapter_key: input.snapshot.adapterKey, adapter_version: input.snapshot.adapterVersion, parser_version: input.snapshot.parserVersion, allowed_domain: input.snapshot.allowedDomain, start_url: input.snapshot.startUrl, executor_mode: input.snapshot.executorMode }, parameters: { item_limit: input.parameters.itemLimit, page_limit: input.parameters.pageLimit, request_interval_ms: input.parameters.requestIntervalMs, mode: input.parameters.mode, published_from: input.parameters.mode === "incremental" ? input.parameters.publishedFrom : null, published_to: input.parameters.mode === "incremental" ? input.parameters.publishedTo : null, overlap_hours: input.parameters.overlapHours, strict_publication_window: input.parameters.strictPublicationWindow, stability_passes: input.parameters.stabilityPasses } }) });
 }
+export async function getAcquisitionWorkerStatus(): Promise<{ available: boolean; lastSeenAt: string | null }> { return request("/worker-status"); }
 export async function getAcquisitionJob(jobId: string): Promise<AcquisitionJob> { return request(`/jobs/${encodeURIComponent(jobId)}`); }
 export async function listAcquisitionJobs(limit = 50): Promise<AcquisitionJob[]> { return request(`/jobs?limit=${limit}`); }
 export async function controlAcquisitionJob(jobId: string, action: JobControlAction): Promise<void> { await request(`/jobs/${encodeURIComponent(jobId)}/control`, { method: "POST", body: JSON.stringify({ action }) }); }
