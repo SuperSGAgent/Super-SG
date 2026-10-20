@@ -185,6 +185,9 @@ class EnrichmentService:
             property_record.latitude = None
             property_record.longitude = None
         self.session.flush()
+        from api.services.public_enrichment import geo_confirmed
+
+        geo_confirmed(self.session, property_record.id)
         return fact
 
     def sync_official(
@@ -326,6 +329,10 @@ class EnrichmentService:
             )
         )
         self.session.flush()
+        if snapshot.status == "complete":
+            from api.services.public_enrichment import snapshot_changed
+
+            snapshot_changed(self.session)
         return snapshot
 
     def recompute_listing(

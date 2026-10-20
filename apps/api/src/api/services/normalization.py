@@ -195,6 +195,10 @@ def normalize_single_listing(
             **(evidence or {}),
         ),
     )
+    if request.source_provenance in {"approved", "user_provided"}:
+        from api.services.public_enrichment import enqueue_listing
+
+        enqueue_listing(session, listing_entity.id)
     return NormalizeListingResult(
         outcome=OverallOutcome.RECORDED,
         source_id=request.source_id,

@@ -1,4 +1,4 @@
-export type RentalExtractionStatus = "model" | "rules" | "unparsed";
+export type RentalExtractionStatus = "model" | "rules" | "unparsed" | "control";
 
 export function formatRentalReply(reply: string, model: string, status: RentalExtractionStatus): string {
   // The server includes the bounded explanation in the persisted reply so it

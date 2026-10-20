@@ -30,7 +30,7 @@ from api.domain.rental_advisor import AdvisorProposal
 from api.services.rental_fallback import evidence_only_preference_fallback
 
 logger = logging.getLogger(__name__)
-ExtractionStatus = Literal["model", "rules", "unparsed"]
+ExtractionStatus = Literal["model", "rules", "unparsed", "control"]
 
 
 class RentalPatchModelOutput(BaseModel):
@@ -356,7 +356,7 @@ def recover_model_preferences(
 
 
 def extraction_reply(reply: str, status: ExtractionStatus, message: str) -> str:
-    if status == "model" or status == "unparsed":
+    if status in {"model", "unparsed", "control"}:
         return reply
     chinese = any("\u3400" <= char <= "\u9fff" for char in message)
     notice = (
@@ -365,3 +365,21 @@ def extraction_reply(reply: str, status: ExtractionStatus, message: str) -> str:
         else "Some AI-extracted details needed correction. I retained validated requirements and clear details from your message; only unresolved details need confirmation."
     )
     return f"{notice}\n\n{reply}"
+
+
+def explicit_preview_control(
+    message: str, revision: int
+) -> RentalPatchModelOutput | None:
+    """Closed conversation command, never a preference source or model claim."""
+    import re
+
+    if not re.fullmatch(
+        r"\s*(?:先看初步候选|先给我看几套|先看看候选|先看候选|show options first|just show options)[。.!！]*\s*",
+        message,
+        flags=re.IGNORECASE,
+    ):
+        return None
+    return RentalPatchModelOutput(
+        reply="已保留现有条件，按你的明确要求展示初步候选；未核实条件不会被说成已满足。",
+        patch=PreferencePatch(base_revision=revision),
+    )

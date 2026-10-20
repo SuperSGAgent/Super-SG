@@ -114,3 +114,27 @@ export function getEnrichmentDataHealth(): Promise<EnrichmentDataHealth> {
 export function syncOfficialDataset(datasetKey: string): Promise<{ id: string; status: string }> {
   return request(`/official-datasets/${encodeURIComponent(datasetKey)}/sync`, { method: "POST" });
 }
+
+export interface PublicAutomationHealth {
+  enabled: boolean; searchConfigured: boolean; policyVersion: string;
+  queue: Record<string, number>; reservedSearchAttempts: number; actualSearchAttempts: number;
+  searchSuccesses: number; searchFailures: number; cacheHits: number; deadLetters: number;
+  meanLatencyMs: number | null; p95LatencyMs: number | null;
+  budgetUsage: { dayCount?: number; monthCount?: number };
+  limits: { daily: number; monthly: number; concurrency: number };
+  circuitOpenUntil: string | null; costStatus: string;
+}
+export interface RouteOperationsHealth {
+  providerConfigured: boolean; providerEnabled: boolean;
+  queue: Record<string, number>; calls: Record<string, number>;
+  cacheHits: number; staleBatchesRejected: number; deadLetters: number;
+  meanProviderLatencyMs: number | null; p95ProviderLatencyMs: number | null;
+  budgetUsage: { dayCount?: number; monthCount?: number };
+  limits: { perTask: number; daily: number; monthly: number; concurrency: number };
+  costStatus: string;
+}
+export function getPublicAutomationHealth(): Promise<PublicAutomationHealth> { return request("/automation-health"); }
+export function getRouteOperationsHealth(): Promise<RouteOperationsHealth> { return request("/route-health"); }
+export function enqueueApprovedEnrichment(listingId: string) {
+  return request<{ jobId: string; kind: "geo" | "poi"; status: string }>(`/listings/${encodeURIComponent(listingId)}/enqueue`, { method: "POST", body: JSON.stringify({ client_request_id: crypto.randomUUID() }) });
+}

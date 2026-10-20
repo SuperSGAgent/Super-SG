@@ -411,7 +411,13 @@
         "zero_hard_errors",
         "measured_latency_and_budget"
       ],
-      "execution_status": "pending"
+      "execution_status": "passed_local_integration_delivery_pending",
+      "execution_evidence": [
+        "specs/050-integrated-advisor-acceptance/review.md",
+        "apps/api/tests/test_public_enrichment_postgres.py"
+      ],
+      "verification_scope": "Read-only-copy-derived227real ads/213published; source-backed audited address→actualOneMapgeo→POI;5conversationturns(2rules/1model/2control);actualtransit50.2min;0knownhardfailures/1preview;unknownfactsnotpromoted. Desktop/mobile verified. Final-headCI/protectedmerge/formalmain remain separate.",
+      "live_provider_status": "real_listing_public_pipeline_and_private_route_verified"
     }
   ]
 }

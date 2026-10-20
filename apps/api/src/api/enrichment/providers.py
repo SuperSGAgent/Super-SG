@@ -12,6 +12,21 @@ ONEMAP_SEARCH_URL = "https://www.onemap.gov.sg/api/common/elastic/search"
 
 class AddressProviderError(RuntimeError):
     code = "ENRICHMENT.ADDRESS_PROVIDER_UNAVAILABLE"
+    retryable = True
+
+
+class AddressProviderAuthenticationError(AddressProviderError):
+    code = "ENRICHMENT.ADDRESS_AUTHENTICATION_FAILED"
+    retryable = False
+
+
+class AddressProviderRateLimitError(AddressProviderError):
+    code = "ENRICHMENT.ADDRESS_RATE_LIMITED"
+
+
+class AddressProviderServerError(AddressProviderError):
+    code = "ENRICHMENT.ADDRESS_SERVER_ERROR"
+
 
 
 class AddressProvider(Protocol):
@@ -48,6 +63,12 @@ class OneMapAddressProvider:
                 headers=headers,
                 timeout=self.timeout_seconds,
             )
+            if response.status_code in {401, 403}:
+                raise AddressProviderAuthenticationError
+            if response.status_code == 429:
+                raise AddressProviderRateLimitError
+            if response.status_code >= 500:
+                raise AddressProviderServerError
             response.raise_for_status()
             payload = response.json()
         except (httpx.HTTPError, ValueError) as exc:

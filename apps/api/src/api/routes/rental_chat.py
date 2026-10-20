@@ -41,6 +41,7 @@ from api.services.rental_advisor import run_advisor_turn
 from api.services.rental_extraction import (
     ExtractionStatus,
     RentalPatchModelOutput,
+    explicit_preview_control,
     preference_model_context,
     record_extraction_failure,
     recover_model_preferences,
@@ -513,6 +514,14 @@ def _authoritative_rental_chat(
                         "issues": list(model_issues),
                     },
                 )
+            control = explicit_preview_control(
+                request.message, request.base_preference_revision
+            )
+            if control is not None:
+                output = control
+                workflow_service.append_event(
+                    run, "conversation.preview_control", {"preference_changes": False}
+                )
             workflow_service.transition(
                 run, WorkflowPhase.VALIDATING, reason="model_patch_proposed"
             )
@@ -544,7 +553,9 @@ def _authoritative_rental_chat(
                 model=generation_model,
                 release_id=release.id,
                 fallback_used=generation_fallback_used,
-                extraction_status=(
+                extraction_status="control"
+                if control is not None
+                else (
                     "rules"
                     if output.patch.operations or output.patch.clarifications
                     else "unparsed"

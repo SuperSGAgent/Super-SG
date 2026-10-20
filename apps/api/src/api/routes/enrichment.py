@@ -7,6 +7,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from api.config import settings
+from api.enrichment.automation_domain import (
+    EnrichmentEnqueueRequest,
+    EnrichmentEnqueueResult,
+    PublicEnrichmentHealth,
+)
 from api.enrichment.domain import (
     ALL_PLACE_CATEGORIES,
     AmenityRecomputeInput,
@@ -241,6 +246,11 @@ def route_operations_health(_principal: Admin, session: Db) -> dict[str, Any]:
         "mean_provider_latency_ms": session.scalar(
             select(func.avg(RouteProviderCall.latency_ms))
         ),
+        "p95_provider_latency_ms": session.scalar(
+            select(
+                func.percentile_cont(0.95).within_group(RouteProviderCall.latency_ms)
+            )
+        ),
         "budget_timezone": "Asia/Singapore",
         "budget_usage": health.call_budget_state if health else {},
         "limits": {
@@ -254,3 +264,36 @@ def route_operations_health(_principal: Admin, session: Db) -> dict[str, Any]:
         "cost_amount": None,
         "cost_status": "request_counts_measured_provider_cost_not_priced",
     }
+
+
+@router.post(
+    "/listings/{listing_id}/enqueue",
+    status_code=202,
+    response_model=EnrichmentEnqueueResult,
+)
+def enqueue_approved_listing(
+    listing_id: UUID, payload: EnrichmentEnqueueRequest, _principal: Admin, session: Db
+):
+    from api.services.public_enrichment import enqueue_listing
+
+    if not settings.PUBLIC_ENRICHMENT_ENABLED:
+        raise HTTPException(
+            status_code=503, detail={"code": "ENRICHMENT.AUTOMATION_DISABLED"}
+        )
+    job = enqueue_listing(
+        session, listing_id, manual_request_id=payload.client_request_id
+    )
+    if job is None:
+        raise HTTPException(
+            status_code=409, detail={"code": "ENRICHMENT.APPROVED_LISTING_REQUIRED"}
+        )
+    result = EnrichmentEnqueueResult(job_id=job.id, kind=job.kind, status=job.status)
+    session.commit()
+    return result
+
+
+@router.get("/automation-health", response_model=PublicEnrichmentHealth)
+def public_automation_health(_principal: Admin, session: Db):
+    from api.services.public_enrichment import public_health
+
+    return public_health(session)
