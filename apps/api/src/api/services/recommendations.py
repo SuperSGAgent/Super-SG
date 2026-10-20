@@ -3,7 +3,6 @@ from __future__ import annotations
 from datetime import UTC, datetime, timedelta
 from decimal import ROUND_CEILING, Decimal
 from uuid import UUID, uuid4
-from zoneinfo import ZoneInfo
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -400,7 +399,7 @@ class RecommendationService:
             }
             satisfied = tuple(
                 dict.fromkeys(
-                    names.get(d.evidence.field, "已核实条件") + "符合要求"
+                    ("参考通勤估算在期望范围内（非实时保证）" if d.rule_id == "advisor.route-estimate.v1" else names.get(d.evidence.field, "已核实条件") + "符合要求")
                     for d in listing.screening.decisions
                     if d.status.value in {"HARD_PASS", "SOFT_MATCH"}
                 )
@@ -473,20 +472,6 @@ class RecommendationService:
                     if listing.ranking_components[0].weight == 3
                     else "已按你表达的价格偏好及当前重要度，比较同组已核实月租。"
                 ),
-            )
-        if route is not None and route.status == "available":
-            walking = (
-                f"步行{route.walking_seconds / 60:.1f}分钟"
-                if route.walking_seconds is not None
-                else "步行时间未提供"
-            )
-            transfers = (
-                f"换乘{route.transfers}次"
-                if route.transfers is not None
-                else "换乘数未提供"
-            )
-            satisfied += (
-                f"{route.travel_at.astimezone(ZoneInfo(route.timezone)).isoformat()} 出发 · {'公共交通' if route.mode == 'transit' else '步行'} · {route.total_seconds / 60:.1f}分钟；{walking}，{transfers}。",
             )
         return RecommendationCandidate(
             listing=listing,

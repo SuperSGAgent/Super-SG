@@ -31,7 +31,7 @@ export function CommuteEstimatePanel({ session, onRecommendation }: { session: S
     if (!taskId || revision == null) return;
     let active = true;
     // Persist only an opaque request ID. Remounts do not authorize another paid batch.
-    const key = `super-commute-estimate:${context}:${selectedText ?? "primary"}:${attempt}`;
+    const key = `super-commute-estimate:v2:${context}:${selectedText ?? "primary"}:${attempt}`;
     const id = sessionStorage.getItem(key) ?? crypto.randomUUID();
     sessionStorage.setItem(key, id);
     void estimateAdvisorCommute({ taskId, preferenceRevision: revision, feedbackRevision: feedback, clientRequestId: id, destinationText: selectedText }).then((result) => {

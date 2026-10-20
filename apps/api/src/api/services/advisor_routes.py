@@ -10,7 +10,11 @@ from uuid import UUID
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from api.commute.advisor_domain import ROUTE_ADVISOR_VERSION, AdvisorRouteRequest
+from api.commute.advisor_domain import (
+    ROUTE_ADVICE_VERSION,
+    ROUTE_ADVISOR_VERSION,
+    AdvisorRouteRequest,
+)
 from api.config import settings
 from api.domain.advisor_ranking import rank_search_result
 from api.domain.preferences import PreferenceState
@@ -173,6 +177,7 @@ class AdvisorRouteService:
             query=request.model_dump(mode="json")
             | {
                 "policy_version": ROUTE_ADVISOR_VERSION,
+                "advice_version": ROUTE_ADVICE_VERSION,
                 "provider_call_limit": max(1, min(10, top_n_limit)),
                 "provider": "onemap",
                 "provider_version": "routing-v2",
@@ -243,6 +248,8 @@ class AdvisorRouteService:
         return batch
 
     def fence(self, batch, *, lock=False):
+        if batch.query.get("advice_version") != ROUTE_ADVICE_VERSION:
+            return False
         task = CommuteService(self.session)._owned_task(
             batch.user_id, batch.task_id, lock=lock
         )
