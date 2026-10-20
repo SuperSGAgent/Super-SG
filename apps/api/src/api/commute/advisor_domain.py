@@ -9,6 +9,7 @@ from api.commute.domain import CommuteModel, RouteLeg, RouteMode
 from api.domain.recommendations import RecommendationExperience
 
 ROUTE_ADVISOR_VERSION = "advisor-route-v1"
+ROUTE_ADVICE_VERSION = "renter-commute-advice-v2"
 
 
 class AdvisorRouteRequest(CommuteModel):
