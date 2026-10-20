@@ -47,6 +47,7 @@ export type CommuteLeg = {
 };
 
 export type CommuteRoute = {
+  cache_id: string;
   listing_id: string;
   status: string;
   mode: string;

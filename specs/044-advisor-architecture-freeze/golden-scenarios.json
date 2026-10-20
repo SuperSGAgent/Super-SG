@@ -1,7 +1,7 @@
 {
   "schema_version": "advisor-golden-v1",
   "baseline_sha": "696a135",
-  "note": "Phase A, M4 and M5 backend contracts have executable evidence; actual public POI/destination proof is separately labelled. M5 live routing remains blocked on missing credential; M6 remains pending. Replay differs only by replayed=true metadata, not semantic payload or tool effects.",
+  "note": "Phase A/M4/M5 executable contracts and controlled OneMap live route/cache/time-isolation evidence recorded separately. Live M5 used one explicitly synthetic rental fixture with real public building endpoints; internal Top10/owner/stale failure scenarios remain PostgreSQL fixture proofs. M6 real-inventory integration remains pending.",
   "cases": [
     {
       "id": "complete_brief",
@@ -318,8 +318,8 @@
         "apps/web/src/lib/commute-time.test.mjs",
         "specs/049-private-route-advisor/review.md"
       ],
-      "verification_scope": "Disposable PostgreSQL and explicit provider fixtures; actual Chrome proves no default time/mode, exact public destination selection and honest missing-route-credential degradation. No actual routing or positive route-completion UI claimed.",
-      "live_provider_status": "blocked_missing_route_credential"
+      "verification_scope": "Actual PostgreSQL fixtures prove full Top10, ownership and injected faults. Controlled real OneMap route for one NOT_REAL rental fixture: 09:00=29.6min,10:00=29.1min; same-context cache hit unbilled. Chrome positive refresh verified. Not a claim of10 live candidate routes, live injected provider failures or a real rental listing.",
+      "live_provider_status": "controlled_live_route_cache_and_time_isolation_verified"
     },
     {
       "id": "route_isolation",
@@ -335,10 +335,11 @@
       "execution_evidence": [
         "apps/api/tests/test_advisor_routes_postgres.py::test_owner_isolation_and_missing_provider_degradation",
         "apps/api/tests/test_advisor_routes_postgres.py::test_slow_previous_time_cannot_replace_newer_query",
-        "apps/api/tests/test_commute_routes.py::test_cache_key_separates_walk_limit_and_time"
+        "apps/api/tests/test_commute_routes.py::test_cache_key_separates_walk_limit_and_time",
+        "specs/049-private-route-advisor/review.md"
       ],
-      "verification_scope": "Disposable PostgreSQL and explicit provider fixtures; actual Chrome proves no default time/mode, exact public destination selection and honest missing-route-credential degradation. No actual routing or positive route-completion UI claimed.",
-      "live_provider_status": "blocked_missing_route_credential"
+      "verification_scope": "Actual PostgreSQL fixtures prove full Top10, ownership and injected faults. Controlled real OneMap route for one NOT_REAL rental fixture: 09:00=29.6min,10:00=29.1min; same-context cache hit unbilled. Chrome positive refresh verified. Not a claim of10 live candidate routes, live injected provider failures or a real rental listing.",
+      "live_provider_status": "controlled_live_route_cache_and_time_isolation_verified"
     },
     {
       "id": "stale_route",
@@ -354,10 +355,11 @@
       "execution_evidence": [
         "apps/api/tests/test_advisor_routes_postgres.py::test_destination_changed_in_flight_cannot_publish_old_query",
         "apps/api/tests/test_advisor_routes_postgres.py::test_preference_change_in_flight_rejects_cache_and_snapshot",
-        "apps/api/tests/test_advisor_routes_postgres.py::test_geo_change_in_flight_cannot_write_current_route"
+        "apps/api/tests/test_advisor_routes_postgres.py::test_geo_change_in_flight_cannot_write_current_route",
+        "specs/049-private-route-advisor/review.md"
       ],
-      "verification_scope": "Disposable PostgreSQL and explicit provider fixtures; actual Chrome proves no default time/mode, exact public destination selection and honest missing-route-credential degradation. No actual routing or positive route-completion UI claimed.",
-      "live_provider_status": "blocked_missing_route_credential"
+      "verification_scope": "Actual PostgreSQL fixtures prove full Top10, ownership and injected faults. Controlled real OneMap route for one NOT_REAL rental fixture: 09:00=29.6min,10:00=29.1min; same-context cache hit unbilled. Chrome positive refresh verified. Not a claim of10 live candidate routes, live injected provider failures or a real rental listing.",
+      "live_provider_status": "controlled_live_route_cache_and_time_isolation_verified"
     },
     {
       "id": "provider_failure",
@@ -373,10 +375,11 @@
       "execution_evidence": [
         "apps/api/tests/test_advisor_route_provider.py",
         "apps/api/tests/test_advisor_routes_postgres.py::test_429_retry_dead_letter_never_caches_no_route",
-        "apps/api/tests/test_advisor_routes_postgres.py::test_owner_isolation_and_missing_provider_degradation"
+        "apps/api/tests/test_advisor_routes_postgres.py::test_owner_isolation_and_missing_provider_degradation",
+        "specs/049-private-route-advisor/review.md"
       ],
-      "verification_scope": "Disposable PostgreSQL and explicit provider fixtures; actual Chrome proves no default time/mode, exact public destination selection and honest missing-route-credential degradation. No actual routing or positive route-completion UI claimed.",
-      "live_provider_status": "blocked_missing_route_credential"
+      "verification_scope": "Actual PostgreSQL fixtures prove full Top10, ownership and injected faults. Controlled real OneMap route for one NOT_REAL rental fixture: 09:00=29.6min,10:00=29.1min; same-context cache hit unbilled. Chrome positive refresh verified. Not a claim of10 live candidate routes, live injected provider failures or a real rental listing.",
+      "live_provider_status": "controlled_live_route_cache_and_time_isolation_verified"
     },
     {
       "id": "top_n_route",
@@ -391,10 +394,11 @@
       ],
       "execution_status": "passed_backend_contract",
       "execution_evidence": [
-        "apps/api/tests/test_advisor_routes_postgres.py::test_internal_top10_before_display3_and_safe_completed_snapshot"
+        "apps/api/tests/test_advisor_routes_postgres.py::test_internal_top10_before_display3_and_safe_completed_snapshot",
+        "specs/049-private-route-advisor/review.md"
       ],
-      "verification_scope": "Disposable PostgreSQL and explicit provider fixtures; actual Chrome proves no default time/mode, exact public destination selection and honest missing-route-credential degradation. No actual routing or positive route-completion UI claimed.",
-      "live_provider_status": "blocked_missing_route_credential"
+      "verification_scope": "Actual PostgreSQL fixtures prove full Top10, ownership and injected faults. Controlled real OneMap route for one NOT_REAL rental fixture: 09:00=29.6min,10:00=29.1min; same-context cache hit unbilled. Chrome positive refresh verified. Not a claim of10 live candidate routes, live injected provider failures or a real rental listing.",
+      "live_provider_status": "controlled_live_route_cache_and_time_isolation_verified"
     },
     {
       "id": "integrated_real_inventory",

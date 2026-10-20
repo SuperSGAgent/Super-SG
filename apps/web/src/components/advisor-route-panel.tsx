@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { confirmCommuteDestination, getAdvisorRouteBatch, getAdvisorRouteStatus, latestAdvisorRouteBatch, listCommuteDestinations, queueAdvisorRoutes, resolveCommuteDestination, type AdvisorRouteBatch, type CommuteDestination } from "@/lib/commute-api";
+import { disclosedRouteEvidence } from "@/lib/advisor-route-evidence";
 import { singaporeDepartureIso, singaporeInputTime } from "@/lib/commute-time";
 import type { RecommendationExperience, SearchSession } from "@/lib/search-api";
 
@@ -112,6 +113,14 @@ export function AdvisorRoutePanel({ session, onRecommendation }: { session: Sear
     <div className="flex flex-wrap gap-2"><Button type="button" onClick={() => void calculate()} disabled={busy || available !== true || !mode || !travelAt || !destination || destination.ambiguous || destination.latitude == null}>核实通勤并更新推荐</Button>{batch && <Button type="button" variant="outline" disabled={busy} onClick={() => { void getAdvisorRouteBatch(batch.id).then(accept).catch(() => setError("状态暂不可用。")); }}>刷新核实状态</Button>}</div>
     {batch && <p role="status" className="break-words text-sm">{batch.status === "completed" ? (batch.failed_candidates ? "已按可核实的路线更新推荐，部分通勤仍待确认。" : "路线核实完成，已按当前证据更新推荐。") : batch.status === "stale" ? "需求、查询或房源证据已变化，旧结果未用于当前推荐。" : batch.status === "failed" ? "路线未能核实，原有硬条件保持不变。" : "后台正在核实，当前通勤仍待确认。"}{pollPaused ? " 后台工作未取消，可稍后刷新。" : ""}</p>}
     {batch && <p className="text-xs text-muted-foreground">查询：{new Date(batch.query.travel_at).toLocaleString("zh-SG", { timeZone: "Asia/Singapore" })} · 新加坡 UTC+8 · {batch.query.mode === "transit" ? "公共交通" : "步行"}。路线证据有有效期；查询失败不等于无路线。</p>}
+    {disclosedRouteEvidence(batch).map(({ title, route }) => <details key={route.cache_id} className="min-w-0 rounded-lg border p-3 text-xs text-muted-foreground">
+      <summary className="cursor-pointer break-words font-medium text-foreground">路线证据 · {title}</summary>
+      <p className="mt-2">来源：{route.provider} · {route.provider_version}</p>
+      <p>{route.status === "available" ? `${route.total_minutes} 分钟；步行 ${route.walking_seconds == null ? "待核实" : `${(route.walking_seconds / 60).toFixed(1)} 分钟`}；换乘 ${route.transfers == null ? "待核实" : `${route.transfers} 次`}` : "本次所选条件下无可用路线，不代表其他条件无路线。"}</p>
+      <p>查询时间：{new Date(route.queried_at).toLocaleString("zh-SG", { timeZone: "Asia/Singapore" })}</p>
+      <p>有效至：{new Date(route.expires_at).toLocaleString("zh-SG", { timeZone: "Asia/Singapore" })} · 新加坡 UTC+8</p>
+      <ol className="mt-2 space-y-1">{route.legs.map((leg) => <li key={leg.sequence} className="break-words">{leg.sequence}. {leg.mode}{leg.route_name ? ` ${leg.route_name}` : ""} · {(leg.duration_seconds / 60).toFixed(1)} 分钟{leg.from_name && leg.to_name ? ` · ${leg.from_name} → ${leg.to_name}` : ""}</li>)}</ol>
+    </details>)}
     {error && <p role="alert" className="break-words text-sm text-destructive">{error}</p>}
   </section>;
 }
