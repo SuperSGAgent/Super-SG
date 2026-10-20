@@ -39,6 +39,7 @@ class ModelEndpoint:
     api_key: str
     api_key_env: str | None
     capabilities: dict[str, Any] = field(default_factory=dict)
+    membership_authorized: bool = False
 
 
 @dataclass(frozen=True)

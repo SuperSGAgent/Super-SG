@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from sqlalchemy import select
@@ -90,6 +90,9 @@ def resolve_agent_release(
     user_id: str,
     task_id: uuid.UUID | None,
 ) -> ResolvedAgentRelease:
+    membership = _local_membership_release(session, user_id=user_id, task_id=task_id)
+    if membership is not None:
+        return membership
     task: UserTask | None = None
     release: AgentRelease | None = None
     if task_id is not None:
@@ -142,6 +145,50 @@ def resolve_agent_release(
     return resolved
 
 
+def _local_membership_release(
+    session: Session, *, user_id: str, task_id: uuid.UUID | None
+) -> ResolvedAgentRelease | None:
+    """Explicit local experiment; never override durable pins or global defaults."""
+    from api.llm.contracts import LLMErrorCode, LLMRuntimeError
+
+    authorized = {value.strip() for value in settings.CHATGPT_PLAN_TEST_TASK_IDS.split(",") if value.strip()}
+    if not settings.CHATGPT_PLAN_LOCAL_ENABLED or str(task_id) not in authorized:
+        return None
+    if (
+        settings.APP_ENV not in {"local", "development", "test"}
+        or user_id != settings.CHATGPT_PLAN_TEST_USER_ID
+        or not settings.CHATGPT_PLAN_TEST_RELEASE_ID
+    ):
+        raise LLMRuntimeError(LLMErrorCode.NOT_CONFIGURED)
+    task = session.scalar(
+        select(UserTask).where(UserTask.id == task_id, UserTask.user_id == user_id)
+    )
+    if task is None:
+        raise LookupError("task not found")
+    if task.agent_release_id is not None or task.status != "active" or task.task_type != "find_home":
+        raise LLMRuntimeError(LLMErrorCode.CAPABILITY_UNSUPPORTED)
+    try:
+        release_id = uuid.UUID(settings.CHATGPT_PLAN_TEST_RELEASE_ID)
+    except ValueError as exc:
+        raise LLMRuntimeError(LLMErrorCode.NOT_CONFIGURED) from exc
+    release = session.get(AgentRelease, release_id)
+    if (
+        release is None
+        or release.status != "staged"
+        or release.is_default
+        or not release.model_profile_snapshot.get("capabilities", {}).get("chatgpt_plan")
+        or release.fallback_model_profile_snapshot
+    ):
+        raise LLMRuntimeError(LLMErrorCode.NOT_CONFIGURED)
+    resolved = _resolved(release)
+    assert_runtime_available(session, resolved.primary.provider_type)
+    return replace(
+        resolved,
+        primary=replace(resolved.primary, membership_authorized=True),
+        label=f"{resolved.label} [personal local membership test]",
+    )
+
+
 def resolve_agent_release_plan(
     session: Session,
     *,
@@ -154,6 +201,10 @@ def resolve_agent_release_plan(
     task IDs and never alter the durable task pin.
     """
     baseline = resolve_agent_release(session, user_id=user_id, task_id=task_id)
+    if baseline.primary.membership_authorized:
+        from api.services.rollouts import RolloutSelection
+
+        return RolloutSelection(served=baseline)
     task = session.scalar(
         select(UserTask).where(UserTask.id == task_id, UserTask.user_id == user_id)
     )

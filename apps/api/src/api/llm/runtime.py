@@ -60,7 +60,8 @@ class AgentRuntime:
         except LLMRuntimeError as error:
             allowed_fallbacks = set(self.release.policy.get("fallback_on") or [])
             if (
-                not self.release.fallback
+                self.release.primary.capabilities.get("chatgpt_plan")
+                or not self.release.fallback
                 or not error.retryable
                 or error.code.value not in allowed_fallbacks
             ):
@@ -99,7 +100,8 @@ class AgentRuntime:
         except LLMRuntimeError as error:
             allowed_fallbacks = set(self.release.policy.get("fallback_on") or [])
             if (
-                not self.release.fallback
+                self.release.primary.capabilities.get("chatgpt_plan")
+                or not self.release.fallback
                 or not error.retryable
                 or error.code.value not in allowed_fallbacks
             ):
