@@ -4,8 +4,6 @@ from uuid import UUID
 
 from sqlalchemy import select
 
-from api.commute.domain import CommuteBatchRequest
-from api.commute.providers import OneMapRouteProvider
 from api.config import settings
 from api.domain.workflows import ToolRunStatus, WorkflowPhase
 from api.persistence.models import UserTask
@@ -57,30 +55,10 @@ def run_once(
                 session.commit()
                 result = EnrichmentService._summary_payload(summary)
             else:
-                task = session.scalar(
-                    select(UserTask).where(UserTask.id == tool_run.task_id)
-                )
-                if task is None:
-                    raise ValueError("WORKFLOW.TASK_NOT_FOUND")
-                request = CommuteBatchRequest.model_validate(
-                    tool_run.parameters["request"]
-                )
-                try:
-                    result = CommuteService(session).calculate_batch(
-                        user_id=task.user_id,
-                        request=request,
-                        provider=OneMapRouteProvider(
-                            settings.ONEMAP_ROUTE_TOKEN,
-                            timeout_seconds=settings.ONEMAP_ROUTE_TIMEOUT_SECONDS,
-                        ),
-                    )
-                    session.commit()
-                except Exception:
-                    # Provider health/circuit state is operational evidence and
-                    # must survive the failed attempt. No route row is flushed
-                    # before a successful provider response.
-                    session.commit()
-                    raise
+                # New route jobs use the server-selected per-listing outbox.
+                # Retained legacy queued work cannot bypass its budgets/fences.
+                error = ValueError("ROUTE.LEGACY_QUEUE_RETIRED")
+                raise error
         with SessionFactory.begin() as session:
             service = RentalWorkflowService(session)
             final_status = service.complete_async_tool(
@@ -119,6 +97,7 @@ def run_once(
             retryable = code not in {
                 "WORKFLOW.UNKNOWN_EXECUTOR",
                 "WORKFLOW.TASK_NOT_FOUND",
+                "ROUTE.LEGACY_QUEUE_RETIRED",
             }
         with SessionFactory.begin() as session:
             service = RentalWorkflowService(session)

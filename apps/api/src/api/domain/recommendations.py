@@ -64,6 +64,10 @@ class RecommendationBinding(RecommendationModel):
     owner_scope: str | None = None
     listing_fact_revisions: dict[str, str] = Field(default_factory=dict)
     route_evidence_revisions: dict[str, str] = Field(default_factory=dict)
+    context_current: bool | None = None
+    route_context_id: UUID | None = None
+    route_policy_version: str | None = None
+    origin_geo_revisions: dict[str, str] = Field(default_factory=dict)
     poi_evidence_revisions: dict[str, str] = Field(default_factory=dict)
     expires_at: AwareDatetime | None = None
 

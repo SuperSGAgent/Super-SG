@@ -116,11 +116,14 @@ def test_real_private_storage_direct_access_denied_and_signed_expiry(isolated_st
                 content=content,
             )
             assert write.status_code not in {200, 201}
-    signed = storage.create_signed_url(bucket=core, path=copied.path, expires_in=1)
+    # One-second JWT expiry is second-granularity: a cold CI first read can
+    # arrive after expiration. Keep distinct valid/tampered/expired assertions
+    # with a bounded window that actually permits the initial read.
+    signed = storage.create_signed_url(bucket=core, path=copied.path, expires_in=5)
     response = httpx.get(signed)
     assert response.status_code == 200 and response.content == content
     assert httpx.get(signed.rsplit("=", 1)[0] + "=invalid").status_code != 200
-    time.sleep(2.1)
+    time.sleep(6.1)
     assert httpx.get(signed).status_code != 200
     with pytest.raises(StorageError):
         storage.create_signed_url(bucket=core, path="missing.png")

@@ -47,6 +47,7 @@ export type CommuteLeg = {
 };
 
 export type CommuteRoute = {
+  cache_id: string;
   listing_id: string;
   status: string;
   mode: string;
@@ -124,4 +125,42 @@ export function queueCommuteBatch(input: {
 export async function listCommuteRoutes(taskId: string) {
   const payload = await request<{ items: CommuteRoute[] }>(`/routes?task_id=${encodeURIComponent(taskId)}`);
   return payload.items;
+}
+
+export interface AdvisorRouteBatch {
+  id: string;
+  status: "queued" | "running" | "completed" | "failed" | "stale";
+  preference_revision: number;
+  requested_candidates: number;
+  completed_candidates: number;
+  failed_candidates: number;
+  failure_code: string | null;
+  expires_at: string;
+  query: { mode: "transit" | "walk"; travel_at: string; timezone: string; time_semantics: "depart_at"; max_walk_distance_m: number; max_transfers: number };
+  routes: CommuteRoute[];
+  recommendation: import("@/lib/search-api").RecommendationExperience | null;
+}
+
+export function getAdvisorRouteStatus() {
+  return request<{ available: boolean; reason_code: string | null }>("/advisor-status");
+}
+
+export function queueAdvisorRoutes(input: {
+  taskId: string; preferenceRevision: number; destinationId: string;
+  clientRequestId: string; mode: "transit" | "walk"; travelAt: string;
+  maxWalkDistanceM: number; maxTransfers: number;
+}) {
+  return request<AdvisorRouteBatch>("/advisor-batches", { method: "POST", body: JSON.stringify({
+    client_request_id: input.clientRequestId, task_id: input.taskId, preference_revision: input.preferenceRevision,
+    destination_id: input.destinationId, mode: input.mode, travel_at: input.travelAt,
+    time_semantics: "depart_at", timezone: "Asia/Singapore", max_walk_distance_m: input.maxWalkDistanceM, max_transfers: input.maxTransfers,
+  }) });
+}
+
+export function getAdvisorRouteBatch(batchId: string) {
+  return request<AdvisorRouteBatch>(`/advisor-batches/${encodeURIComponent(batchId)}`);
+}
+
+export async function latestAdvisorRouteBatch(taskId: string) {
+  return (await request<{ batch: AdvisorRouteBatch | null }>(`/advisor-batches?task_id=${encodeURIComponent(taskId)}`)).batch;
 }

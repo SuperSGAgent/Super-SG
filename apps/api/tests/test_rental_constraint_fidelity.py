@@ -305,12 +305,23 @@ def test_raw_furnishing_compatibility_input_is_bounded(value):
         )
 
 
-def test_route_lookup_keeps_owner_task_revision_and_expiry_guards():
+def test_route_lookup_keeps_owner_task_revision_and_expiry_guards(monkeypatch):
     session = MagicMock()
     session.scalars.return_value.all.return_value = []
-    RecommendationService(session)._routes(user_id="owner", task_id=uuid4(), revision=8)
+    task_id = uuid4()
+    session.get.return_value = SimpleNamespace(user_id="owner", task_id=task_id)
+    monkeypatch.setattr(
+        "api.services.advisor_routes.AdvisorRouteService.fence", lambda *_a, **_kw: True
+    )
+    RecommendationService(session)._routes(
+        user_id="owner",
+        task_id=task_id,
+        revision=8,
+        context={"batch_id": str(uuid4()), "cache_ids": [str(uuid4())]},
+    )
     sql = str(session.scalars.call_args.args[0])
     for field in (
+        "id",
         "user_id",
         "task_id",
         "preference_revision",
@@ -319,6 +330,17 @@ def test_route_lookup_keeps_owner_task_revision_and_expiry_guards():
         "expires_at",
     ):
         assert f"commute_route_cache.{field}" in sql
+
+
+def test_route_lookup_without_exact_context_cannot_attach_reference_routes():
+    session = MagicMock()
+    assert (
+        RecommendationService(session)._routes(
+            user_id="owner", task_id=uuid4(), revision=8
+        )
+        == {}
+    )
+    session.scalars.assert_not_called()
 
 
 def test_case_normalized_evidence_cannot_hide_soft_strength():

@@ -178,3 +178,79 @@ def sync_official_dataset(
     except EnrichmentConflictError as exc:
         session.rollback()
         raise _handle(exc) from exc
+
+
+@router.get("/route-health")
+def route_operations_health(_principal: Admin, session: Db) -> dict[str, Any]:
+    """Aggregate operations only; no tenant, destination, listing or route IDs."""
+    from sqlalchemy import func, select
+
+    from api.config import settings
+    from api.persistence.models import (
+        AdvisorEnrichmentOutbox,
+        AdvisorRouteBatch,
+        RouteProviderCall,
+        RouteProviderHealth,
+    )
+
+    queue = dict(
+        session.execute(
+            select(AdvisorEnrichmentOutbox.status, func.count())
+            .where(AdvisorEnrichmentOutbox.kind == "route")
+            .group_by(AdvisorEnrichmentOutbox.status)
+        ).all()
+    )
+    calls = dict(
+        session.execute(
+            select(RouteProviderCall.status, func.count()).group_by(
+                RouteProviderCall.status
+            )
+        ).all()
+    )
+    health = session.get(RouteProviderHealth, "onemap")
+    return {
+        "provider_configured": bool(settings.ONEMAP_ROUTE_TOKEN.strip()),
+        "provider_enabled": settings.ROUTE_PROVIDER_ENABLED,
+        "queue": queue,
+        "calls": calls,
+        "cache_hits": session.scalar(
+            select(func.count())
+            .select_from(AdvisorEnrichmentOutbox)
+            .where(
+                AdvisorEnrichmentOutbox.kind == "route",
+                AdvisorEnrichmentOutbox.payload["cache_hit"].astext == "true",
+            )
+        )
+        or 0,
+        "stale_batches_rejected": session.scalar(
+            select(func.count())
+            .select_from(AdvisorRouteBatch)
+            .where(AdvisorRouteBatch.status == "stale")
+        )
+        or 0,
+        "dead_letters": session.scalar(
+            select(func.count())
+            .select_from(AdvisorEnrichmentOutbox)
+            .where(
+                AdvisorEnrichmentOutbox.kind == "route",
+                AdvisorEnrichmentOutbox.status == "failed",
+                AdvisorEnrichmentOutbox.attempts >= 3,
+            )
+        )
+        or 0,
+        "mean_provider_latency_ms": session.scalar(
+            select(func.avg(RouteProviderCall.latency_ms))
+        ),
+        "budget_timezone": "Asia/Singapore",
+        "budget_usage": health.call_budget_state if health else {},
+        "limits": {
+            "per_task": settings.ROUTE_TASK_CALL_BUDGET,
+            "daily": settings.ROUTE_DAY_CALL_BUDGET,
+            "monthly": settings.ROUTE_MONTH_CALL_BUDGET,
+            "concurrency": min(2, settings.ROUTE_MAX_CONCURRENT_CALLS),
+        },
+        "circuit_open_until": health.circuit_open_until if health else None,
+        "last_error_code": health.last_error_code if health else None,
+        "cost_amount": None,
+        "cost_status": "request_counts_measured_provider_cost_not_priced",
+    }

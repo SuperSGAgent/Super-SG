@@ -57,3 +57,14 @@ test('unknown-only cards remain provisional with no verified badge or fabricated
  assert.equal(payload.confirmed_matches.length,0);assert.equal(api.recommendationCandidates(payload).length,1);
  assert.ok(session.listings[0].recommendationReasons.some(reason=>reason.includes('待核实：独立卫生间')));
 });
+
+test('a stale route context cannot remain current even with a future snapshot expiry',()=>{
+ const api=load();const payload=snapshot('recommend',[]);payload.binding.context_current=false;
+ assert.equal(api.isHistoricalSearchSession(api.searchSessionFromRecommendation(payload,[],'general')),true);
+});
+test('an old unbound reference route cannot masquerade as current verified route evidence',()=>{
+ const api=load();const payload=snapshot('recommend',[]);payload.binding.route_evidence_revisions={listing:'route'};
+ assert.equal(api.isHistoricalSearchSession(api.searchSessionFromRecommendation(payload,[],'general')),true);
+ payload.binding.route_context_id='batch';payload.binding.route_policy_version='advisor-route-v1';
+ assert.equal(api.isHistoricalSearchSession(api.searchSessionFromRecommendation(payload,[],'general')),false);
+});

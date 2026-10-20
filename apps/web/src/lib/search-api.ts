@@ -38,7 +38,7 @@ export type RecommendationCandidate = {
 
 export type RecommendationExperience = {
   status: "results" | "no_results" | "ambiguous";
-  binding: { snapshot_id: string; task_id: string; workflow_run_id: string; preference_revision: number; catalog_revision: string; rule_set_version: string; score_version: string; observation_ids: string[]; generated_at: string; ranking_policy_version?: string | null; expires_at?: string | null };
+  binding: { snapshot_id: string; task_id: string; workflow_run_id: string; preference_revision: number; catalog_revision: string; rule_set_version: string; score_version: string; observation_ids: string[]; generated_at: string; ranking_policy_version?: string | null; context_current?: boolean | null; route_context_id?: string | null; route_policy_version?: string | null; route_evidence_revisions?: Record<string, string>; expires_at?: string | null };
   search_result: BackendSearchResponse;
   confirmed_matches: RecommendationCandidate[];
   needs_confirmation: RecommendationCandidate[];
@@ -75,6 +75,7 @@ export function isHistoricalSearchSession(session: SearchSession | null): boolea
   if (!session) return false;
   if (session.recommendation) {
     const { binding, advisor } = session.recommendation;
+    if (binding.context_current === false || (Object.keys(binding.route_evidence_revisions ?? {}).length > 0 && (!binding.route_context_id || binding.route_policy_version !== "advisor-route-v1"))) return true;
     if (advisor) return binding.score_version !== "advisor-ordinal-v1" || advisor.policy_version !== "advisor-policy-v6" || binding.ranking_policy_version !== "advisor-ranking-v1" || (!binding.expires_at || !Number.isFinite(Date.parse(binding.expires_at)) || Date.parse(binding.expires_at) <= Date.now());
     return true; // legacy snapshots lack the current advisor policy/evidence binding
   }

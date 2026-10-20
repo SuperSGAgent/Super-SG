@@ -58,8 +58,17 @@ class Settings(BaseSettings):
     ONEMAP_ROUTE_TIMEOUT_SECONDS: float = 8.0
     ROUTE_CACHE_TTL_SECONDS: int = 900
     ROUTE_WORKER_ID: str = "route-worker-local"
+    ROUTE_PROVIDER_ENABLED: bool = True
+    ROUTE_TASK_CALL_BUDGET: int = 20
+    ROUTE_DAY_CALL_BUDGET: int = 100
+    ROUTE_MONTH_CALL_BUDGET: int = 1000
+    ROUTE_MAX_CONCURRENT_CALLS: int = 2
     AUTH_CAPTCHA_CONFIGURED: bool = False
     AUTH_EMAIL_DELIVERY_CONFIGURED: bool = False
+
+    @property
+    def route_provider_ready(self) -> bool:
+        return self.ROUTE_PROVIDER_ENABLED and bool(self.ONEMAP_ROUTE_TOKEN.strip())
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
