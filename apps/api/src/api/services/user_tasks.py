@@ -17,6 +17,7 @@ from api.domain.user_tasks import (
 from api.persistence.models import AgentRelease, RentalPreferenceTurn, UserTask
 from api.services.media import scrub_media_state
 from api.services.rental_preferences import migrate_legacy_state, project_constraints
+from api.services.renter_memory import RenterMemoryService
 
 
 class UserTaskNotFoundError(LookupError):
@@ -39,6 +40,11 @@ class UserTaskService:
                 AgentRelease.status == "published", AgentRelease.is_default.is_(True)
             )
         )
+        initial_preferences = (
+            RenterMemoryService(self.session).seed(user_id)
+            if request.task_type == "find_home" and not is_guest
+            else empty_preference_state()
+        )
         task = UserTask(
             user_id=user_id,
             task_type=request.task_type,
@@ -48,10 +54,11 @@ class UserTaskService:
             agent_release_id=release.id if release else None,
             agent_release_assigned_at=datetime.now(UTC) if release else None,
             preference_state=(
-                empty_preference_state().model_dump(mode="json")
+                initial_preferences.model_dump(mode="json")
                 if request.task_type == "find_home"
                 else {}
             ),
+            preference_revision=initial_preferences.revision,
             is_guest=is_guest,
             retention_expires_at=(
                 datetime.now(UTC) + timedelta(days=30) if is_guest else None

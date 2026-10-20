@@ -359,9 +359,12 @@ def test_migration_conflicts_and_storage_verification_do_not_update_source(
 
 def test_server_task_persistence_strips_signed_urls_at_create_update_and_read(case):
     from api.domain.user_tasks import UserTaskCreate, UserTaskUpdate
-    from api.persistence.models import UserTask
+    from api.persistence.models import RenterPreferenceMemory, UserTask
     from api.services.user_tasks import UserTaskService
 
+    # This media fixture deliberately stops at0037; task creation now also
+    # depends on the additive account-memory table (no legacy migration rewrite).
+    RenterPreferenceMemory.__table__.create(case.engine, checkfirst=True)
     state = {"media": [{"id": str(uuid4()), "preview": "https://old?token=secret"}]}
     with Session(case.engine) as session, session.begin():
         service = UserTaskService(session)

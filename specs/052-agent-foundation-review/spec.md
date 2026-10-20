@@ -46,7 +46,7 @@ M6 copied stock227/213published still has canonical availabilityNULL; one select
 4. What memory persists, with whose consent, and how are hypotheses corrected/forgotten?
 5. What measured improvement justifies a new model/release/strategy and what is the latency/cost envelope?
 
-Follow grill-me: one plain-text question at a time, recommendation included, wait for response. Do not ask the user to answer things the repository can establish. Root objective is resolved; cross-task memory decision is the second pending question. This SPEC is not an approved final target architecture. Direct technical corrections proceed independently, without repeated approval requests.
+Follow grill-me: one plain-text question at a time, recommendation included, wait for response. Do not ask the user to answer things the repository can establish. Root objective is resolved; user4084 approved the second question: reuse confirmed long-term preferences with edit/forget control, reconfirm task-temporary conditions and keep hypotheses separate. Implementation is scoped by SPEC053. This SPEC is not an approved final target architecture. Direct technical corrections proceed independently, without repeated approval requests.
 
 ## First corrective batch contract
 
