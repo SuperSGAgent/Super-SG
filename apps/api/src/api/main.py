@@ -10,6 +10,7 @@ from api.routes.commutes import router as commute_router
 from api.routes.enrichment import router as enrichment_router
 from api.routes.governance import router as governance_router
 from api.routes.listing_conversation import router as listing_conversation_router
+from api.routes.listing_feedback import router as listing_feedback_router
 from api.routes.listing_intake import router as listing_intake_router
 from api.routes.listing_screening import router as listing_screening_router
 from api.routes.listing_search import router as listing_search_router
@@ -56,6 +57,7 @@ app.include_router(shortlist_router)
 app.include_router(listing_conversation_router)
 app.include_router(speech_router)
 app.include_router(user_tasks_router)
+app.include_router(listing_feedback_router)
 app.include_router(renter_memory_router)
 app.include_router(user_auth_router)
 app.include_router(acquisition_router)

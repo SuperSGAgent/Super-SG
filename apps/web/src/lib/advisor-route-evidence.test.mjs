@@ -23,3 +23,9 @@ test("obsolete scenario, preference, policy or snapshot never displays current r
   const value=batch();Object.assign(value.recommendation.binding,patch);assert.equal(disclosedRouteEvidence(value,1).length,0);
  }
 });
+test("route results from another feedback version cannot reintroduce rejected candidates",()=>{
+ const value=batch();value.feedback_revision=2;value.recommendation.binding.feedback_revision=1;
+ assert.equal(disclosedRouteEvidence(value,1).length,0);
+ value.recommendation.binding.feedback_revision=2;
+ assert.equal(disclosedRouteEvidence(value,1).length,3);
+});

@@ -445,7 +445,8 @@ def test_screenshot_api_roundtrip_replay_corrections_and_unparsed_feedback(
     )
     searches = []
 
-    def search(_session, request):
+    def search(_session, request, *, excluded_listing_ids=()):
+        assert excluded_listing_ids == ()
         searches.append(request)
         return ListingSearchResult(
             rule_set_version="m05-search-v1", total=0, listings=()

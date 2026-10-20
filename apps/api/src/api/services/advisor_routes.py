@@ -73,6 +73,9 @@ class AdvisorRouteService:
         commute = CommuteService(self.session)
         task = commute._owned_task(user_id, request.task_id, lock=True)
         commute._require_revision(task, request.preference_revision)
+        state = PreferenceState.model_validate(task.preference_state or {})
+        if request.feedback_revision != state.consultation.listing_feedback.revision:
+            raise CommuteConflictError("listing feedback context changed")
         if task.status != "active" or task.task_type != "find_home":
             raise CommuteConflictError("active find-home task required")
         destination = commute.require_route_destination(
@@ -105,7 +108,7 @@ class AdvisorRouteService:
             )
         state = PreferenceState.model_validate(task.preference_state or {})
         result = rank_search_result(
-            state, search_listings(self.session, search_request_for_preferences(state))
+            state, search_listings(self.session, search_request_for_preferences(state), excluded_listing_ids=state.consultation.listing_feedback.rejected_listing_ids)
         )
         ids = [item.listing_id for item in result.listings[:50]]
         origins = (
@@ -247,6 +250,7 @@ class AdvisorRouteService:
             task.status != "active"
             or task.task_type != "find_home"
             or task.preference_revision != batch.preference_revision
+            or PreferenceState.model_validate(task.preference_state or {}).consultation.listing_feedback.revision != batch.query.get("feedback_revision", 0)
             or (batch.status != "completed" and batch.expires_at <= _now())
         ):
             return False
@@ -353,6 +357,7 @@ class AdvisorRouteService:
             "id": str(batch.id),
             "status": status,
             "preference_revision": batch.preference_revision,
+            "feedback_revision": batch.query.get("feedback_revision", 0),
             "requested_candidates": len(rows),
             "completed_candidates": sum(r.status == "succeeded" for r in rows),
             "failed_candidates": sum(r.status == "failed" for r in rows),
@@ -494,7 +499,7 @@ class AdvisorRouteService:
         )
         state = PreferenceState.model_validate(task.preference_state or {})
         request = search_request_for_preferences(state)
-        current = search_listings(self.session, request)
+        current = search_listings(self.session, request, excluded_listing_ids=state.consultation.listing_feedback.rejected_listing_ids)
         # Never introduce newly discovered candidates on an asynchronous completion.
         current = current.model_copy(
             update={
@@ -585,7 +590,7 @@ def run_route_outbox_once(*, bind=None, provider=None, worker_id=None):
             parameters = {
                 key: batch.query[key]
                 for key in AdvisorRouteRequest.model_fields
-                if key != "client_request_id"
+                if key not in {"client_request_id", "feedback_revision"}
             }
             request = CommuteBatchRequest.model_validate(
                 parameters

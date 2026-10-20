@@ -15,6 +15,7 @@ class AdvisorRouteRequest(CommuteModel):
     client_request_id: UUID
     task_id: UUID
     preference_revision: int = Field(ge=0)
+    feedback_revision: int = Field(default=0, ge=0)
     destination_id: UUID
     mode: RouteMode
     time_semantics: Literal["depart_at"]
@@ -28,6 +29,7 @@ class AdvisorRouteProgress(CommuteModel):
     id: UUID
     status: Literal["queued", "running", "completed", "failed", "stale"]
     preference_revision: int = Field(ge=0)
+    feedback_revision: int = Field(default=0, ge=0)
     requested_candidates: int = Field(ge=0, le=10)
     completed_candidates: int = Field(ge=0, le=10)
     failed_candidates: int = Field(ge=0, le=10)

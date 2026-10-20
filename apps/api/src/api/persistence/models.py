@@ -1346,3 +1346,27 @@ class RenterPreferenceMemory(Base):
         server_default=func.now(),
         onupdate=func.now(),
     )
+
+
+class ListingFeedbackEvent(Base):
+    __tablename__ = "listing_feedback_events"
+    __table_args__ = (
+        UniqueConstraint("task_id", "client_request_id", name="uq_listing_feedback_request"),
+        UniqueConstraint("task_id", "feedback_revision", name="uq_listing_feedback_revision"),
+        CheckConstraint("action IN ('reject','restore','explain')", name="ck_listing_feedback_action"),
+        CheckConstraint("feedback_revision >= 1", name="ck_listing_feedback_revision"),
+        Index("ix_listing_feedback_task_listing", "task_id", "listing_id", text("feedback_revision DESC")),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    task_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("user_tasks.id", ondelete="CASCADE"), nullable=False)
+    listing_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    source_snapshot_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    client_request_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    request_hash: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    feedback_revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    action: Mapped[str] = mapped_column(Text, nullable=False)
+    is_rejected: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source_title: Mapped[str] = mapped_column(Text, nullable=False)
+    actor_user_id: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

@@ -131,6 +131,7 @@ export interface AdvisorRouteBatch {
   id: string;
   status: "queued" | "running" | "completed" | "failed" | "stale";
   preference_revision: number;
+  feedback_revision?: number;
   requested_candidates: number;
   completed_candidates: number;
   failed_candidates: number;
@@ -146,12 +147,12 @@ export function getAdvisorRouteStatus() {
 }
 
 export function queueAdvisorRoutes(input: {
-  taskId: string; preferenceRevision: number; destinationId: string;
+  taskId: string; preferenceRevision: number; feedbackRevision: number; destinationId: string;
   clientRequestId: string; mode: "transit" | "walk"; travelAt: string;
   maxWalkDistanceM: number; maxTransfers: number;
 }) {
   return request<AdvisorRouteBatch>("/advisor-batches", { method: "POST", body: JSON.stringify({
-    client_request_id: input.clientRequestId, task_id: input.taskId, preference_revision: input.preferenceRevision,
+    client_request_id: input.clientRequestId, task_id: input.taskId, preference_revision: input.preferenceRevision, feedback_revision: input.feedbackRevision,
     destination_id: input.destinationId, mode: input.mode, travel_at: input.travelAt,
     time_semantics: "depart_at", timezone: "Asia/Singapore", max_walk_distance_m: input.maxWalkDistanceM, max_transfers: input.maxTransfers,
   }) });

@@ -6,6 +6,7 @@ import unicodedata
 from datetime import date, datetime
 from enum import StrEnum
 from typing import Any, Literal
+from uuid import UUID
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
@@ -327,7 +328,19 @@ class AskedQuestion(PreferenceModel):
     context_signature: str = Field(min_length=64, max_length=64)
 
 
+class ListingFeedbackContext(PreferenceModel):
+    revision: int = Field(default=0, ge=0)
+    rejected_listing_ids: tuple[UUID, ...] = Field(default=(), max_length=200)
+
+    @model_validator(mode="after")
+    def unique_ids(self):
+        if len(set(self.rejected_listing_ids)) != len(self.rejected_listing_ids):
+            raise ValueError("duplicate rejected listing")
+        return self
+
+
 class ConsultationContext(PreferenceModel):
+    listing_feedback: ListingFeedbackContext = Field(default_factory=ListingFeedbackContext)
     acknowledgements: tuple[PreferenceAcknowledgement, ...] = ()
     policy_version: str = "advisor-policy-v1"
     last_action: (

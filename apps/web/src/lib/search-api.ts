@@ -38,7 +38,7 @@ export type RecommendationCandidate = {
 
 export type RecommendationExperience = {
   status: "results" | "no_results" | "ambiguous";
-  binding: { snapshot_id: string; task_id: string; workflow_run_id: string; preference_revision: number; catalog_revision: string; rule_set_version: string; score_version: string; observation_ids: string[]; generated_at: string; ranking_policy_version?: string | null; context_current?: boolean | null; route_context_id?: string | null; route_policy_version?: string | null; route_evidence_revisions?: Record<string, string>; expires_at?: string | null };
+  binding: { feedback_revision?: number; snapshot_id: string; task_id: string; workflow_run_id: string; preference_revision: number; catalog_revision: string; rule_set_version: string; score_version: string; observation_ids: string[]; generated_at: string; ranking_policy_version?: string | null; context_current?: boolean | null; route_context_id?: string | null; route_policy_version?: string | null; route_evidence_revisions?: Record<string, string>; expires_at?: string | null };
   search_result: BackendSearchResponse;
   confirmed_matches: RecommendationCandidate[];
   needs_confirmation: RecommendationCandidate[];

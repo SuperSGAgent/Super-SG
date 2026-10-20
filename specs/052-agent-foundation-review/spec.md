@@ -56,3 +56,7 @@ Follow grill-me: one plain-text question at a time, recommendation included, wai
 - Shadow explicitly measures generation/format/latency plus the pre-existing offline qualification, not unexecuted target tools or task safety. Any known violation blocks even shadow. Canary/production progression requires complete measured execution/safety/grounding quality and fails closed otherwise.
 - This batch does not invent an outcome evaluator just to make promotion pass. The subsequent terminal-tool and result-quality evaluator must bind to the target release/run/version, including failure and replay coverage; until then production advancement may correctly remain blocked. Current active release/task state is not rolled back.
 - Downgrade refuses populated quality evidence rather than replacing unknowns with success/zero. Empty roundtrip is supported; original business database is never migrated.
+
+## Confirmed interview follow-through
+
+User4084 approved explicit controllable long-term memory (SPEC053 / PR120 delivered). The subsequent reply approved listing-specific rejection with optional reasons, no broader preference inference and no automatic long-term learning (SPEC054). These bounded corrections precede the remaining planner/control/evaluator work; no claim of a completed strategy or self-improvement loop.

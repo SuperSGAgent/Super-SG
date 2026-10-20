@@ -47,6 +47,7 @@ def test_distinct_domain_and_runtime_configuration_tables_exist() -> None:
         "guest_account_claims",
         "user_tasks",
         "renter_preference_memories",
+        "listing_feedback_events",
         "rental_preference_turns",
         "rental_recommendation_snapshots",
         "rental_workflow_runs",

@@ -175,7 +175,8 @@ def test_nus_two_turn_api_atomic_recovery_replay_and_ownership(
     )
     searches = []
 
-    def search(_session, request):
+    def search(_session, request, *, excluded_listing_ids=()):
+        assert excluded_listing_ids == ()
         searches.append(request)
         return ListingSearchResult(
             rule_set_version="m05-search-v1", total=0, listings=()

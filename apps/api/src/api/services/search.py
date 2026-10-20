@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
+from uuid import UUID
 
 from sqlalchemy import Select, and_, func, or_, select, text
 from sqlalchemy.orm import Session
@@ -533,7 +534,7 @@ def _media_for(
 
 
 def search_listings(
-    session: Session, request: ListingSearchRequest
+    session: Session, request: ListingSearchRequest, *, excluded_listing_ids: tuple[UUID, ...] = ()
 ) -> ListingSearchResult:
     projection = _projection_metadata(session)
     resolution = resolve_search_locations(request.locations)
@@ -549,12 +550,16 @@ def search_listings(
         )
     )
     fingerprint = _request_fingerprint(request)
+    if excluded_listing_ids:
+        fingerprint = hashlib.sha256((fingerprint + ":" + ",".join(sorted(str(v) for v in excluded_listing_ids))).encode()).hexdigest()
     offset = _decode_cursor(
         request.cursor,
         catalog_revision=projection.catalog_revision,
         fingerprint=fingerprint,
     )
     base = _base_statement(session, request, resolution)
+    if excluded_listing_ids:
+        base = base.where(ListingSearchDocument.listing_id.not_in(excluded_listing_ids))
     base_count = int(
         session.scalar(select(func.count()).select_from(base.subquery())) or 0
     )
