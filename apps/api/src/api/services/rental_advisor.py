@@ -37,10 +37,13 @@ def choose_decision(
     proposal_has_inventory=True,
     previous_state=None,
     extraction_status="model",
+    continue_preview=False,
 ):
     options = consultation_options(
         state, message=message, recent_messages=recent_messages
     )
+    if continue_preview and state.consultation.last_action == "preview":
+        options = options.model_copy(update={"preview_requested": True})
     primary = [
         r
         for r in result.listings
@@ -97,7 +100,9 @@ def choose_decision(
         if not options.blockers and action in {"recommend", "no_suitable_candidates"}
         else ()
     )
-    if extraction_status != "model" and (allowed or action in {"recommend", "preview"}):
+    if extraction_status not in {"model", "control"} and (
+        allowed or action in {"recommend", "preview"}
+    ):
         action, allowed = "advise", ()
         codes.append("EXTRACTION_REQUIRES_VERIFICATION")
     if proposal is not None and proposal._validation_failed:

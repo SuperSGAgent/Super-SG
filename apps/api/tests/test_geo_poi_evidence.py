@@ -23,7 +23,7 @@ ROW = {
 
 def resolve(query, *, rows=None, **metadata):
     rows = [ROW] if rows is None else rows
-    response = Mock()
+    response = Mock(status_code=200)
     response.json.return_value = {
         "results": rows,
         "found": len(rows),

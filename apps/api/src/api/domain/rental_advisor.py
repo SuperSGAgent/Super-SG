@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 from api.domain.preferences import PreferenceField as F
 from api.domain.preferences import PreferenceState
 
-POLICY_VERSION = "advisor-policy-v6"
+POLICY_VERSION = "advisor-policy-v7"
 Action = Literal[
     "ask", "confirm", "advise", "recommend", "preview", "no_suitable_candidates"
 ]
@@ -225,7 +225,7 @@ def consultation_options(
         require(F.POLICY_COOKING)
     preview = bool(
         re.search(
-            r"(?:先|直接|立即).{0,5}(?:给我看|看几|看看|看房|看候选|推荐)|(?:show|browse).{0,15}(?:first|now)|just show",
+            r"(?:先|直接|立即).{0,5}(?:给我看|看几|看看|看房|看(?:初步)?候选|推荐)|(?:show|browse).{0,15}(?:first|now)|just show",
             message,
             re.IGNORECASE,
         )

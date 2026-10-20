@@ -1291,6 +1291,7 @@ class AdvisorRouteBatch(Base):
 
 class AdvisorEnrichmentOutbox(Base):
     __tablename__ = "advisor_enrichment_outbox"
+    __table_args__ = (CheckConstraint("(kind='route' AND batch_id IS NOT NULL AND listing_id IS NOT NULL) OR (kind IN ('geo','poi') AND batch_id IS NULL AND listing_id IS NOT NULL AND property_id IS NOT NULL AND cache_id IS NULL)", name="ck_advisor_enrichment_scope"),)
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     kind: Mapped[str] = mapped_column(Text, nullable=False)
     batch_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("advisor_route_batches.id", ondelete="CASCADE"))

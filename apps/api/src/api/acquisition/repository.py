@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from uuid import UUID
 
 from sqlalchemy import select, text, update
 from sqlalchemy.orm import Session
@@ -1783,8 +1784,8 @@ class AcquisitionRepository:
                         "property_type": changes.get(
                             "property_type", identity["property_type"]
                         ),
-                        "latitude": identity["latitude"],
-                        "longitude": identity["longitude"],
+                        "latitude": None,
+                        "longitude": None,
                     },
                 ).scalar_one()
                 new_unit_id = self.session.execute(
@@ -1820,7 +1821,7 @@ class AcquisitionRepository:
                 )
                 self.session.execute(
                     text(
-                        "DELETE FROM properties WHERE id=CAST(:property AS uuid) AND NOT EXISTS (SELECT 1 FROM units WHERE property_id=CAST(:property AS uuid))"
+                        "DELETE FROM properties WHERE id=CAST(:property AS uuid) AND NOT EXISTS (SELECT 1 FROM units WHERE property_id=CAST(:property AS uuid)) AND NOT EXISTS (SELECT 1 FROM property_geo_facts WHERE property_id=CAST(:property AS uuid)) AND NOT EXISTS (SELECT 1 FROM listing_amenity_summaries WHERE property_id=CAST(:property AS uuid))"
                     ),
                     {"property": old_property_id},
                 )
@@ -1833,6 +1834,9 @@ class AcquisitionRepository:
             before=before,
             after=after,
         )
+        from api.services.public_enrichment import enqueue_listing
+
+        enqueue_listing(self.session, UUID(listing_id))
         return after
 
     def delete_core_listing(
@@ -1997,6 +2001,9 @@ class AcquisitionRepository:
         listing.published_by = publisher
         listing.published_at = datetime.now(UTC)
         self.session.flush()
+        from api.services.public_enrichment import enqueue_listing
+
+        enqueue_listing(self.session, listing.id)
         return {
             "id": str(listing.id),
             "publication_status": listing.publication_status,

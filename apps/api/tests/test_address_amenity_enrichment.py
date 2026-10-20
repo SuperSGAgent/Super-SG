@@ -18,7 +18,7 @@ from api.services.enrichment import EnrichmentConflictError, EnrichmentService
 
 
 def _response(results: list[dict[str, str]]) -> Mock:
-    response = Mock()
+    response = Mock(status_code=200)
     response.raise_for_status.return_value = None
     response.json.return_value = {"results": results, "found": len(results), "totalNumPages": 1, "pageNum": 1}
     return response

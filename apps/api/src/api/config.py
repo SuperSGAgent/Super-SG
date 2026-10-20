@@ -63,6 +63,10 @@ class Settings(BaseSettings):
     ROUTE_DAY_CALL_BUDGET: int = 100
     ROUTE_MONTH_CALL_BUDGET: int = 1000
     ROUTE_MAX_CONCURRENT_CALLS: int = 2
+    PUBLIC_ENRICHMENT_ENABLED: bool = False
+    ENRICHMENT_WORKER_ID: str = "public-enrichment-worker-local"
+    ENRICHMENT_DAY_CALL_BUDGET: int = 100
+    ENRICHMENT_MONTH_CALL_BUDGET: int = 1000
     AUTH_CAPTCHA_CONFIGURED: bool = False
     AUTH_EMAIL_DELIVERY_CONFIGURED: bool = False
 

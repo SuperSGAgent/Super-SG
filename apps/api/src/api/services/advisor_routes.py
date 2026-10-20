@@ -507,7 +507,12 @@ class AdvisorRouteService:
         )
         ranked = apply_route_evidence(state, current, routes)
         decision = choose_decision(
-            state, "", ranked, model_status="not_called", extraction_status="model"
+            state,
+            "",
+            ranked,
+            model_status="not_called",
+            extraction_status="model",
+            continue_preview=True,
         )
         workflow.transition(
             run, WorkflowPhase.COMPARING, reason="private_route_evidence_fenced"

@@ -13,14 +13,14 @@ function load(file, require = () => ({})) {
   return testModule.exports;
 }
 const feedback = load('rental-feedback');
-for (const status of ['rules', 'unparsed']) test(`${status} keeps the server warning without falsely attributing it to the model`, () => {
+for (const status of ['rules', 'unparsed', 'control']) test(`${status} keeps the server warning without falsely attributing it to the model`, () => {
   const reply = '本轮 AI 解析未通过校验，已记录大巴窑。';
   assert.equal(feedback.formatRentalReply(reply, 'qwen-plus', status), reply);
 });
 test('valid model responses retain the model label', () => {
   assert.equal(feedback.formatRentalReply('已记录', 'qwen-plus', 'model'), '已记录\n\n— qwen-plus AI');
 });
-for (const status of ['model', 'rules', 'unparsed']) test(`client carries ${status} through authoritative response`, async () => {
+for (const status of ['model', 'rules', 'unparsed', 'control']) test(`client carries ${status} through authoritative response`, async () => {
   const payload = { reply: '确认信息', model: 'qwen-plus', profile: 'family', ready: false, constraints: [],
     preference_revision: 2, preference_state: { revision: 2 }, client_message_id: 'm-2',
     extraction_status: status, fallback_used: status !== 'model' };

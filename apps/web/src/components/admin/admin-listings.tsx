@@ -8,7 +8,7 @@ import { AcquisitionDrafts } from "@/components/admin/acquisition/acquisition-dr
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { deleteCoreListing, listCoreListings, listListingAdminAudit, listListingSources, updateCoreListing, type CoreListing, type CoreListingUpdateInput, type ListingAdminAudit, type ListingSourceSummary } from "@/lib/acquisition-api";
-import { correctProperty, getListingEnrichment, recomputeAmenities, resolveProperty, type ListingEnrichment } from "@/lib/enrichment-api";
+import { correctProperty, enqueueApprovedEnrichment, getListingEnrichment, recomputeAmenities, resolveProperty, type ListingEnrichment } from "@/lib/enrichment-api";
 
 type PublicationFilter = "all" | CoreListing["publicationStatus"];
 type DatabaseView = "inventory" | "drafts" | "activity" | "data_health";
@@ -210,6 +210,7 @@ function EnrichmentPanel({ listing }: { listing: CoreListing }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [radiusM, setRadiusM] = useState(1000);
+  const [queuedMessage, setQueuedMessage] = useState<string | null>(null);
   const [manual, setManual] = useState({ address: listing.address ?? "", postalCode: listing.postalCode ?? "", latitude: listing.latitude?.toString() ?? "", longitude: listing.longitude?.toString() ?? "", reason: "" });
   const reload = useCallback(async () => {
     try { setData(await getListingEnrichment(listing.id)); setError(null); }
@@ -236,6 +237,9 @@ function EnrichmentPanel({ listing }: { listing: CoreListing }) {
     </dl>
     {amenities && <div className="grid gap-2 sm:grid-cols-2">{Object.entries(amenities.counts).map(([category, count]) => <div key={category} className="rounded-lg bg-muted p-3 text-sm"><p className="font-medium">{category.replaceAll("_", " ")} · {count}</p><p className="mt-1 text-xs text-muted-foreground">{amenities.nearest[category] ? `Nearest: ${amenities.nearest[category]?.name} · ${amenities.nearest[category]?.distanceM} m straight-line` : "No covered place within radius"}</p></div>)}</div>}
     <label className="block text-sm font-medium">Amenity search radius<select value={radiusM} onChange={(event) => setRadiusM(Number(event.target.value))} className="mt-1 w-full rounded-lg border bg-background px-3 py-2 font-normal"><option value={500}>500 m straight-line</option><option value={1000}>1,000 m straight-line</option><option value={2000}>2,000 m straight-line</option><option value={5000}>5,000 m straight-line</option></select></label>
+    {queuedMessage && <p role="status" className="break-words text-sm">{queuedMessage}</p>}
+    <Button variant="outline" disabled={busy} onClick={() => void perform(async () => { const job = await enqueueApprovedEnrichment(listing.id); setQueuedMessage(`Approved evidence ${job.kind} check queued (${job.status}). Refresh evidence after the worker completes; missing coordinates or coverage remain unknown.`); })}>Queue approved address & POI check</Button>
+    <Button variant="outline" disabled={busy} onClick={() => void reload()}>Refresh enrichment evidence</Button>
     <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy || !listing.propertyId} onClick={() => void perform(() => resolveProperty(listing.propertyId!))}>Resolve with OneMap</Button><Button variant="outline" disabled={busy || !geo?.usable} onClick={() => void perform(() => recomputeAmenities(listing.id, radiusM))}>Recompute amenities</Button></div>
     {geo?.ambiguous && <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-sm"><p className="font-medium">Multiple candidates or insufficient exact evidence — administrator confirmation required</p><ul className="mt-2 space-y-1 text-xs text-muted-foreground">{geo.candidates.map((candidate) => <li key={`${candidate.address}-${candidate.postalCode}`}>{candidate.address}{candidate.postalCode ? ` · ${candidate.postalCode}` : ""}</li>)}</ul></div>}
     <div className="grid gap-3 rounded-lg bg-muted/40 p-3 sm:grid-cols-2"><EditField label="Corrected address" value={manual.address} onChange={(value) => setManual({ ...manual, address: value })} wide /><EditField label="Postal code" value={manual.postalCode} onChange={(value) => setManual({ ...manual, postalCode: value })} /><EditField label="Latitude" value={manual.latitude} onChange={(value) => setManual({ ...manual, latitude: value })} type="number" /><EditField label="Longitude" value={manual.longitude} onChange={(value) => setManual({ ...manual, longitude: value })} type="number" /><EditField label="Correction reason" value={manual.reason} onChange={(value) => setManual({ ...manual, reason: value })} wide /><Button className="sm:col-span-2" disabled={busy || !listing.propertyId || manual.reason.trim().length < 8 || !manual.latitude.trim() || !manual.longitude.trim() || !Number.isFinite(Number(manual.latitude)) || !Number.isFinite(Number(manual.longitude))} onClick={() => void perform(() => correctProperty(listing.propertyId!, { standardizedAddress: manual.address, postalCode: manual.postalCode, latitude: Number(manual.latitude), longitude: Number(manual.longitude), reason: manual.reason }))}>Save geo correction</Button></div>
