@@ -4,6 +4,7 @@ import type { Session } from "@supabase/supabase-js";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { claimGuestHistory, ensureSession, getSupabaseClient, sessionIsGuest } from "@/lib/auth-client";
 import { clearUserWorkspaceCaches, synchronizeWorkspaceOwner } from "@/lib/task-cache";
+import { currentSessionPermissions, type VerifiedPermissions } from "@/lib/admin-auth";
 
 type AuthContextValue = {
   session: Session | null;
@@ -11,6 +12,7 @@ type AuthContextValue = {
   error: string | null;
   isGuest: boolean;
   email: string | null;
+  permissions: string[];
   signIn(email: string, password: string): Promise<void>;
   signUp(email: string, password: string): Promise<void>;
   signOut(): Promise<void>;
@@ -24,6 +26,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const preserveTransition = useRef(false);
+  const [verifiedPermissions, setVerifiedPermissions] = useState<VerifiedPermissions | null>(null);
+
+  useEffect(() => {
+    if (!session || session.user.is_anonymous === true) return;
+    const controller = new AbortController();
+    const token = session.access_token;
+    void fetch(`${process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000"}/api/v1/auth/session`, {
+      headers: { Authorization: `Bearer ${token}` }, cache: "no-store", signal: controller.signal,
+    }).then(async (response) => {
+      if (!response.ok) throw new Error("Session permissions unavailable");
+      const profile = await response.json() as { user_id: string; is_guest: boolean; permissions?: unknown };
+      if (controller.signal.aborted) return;
+      if (profile.user_id !== session.user.id || profile.is_guest || !Array.isArray(profile.permissions) || !profile.permissions.every((v) => typeof v === "string")) throw new Error("Invalid session permissions");
+      setVerifiedPermissions({ token, userId: profile.user_id, permissions: profile.permissions });
+    }).catch(() => { if (!controller.signal.aborted) setVerifiedPermissions(null); });
+    return () => controller.abort();
+  }, [session]);
 
   useEffect(() => {
     let active = true;
@@ -90,11 +109,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     error,
     isGuest: sessionIsGuest(session),
     email: sessionIsGuest(session) ? null : session?.user.email ?? null,
+    permissions: loading ? [] : currentSessionPermissions(session, verifiedPermissions),
     signIn: (email, password) => authenticate("signIn", email, password),
     signUp: (email, password) => authenticate("signUp", email, password),
     signOut,
     clearError: () => setError(null),
-  }), [authenticate, error, loading, session, signOut]);
+  }), [authenticate, error, loading, session, signOut, verifiedPermissions]);
 
   return <AuthContext.Provider value={value}>{loading && !session ? <div className="grid min-h-dvh place-items-center text-sm text-muted-foreground">Starting secure Guest session…</div> : children}</AuthContext.Provider>;
 }

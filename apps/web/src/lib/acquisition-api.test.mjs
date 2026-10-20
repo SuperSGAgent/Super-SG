@@ -11,7 +11,7 @@ const sources = readFileSync(new URL("../components/admin/acquisition/acquisitio
 test("legacy offline job snapshots render without inventing an executor", () => {
   const testModule = { exports: {} };
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
-  vm.runInNewContext(code, { exports: testModule.exports, process: { env: {} } });
+  vm.runInNewContext(code, { exports: testModule.exports, process: { env: {} }, require: () => ({}) });
   const label = testModule.exports.acquisitionExecutorLabel;
   const legacyJob = { sourceSnapshot: {}, parameters: {} };
   assert.equal(label(legacyJob.sourceSnapshot.executorMode), "Executor not recorded");
@@ -21,7 +21,7 @@ test("legacy offline job snapshots render without inventing an executor", () => 
 });
 
 test("acquisition requests are authenticated and isolated under the admin API", () => {
-  assert.match(source, /Authorization: `Bearer \$\{API_TOKEN\}`/);
+  assert.match(source, /authorizedUserFetch/);
   assert.match(source, /\/api\/v1\/acquisition\$\{path\}/);
   assert.match(source, /response\.status === 401 \|\| response\.status === 403/);
 });
@@ -122,10 +122,11 @@ test("contact reads pin item/revision, authenticate, bypass caches, and surface 
   vm.runInNewContext(code, {
     exports: testModule.exports,
     process: { env: { NEXT_PUBLIC_API_BASE_URL: "http://acceptance.test", NEXT_PUBLIC_API_TOKEN: "synthetic-admin" } },
-    fetch: async (url, options) => {
+    require: () => ({ authorizedUserFetch: async (path, init) => { const url = "http://acceptance.test" + path; const options = { ...init, headers: { ...init.headers, Authorization: "Bearer synthetic-admin" } };
       calls.push({ url, options });
       return { status: denied ? 403 : 200, ok: !denied, json: async () => ({ item_id: "item", revision_id: "revision", contact: { phone: "synthetic-phone" } }) };
     },
+    }),
   });
   const result = await testModule.exports.getRevisionContacts("item", "revision");
   assert.equal(calls[0].url, "http://acceptance.test/api/v1/acquisition/items/item/contacts?revision_id=revision");

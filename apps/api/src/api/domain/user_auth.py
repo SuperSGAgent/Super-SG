@@ -11,6 +11,7 @@ class SessionProfile(AuthModel):
     user_id: str
     is_guest: bool
     can_save_history: bool
+    permissions: tuple[str, ...] = ()
 
 
 class GuestClaimResult(AuthModel):

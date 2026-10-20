@@ -10,6 +10,7 @@ from api.persistence.session import SessionFactory
 from api.security.auth import (
     AuthenticatedPrincipal,
     is_anonymous_principal,
+    permissions_for,
     principal_from_token,
     verify_access_token,
 )
@@ -29,7 +30,10 @@ def get_session_profile(
 ) -> SessionProfile:
     guest = is_anonymous_principal(principal)
     return SessionProfile(
-        user_id=principal.subject, is_guest=guest, can_save_history=not guest
+        user_id=principal.subject,
+        is_guest=guest,
+        can_save_history=not guest,
+        permissions=tuple(sorted(permissions_for(principal))),
     )
 
 

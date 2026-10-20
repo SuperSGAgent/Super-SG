@@ -1,5 +1,4 @@
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
-const API_TOKEN = process.env.NEXT_PUBLIC_API_TOKEN;
+import { authorizedUserFetch } from "@/lib/auth-client";
 
 export type RuntimeControl = { controlKey: string; enabled: boolean; monthlyTokenBudget: number | null; monthlyCostMicrousdBudget: number | null; updatedBy: string; reason: string; updatedAt: string };
 export type UsageSummary = { month: string; inputTokens: number; outputTokens: number; totalTokens: number; estimatedCostMicrousd: number | null; unpricedEvents: number; eventCount: number; monthlyTokenBudget: number | null; monthlyCostMicrousdBudget: number | null };
@@ -15,8 +14,7 @@ function camelize(value: unknown): unknown {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  if (!API_TOKEN) throw new Error("Administrator API token is not configured.");
-  const response = await fetch(`${API_BASE_URL}/api/v1/admin/governance${path}`, { ...init, headers: { "Content-Type": "application/json", Authorization: `Bearer ${API_TOKEN}`, ...init?.headers }, cache: "no-store" });
+  const response = await authorizedUserFetch(`/api/v1/admin/governance${path}`, { ...init, headers: { "Content-Type": "application/json", ...init?.headers }, cache: "no-store" });
   if (response.status === 401 || response.status === 403) throw new Error("You are not authorized to access governance controls.");
   if (!response.ok) { const payload = await response.json().catch(() => null) as { detail?: { code?: string } } | null; throw new Error(payload?.detail?.code ?? `Governance API failed (${response.status}).`); }
   return camelize(await response.json()) as T;
@@ -29,8 +27,7 @@ export function getDataQuality(): Promise<DataQuality> { return request("/data-q
 export function listAuditedTurns(): Promise<AuditedTurn[]> { return request("/turns"); }
 export function listGovernanceAudit(): Promise<GovernanceAudit[]> { return request("/audit"); }
 export async function getOperationsStatus(): Promise<OperationsStatus> {
-  if (!API_TOKEN) throw new Error("Administrator API token is not configured.");
-  const response = await fetch(`${API_BASE_URL}/api/v1/admin/operations/status`, { headers: { Authorization: `Bearer ${API_TOKEN}` }, cache: "no-store" });
+  const response = await authorizedUserFetch(`/api/v1/admin/operations/status`, { cache: "no-store" });
   if (response.status === 401 || response.status === 403) throw new Error("You are not authorized to access operational status.");
   if (!response.ok) throw new Error(`Operations API failed (${response.status}).`);
   return camelize(await response.json()) as OperationsStatus;
