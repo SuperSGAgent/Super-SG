@@ -23,6 +23,7 @@ from api.domain.search import (
     ListingSearchRequest,
     ListingSearchResult,
 )
+from api.domain.selection_advice import selection_advice
 from api.persistence.models import (
     CommuteRouteCache,
     RentalRecommendationSnapshot,
@@ -229,7 +230,17 @@ class RecommendationService:
                 ),
             }
         )
+        advice_pool = search_result.model_copy(update={
+            "listings": tuple(r for r in search_result.listings
+                              if r.listing_id not in feedback.rejected_listing_ids),
+        })
+        advice = (
+            selection_advice(action=advisor.action, result=advice_pool,
+                             displayed_ids={r.listing_id for r in selected})
+            if advisor is not None else None
+        )
         experience = RecommendationExperience(
+            selection_advice=advice,
             status=status,
             binding=binding,
             search_result=recommendation_result,

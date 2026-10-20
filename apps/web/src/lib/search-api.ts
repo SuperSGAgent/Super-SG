@@ -37,6 +37,15 @@ export type RecommendationCandidate = {
 };
 
 export type RecommendationExperience = {
+  selection_advice?: {
+    policy_version: "renter-selection-v1";
+    status: "recommended" | "withheld";
+    first_choice_id: string | null;
+    alternative_ids: string[];
+    reason_code: string;
+    scope: "current_retrieved_pool";
+    summary: string;
+  } | null;
   status: "results" | "no_results" | "ambiguous";
   binding: { feedback_revision?: number; snapshot_id: string; task_id: string; workflow_run_id: string; preference_revision: number; catalog_revision: string; rule_set_version: string; score_version: string; observation_ids: string[]; generated_at: string; ranking_policy_version?: string | null; context_current?: boolean | null; route_context_id?: string | null; route_policy_version?: string | null; route_evidence_revisions?: Record<string, string>; expires_at?: string | null };
   search_result: BackendSearchResponse;

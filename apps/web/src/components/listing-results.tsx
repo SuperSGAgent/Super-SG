@@ -1,5 +1,7 @@
 "use client";
 
+import { SelectionAdvicePanel } from "@/components/selection-advice";
+
 import { rentalValueLabel } from "@/lib/search-api";
 import { ProtectedMedia } from "@/components/protected-media";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
@@ -89,6 +91,7 @@ function ListingCard({
   onToggleShortlist,
   commuteRoute,
   historical = false,
+  firstChoice = false,
 }: {
   listing: MockListing;
   evaluation: ListingEvaluation;
@@ -98,6 +101,7 @@ function ListingCard({
   onToggleShortlist: () => void;
   commuteRoute?: CommuteRoute;
   historical?: boolean;
+  firstChoice?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const bedroomLabel = listing.advisorGroup && listing.fieldStatuses?.bedrooms !== "PRESENT" ? "卧室数待核实" : listing.bedrooms === 0 ? "Studio" : `${listing.bedrooms} BR`;
@@ -117,6 +121,7 @@ function ListingCard({
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <CardTitle id={`listing-title-${listing.id}`} className="text-base">{listing.title}</CardTitle>
+              {!historical && firstChoice && <Badge variant="outline">建议优先核对 · 由你决定</Badge>}
               <Badge variant={historical ? "outline" : statusBadgeVariant(evaluation.status)}>
                 {historical ? "历史推荐 · 请重新匹配" : listing.advisorGroup === "alternative" ? "有取舍的备选" : listing.advisorGroup === "pending" ? "初步候选 · 待核实" : listing.advisorGroup === "primary" ? "主要推荐" : evaluation.status === "viable" ? "Viable" : evaluation.status === "rejected" ? "Rejected" : "Incomplete"}
               </Badge>
@@ -387,6 +392,7 @@ export function ListingResults() {
       />
 
       {shortlistError && <div role="alert" className="mb-4 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{shortlistError}</div>}
+      {!historical && <SelectionAdvicePanel advice={searchSession?.recommendation?.selection_advice} />}
 
       {historical && <Card className="mb-6 border-amber-200" role="status"><CardContent className="space-y-3 p-4"><p>历史推荐 · 请重新匹配。以下结果保留了旧版本依据，不能视为当前确认匹配。</p><Button variant="outline" onClick={() => router.push("/rentals")}>回到租房顾问重新匹配</Button></CardContent></Card>}
       {!historical && searchSession?.recommendation && <Card className="mb-6" aria-labelledby="recommendation-snapshot-title"><CardHeader><CardTitle id="recommendation-snapshot-title">房源比较与建议</CardTitle><CardDescription>{searchSession.recommendation.summary_text}</CardDescription></CardHeader><CardContent className="space-y-3">{searchSession.recommendation.advisor ? <p className="text-sm">主要推荐 {searchSession.recommendation.confirmed_matches.length} · 备选 {searchSession.recommendation.alternatives?.length ?? 0} · 待核实 {searchSession.recommendation.needs_confirmation.length} · 初步浏览 {searchSession.recommendation.preview?.length ?? 0}</p> : <div className="grid gap-3 sm:grid-cols-2"><div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3"><p className="font-medium text-emerald-800">Confirmed matches</p><p className="text-sm text-emerald-700">{searchSession.recommendation.confirmed_matches.length} candidates satisfy the currently verified hard conditions.</p></div><div className="rounded-lg border border-amber-200 bg-amber-50 p-3"><p className="font-medium text-amber-800">Needs confirmation</p><p className="text-sm text-amber-700">{searchSession.recommendation.needs_confirmation.length} candidates lack evidence for at least one hard condition.</p></div></div>}{searchSession.recommendation.high_impact_disclosures.map((item) => <p key={item} className="flex items-start gap-2 text-sm text-muted-foreground"><AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />{item}</p>)}</CardContent></Card>}
@@ -517,6 +523,7 @@ export function ListingResults() {
                 return (
                   <ListingCard
                 historical={historical}
+                    firstChoice={searchSession?.recommendation?.selection_advice?.status === "recommended" && searchSession.recommendation.selection_advice.first_choice_id === listing.id && listing.advisorGroup === "primary"}
                     key={listing.id}
                     listing={listing}
                     evaluation={evaluation}
