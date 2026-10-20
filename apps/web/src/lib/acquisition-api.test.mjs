@@ -33,7 +33,7 @@ test("job creation serializes a bounded immutable run request", () => {
 });
 
 test("a completed job can repeat the exact immutable publication window", () => {
-  assert.match(jobs, /Repeat exact window/);
+  assert.match(jobs, /Re-run window with current parser/);
   assert.match(jobs, /sourceId: job\.sourceId/);
   assert.match(jobs, /snapshot: job\.sourceSnapshot/);
   assert.match(jobs, /parameters: job\.parameters/);

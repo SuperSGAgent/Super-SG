@@ -3,8 +3,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
-from api.acquisition.adapters import network_adapter_for
-from api.acquisition.domain import AcquisitionError
+from api.acquisition.adapters import installed_snapshot, network_adapter_for
+from api.acquisition.domain import AcquisitionError, SourceSnapshot
 from api.acquisition.repository import AcquisitionRepository, ReviewConflictError
 from api.acquisition.schemas import (
     ApproveCommand,
@@ -88,6 +88,11 @@ def list_sources(_principal: Acquirer, repository: Repo) -> list[dict[str, Any]]
     return repository.list_sources()
 
 
+@router.get("/worker-status")
+def worker_status(_principal: Acquirer, repository: Repo) -> dict[str, Any]:
+    return repository.worker_status()
+
+
 @router.get("/listing-sources")
 def list_listing_sources(_principal: Reader, repository: Repo) -> list[dict[str, Any]]:
     return repository.list_listing_sources()
@@ -160,7 +165,7 @@ def create_job(
             detail={"code": "ACQUISITION.SITEMAP_SOURCE_MUST_BE_BOUNDED"},
         )
     try:
-        network_adapter_for(command.snapshot).validate_snapshot(command.snapshot)
+        installed_snapshot(command.snapshot)
     except AcquisitionError as exc:
         raise HTTPException(
             status_code=422,
@@ -202,6 +207,14 @@ def list_jobs(
 def control_job(
     job_id: str, command: JobControl, _principal: Acquirer, repository: Repo
 ) -> dict[str, str]:
+    if command.action == "resume":
+        job = repository.get_job(job_id)
+        if job is not None:
+            snapshot = SourceSnapshot.model_validate(job["source_snapshot"])
+            try:
+                network_adapter_for(snapshot).validate_snapshot(snapshot)
+            except AcquisitionError as exc:
+                raise HTTPException(status_code=409, detail={"code": exc.code}) from exc
     if not repository.control_job(job_id, command.action):
         raise HTTPException(
             status_code=409, detail={"code": "ACQUISITION.INVALID_JOB_TRANSITION"}

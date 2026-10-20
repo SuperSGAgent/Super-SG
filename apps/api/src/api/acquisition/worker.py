@@ -28,24 +28,24 @@ def run_once(*, enqueue_scheduled: bool = True) -> bool:
         return False
     with SessionFactory() as session:
         repository = AcquisitionRepository(session)
-        runner = AcquisitionRunner(
-            repository,
-            network_adapter_for(
-                job.snapshot, property_type_resolver=HdbPropertyResolver()
-            ),
-            HttpExecutor(),
-            SupabaseObjectStorage(
-                settings.ACQUISITION_STORAGE_URL,
-                settings.ACQUISITION_STORAGE_SERVICE_KEY,
-            ),
-            bucket=settings.ACQUISITION_STAGING_BUCKET,
-            lease_seconds=settings.ACQUISITION_LEASE_SECONDS,
-        )
         try:
+            runner = AcquisitionRunner(
+                repository,
+                network_adapter_for(
+                    job.snapshot, property_type_resolver=HdbPropertyResolver()
+                ),
+                HttpExecutor(),
+                SupabaseObjectStorage(
+                    settings.ACQUISITION_STORAGE_URL,
+                    settings.ACQUISITION_STORAGE_SERVICE_KEY,
+                ),
+                bucket=settings.ACQUISITION_STAGING_BUCKET,
+                lease_seconds=settings.ACQUISITION_LEASE_SECONDS,
+            )
             runner.execute(job)
         except AcquisitionError as exc:
             repository.rollback()
-            repository.transition(
+            repository.fail_owned_job(
                 job.id,
                 job.lease_owner,
                 failure_status(exc),
@@ -57,7 +57,7 @@ def run_once(*, enqueue_scheduled: bool = True) -> bool:
         # otherwise-unclassified failures before allowing another job claim.
         except Exception as exc:  # noqa: BLE001
             repository.rollback()
-            repository.transition(
+            repository.fail_owned_job(
                 job.id,
                 job.lease_owner,
                 "failed",
