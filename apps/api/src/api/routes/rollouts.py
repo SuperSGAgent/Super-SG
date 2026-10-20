@@ -106,6 +106,7 @@ def list_observations(
             "tool_success": item.tool_success,
             "hard_violation": item.hard_violation,
             "unsupported_claim": item.unsupported_claim,
+            "quality_evidence": item.quality_evidence,
             "latency_ms": item.latency_ms,
             "total_tokens": item.total_tokens,
             "input_tokens": item.input_tokens,
