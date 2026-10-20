@@ -88,9 +88,11 @@ def record_observation(
         mode=mode,
         success=success,
         structured_success=success if structured_success is None else structured_success,
-        tool_success=success if tool_success is None else tool_success,
-        hard_violation=False,
-        unsupported_claim=False,
+        # Generation/format success does not measure tool execution or task quality.
+        tool_success=tool_success,
+        hard_violation=None,
+        unsupported_claim=None,
+        quality_evidence={},
         latency_ms=max(latency_ms, 0),
         input_tokens=input_tokens,
         output_tokens=output_tokens,
@@ -126,6 +128,7 @@ def rollout_gate(session: Session, rollout: AgentRollout) -> dict[str, Any]:
             for item in rows
         ],
         minimum_samples=rollout.minimum_samples,
+        require_execution_quality=rollout.phase != "shadow",
     )
     rollout.metrics = {
         **result.metrics,

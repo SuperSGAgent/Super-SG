@@ -655,7 +655,6 @@ def _authoritative_rental_chat(
                         model=rollout_selection.served.primary.model,
                         success=False,
                         structured_success=False,
-                        tool_success=False,
                         latency_ms=round((monotonic() - generation_started) * 1000)
                         if generation_started is not None
                         else 0,

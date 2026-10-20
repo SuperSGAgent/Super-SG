@@ -27,6 +27,7 @@ export function AdminRollouts() {
 
   return <section className="min-w-0 space-y-4">
     <div className="flex flex-wrap items-end justify-between gap-3"><div><h2 className="text-xl font-semibold">Shadow and canary delivery</h2><p className="mt-1 text-sm text-muted-foreground">Offline-qualified releases progress through explicitly scoped shadow, canary and production gates. User data is never rolled back.</p></div><Button variant="outline" disabled={pending} onClick={() => void load()}><RefreshCw className={`size-4 ${pending ? "animate-spin" : ""}`} />Refresh</Button></div>
+    <p className="text-sm text-muted-foreground">A valid model response is not proof of successful tools or safe recommendations. Shadow checks cover generation only; unmeasured execution quality remains unknown and blocks production advancement.</p>
     {error && <p role="alert" className="rounded border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{error}</p>}
     <Card><CardHeader><CardTitle>Start authorized shadow</CardTitle></CardHeader><CardContent className="grid gap-3 sm:grid-cols-2">
       <label className="text-sm">Staged release<select className="mt-1 w-full rounded border px-3 py-2" value={releaseId} onChange={(event) => setReleaseId(event.target.value)}><option value="">Select</option>{releases.filter((item) => item.status === "staged").map((item) => <option key={item.id} value={item.id}>{item.name} v{item.version}</option>)}</select></label>
