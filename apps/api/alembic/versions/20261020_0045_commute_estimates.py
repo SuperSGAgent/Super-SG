@@ -1,6 +1,7 @@
 """Version conversation destination and disclosed estimate JSON contracts."""
 
 import sqlalchemy as sa
+
 from alembic import op
 
 revision = "20261020_0045"
