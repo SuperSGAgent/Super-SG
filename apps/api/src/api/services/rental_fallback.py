@@ -146,6 +146,21 @@ def _uncertain_clause(message: str, evidence: str) -> bool:
     return bool(_NEGATION.search(clause) or _ALTERNATIVE.search(clause))
 
 
+def destination_reference_only(state: PreferenceState, message: str, value: str) -> bool:
+    """An entity's known destination role is not evidence of a home location."""
+    destinations = {str(item.value).strip().casefold() for item in state.values if item.field in {
+        PreferenceField.DESTINATION_SCHOOL, PreferenceField.DESTINATION_WORKPLACE,
+        PreferenceField.DESTINATION_FREQUENT,
+    }}
+    clause = _clause(message, value)
+    travel_context = re.search(r"出行|通勤|目的地|常去|\b(?:destination|commute|commuting)\b", clause, re.IGNORECASE)
+    if value.strip().casefold() not in destinations and not travel_context:
+        return False
+    if any(item.field == PreferenceField.LOCATION_AREA for item in state.pending_clarifications):
+        return False
+    return not re.search(r"住|租|房|区域|\b(?:live|living|rent|stay|area|neighborhood|neighbourhood)\b", clause, re.IGNORECASE)
+
+
 def evidence_only_preference_fallback(
     *,
     message: str,
@@ -334,6 +349,7 @@ def evidence_only_preference_fallback(
             if (
                 match
                 and not any(match.group() in clause for clause in frequent_clauses)
+                and not destination_reference_only(state, message, match.group())
                 and resolve_search_locations((match.group(),)).status == "resolved"
             ):
                 areas[area.key] = match.group()
@@ -410,6 +426,7 @@ def evidence_only_preference_fallback(
                 None,
             )
             explicit, _ = explicit_strength(clause, approximate=True)
+            hard = hard or (explicit is None and bool(re.search(r"以内|以下", clause)))
             budget_strength = (
                 PreferenceStrength.HARD
                 if hard

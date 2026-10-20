@@ -27,7 +27,10 @@ from api.domain.preferences import (
     requirement_clause,
 )
 from api.domain.rental_advisor import AdvisorProposal
-from api.services.rental_fallback import evidence_only_preference_fallback
+from api.services.rental_fallback import (
+    destination_reference_only,
+    evidence_only_preference_fallback,
+)
 
 logger = logging.getLogger(__name__)
 ExtractionStatus = Literal["model", "rules", "unparsed", "control"]
@@ -164,6 +167,11 @@ def recover_model_preferences(
     accepted = {}
     pending = {}
     for index, op in enumerate(output.patch.operations):
+        if (op.op == "set" and op.field == PreferenceField.LOCATION_AREA
+                and destination_reference_only(state, message, str(op.value))):
+            issues.append({"path": f"patch.operations.{index}", "field": op.field.value,
+                           "reason": "destination_reference_not_residence"})
+            continue
         # School-only phrases denote a destination anchor, never a residential
         # boundary. Normalize only this closed literal case; preserve real areas.
         if op.op == "set" and op.field == PreferenceField.LOCATION_AREA:
@@ -210,6 +218,17 @@ def recover_model_preferences(
                             else "literal_value_mismatch",
                         }
                     )
+                elif (
+                    op.field == PreferenceField.BUDGET_MAX_MONTHLY_SGD
+                    and op.field in literal
+                    and op.strength != literal[op.field].strength
+                ):
+                    accepted[op.field] = literal[op.field]
+                    issues.append({
+                        "path": f"patch.operations.{index}.strength",
+                        "field": op.field.value,
+                        "reason": "literal_strength_mismatch",
+                    })
         except PreferencePatchError as exc:
             issue = {**exc.issue, "field": op.field.value}
             issue["path"] = issue["path"].replace(
@@ -294,6 +313,12 @@ def recover_model_preferences(
                 }
             )
         if field not in accepted and field not in pending:
+            prior = next((item for item in state.values if item.field == field), None)
+            if (op.op == "set" and prior is not None and prior.value == op.value
+                    and prior.strength == op.strength
+                    and (op.importance is None or prior.importance == op.importance)
+                    and not any(item.field == field for item in state.pending_clarifications)):
+                continue
             accepted[field] = op
             issues.append(
                 {

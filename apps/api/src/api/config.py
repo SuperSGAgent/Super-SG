@@ -42,6 +42,11 @@ class Settings(BaseSettings):
     DASHSCOPE_API_KEY: str = ""
     LLM_TIMEOUT_SECONDS: float = 20.0
     LLM_MAX_OUTPUT_TOKENS: int = 800
+    CHATGPT_PLAN_LOCAL_ENABLED: bool = False
+    CHATGPT_PLAN_CREDENTIALS_FILE: str = ""
+    CHATGPT_PLAN_TEST_USER_ID: str = ""
+    CHATGPT_PLAN_TEST_TASK_IDS: str = ""
+    CHATGPT_PLAN_TEST_RELEASE_ID: str = ""
     CONVERSATION_DRAFT_SIGNING_KEY: str = ""
     MEDIA_READ_URL_TTL_SECONDS: int = 300
     MEDIA_ROOT: str = ".media/listing-uploads"

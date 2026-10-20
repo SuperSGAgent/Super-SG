@@ -96,6 +96,16 @@ class OpenAICompatibleAdapter:
         timeout_seconds: float,
         response_format: dict[str, Any] | None = None,
     ) -> GenerationResult:
+        if endpoint.capabilities.get("chatgpt_plan"):
+            from api.llm.chatgpt_plan import generate_membership_response
+
+            return generate_membership_response(
+                endpoint,
+                messages=messages,
+                max_output_tokens=max_output_tokens,
+                timeout_seconds=timeout_seconds,
+                response_format=response_format,
+            )
         if not endpoint.base_url or (endpoint.api_key_env and not endpoint.api_key):
             raise LLMRuntimeError(LLMErrorCode.NOT_CONFIGURED)
         payload: dict[str, Any] = {

@@ -141,6 +141,16 @@ class LLMProfileInput(BaseModel):
 
     @model_validator(mode="after")
     def require_remote_key_reference(self) -> LLMProfileInput:
+        if self.capabilities.get("chatgpt_plan"):
+            if (
+                settings.APP_ENV not in {"local", "development", "test"}
+                or self.provider_type != "openai"
+                or self.base_url != "https://api.openai.com/v1"
+                or self.api_key_env is not None
+                or self.data_egress_policy != "configured_endpoint"
+            ):
+                raise ValueError("membership profiles require the personal local OAuth path")
+            return self
         if self.provider_type in {"openai", "grok"} and not self.api_key_env:
             raise ValueError("remote providers require api_key_env")
         hostname = (urlsplit(self.base_url).hostname or "").lower()
@@ -217,6 +227,8 @@ def update_profile(
     profile = session.get(LLMProviderConfig, profile_id)
     if profile is None:
         raise HTTPException(status_code=404, detail={"code": "LLM.PROFILE_NOT_FOUND"})
+    if profile.is_active and command.capabilities.get("chatgpt_plan"):
+        raise HTTPException(status_code=409, detail={"code": "LLM.LOCAL_TEST_ONLY"})
     for field, value in command.model_dump().items():
         setattr(profile, field, value)
     profile.updated_by = principal.subject
@@ -240,6 +252,8 @@ def activate_profile(
     profile = session.get(LLMProviderConfig, profile_id)
     if profile is None:
         raise HTTPException(status_code=404, detail={"code": "LLM.PROFILE_NOT_FOUND"})
+    if (profile.capabilities or {}).get("chatgpt_plan"):
+        raise HTTPException(status_code=409, detail={"code": "LLM.LOCAL_TEST_ONLY"})
     if not profile.enabled:
         raise HTTPException(status_code=409, detail={"code": "LLM.PROFILE_DISABLED"})
     if profile.api_key_env and not _key_configured(profile.api_key_env):
@@ -732,6 +746,10 @@ def activate_agent_release(
     item = session.get(AgentRelease, release_id)
     if not item or item.status != ReleaseStatus.STAGED.value:
         raise HTTPException(status_code=404, detail={"code": "LLM.RELEASE_NOT_FOUND"})
+    if any((snapshot or {}).get("capabilities", {}).get("chatgpt_plan") for snapshot in (
+        item.model_profile_snapshot, item.fallback_model_profile_snapshot
+    )):
+        raise HTTPException(status_code=409, detail={"code": "LLM.LOCAL_TEST_ONLY"})
     completed_rollout = session.scalar(
         select(AgentRollout).where(
             AgentRollout.release_id == release_id,
