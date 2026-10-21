@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from api.config import settings
 from api.domain.advisor_ranking import rank_search_result
 from api.domain.candidate_dialogue import candidate_facets, question_plan
+from api.domain.consultation_context import consultation_packet
 from api.domain.preferences import PreferenceState
 from api.domain.rental_advisor import (
     AdvisorDecision,
@@ -225,6 +226,7 @@ def advisor_prompt(state, message, result, history):
         {
             "instruction": "你是租房顾问。根据已确认需求、关键缺口和候选证据选择下一步。不要按固定问卷；不重复问已知/不限/拒答字段。只输出给定schema，引用已有字段；candidate_ids必须为空，房源选择由后端完成。不得改需求或编价格路线。每次最多一个关键问题。初步浏览仅在用户主动要求时。",
             "state": state.model_dump(mode="json"),
+            "consultation_context": consultation_packet(message, history).model_dump(mode="json"),
             "options": options.model_dump(mode="json"),
             "candidate_aggregates": packet,
             "schema": schema,

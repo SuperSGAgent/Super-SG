@@ -7,7 +7,14 @@ quotes, field types, strength and removals still pass the canonical validator.
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PrivateAttr,
+    ValidationError,
+    model_validator,
+)
 
 from api.domain.preferences import (
     PreferenceField,
@@ -69,6 +76,32 @@ class CompactAcknowledgement(BaseModel):
 
 class CompactRentalOutput(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    _transport_issues: tuple[dict[str, str], ...] = PrivateAttr(default=())
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def salvage_unknown_operation_fields(cls, data, handler):
+        try:
+            return handler(data)
+        except ValidationError as exc:
+            errors = exc.errors()
+            # Do not repair malformed envelopes, identities, types or bounds.
+            # Only discard unsupported field names in otherwise valid operations.
+            if not isinstance(data, dict) or not all(
+                e['type'] == 'enum' and len(e['loc']) == 3
+                and e['loc'][0] == 'operations' and isinstance(e['loc'][1], int)
+                and e['loc'][2] == 'f' for e in errors
+            ):
+                raise
+            indices = {e['loc'][1] for e in errors}
+            recovered = handler({**data, 'operations': [
+                op for i, op in enumerate(data['operations']) if i not in indices
+            ]})
+            recovered._transport_issues = tuple(
+                {'path': f'operations.{i}.f', 'reason': 'unsupported_field'}
+                for i in sorted(indices)
+            )
+            return recovered
     reply: str = Field(default="已记下。", min_length=1, max_length=240)
     profile: RentalProfile | None = None
     base_revision: int = Field(ge=0)
@@ -122,7 +155,7 @@ class CompactRentalOutput(BaseModel):
 
         from api.llm.diagnostics import validation_issues
 
-        valid, issues, invalid = [], [], {}
+        valid, issues, invalid = [], list(self._transport_issues), {}
         repeated = {
             field
             for field, count in Counter(v.f for v in self.operations).items()

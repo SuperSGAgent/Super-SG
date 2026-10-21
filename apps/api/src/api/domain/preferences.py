@@ -17,6 +17,7 @@ from api.domain.rental_language import (
     LEASE_DURATION,
     RANGE_OR_MINIMUM,
     commute_minutes,
+    household_counts,
     lease_literal,
 )
 
@@ -88,7 +89,7 @@ def room_requirement_literal(field: PreferenceField, quote: str) -> bool | None:
         PreferenceField.TWO_OCCUPANTS_REQUIRED: r"两人|双人|两个人|two people|two occupants",
     }
     if re.search(
-        r"不确定|在考虑|还没决定|是否|要不要|maybe|unsure|not sure|whether|[?？]",
+        r"不确定|在考虑|还没决定|是否|要不要|吗|么|maybe|unsure|not sure|whether|[?？]|^\s*(?:does|is|are)\b",
         quote,
         re.IGNORECASE,
     ):
@@ -683,6 +684,17 @@ def apply_preference_patch(
         if (
             operation.op == "set"
             and not priority_only
+            and operation.field == PreferenceField.HOUSEHOLD_OCCUPANTS
+            and household_counts(operation.evidence_text) != {operation.value}
+        ):
+            raise PreferencePatchError(
+                "household count lacks explicit people evidence",
+                path=f"patch.operations.{index}.value",
+                reason="literal_value_mismatch" if household_counts(operation.evidence_text) else "ungrounded_household_count", field=operation.field,
+            )
+        if (
+            operation.op == "set"
+            and not priority_only
             and operation.field in ROOM_BOOLEAN_FIELDS
         ):
             clause = requirement_clause(user_message, operation.evidence_text)
@@ -704,6 +716,10 @@ def apply_preference_patch(
                 and operation.value is False
             )
         )
+        if operation.op == "set" and operation.field == PreferenceField.COMMUTE_MAX_MINUTES and not priority_only and not DURATION.search(operation.evidence_text):
+            raise PreferencePatchError("commute minutes lack duration evidence", path=f"patch.operations.{index}.value", reason="ungrounded_duration", field=operation.field)
+        if operation.op == "set" and operation.field == PreferenceField.DESTINATION_FREQUENT and not priority_only and not re.search(r"经常去|常去|一般去|通常去|每天去|每周.{0,8}去|frequently visit|often go to|usual destination", requirement_clause(user_message, operation.evidence_text), re.IGNORECASE):
+            raise PreferencePatchError("frequent destination lacks travel intent", path=f"patch.operations.{index}.value", reason="ungrounded_frequent_destination", field=operation.field)
         if operation.op == "set" and operation.field in {PreferenceField.DESTINATION_FREQUENT, PreferenceField.COMMUTE_FREQUENCY} and _normalized(str(operation.value)) not in _normalized(operation.evidence_text):
             raise PreferencePatchError("frequent destination/frequency must quote the renter", path=f"patch.operations.{index}.value", reason="ungrounded_frequent_destination", field=operation.field)
         if (

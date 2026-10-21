@@ -73,6 +73,23 @@ def literal_number(text: str) -> float | None:
     return None
 
 
+def household_counts(quote: str) -> set[int]:
+    """Actual people-count evidence; pronouns, pets and bedroom counts are not it."""
+    matches = re.finditer(
+        rf"一家(?P<family>{NUMBER})口|family\s+of\s+(?P<en>{NUMBER})\b|"
+        rf"(?<![A-Za-z0-9])(?P<count>{NUMBER})\s*(?:个人|人(?!民)|persons?\b|people\b|occupants\b)",
+        quote, re.IGNORECASE,
+    )
+    counts = {int(n) for m in matches
+              if (n := literal_number(next(v for v in m.groupdict().values() if v)))
+              is not None and n.is_integer() and 1 <= n <= 20}
+    if re.search(r"情侣|夫妻|两口子|我们俩|\b(?:couple|two of us)\b", quote, re.IGNORECASE):
+        counts.add(2)
+    if re.search(r"我独自|我自己住|\b(?:live alone|just myself)\b", quote, re.IGNORECASE):
+        counts.add(1)
+    return counts
+
+
 def commute_minutes(clause: str) -> float | None:
     if RANGE_OR_MINIMUM.search(clause):
         return None

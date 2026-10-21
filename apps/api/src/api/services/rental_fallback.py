@@ -247,8 +247,11 @@ def evidence_only_preference_fallback(
         elif _uncertain_clause(message, clause):
             ambiguous(field, clause)
         elif field == PreferenceField.TRANSIT_MRT:
-            if re.search(r"靠近|附近|近|\bnear\b|\bclose\b", clause, re.IGNORECASE):
+            if re.search(r"靠近|附近|近|步行到|走到|\bnear\b|\bclose\b|walk.{0,12}(?:mrt|station)", clause, re.IGNORECASE):
                 accept(field, clause, clause, strength or PreferenceStrength.HARD)
+            elif re.search(r"噪音|吵|noise|noisy", clause, re.IGNORECASE):
+                # Asking about the railway's noise is not a transit preference.
+                continue
             else:
                 ambiguous(field, clause)
         else:
