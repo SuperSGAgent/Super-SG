@@ -55,7 +55,7 @@ membership-scope or model-call-budget expansion merely to pass evaluations.
 
 After every stage: complete backend suite with repository disposable-DB guards,
 separate guarded contact PG suite, Web tests, Ruff, lint and production build.
-Final: same live scenarios plus withheld authored variants, persistence/replay/
+Final: same live scenarios plus separately authored debug variants, persistence/replay/
 ownership/budget/fallback tests, actual browser desktop/mobile and network/errors,
 exact-final-head four CI checks, protected merge and correct main serving checkout.
 All live outcomes and remaining unsupported requirements reported honestly.

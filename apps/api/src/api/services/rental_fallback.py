@@ -750,9 +750,9 @@ def evidence_only_preference_fallback(
         )
     else:
         reply = (
-            "这句话中的新条件暂时未能可靠识别，已有条件已保留。请分开写明需要新增、修改或取消的条件，例如“区域：大巴窑”。"
+            "这条补充还没有完全转成可核对的条件；你的原话和已有条件都已保留，未确认的内容不会当作已满足。"
             if is_chinese
-            else "I could not reliably parse the new requirements. Existing preferences are preserved. Please state one addition, correction or cancellation at a time, for example: area: Toa Payoh."
+            else "I have not fully converted this update into checkable requirements. Your original message and existing preferences are retained; unconfirmed details will not be treated as satisfied."
         )
     return EvidenceOnlyPreferenceFallback(
         reply=reply,

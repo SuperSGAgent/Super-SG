@@ -12,7 +12,7 @@ CONTEXT_TOPIC_PATTERNS = (
     r"卫|浴室|bathroom",
     r"猫|狗|犬|pet|cat|dog|husky|golden",
     r"书房|study",
-    r"噪音|吵|noise|noisy|quiet",
+    r"噪音|吵|安静|noise|noisy|quiet",
     r"预算|budget|上限.{0,8}[0-9]{3}|最多.{0,8}[0-9]{3}|ceiling|cap",
     r"首选|偏好|prefer|备选|区域|地区|居住地点|area|location",
 )
@@ -44,7 +44,7 @@ def consultation_packet(message: str, history=()) -> ConsultationPacket:
         if m.get("role") == "user" and isinstance(m.get("content"), str)
     )[-12:]
     topics = []
-    if re.search(r"噪音|吵|noise|noisy|quiet", message, re.IGNORECASE):
+    if re.search(r"噪音|吵|安静|noise|noisy|quiet", message, re.IGNORECASE):
         topics.append("noise")
     if re.search(
         r"水电|费用|账单|收费|utilities|bills|fees|included|electricity|internet|water|charges|costs",
@@ -71,10 +71,10 @@ def consultation_packet(message: str, history=()) -> ConsultationPacket:
         (r"卫|浴室|bathroom", r"[一二两三四五六七八九十0-9]+\s*(?:卫|浴室)|bathrooms?"),
         (
             r"猫|狗|犬|pet|cat|dog|husky|golden",
-            r"大型犬|大狗|金毛|哈士奇|large.{0,12}(?:dog|breed)|husky|golden|[一二两三四五六七八九0-9]+只[猫狗犬]|(?:one|two|three|four|\d+)\s+(?:cats?|dogs?)",
+            r"大型犬|大狗|金毛|哈士奇|large.{0,12}(?:dog|breed)|husky|golden|[一二两三四五六七八九0-9]+只(?:小|大|大型|小型)?[猫狗犬]|(?:one|two|three|four|\d+)\s+(?:cats?|dogs?)",
         ),
         (r"书房|study", r"书房|study"),
-        (r"噪音|吵|noise|noisy|quiet", r"噪音|吵|noise|noisy|quiet"),
+        (r"噪音|吵|安静|noise|noisy|quiet", r"噪音|吵|安静|noise|noisy|quiet"),
         (
             r"预算|budget|上限.{0,8}[0-9]{3}|最多.{0,8}[0-9]{3}|ceiling|cap",
             r"预算.{0,35}[0-9]+\s*(?:到|至|[-–~])\s*[0-9]+|budget.{0,25}[0-9]+\s*[-–]\s*[0-9]+",

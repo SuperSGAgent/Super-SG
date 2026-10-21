@@ -39,7 +39,7 @@ Private receipts: `/Users/rookie/.local/share/super-sg-evidence-061/`.
 
 ## Stage 3 — bounded strategy and integrated regressions
 
-- Final complete local backend1173, separately guarded contacts7, Web155,
+- Final complete local backend1175, separately guarded contacts7, Web155,
   Ruff, ESLint and production build pass. New tests exercise alternate permitted
   model question selection, refusal of internal IDs/invalid actions, explicit
   preview preservation, budget ranges, information questions, partial wire
@@ -84,6 +84,24 @@ Private receipts: `/Users/rookie/.local/share/super-sg-evidence-061/`.
   Python audit and Web production npm audit report no known vulnerabilities.
 - Final CI must run against the dependency-fix commit; older green checks do
   not validate it. No new application framework/provider or database migration.
+
+## Actual browser follow-up regression
+
+- Actual guest UI fee enquiry received a cost/contract boundary answer without
+  imposing utilities-included as a hard condition or showing an unrelated route
+  estimate form. Isolated task updates and rental-chat calls returned200.
+- Actual follow-up revealed old first/repeated unparsed messages still requested
+  field-form input, and Chinese small-dog/quiet raw details were omitted from
+  the supplemental note. Both fallback paths now retain the original wording
+  without requesting a form; small-dog and 安静 mentions join the bounded raw
+  context. They remain unscreened and do not imply property permission/noise facts.
+- New regression checks plus updated semantic failure-message checks passed in
+  the complete1175 backend suite; separately guarded contacts7, Web155, Ruff,
+  ESLint and production build passed. Earlier failed wording-only assertions
+  are retained in private logs, not presented as passing runs.
+- Seven replays against final scenario snapshots preserve events/state and
+  enforce ownership/anonymous guards; two post-dependency actual qwen-plus calls
+  completed with guarded rule recovery, not a claim of valid model-only output.
 
 ## Delivery verification
 

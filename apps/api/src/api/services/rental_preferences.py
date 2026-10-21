@@ -242,9 +242,9 @@ class RentalPreferenceService:
                 and previous.user_message.strip() == message.strip()
             ):
                 assistant_reply = (
-                    "这条信息仍未能完整解析，已确认的条件已保留，我不会继续重复追问。请把尚未识别的条件单独写出，例如“区域：大巴窑”，或稍后重试。"
+                    "这条补充仍没有完全理解清楚；你的原话和已有条件都已保留，未确认的内容不会当作已满足，我不会继续重复追问。"
                     if _CJK.search(message)
-                    else "I still could not fully parse this message. Confirmed preferences are preserved; I will not repeat the same question. Please state one unrecognized detail at a time, for example: area: Toa Payoh, or try again later."
+                    else "I have not fully understood this update. Your original message and existing preferences are retained; unconfirmed details will not be treated as satisfied. I will not repeat the same question."
                 )
         assistant_reply = extraction_reply(assistant_reply, extraction_status, message)
         response: dict[str, Any] = {

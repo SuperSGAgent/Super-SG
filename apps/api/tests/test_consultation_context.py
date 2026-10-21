@@ -307,3 +307,27 @@ def test_natural_room_phrase_and_negative_study_exclusion_preserve_object_and_be
     assert (
         next(x.value for x in f.patch.operations if x.field == "bedrooms.minimum") == 2
     )
+
+
+def test_actual_browser_pet_and_quiet_followup_retains_unscreened_details():
+    message = "家里还有一只小狗，需要安静一点。宠物是否允许要核实，别当成已经确认可以养。"
+    packet = consultation_packet(message)
+    assert any("一只小狗" in detail for detail in packet.unprojected_details)
+    assert any("安静" in detail for detail in packet.unprojected_details)
+    assert "noise" in packet.information_topics
+    assert "pet_permission" in packet.information_topics
+    from api.domain.consultation_strategy import context_detail_note
+
+    assert "尚未自动筛选或核实" in context_detail_note(packet)
+
+
+def test_unparsed_followup_does_not_force_a_form_or_claim_requirements_applied():
+    fallback = evidence_only_preference_fallback(
+        message="家里还有一只小狗，需要安静一点",
+        client_message_id="browser-followup",
+        state=PreferenceState(),
+    )
+    assert "原话和已有条件都已保留" in fallback.reply
+    assert "不会当作已满足" in fallback.reply
+    assert "区域：" not in fallback.reply
+    assert "分开写明" not in fallback.reply
