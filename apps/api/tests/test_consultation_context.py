@@ -218,3 +218,92 @@ def test_cost_question_recovery_preserves_other_facts_without_creating_a_clarifi
     )
     assert issues and [x.field for x in repaired.patch.operations] == ["rental_mode"]
     assert not repaired.patch.clarifications
+
+
+def test_chinese_adjacent_mrt_access_is_retained_without_inventing_minutes():
+    f = evidence_only_preference_fallback(
+        message="想步行到MRT", client_message_id="m", state=PreferenceState()
+    )
+    assert (
+        next(x.value for x in f.patch.operations if x.field == "transit.mrt")
+        == "想步行到MRT"
+    )
+    assert not any(
+        x.field in {"commute.max_minutes", "commute.mode"} for x in f.patch.operations
+    )
+
+
+def test_distinct_access_and_noise_clauses_do_not_cancel_the_transit_requirement():
+    f = evidence_only_preference_fallback(
+        message="想步行到MRT，担心地铁噪音",
+        client_message_id="m",
+        state=PreferenceState(),
+    )
+    assert (
+        next(x.value for x in f.patch.operations if x.field == "transit.mrt")
+        == "想步行到MRT"
+    )
+    assert not f.patch.clarifications
+
+
+def test_omitted_couple_and_qualified_cooking_requirements_are_restored_not_inferred_from_pets():
+    f = evidence_only_preference_fallback(
+        message="我们情侣想租一间可以做饭的房间，预算1000",
+        client_message_id="m",
+        state=PreferenceState(),
+    )
+    values = {x.field: x.value for x in f.patch.operations}
+    assert values["household.occupants"] == 2
+    assert values["cooking.required"] is True
+    f = evidence_only_preference_fallback(
+        message="夫妻带孩子找房", client_message_id="m", state=PreferenceState()
+    )
+    assert "household.occupants" not in {x.field for x in f.patch.operations}
+
+
+def test_unknown_clarification_does_not_discard_independent_valid_values():
+    model = CompactRentalOutput.model_validate(
+        {
+            "base_revision": 0,
+            "operations": [{"f": "bedrooms.minimum", "v": 3, "s": "hard", "q": "三卧"}],
+            "clarifications": [
+                {"f": "bathrooms.minimum", "q": "两卫", "reason": "unprojected"}
+            ],
+        }
+    ).canonical("m")
+    assert model.patch.operations[0].value == 3
+    assert model._wire_issues[0]["path"] == "clarifications.0.f"
+
+
+def test_model_packets_do_not_leak_internal_rejected_candidate_ids_or_mutate_preferences():
+    from uuid import uuid4
+
+    from api.services.rental_extraction import preference_model_context
+
+    state = complete()
+    hidden_id = uuid4()
+    state.consultation.listing_feedback.rejected_listing_ids = (hidden_id,)
+    before = state.model_dump_json()
+    assert str(hidden_id) not in advisor_prompt(state, "谢谢", inventory("primary"), ())
+    assert str(hidden_id) not in preference_model_context(state, "m", compact=True)
+    assert state.model_dump_json() == before
+
+
+def test_natural_room_phrase_and_negative_study_exclusion_preserve_object_and_bedrooms():
+    f = evidence_only_preference_fallback(
+        message="我们情侣想租一间可以做饭的房间，预算1000",
+        client_message_id="m",
+        state=PreferenceState(),
+    )
+    assert (
+        next(x.value for x in f.patch.operations if x.field == "rental_mode")
+        == "shared"
+    )
+    f = evidence_only_preference_fallback(
+        message="真正两卧，不要一卧加书房",
+        client_message_id="m",
+        state=PreferenceState(),
+    )
+    assert (
+        next(x.value for x in f.patch.operations if x.field == "bedrooms.minimum") == 2
+    )

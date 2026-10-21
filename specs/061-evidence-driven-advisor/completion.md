@@ -37,4 +37,45 @@ Private receipts: `/Users/rookie/.local/share/super-sg-evidence-061/`.
   lost structured alternative area, and no direct response to noise/cost enquiry.
   These are stage3 targets, not scored as passing conversation cases.
 
-Stage3, PR, merge and deployed improvement remain pending.
+## Stage 3 — bounded strategy and integrated regressions
+
+- Final complete local backend1173, separately guarded contacts7, Web155,
+  Ruff, ESLint and production build pass. New tests exercise alternate permitted
+  model question selection, refusal of internal IDs/invalid actions, explicit
+  preview preservation, budget ranges, information questions, partial wire
+  recovery and count/commute evidence. Existing full suites remain authoritative.
+- Real qwen-plus requests demonstrate accepted `MODEL_ADVICE_SELECTED` and
+  `MODEL_QUESTION_SELECTED` events without increasing default1 model call or800
+  output tokens. A model response is not evidence of successful domain state.
+- `qualified-live.private.json` and the sanitized case-acceptance report record
+  all7 narrow development checkpoints passing, including final persisted values.
+  A prior strict5/7 failure remains retained, not relabelled as success. These
+  authored adaptations and four extra debug variants are development data, not
+  independent private transactions or an untouched intelligence benchmark.
+- Seven actual replays return identical payloads with `replayed=true`, no new
+  workflow events or persisted state changes. Different owner404, anonymous401;
+  isolated signing token is rejected by normal8300 with401. Recorded tool use2/4.
+- Owned PostgreSQL context anchors retain latest topic reports beyond six turns;
+  later corrections supersede old range notes. Assistant assertions and other
+  owners never enter this user-report view. Raw topic retention is bounded and
+  not a new database authority or cross-task memory store.
+- Route refresh uses the same owned context, so a successful route cannot erase
+  unprojected bathroom/layout conditions. Old v7 snapshots remain stored unchanged
+  and historical; fresh policy isv8. The same task can continue with a new turn.
+- Untyped bathroom count/pet size/noise/layout details remain quoted and explicitly
+  unverified, not falsely screened. This batch does not claim new canonical support
+  for every detail or permission, nor automatic verification by a landlord.
+- Browser commute panel now mounts only for actual commute/destination context;
+  unrelated fees/pet questions do not initiate its estimation workflow. This is
+  presentation relevance, not a client-side authorization/qualification rule.
+- Model packets remove internal rejected-listing UUIDs without mutating the
+  authoritative feedback state. No arbitrary tools/SQL/URLs, route calls, contact,
+  training, default-provider change, membership expansion or database migration.
+
+## Delivery verification
+
+Chrome interaction/screenshots/network/error receipts, exact source-head four CI
+terminal results, protected merge receipt and formal-main process/health proof
+are recorded separately in the private evidence directory and the final PR
+handoff. CI queue acceptance or a draft PR is not deployment completion. No
+unmeasured rollout safety/grounding dimension is marked successful by this work.

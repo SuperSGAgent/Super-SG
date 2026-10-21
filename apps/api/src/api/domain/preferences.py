@@ -718,6 +718,8 @@ def apply_preference_patch(
         )
         if operation.op == "set" and operation.field == PreferenceField.COMMUTE_MAX_MINUTES and not priority_only and not DURATION.search(operation.evidence_text):
             raise PreferencePatchError("commute minutes lack duration evidence", path=f"patch.operations.{index}.value", reason="ungrounded_duration", field=operation.field)
+        if operation.op == "set" and operation.field == PreferenceField.COMMUTE_MODE and operation.value == "walk" and re.search(r"(?:步行|走).{0,8}(?:到|去).{0,8}(?:地铁|MRT)|walk.{0,12}(?:to|from).{0,12}(?:MRT|station)", requirement_clause(user_message, operation.evidence_text), re.IGNORECASE):
+            raise PreferencePatchError("station access is not whole-trip mode", path=f"patch.operations.{index}.value", reason="access_leg_not_commute_mode", field=operation.field)
         if operation.op == "set" and operation.field == PreferenceField.DESTINATION_FREQUENT and not priority_only and not re.search(r"经常去|常去|一般去|通常去|每天去|每周.{0,8}去|frequently visit|often go to|usual destination", requirement_clause(user_message, operation.evidence_text), re.IGNORECASE):
             raise PreferencePatchError("frequent destination lacks travel intent", path=f"patch.operations.{index}.value", reason="ungrounded_frequent_destination", field=operation.field)
         if operation.op == "set" and operation.field in {PreferenceField.DESTINATION_FREQUENT, PreferenceField.COMMUTE_FREQUENCY} and _normalized(str(operation.value)) not in _normalized(operation.evidence_text):

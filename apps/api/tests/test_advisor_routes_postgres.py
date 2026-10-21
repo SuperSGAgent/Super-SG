@@ -266,6 +266,27 @@ def test_internal_top10_before_display3_and_safe_completed_snapshot(case):
         )
 
 
+def test_route_refresh_keeps_owned_unprojected_requirements(case):
+    from api.persistence.models import RentalPreferenceTurn
+
+    with Session(case.engine) as s, s.begin():
+        s.add(RentalPreferenceTurn(task_id=case.task_id, client_message_id='raw-layout',
+            request_hash='d'*64, sequence=1, base_preference_revision=0,
+            resulting_preference_revision=1, user_message='至少四卧三卫',
+            assistant_reply='fixture only', patch={}, preference_state={},
+            response_payload={}, model='fixture-not-live-provider'))
+    batch_id=start(case)
+    run(case,FixtureProvider())
+    with Session(case.engine) as s:
+        batch=s.get(AdvisorRouteBatch,batch_id)
+        progress=AdvisorRouteService(s).progress(batch)
+        assert progress['status']=='completed'
+        decision=progress['recommendation']['advisor']
+        assert decision['action']!='recommend'
+        assert '三卫' in decision['summary']
+        assert '未自动筛选' in decision['summary']
+
+
 def test_exact_request_replay_and_context_cache_hits_are_not_billed_twice(case):
     req = request(case)
     batch_id = start(case, req)

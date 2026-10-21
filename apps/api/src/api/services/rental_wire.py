@@ -13,6 +13,7 @@ from pydantic import (
     Field,
     PrivateAttr,
     ValidationError,
+    field_validator,
     model_validator,
 )
 
@@ -24,6 +25,7 @@ from api.domain.preferences import (
     RentalProfile,
     preference_value_schema,
 )
+from api.domain.rental_advisor import AdvisorProposal
 
 
 def compact_value_schema(schema):
@@ -89,17 +91,19 @@ class CompactRentalOutput(BaseModel):
             # Only discard unsupported field names in otherwise valid operations.
             if not isinstance(data, dict) or not all(
                 e['type'] == 'enum' and len(e['loc']) == 3
-                and e['loc'][0] == 'operations' and isinstance(e['loc'][1], int)
+                and e['loc'][0] in {'operations', 'clarifications', 'acknowledgements'} and isinstance(e['loc'][1], int)
                 and e['loc'][2] == 'f' for e in errors
             ):
                 raise
-            indices = {e['loc'][1] for e in errors}
-            recovered = handler({**data, 'operations': [
-                op for i, op in enumerate(data['operations']) if i not in indices
-            ]})
+            indices = {(e['loc'][0], e['loc'][1]) for e in errors}
+            repaired = dict(data)
+            for collection in {item[0] for item in indices}:
+                repaired[collection] = [op for i, op in enumerate(data[collection])
+                                        if (collection, i) not in indices]
+            recovered = handler(repaired)
             recovered._transport_issues = tuple(
-                {'path': f'operations.{i}.f', 'reason': 'unsupported_field'}
-                for i in sorted(indices)
+                {'path': f'{collection}.{i}.f', 'reason': 'unsupported_field'}
+                for collection, i in sorted(indices)
             )
             return recovered
     reply: str = Field(default="已记下。", min_length=1, max_length=240)
@@ -111,6 +115,17 @@ class CompactRentalOutput(BaseModel):
         default=(), max_length=40
     )
     ready: bool = False
+    advisor: AdvisorProposal | None = None
+
+    @field_validator('advisor', mode='wrap')
+    @classmethod
+    def preserve_preferences_on_invalid_strategy(cls, value, handler):
+        try:
+            return handler(value)
+        except ValidationError:
+            rejected = AdvisorProposal(action='advise', advice='defer')
+            rejected._validation_failed = True
+            return rejected
 
     def canonical(self, message_id):
         from api.domain.furnishing import furnishing_literal, normalize_furnishing
@@ -217,6 +232,7 @@ class CompactRentalOutput(BaseModel):
                     "reply": self.reply,
                     "profile": self.profile,
                     "ready": self.ready,
+                    "advisor": self.advisor,
                     "patch": {
                         "base_revision": self.base_revision,
                         "operations": valid,

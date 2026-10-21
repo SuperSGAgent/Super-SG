@@ -18,7 +18,12 @@ from api.domain.preferences import (
     requirement_clause,
     room_requirement_literal,
 )
-from api.domain.rental_language import SHARED_ROOM, commute_minutes, lease_literal
+from api.domain.rental_language import (
+    SHARED_ROOM,
+    commute_minutes,
+    household_counts,
+    lease_literal,
+)
 from api.services.search import (
     AMBIGUOUS_LOCATION_TERMS,
     AREA_CATALOG,
@@ -78,7 +83,7 @@ _HOUSEHOLD = re.compile(
     re.IGNORECASE,
 )
 _BEDROOMS = re.compile(
-    rf"(?<![A-Za-z0-9])({_NUMBER})\s*(?:间卧室|卧室|居室|房(?!式)|[- ]?bedrooms?\b)",
+    rf"(?<![A-Za-z0-9])({_NUMBER})\s*(?:间卧室|卧室|卧|居室|房(?!式)|[- ]?bedrooms?\b)",
     re.IGNORECASE,
 )
 _NEGATION = re.compile(
@@ -214,7 +219,7 @@ def evidence_only_preference_fallback(
     # Retain explicit transit requirements even when structured extraction fails.
     # These are requirements only, never verified distance or route facts.
     for field, marker in (
-        (PreferenceField.TRANSIT_MRT, r"\bMRT\b|地铁"),
+        (PreferenceField.TRANSIT_MRT, r"(?<![A-Za-z0-9])MRT(?![A-Za-z0-9])|地铁"),
         (PreferenceField.COMMUTE_MAX_MINUTES, r"通勤|\bcommut\w*\b"),
     ):
         clauses = [
@@ -222,9 +227,14 @@ def evidence_only_preference_fallback(
             for part in re.split(r"[，,。；;!?！？\n]", message)
             if re.search(marker, part, re.IGNORECASE)
         ]
+        if field == PreferenceField.TRANSIT_MRT:
+            clauses = [c for c in clauses if not re.search(r"噪音|吵|noise|noisy", c, re.IGNORECASE)
+                       or re.search(r"靠近|附近|步行到|走到|\bnear\b|\bclose\b", c, re.IGNORECASE)]
         if not clauses:
             continue
         clause = clauses[0]
+        if re.search(r"(?:不要|别).{0,8}(?:替我|假设|猜|默认|设置)|do not.{0,8}(?:assume|invent|set)", clause, re.IGNORECASE):
+            continue
         strength, conflict = explicit_strength(
             clause, approximate=field == PreferenceField.COMMUTE_MAX_MINUTES
         )
@@ -458,6 +468,10 @@ def evidence_only_preference_fallback(
         (PreferenceField.BEDROOMS_MINIMUM, _BEDROOMS),
     ):
         matches = list(pattern.finditer(message))
+        if field == PreferenceField.BEDROOMS_MINIMUM:
+            affirmed = [m for m in matches if not _NEGATION.search(_clause(message, m.group()))]
+            if affirmed:
+                matches = affirmed
         if (
             field == PreferenceField.BEDROOMS_MINIMUM
             and _SHARED.search(message)
@@ -474,6 +488,10 @@ def evidence_only_preference_fallback(
                 )
             ]
         if not matches:
+            if field == PreferenceField.HOUSEHOLD_OCCUPANTS and household_counts(message) == {2}:
+                pair = re.search(r"情侣|夫妻|两口子|我们俩|\b(?:couple|two of us)\b", message, re.IGNORECASE)
+                if pair is not None:
+                    accept(field, 2, pair.group())
             continue
         evidence = matches[0].group()
         counts = {
@@ -517,6 +535,15 @@ def evidence_only_preference_fallback(
                     clause.strip(),
                     strength or PreferenceStrength.HARD,
                 )
+    type_ops = [op for op in operations if op.field == PreferenceField.PROPERTY_TYPE]
+    if len(type_ops) > 1 and re.search(r"也(?:接受|可以|考虑)|亦可|或者|\bor\b|\balso\b", message, re.IGNORECASE):
+        operations[:] = [op for op in operations if op.field != PreferenceField.PROPERTY_TYPE]
+        if len(message) > 500 or re.search(r"必须|只能|\bmust\b|\bonly\b", message, re.IGNORECASE):
+            ambiguous(PreferenceField.PROPERTY_TYPE, message)
+        else:
+            allowed_types = list(dict.fromkeys(t for op in type_ops for t in (op.value if isinstance(op.value, list) else [op.value])))
+            accept(PreferenceField.PROPERTY_TYPE, allowed_types, message,
+                   PreferenceStrength.SOFT if any(op.strength == PreferenceStrength.SOFT for op in type_ops) else PreferenceStrength.HARD)
     whole_unit = _WHOLE_UNIT.search(message)
     shared = _SHARED.search(message)
     rental_mode = whole_unit or shared
@@ -623,7 +650,7 @@ def evidence_only_preference_fallback(
             if literal is None:
                 continue
             if field == PreferenceField.COOKING_REQUIRED and not re.search(
-                r"必须|允许|不需要|不要求|不是必须|不必|可选|must|permission|optional|not required|don't need",
+                r"必须|允许|可以做饭|能做饭|不需要|不要求|不是必须|不必|可选|must|permission|cooking allowed|allowed to cook|optional|not required|don't need",
                 clause,
                 re.IGNORECASE,
             ):

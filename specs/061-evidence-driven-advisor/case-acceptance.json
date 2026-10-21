@@ -1,0 +1,118 @@
+{
+  "scope": "narrow_development_checks_not_overall_intelligence_or_blind_benchmark",
+  "evaluation_inputs": "authored Chinese adaptations; not original private chat",
+  "results": [
+    {
+      "case": "PG-700008",
+      "turn": 1,
+      "checks": {
+        "http200": true,
+        "persisted_values_match": true,
+        "one_or_zero_question": true,
+        "no_invented_people": true,
+        "lease_retained": true,
+        "answers_uncertainty": true
+      },
+      "all_target_checks_passed": true,
+      "failures": []
+    },
+    {
+      "case": "PG-700008",
+      "turn": 2,
+      "checks": {
+        "http200": true,
+        "persisted_values_match": true,
+        "one_or_zero_question": true,
+        "four_bedrooms": true,
+        "five_people": true,
+        "no_invented_minutes_or_mode": true,
+        "access_requirement_retained": true,
+        "detail_not_claimed_screened": true,
+        "does_not_reask_known": true
+      },
+      "all_target_checks_passed": true,
+      "failures": []
+    },
+    {
+      "case": "PG-595562",
+      "turn": 1,
+      "checks": {
+        "http200": true,
+        "persisted_values_match": true,
+        "one_or_zero_question": true,
+        "beds_retained": true,
+        "furnishing_retained": true,
+        "pet_retained": true,
+        "all_station_codes": true,
+        "range_retained": true,
+        "no_silent_hard_budget": true
+      },
+      "all_target_checks_passed": true,
+      "failures": []
+    },
+    {
+      "case": "PG-282766",
+      "turn": 1,
+      "checks": {
+        "http200": true,
+        "persisted_values_match": true,
+        "one_or_zero_question": true,
+        "not_required_utilities": true,
+        "answers_fees_first": true,
+        "no_budget_question": true
+      },
+      "all_target_checks_passed": true,
+      "failures": []
+    },
+    {
+      "case": "PG-266771",
+      "turn": 1,
+      "checks": {
+        "http200": true,
+        "persisted_values_match": true,
+        "one_or_zero_question": true,
+        "retains_cats_and_regions": true,
+        "confirms_rental_intent": true,
+        "not_verified_pet_permission": true,
+        "not_two_people_from_two_cats": true
+      },
+      "all_target_checks_passed": true,
+      "failures": []
+    },
+    {
+      "case": "PG-280436",
+      "turn": 1,
+      "checks": {
+        "http200": true,
+        "persisted_values_match": true,
+        "one_or_zero_question": true,
+        "beds_people_budget": true,
+        "whole_unit": true,
+        "accepted_property_alternatives": true,
+        "negative_layout_retained": true,
+        "scope_not_reasked": true
+      },
+      "all_target_checks_passed": true,
+      "failures": []
+    },
+    {
+      "case": "PG-457567",
+      "turn": 1,
+      "checks": {
+        "http200": true,
+        "persisted_values_match": true,
+        "one_or_zero_question": true,
+        "shared_room": true,
+        "two_people": true,
+        "cooking_permission": true,
+        "no_reask_object": true
+      },
+      "all_target_checks_passed": true,
+      "failures": []
+    }
+  ],
+  "default_model": "qwen-plus",
+  "training": false,
+  "passed_turn_checkpoints": 7,
+  "total_turn_checkpoints": 7
+}

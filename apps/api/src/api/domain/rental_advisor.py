@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 from api.domain.preferences import PreferenceField as F
 from api.domain.preferences import PreferenceState
 
-POLICY_VERSION = "advisor-policy-v7"
+POLICY_VERSION = "advisor-policy-v8"
 Action = Literal[
     "ask", "confirm", "advise", "recommend", "preview", "no_suitable_candidates"
 ]
@@ -87,6 +87,18 @@ QUESTIONS = {
     F.POLICY_COOKING: (
         "做饭是必须满足的要求，还是可以商量？",
         "这会决定是否保留限制做饭的候选。",
+    ),
+    F.FURNISHING: (
+        "家具配置还没确定：需要全套、部分家具，还是可以不带家具？",
+        "只确认尚未确定的家具条件，不改动其他已知要求。",
+    ),
+    F.POLICY_PETS: (
+        "宠物条件仍有未明确的部分；你计划带哪些宠物一起入住？",
+        "已提供的宠物原话会保留，许可仍需核对具体单位。",
+    ),
+    F.TRANSIT_MRT: (
+        "关于地铁，你关心靠近哪个站，还是只是在询问周边噪音？",
+        "不把噪音问句或步行接驳推断成具体通勤时间。",
     ),
     F.PRIORITY: (
         "如果价格、地点和居住条件不能同时满足，你最希望优先保留哪一点？",

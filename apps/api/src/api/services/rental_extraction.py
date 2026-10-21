@@ -15,6 +15,7 @@ from pydantic import (
     field_validator,
 )
 
+from api.domain.consultation_context import model_preference_context
 from api.domain.preferences import (
     ROOM_BOOLEAN_FIELDS,
     PreferenceClarification,
@@ -75,7 +76,7 @@ def preference_model_context(
     )
     return (
         f"当前日期：{datetime.now(UTC).date().isoformat()}。\n"
-        f"当前权威需求状态：{state.model_dump_json()}\n"
+        f"当前需求读视图（无内部候选标识）：{json.dumps(model_preference_context(state),ensure_ascii=False)}\n"
         f"当前 preference revision：{state.revision}。\n"
         f"当前消息 ID：{message_id}。\n"
         "只提取最后一条用户消息支持的 patch；历史消息仅供理解，不能复制历史 evidence。"
@@ -114,7 +115,7 @@ def preference_model_context(
         "advisor 可提出 ask/confirm/advise/recommend/preview/no_suitable_candidates，question_fields 最多一个关键未知字段；candidate_ids 留空。已知、不限、拒答字段不重复问；这只是提案，后端会按实际库存复核。"
         "不得声称已找到房源或编造候选数量、价格、通勤和匹配结论。"
         + (
-            "\n使用紧凑协议：顶层base_revision/operations/clarifications/acknowledgements/reply/profile/ready；不要patch包装、advisor或source_message_id。每个operation用f=field、v=value、s=strength、q=当前消息原话；o省略即set，remove必须o=remove且不带v/s/i。i只在明确重要性时提供。clarifications和acknowledgements使用f/q，其余字段见schema。消息ID和schema_version由后端填入；不要重复输出。reply尽量省略或极短，把空间留给全部条件。"
+            "\n使用紧凑协议：顶层base_revision/operations/clarifications/acknowledgements/reply/profile/ready/及简短advisor；不要patch包装或source_message_id。先给advisor提案：用户问具体房源事实时为{action:advise,advice:evidence_gap}；追问时给一个未知question_fields。不输出事实性自由文本或candidate_ids。每个operation用f=field、v=value、s=strength、q=当前消息原话；o省略即set，remove必须o=remove且不带v/s/i。i只在明确重要性时提供。clarifications和acknowledgements使用f/q，其余字段见schema。消息ID和schema_version由后端填入；不要重复输出。reply尽量省略或极短，把空间留给全部条件。"
             if compact
             else ""
         )
@@ -281,6 +282,7 @@ def recover_model_preferences(
                 "ungrounded_household_count",
                 "ungrounded_duration",
                 "ungrounded_frequent_destination",
+                "access_leg_not_commute_mode",
             }:
                 pending[op.field] = PreferenceClarification(
                     field=op.field,
@@ -406,9 +408,9 @@ def extraction_reply(reply: str, status: ExtractionStatus, message: str) -> str:
         return reply
     chinese = any("\u3400" <= char <= "\u9fff" for char in message)
     notice = (
-        "本轮 AI 解析未通过校验，已保留通过校验及原话中可明确识别的条件；仅对仍有歧义的内容继续确认。"
+        "这条信息还没完全理解清楚，已保留能确认的要求；未确认的部分不会当作已满足。"
         if chinese
-        else "Some AI-extracted details needed correction. I retained validated requirements and clear details from your message; only unresolved details need confirmation."
+        else "I have not fully understood every detail yet. Confirmed requirements are retained; unconfirmed details will not be treated as satisfied."
     )
     return f"{notice}\n\n{reply}"
 

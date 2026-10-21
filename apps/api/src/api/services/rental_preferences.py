@@ -128,13 +128,42 @@ class RentalPreferenceService:
         state = self._state(task)
         if state.revision != base_revision:
             raise RentalPreferenceRevisionConflictError
+        return PreparedPreferenceTurn(
+            state=state, request_hash=digest,
+            recent_messages=self.context_messages(user_id=user_id, task_id=task_id, message=message),
+        )
+
+    def context_messages(self, *, user_id: str, task_id: UUID, message: str = ""):
+        task = self._owned_task(user_id, task_id)
+        if task.task_type != "find_home":
+            raise RentalPreferenceNotFoundError
         turns = self.session.scalars(
             select(RentalPreferenceTurn)
             .where(RentalPreferenceTurn.task_id == task.id)
             .order_by(RentalPreferenceTurn.sequence.desc())
             .limit(6)
         ).all()
+        from api.domain.consultation_context import CONTEXT_TOPIC_PATTERNS
+
+        anchors = {}
+        for pattern in CONTEXT_TOPIC_PATTERNS:
+            # Retrieve only the latest owned user report per topic, not guessed
+            # assistant replies. Current/recent corrections supersede anchors.
+            if re.search(pattern, message, re.IGNORECASE) or any(
+                re.search(pattern, turn.user_message, re.IGNORECASE) for turn in turns
+            ):
+                continue
+            anchor = self.session.scalar(
+                select(RentalPreferenceTurn)
+                .where(RentalPreferenceTurn.task_id == task.id,
+                       RentalPreferenceTurn.user_message.op('~*')(pattern))
+                .order_by(RentalPreferenceTurn.sequence.desc()).limit(1)
+            )
+            if anchor is not None:
+                anchors[anchor.sequence] = anchor
         recent: list[dict[str, str]] = []
+        for anchor in sorted(anchors.values(), key=lambda turn: turn.sequence):
+            recent.append({'role': 'user', 'content': anchor.user_message[:2000]})
         for turn in reversed(turns):
             recent.extend(
                 (
@@ -142,11 +171,7 @@ class RentalPreferenceService:
                     {"role": "assistant", "content": turn.assistant_reply},
                 )
             )
-        return PreparedPreferenceTurn(
-            state=state,
-            request_hash=digest,
-            recent_messages=tuple(recent),
-        )
+        return tuple(recent)
 
     def commit(
         self,

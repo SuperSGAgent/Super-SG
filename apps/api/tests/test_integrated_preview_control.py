@@ -32,7 +32,7 @@ def test_explicit_preview_control_is_not_blocked_as_unparsed_new_requirement():
     )
     assert (
         state.model_dump_json() == before
-        and decision.policy_version == "advisor-policy-v7"
+        and decision.policy_version == "advisor-policy-v8"
     )
 
 

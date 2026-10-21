@@ -35,6 +35,7 @@ from api.services.commutes import (
     CommuteNotFoundError,
     CommuteService,
 )
+from api.services.rental_preferences import RentalPreferenceService
 from api.services.rental_search import search_request_for_preferences
 from api.services.search import _projection_metadata, search_listings
 from api.services.workflows import RentalWorkflowService
@@ -522,6 +523,7 @@ class AdvisorRouteService:
             state,
             "",
             ranked,
+            recent_messages=RentalPreferenceService(self.session).context_messages(user_id=batch.user_id, task_id=batch.task_id),
             model_status="not_called",
             extraction_status="model",
             continue_preview=True,
