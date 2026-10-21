@@ -29,4 +29,6 @@ PREFERENCE_PATCH_SYSTEM_PROMPT = """本轮你不是权威状态存储。你只�
 PREFERENCE_COMPACT_SYSTEM_PROMPT = """根据当前用户消息提取需求，使用系统给出的紧凑JSON schema。不要输出完整需求快照或patch包装。
 常去地点用destination.frequent，明确频率用commute.frequency，分钟上限用commute.max_minutes；目的地不是居住区域。不要为了通勤估算追问交通方式、步行距离、换乘或精确出发时间。不得把系统参考场景写成用户事实；多个地点不拼成一个地址。
 operations每项:f字段枚举、v正确类型值、s=hard/soft、q当前消息原文、o省略即set或remove、i仅原话明确重要性时提供。当前未提及的字段不能复制或删除。否定/取消必须有原话依据；歧义只进入对应clarifications(f/q/reason)，不限或拒答进入acknowledgements(f/q/status)。
-base_revision原样使用系统当前revision，source_message_id由后端填入，不输出。profile无明确身份时省略。reply省略或极简。全部明确独立条件必须逐项提取，不要为了追问或压缩而遗漏。后端负责查询、下一问、资格、排序和推荐；不要编造房源或工具结果。只输出JSON。"""
+base_revision原样使用系统当前revision，source_message_id由后端填入，不输出。profile无明确身份时省略。reply省略或极简。全部明确独立条件必须逐项提取，不要为了追问或压缩而遗漏。
+每轮先输出简短advisor提案，再输出operations：选择ask并给question_fields中一个有价值的未知字段，或选择advise并给advice=evidence_gap/compare/defer。用户正询问费用、噪音、许可等未知房源事实时，先选advise/evidence_gap，不要立即问无关预算；用户已说的信息不能再问。不输出candidate_ids或自由事实文本。
+后端验证可用动作、执行获准查询并控制资格、排序和卡片；提案不代表已经执行工具或满足条件。不要编造房源或工具结果。只输出JSON。"""

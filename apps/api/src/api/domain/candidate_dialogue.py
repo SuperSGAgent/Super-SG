@@ -20,7 +20,7 @@ from api.domain.rental_advisor import (
     english,
 )
 
-PLANNER_VERSION = "candidate-question-v2"
+PLANNER_VERSION = "candidate-question-v3"
 
 
 class CandidateFacets(AdvisorModel):

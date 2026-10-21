@@ -23,7 +23,7 @@ LEASE_DURATION = re.compile(
     re.IGNORECASE,
 )
 SHARED_ROOM = re.compile(
-    r"合租|单间|租房间|(?:租|找)\s*(?:一|1)?\s*(?:个房间|间房)|"
+    r"合租|单间|租房间|(?:租|找)\s*(?:一|1)?\s*(?:个房间|间房)|(?:租|找)[一1]间[^，,。；;!?！？]{0,24}房间|"
     r"独立(?:卧室|房间)|private bedroom|private room|普通房|主人房|\bshared\b|\broom\s+rent\b|"
     r"\b(?:rent(?:ing)?|looking for)\s+(?:a|one|1|single|a single)\s+room\b|"
     r"\b(?:single|common|master)\s+room\b",
@@ -71,6 +71,23 @@ def literal_number(text: str) -> float | None:
         if (not tens or tens in digits) and (not ones or ones in digits):
             return float(digits.get(tens, 1) * 10 + digits.get(ones, 0))
     return None
+
+
+def household_counts(quote: str) -> set[int]:
+    """Actual people-count evidence; pronouns, pets and bedroom counts are not it."""
+    matches = re.finditer(
+        rf"一家(?P<family>{NUMBER})口|family\s+of\s+(?P<en>{NUMBER})\b|"
+        rf"(?<![A-Za-z0-9])(?P<count>{NUMBER})\s*(?:个人|人(?!民)|persons?\b|people\b|occupants\b)",
+        quote, re.IGNORECASE,
+    )
+    counts = {int(n) for m in matches
+              if (n := literal_number(next(v for v in m.groupdict().values() if v)))
+              is not None and n.is_integer() and 1 <= n <= 20}
+    if re.search(r"情侣|夫妻|两口子|我们俩|\b(?:couple|two of us)\b", quote, re.IGNORECASE) and not re.search(r"孩子|儿童|父母|室友|\b(?:children|child|kids?|parents?|roommates?)\b", quote, re.IGNORECASE):
+        counts.add(2)
+    if re.search(r"我独自|我自己住|\b(?:live alone|just myself)\b", quote, re.IGNORECASE):
+        counts.add(1)
+    return counts
 
 
 def commute_minutes(clause: str) -> float | None:

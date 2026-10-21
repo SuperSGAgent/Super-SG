@@ -148,7 +148,8 @@ def test_malformed_model_fallback_uses_empty_patch_for_unrecognized_text() -> No
     assert result.patch.operations == ()
     assert result.patch.clarifications == ()
     assert result.ready is False
-    assert "未能可靠识别" in result.reply
+    assert "原话和已有条件都已保留" in result.reply
+    assert "不会当作已满足" in result.reply
 
 
 def test_malformed_model_fallback_does_not_guess_conflicting_literal_values() -> None:
@@ -486,7 +487,7 @@ def test_screenshot_api_roundtrip_replay_corrections_and_unparsed_feedback(
             assert values["location.area"]["value"] == "大巴窑"
             assert values["budget.max_monthly_sgd"]["strength"] == "soft"
             assert payload["recommendation"] is not None
-            assert "AI 解析未通过校验" in payload["reply"]
+            assert "还没完全理解清楚" in payload["reply"]
             assert "你主要想住在哪个区域" not in payload["reply"]
         if index >= 3:
             assert values["location.area"]["value"] == "宏茂桥"
@@ -500,7 +501,8 @@ def test_screenshot_api_roundtrip_replay_corrections_and_unparsed_feedback(
             assert payload["advisor"]["questions"] == []
             assert payload["recommendation"]["confirmed_matches"] == []
             assert payload["search_result"]["listings"] == []
-            assert "未能" in payload["reply"]
+            assert "原话和已有条件都已保留" in payload["reply"]
+            assert "不会当作已满足" in payload["reply"]
             assert "你主要想住在哪个区域" not in payload["reply"]
         if index == 5:
             assert "不会继续重复追问" in payload["reply"]
@@ -517,7 +519,7 @@ def test_screenshot_api_roundtrip_replay_corrections_and_unparsed_feedback(
             .order_by(RentalPreferenceTurn.sequence)
         ).all()
         assert len(turns) == 6
-        assert "AI 解析未通过校验" in turns[1].assistant_reply
+        assert "还没完全理解清楚" in turns[1].assistant_reply
         assert turns[1].response_payload["extraction_status"] == "rules"
         assert (
             turns[-1].preference_state["values"] == turns[3].preference_state["values"]

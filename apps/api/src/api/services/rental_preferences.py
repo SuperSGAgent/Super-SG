@@ -128,13 +128,42 @@ class RentalPreferenceService:
         state = self._state(task)
         if state.revision != base_revision:
             raise RentalPreferenceRevisionConflictError
+        return PreparedPreferenceTurn(
+            state=state, request_hash=digest,
+            recent_messages=self.context_messages(user_id=user_id, task_id=task_id, message=message),
+        )
+
+    def context_messages(self, *, user_id: str, task_id: UUID, message: str = ""):
+        task = self._owned_task(user_id, task_id)
+        if task.task_type != "find_home":
+            raise RentalPreferenceNotFoundError
         turns = self.session.scalars(
             select(RentalPreferenceTurn)
             .where(RentalPreferenceTurn.task_id == task.id)
             .order_by(RentalPreferenceTurn.sequence.desc())
             .limit(6)
         ).all()
+        from api.domain.consultation_context import CONTEXT_TOPIC_PATTERNS
+
+        anchors = {}
+        for pattern in CONTEXT_TOPIC_PATTERNS:
+            # Retrieve only the latest owned user report per topic, not guessed
+            # assistant replies. Current/recent corrections supersede anchors.
+            if re.search(pattern, message, re.IGNORECASE) or any(
+                re.search(pattern, turn.user_message, re.IGNORECASE) for turn in turns
+            ):
+                continue
+            anchor = self.session.scalar(
+                select(RentalPreferenceTurn)
+                .where(RentalPreferenceTurn.task_id == task.id,
+                       RentalPreferenceTurn.user_message.op('~*')(pattern))
+                .order_by(RentalPreferenceTurn.sequence.desc()).limit(1)
+            )
+            if anchor is not None:
+                anchors[anchor.sequence] = anchor
         recent: list[dict[str, str]] = []
+        for anchor in sorted(anchors.values(), key=lambda turn: turn.sequence):
+            recent.append({'role': 'user', 'content': anchor.user_message[:2000]})
         for turn in reversed(turns):
             recent.extend(
                 (
@@ -142,11 +171,7 @@ class RentalPreferenceService:
                     {"role": "assistant", "content": turn.assistant_reply},
                 )
             )
-        return PreparedPreferenceTurn(
-            state=state,
-            request_hash=digest,
-            recent_messages=tuple(recent),
-        )
+        return tuple(recent)
 
     def commit(
         self,
@@ -217,9 +242,9 @@ class RentalPreferenceService:
                 and previous.user_message.strip() == message.strip()
             ):
                 assistant_reply = (
-                    "这条信息仍未能完整解析，已确认的条件已保留，我不会继续重复追问。请把尚未识别的条件单独写出，例如“区域：大巴窑”，或稍后重试。"
+                    "这条补充仍没有完全理解清楚；你的原话和已有条件都已保留，未确认的内容不会当作已满足，我不会继续重复追问。"
                     if _CJK.search(message)
-                    else "I still could not fully parse this message. Confirmed preferences are preserved; I will not repeat the same question. Please state one unrecognized detail at a time, for example: area: Toa Payoh, or try again later."
+                    else "I have not fully understood this update. Your original message and existing preferences are retained; unconfirmed details will not be treated as satisfied. I will not repeat the same question."
                 )
         assistant_reply = extraction_reply(assistant_reply, extraction_status, message)
         response: dict[str, Any] = {

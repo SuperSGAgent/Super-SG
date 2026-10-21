@@ -9,10 +9,17 @@ function load(){
   vm.runInNewContext(code,{module:m,exports:m.exports,require:()=>({authorizedUserFetch:()=>assert.fail('snapshot projection must not fetch')})});
   return m.exports;
 }
+test('unrelated fees or pet enquiries do not start the commute panel workflow',()=>{
+ const api=load();
+ assert.equal(api.hasCommuteRequirement({constraints:[{kind:'rentalMode'},{kind:'pets'}]}),false);
+ assert.equal(api.hasCommuteRequirement({constraints:[{kind:'mrt'}]}),false);
+ assert.equal(api.hasCommuteRequirement({constraints:[{kind:'school'}]}),true);
+ assert.equal(api.hasCommuteRequirement({constraints:[{kind:'commute'}]}),true);
+});
 const row=(id,group,price)=>({listing_id:id,observation_id:id+'-obs',is_active:true,is_latest_observation:true,title:id,source_name:'disposable',monthly_rent_sgd:price,bedrooms:null,media:[],field_statuses:{},screening:{overall_hard_outcome:'UNKNOWN',decisions:[]},eligibility:'needs_confirmation',deterministic_score:99,match_reasons:[],missing_fields:[],advisor_group:group});
 function snapshot(action,rows){
  const card=r=>({listing:r,satisfied:['有依据的原因'],tradeoffs:['有依据的取舍'],unknowns:['可执行的下一步']});
- return {advisor:{policy_version:'advisor-policy-v7',action,summary:'建议'},binding:{task_id:'task',preference_revision:2,score_version:'advisor-ordinal-v1',ranking_policy_version:'advisor-ranking-v1',expires_at:'2099-01-01T00:00:00Z'},search_result:{listings:rows},confirmed_matches:action==='recommend'?rows.filter(r=>r.advisor_group==='primary').map(card):[],alternatives:action==='recommend'?rows.filter(r=>r.advisor_group==='alternative').map(card):[],preview:action==='preview'?rows.map(card):[],needs_confirmation:[]};
+ return {advisor:{policy_version:'advisor-policy-v8',action,summary:'建议'},binding:{task_id:'task',preference_revision:2,score_version:'advisor-ordinal-v1',ranking_policy_version:'advisor-ranking-v1',expires_at:'2099-01-01T00:00:00Z'},search_result:{listings:rows},confirmed_matches:action==='recommend'?rows.filter(r=>r.advisor_group==='primary').map(card):[],alternatives:action==='recommend'?rows.filter(r=>r.advisor_group==='alternative').map(card):[],preview:action==='preview'?rows.map(card):[],needs_confirmation:[]};
 }
 test('previews never acquire a main recommendation badge or invented monthly rent',()=>{
  const api=load(); const payload=snapshot('preview',[row('unknown','primary',null)]); const before=JSON.stringify(payload);

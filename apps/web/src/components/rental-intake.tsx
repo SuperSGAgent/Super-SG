@@ -1,7 +1,7 @@
 "use client";
 
 import { SelectionAdvicePanel } from "@/components/selection-advice";
-import { rentalValueLabel } from "@/lib/search-api";
+import { rentalValueLabel, hasCommuteRequirement } from "@/lib/search-api";
 
 import { RejectListingButton, TaskFeedbackPanel } from "@/components/listing-feedback-controls";
 import { RenterMemoryPanel } from "@/components/renter-memory-panel";
@@ -287,7 +287,7 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
               <Button type="button" className="w-full" onClick={() => router.push("/rentals/results")}>查看完整匹配依据与全部房源<ArrowRight className="size-4" /></Button>
             </div>}
           </div>
-          {searchSession && !historical && <CommuteEstimatePanel key={`${searchSession.taskId}-${searchSession.preferenceRevision}-${searchSession.recommendation?.binding.feedback_revision ?? 0}`} session={searchSession} onRecommendation={(value) => {
+          {searchSession && !historical && hasCommuteRequirement(searchSession) && <CommuteEstimatePanel key={`${searchSession.taskId}-${searchSession.preferenceRevision}-${searchSession.recommendation?.binding.feedback_revision ?? 0}`} session={searchSession} onRecommendation={(value) => {
             const active = activeSearchRef.current;
             if (!active || active.taskId !== value.binding.task_id || active.preferenceRevision !== value.binding.preference_revision || (value.binding.feedback_revision ?? 0) !== (taskRef.current?.feedbackRevision ?? 0)) return;
             const updated = searchSessionFromRecommendation(value, active.constraints, active.profile);

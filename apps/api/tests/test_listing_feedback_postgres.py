@@ -29,6 +29,7 @@ from api.persistence.models import (
     AdvisorRouteBatch,
     CommuteRouteCache,
     ListingFeedbackEvent,
+    RentalRecommendationSnapshot,
     RentalWorkflowRun,
     RenterPreferenceMemory,
     UserTask,
@@ -128,6 +129,19 @@ def rejection(experience, **changes):
     }
     args.update(changes)
     return ListingFeedbackRequest(**args)
+
+
+def test_old_advisor_policy_is_historical_without_rewriting_the_saved_snapshot(case):
+    with Session(case.engine) as s, s.begin():
+        experience=snapshot(case,s)
+        row=s.get(RentalRecommendationSnapshot,experience.binding.snapshot_id)
+        row.response_payload={**row.response_payload,'advisor':{**row.response_payload['advisor'],'policy_version':'advisor-policy-v7'}}
+        s.flush()
+        preserved=json.dumps(row.response_payload,sort_keys=True)
+        current=RecommendationService(s).current(user_id=case.owner,task_id=case.task_id)
+        assert current.binding.context_current is False
+        assert current.advisor.policy_version=='advisor-policy-v7'
+        assert json.dumps(row.response_payload,sort_keys=True)==preserved
 
 
 def test_only_this_candidate_excluded_before_counts_and_no_fact_or_memory_inference(

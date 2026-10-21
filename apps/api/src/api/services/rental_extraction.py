@@ -15,7 +15,9 @@ from pydantic import (
     field_validator,
 )
 
+from api.domain.consultation_context import model_preference_context
 from api.domain.preferences import (
+    ROOM_BOOLEAN_FIELDS,
     PreferenceClarification,
     PreferenceField,
     PreferencePatch,
@@ -74,7 +76,7 @@ def preference_model_context(
     )
     return (
         f"当前日期：{datetime.now(UTC).date().isoformat()}。\n"
-        f"当前权威需求状态：{state.model_dump_json()}\n"
+        f"当前需求读视图（无内部候选标识）：{json.dumps(model_preference_context(state),ensure_ascii=False)}\n"
         f"当前 preference revision：{state.revision}。\n"
         f"当前消息 ID：{message_id}。\n"
         "只提取最后一条用户消息支持的 patch；历史消息仅供理解，不能复制历史 evidence。"
@@ -103,13 +105,17 @@ def preference_model_context(
         "预算‘左右/约/around’表示 soft；明确上限/最多/不超过才是 hard。不要把 soft 擅自改成 hard。"
         "日期使用 earliest/latest，至少一个明确日期边界；有歧义才 clarification。"
         "字段缺失保留已有值，不要重复追问已确认的信息。reply 简短，把输出空间留给完整 patch。"
+        "询问房源事实（例如广告月租包括水电吗、是否允许宠物）不代表用户要求必须包含水电或必须允许宠物；已有宠物与明确必须养宠是不同语义。"
+        "household.occupants只在原话明确人数、家庭几口、情侣夫妻或独自入住时输出；我、孩子、宠物不构成具体人数证据。"
+        "每个字段每轮最多一个operation：多个区域或MRT站点保留在同一个原话字符串，不能拆成同字段多个操作。"
+        "schema未支持的浴室数量、犬体型、噪音和否定户型等细节由原始用户上下文保留待核实，不能发明字段，也不能改写成独立卫生间要求。每个q使用最短充分原话，避免整段重复。"
         "rental.privacy 仅在明确独享卧室/独立房间时为 private_room，搭房为 shared_room，床位为 bedspace；泛称租一个房间不能推断隐私。"
         "预算/区域/入住等明确不限或灵活，用 patch.acknowledgements=[{field,status:flexible,source_message_id,evidence_text}]；暂不回答为 declined，未决定不是 flexible；入住灵活不生成虚构的日期范围。"
         "已有具体条件要取消时同时给有依据的 remove；从整租改成单间时明确处理旧 bedrooms.minimum，不能沿用整套卧室数。"
         "advisor 可提出 ask/confirm/advise/recommend/preview/no_suitable_candidates，question_fields 最多一个关键未知字段；candidate_ids 留空。已知、不限、拒答字段不重复问；这只是提案，后端会按实际库存复核。"
         "不得声称已找到房源或编造候选数量、价格、通勤和匹配结论。"
         + (
-            "\n使用紧凑协议：顶层base_revision/operations/clarifications/acknowledgements/reply/profile/ready；不要patch包装、advisor或source_message_id。每个operation用f=field、v=value、s=strength、q=当前消息原话；o省略即set，remove必须o=remove且不带v/s/i。i只在明确重要性时提供。clarifications和acknowledgements使用f/q，其余字段见schema。消息ID和schema_version由后端填入；不要重复输出。reply尽量省略或极短，把空间留给全部条件。"
+            "\n使用紧凑协议：顶层base_revision/operations/clarifications/acknowledgements/reply/profile/ready/及简短advisor；不要patch包装或source_message_id。先给advisor提案：用户问具体房源事实时为{action:advise,advice:evidence_gap}；追问时给一个未知question_fields。不输出事实性自由文本或candidate_ids。每个operation用f=field、v=value、s=strength、q=当前消息原话；o省略即set，remove必须o=remove且不带v/s/i。i只在明确重要性时提供。clarifications和acknowledgements使用f/q，其余字段见schema。消息ID和schema_version由后端填入；不要重复输出。reply尽量省略或极短，把空间留给全部条件。"
             if compact
             else ""
         )
@@ -164,9 +170,18 @@ def recover_model_preferences(
 
     literal = {op.field: op for op in fallback.patch.operations}
     literal_pending = {item.field: item for item in fallback.patch.clarifications}
+    def property_question(field, quote):
+        return field in {*ROOM_BOOLEAN_FIELDS, PreferenceField.POLICY_PETS} and bool(
+            re.search(r"吗|么|是否|能否|\?|？|^\s*(?:does|is|are|can|could)\b|\bwhether\b", quote, re.IGNORECASE)
+        ) and not re.search(r"必须|我要求|我需要|一定要|\b(?:must|require|need)\b", quote, re.IGNORECASE)
+
     accepted = {}
     pending = {}
     for index, op in enumerate(output.patch.operations):
+        if property_question(op.field, op.evidence_text):
+            issues.append({'path': f'patch.operations.{index}', 'field': op.field.value,
+                           'reason': 'property_question_not_preference'})
+            continue
         if (op.op == "set" and op.field == PreferenceField.LOCATION_AREA
                 and destination_reference_only(state, message, str(op.value))):
             issues.append({"path": f"patch.operations.{index}", "field": op.field.value,
@@ -264,6 +279,10 @@ def recover_model_preferences(
             if op.field not in accepted and exc.issue["reason"] not in {
                 "ungrounded_evidence",
                 "wrong_message_id",
+                "ungrounded_household_count",
+                "ungrounded_duration",
+                "ungrounded_frequent_destination",
+                "access_leg_not_commute_mode",
             }:
                 pending[op.field] = PreferenceClarification(
                     field=op.field,
@@ -273,6 +292,10 @@ def recover_model_preferences(
                 )
 
     for index, item in enumerate(output.patch.clarifications):
+        if property_question(item.field, item.evidence_text):
+            issues.append({'path': f'patch.clarifications.{index}', 'field': item.field.value,
+                           'reason': 'property_question_not_preference'})
+            continue
         try:
             validate(single(clarifications=(item,)))
         except PreferencePatchError as exc:
@@ -385,9 +408,9 @@ def extraction_reply(reply: str, status: ExtractionStatus, message: str) -> str:
         return reply
     chinese = any("\u3400" <= char <= "\u9fff" for char in message)
     notice = (
-        "本轮 AI 解析未通过校验，已保留通过校验及原话中可明确识别的条件；仅对仍有歧义的内容继续确认。"
+        "这条信息还没完全理解清楚，已保留能确认的要求；未确认的部分不会当作已满足。"
         if chinese
-        else "Some AI-extracted details needed correction. I retained validated requirements and clear details from your message; only unresolved details need confirmation."
+        else "I have not fully understood every detail yet. Confirmed requirements are retained; unconfirmed details will not be treated as satisfied."
     )
     return f"{notice}\n\n{reply}"
 

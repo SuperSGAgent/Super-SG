@@ -64,6 +64,11 @@ export function recommendationCandidates(value: RecommendationExperience): Recom
   return [...value.confirmed_matches, ...(value.alternatives ?? []), ...(value.preview ?? []), ...value.needs_confirmation];
 }
 
+export function hasCommuteRequirement(session: { constraints: RentalConstraint[] }): boolean {
+  // Presentation relevance only. The API still owns authorization and routes.
+  return session.constraints.some((constraint) => ["destination", "school", "workplace", "commute"].includes(constraint.kind));
+}
+
 export type SearchSession = {
   taskId?: string;
   preferenceRevision?: number;
@@ -85,7 +90,7 @@ export function isHistoricalSearchSession(session: SearchSession | null): boolea
   if (session.recommendation) {
     const { binding, advisor } = session.recommendation;
     if (binding.context_current === false || (Object.keys(binding.route_evidence_revisions ?? {}).length > 0 && (!binding.route_context_id || binding.route_policy_version !== "advisor-route-v1"))) return true;
-    if (advisor) return binding.score_version !== "advisor-ordinal-v1" || advisor.policy_version !== "advisor-policy-v7" || binding.ranking_policy_version !== "advisor-ranking-v1" || (!binding.expires_at || !Number.isFinite(Date.parse(binding.expires_at)) || Date.parse(binding.expires_at) <= Date.now());
+    if (advisor) return binding.score_version !== "advisor-ordinal-v1" || advisor.policy_version !== "advisor-policy-v8" || binding.ranking_policy_version !== "advisor-ranking-v1" || (!binding.expires_at || !Number.isFinite(Date.parse(binding.expires_at)) || Date.parse(binding.expires_at) <= Date.now());
     return true; // legacy snapshots lack the current advisor policy/evidence binding
   }
   return session.normalizedListings.some((listing) => listing.score_version !== "m05-score-v4");
