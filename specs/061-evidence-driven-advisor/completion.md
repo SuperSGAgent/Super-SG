@@ -72,6 +72,19 @@ Private receipts: `/Users/rookie/.local/share/super-sg-evidence-061/`.
   authoritative feedback state. No arbitrary tools/SQL/URLs, route calls, contact,
   training, default-provider change, membership expansion or database migration.
 
+## Security gate dependency repair
+
+- First source-head CI completed: backend/frontend/framework passed; Security
+  failed on existing certifi2026.7.22 and Pillow12.3.0 vulnerabilities. No audit
+  exception or ignored advisory was introduced.
+- Minimal lock update: certifi2026.10.19 and Pillow13.0.0; Pillow lower bound
+  raised to13.0.0. Official Pillow13 release/security notes reviewed.
+- After updating the environment, complete backend1173 and guarded contacts7
+  passed, including existing image/QR/face/media regressions. Locked production
+  Python audit and Web production npm audit report no known vulnerabilities.
+- Final CI must run against the dependency-fix commit; older green checks do
+  not validate it. No new application framework/provider or database migration.
+
 ## Delivery verification
 
 Chrome interaction/screenshots/network/error receipts, exact source-head four CI
