@@ -225,3 +225,8 @@ def affirmed_residential_reference(message: str, value: str) -> bool:
 
 def is_place_location_query(text: str) -> bool:
     return bool(re.search(r"在哪(?:里|儿)?|哪里|where.{0,80}\b(?:is|located)\b|where is|where's|where.{0,30}\?", text, re.IGNORECASE))
+
+
+def private_bedroom_not_unit_size(clause: str) -> bool:
+    return bool(re.search(r"独享(?:一间)?卧室|独立卧室|private (?:bed)?room|own bedroom|(?:自己|独自|一个人)住(?:的)?(?:一间)?房间", clause, re.IGNORECASE)
+        and not re.search(r"整租|整套|whole unit|entire (?:unit|home|flat)|apartment.{0,20}bedrooms?|flat.{0,20}bedrooms?|(?:[0-9]+|one|two|three|four|five)[- ]+bedrooms?\s+(?:apartment|flat|unit)|房子有|房屋有", clause, re.IGNORECASE))

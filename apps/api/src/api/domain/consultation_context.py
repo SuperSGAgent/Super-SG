@@ -6,7 +6,11 @@ import re
 
 from pydantic import BaseModel, ConfigDict
 
-from api.domain.requirement_semantics import is_property_query, requirement_clauses
+from api.domain.requirement_semantics import (
+    is_place_location_query,
+    is_property_query,
+    requirement_clauses,
+)
 
 # Also used by the owned PostgreSQL history reader to retain the latest report
 # for these topics beyond the six-turn conversational window.
@@ -104,6 +108,10 @@ def consultation_packet(message: str, history=()) -> ConsultationPacket:
                     r"不再要求|取消.{0,8}要求|no longer need", c, re.IGNORECASE
                 )
             ]
+            if not clauses and is_place_location_query(text):
+                # Mentioning a school in a location question does not withdraw
+                # an earlier request to live nearby. Search older owned intent.
+                continue
             if clauses:
                 details.extend(c[:240] for c in clauses[:2])
             break

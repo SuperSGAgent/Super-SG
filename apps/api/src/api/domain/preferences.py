@@ -760,6 +760,9 @@ def apply_preference_patch(
                                    PreferenceField.DESTINATION_FREQUENT, PreferenceField.LOCATION_AREA} and is_place_location_query(clause):
                 raise PreferencePatchError("place information question is not a rental criterion",
                     path=f"patch.operations.{index}", reason="place_question_not_preference", field=operation.field)
+            from api.domain.requirement_semantics import private_bedroom_not_unit_size
+            if operation.field == PreferenceField.BEDROOMS_MINIMUM and private_bedroom_not_unit_size(clause):
+                raise PreferencePatchError("private bedroom is not whole-unit size", path=f"patch.operations.{index}", reason="private_bedroom_not_unit_size", field=operation.field)
             if operation.field == PreferenceField.TRANSIT_MRT and station_reference_not_requirement(clause):
                 raise PreferencePatchError("station is only a comparator or journey mode", path=f"patch.operations.{index}.value", reason="station_reference_not_requirement", field=operation.field)
             if operation.field == PreferenceField.POLICY_PETS and tenant_has_no_pets(clause):

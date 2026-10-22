@@ -38,6 +38,7 @@ from api.domain.requirement_semantics import (
     non_residential_reference,
     normalize_public_alternatives,
     normalized_frequency,
+    private_bedroom_not_unit_size,
     relative_calendar_month,
     requirement_clauses,
     station_reference_not_requirement,
@@ -529,6 +530,7 @@ def evidence_only_preference_fallback(
     ):
         matches = list(pattern.finditer(message))
         if field == PreferenceField.BEDROOMS_MINIMUM:
+            matches = [m for m in matches if not private_bedroom_not_unit_size(_clause(message, m.group()))]
             affirmed = [m for m in matches if not _NEGATION.search(_clause(message, m.group()))]
             if affirmed:
                 matches = affirmed

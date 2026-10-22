@@ -188,6 +188,10 @@ def recover_model_preferences(
     pending = {}
     blocked_replacements = set()
     for index, op in enumerate(output.patch.operations):
+        from api.domain.requirement_semantics import private_bedroom_not_unit_size
+        if op.field == PreferenceField.BEDROOMS_MINIMUM and private_bedroom_not_unit_size(requirement_clause(message, op.evidence_text)):
+            issues.append({'path': f'patch.operations.{index}', 'field': op.field.value, 'reason': 'private_bedroom_not_unit_size'})
+            continue
         if op.op == "set" and op.field == PreferenceField.DESTINATION_FREQUENT:
             from api.domain.requirement_semantics import affirmed_residential_reference
             if affirmed_residential_reference(message, str(op.value)):

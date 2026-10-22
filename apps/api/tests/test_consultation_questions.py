@@ -91,3 +91,34 @@ def test_near_school_does_not_dump_unlocated_price_matches():
     assert '不用选择交通方式' in decision.summary
     second = choose_decision(state,'我没决定',inventory(),recent_messages=(*history,{'role':'assistant','content':decision.summary}))
     assert second.action == 'advise' and not second.questions and not second.candidate_ids
+
+
+@pytest.mark.parametrize('text', ['独享一间卧室', 'I need my own bedroom', 'a private bedroom'])
+def test_private_room_evidence_does_not_create_an_apartment_size_filter(text):
+    state, _ = apply_text(text, operations=(operation(F.BEDROOMS_MINIMUM,1,text),))
+    assert not any(v.field == F.BEDROOMS_MINIMUM for v in state.values)
+    assert not any(c.type == 'minimum_bedroom_count' for c in search_request_for_preferences(state).criteria)
+    assert not any(p.field == F.BEDROOMS_MINIMUM for p in state.pending_clarifications)
+
+
+def test_explicit_whole_unit_bedroom_count_remains_a_hard_floor():
+    state, _ = apply_text('整租两房，必须独享卧室')
+    assert next(v.value for v in state.values if v.field == F.BEDROOMS_MINIMUM) == 2
+
+
+def test_private_bedroom_in_explicit_three_bedroom_flat_retains_unit_size():
+    text = 'I need a private room in a 3 bedroom flat'
+    state, _ = apply_text(text, operations=(operation(F.BEDROOMS_MINIMUM,3,text),))
+    assert next(v.value for v in state.values if v.field == F.BEDROOMS_MINIMUM) == 3
+
+
+def test_location_question_does_not_erase_prior_nearby_intent():
+    history = ({'role':'user','content':'我在SMU上学，想找一个靠近学校的房子'},
+               {'role':'user','content':'你知道SMU在哪里吗'},
+               {'role':'user','content':'租房间'},
+               {'role':'user','content':'独享一间卧室'})
+    state, _ = apply_text('我在SMU上学，租独立房间，预算不超过1500，水电包不包都可以')
+    decision=choose_decision(state,'预算不超过1500，水电包不包都可以',inventory(),recent_messages=history)
+    assert decision.action=='ask'
+    assert [q.field for q in decision.questions]==[F.COMMUTE_MAX_MINUTES]
+    assert not decision.candidate_ids
