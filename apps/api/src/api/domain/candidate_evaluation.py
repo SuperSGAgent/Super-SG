@@ -8,8 +8,8 @@ from uuid import UUID
 from pydantic import AwareDatetime, Field
 
 from api.domain.advisor_facts import FactModel, PreferenceFact
+from api.domain.preferences import COOKING_ALLOWED_ALIASES, PreferenceImportance
 from api.domain.preferences import PreferenceField as F
-from api.domain.preferences import PreferenceImportance
 
 
 class ListingFactEvidence(FactModel):
@@ -135,13 +135,16 @@ def evaluate_candidate(
             and pref.strength != "flexible"
             and listing_type == "shared"
         )
-        evidence = facts.get(FIELD_MAP.get(pref.field, pref.field.value))
+        legacy_cook = pref.field == F.POLICY_COOKING and str(pref.value).strip().casefold() in COOKING_ALLOWED_ALIASES
+        whole_two = listing_type == "whole_unit" and pref.field == F.TWO_OCCUPANTS_REQUIRED
+        capacity_covered = whole_two and any(p.field==F.HOUSEHOLD_OCCUPANTS and p.status=="confirmed" and p.strength=="hard" and p.value>=2 for p in preferences)
+        evidence = facts.get("cooking_allowed" if legacy_cook else "max_occupants" if whole_two else FIELD_MAP.get(pref.field, pref.field.value))
         supporting = [evidence] if evidence else []
         reason, result, freshness = "EVIDENCE_UNKNOWN", "unknown", "unknown"
         if pref.status in {"unknown", "declined"} and pref.value is None:
             continue
         disabled = (
-            pref.strength == "flexible"
+            capacity_covered or pref.strength == "flexible"
             or pref.field in CONTEXT_FIELDS
             or (pref.field in REQUIREMENT_BOOLEANS and pref.value is False)
             or (pref.field == F.LANDLORD_RESIDENT_ACCEPTED and pref.value is True)
@@ -155,7 +158,7 @@ def evaluate_candidate(
         elif pref.status != "confirmed":
             reason = "PREFERENCE_AMBIGUOUS"
         elif _usable(evidence, as_of):
-            matched = _compare(pref.field, pref.value, evidence.value)
+            matched = _compare(F.COOKING_REQUIRED if legacy_cook else F.HOUSEHOLD_OCCUPANTS if whole_two else pref.field, True if legacy_cook else 2 if whole_two else pref.value, evidence.value)
             if matched is not None:
                 reason = "CRITERION_MET" if matched else "CRITERION_NOT_MET"
                 result, freshness = ("pass" if matched else "fail"), "current"

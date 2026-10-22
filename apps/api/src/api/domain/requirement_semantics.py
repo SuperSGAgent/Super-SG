@@ -24,6 +24,8 @@ def non_residential_reference(message: str, value: str) -> bool:
     # Generic facilities describe a home's surroundings, not a named home area.
     if re.fullmatch(r"\s*(?:附近|有|靠近|近|在|想住|希望|周边|周围|的|near|a|an|the|around|\s)*(?:超市|商场|公园|医院|supermarket|mall|park|hospital)(?:附近|周边|周围|就好|即可|就行|会加分|nearby|\s)*[。.!！]?", value, re.IGNORECASE):
         return True
+    if affirmed_residential_reference(message, value):
+        return False
     occurrences = list(re.finditer(entity_pattern(value), message, re.IGNORECASE))
     if not occurrences:
         # Only reject an actual partial name; do not decide novel paraphrases.
@@ -199,3 +201,19 @@ def is_property_query(clause: str, message: str = "") -> bool:
     """Question cues belong to their clause, not an unrelated sentence's 'do'."""
     return bool(re.search(r"吗|么|是否|能否|能不能|可不可以|会不会|哪些|多少|担心|worried|concerned|^\s*(?:and\s+)?(?:what|which|how|is|are|will|does|do|can|could|would)\b", clause, re.IGNORECASE)
         or re.search(re.escape(clause.strip()) + r"\s*[?？]", message))
+
+
+def affirmed_residential_reference(message: str, value: str) -> bool:
+    """A quoted name's housing role is independent of catalog membership."""
+    entity = entity_pattern(value)
+    patterns = [
+        r"\b(?:room|bedroom|home|unit|flat|apartment|live|living|stay|rent)\b[^,.;。；]{0,32}\b(?:in|near|around)\s+" + entity,
+        r"(?:住在|租在)\s*" + entity,
+        r"(?:想|要|希望)在\s*" + entity + r".{0,12}(?:租|住|找房)",
+    ]
+    for clause in requirement_clauses(message):
+        for pattern in patterns:
+            match = re.search(pattern, clause, re.IGNORECASE)
+            if match and not re.search(r"不想|不需要|不用|不必|不要|don't|do not|not", clause[max(0,match.start()-24):match.start()], re.IGNORECASE):
+                return True
+    return False

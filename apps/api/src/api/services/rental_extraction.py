@@ -187,6 +187,11 @@ def recover_model_preferences(
     pending = {}
     blocked_replacements = set()
     for index, op in enumerate(output.patch.operations):
+        if op.op == "set" and op.field == PreferenceField.DESTINATION_FREQUENT:
+            from api.domain.requirement_semantics import affirmed_residential_reference
+            if affirmed_residential_reference(message, str(op.value)):
+                op = op.model_copy(update={"field": PreferenceField.LOCATION_AREA})
+                issues.append({"path": f"patch.operations.{index}", "reason": "residential_role_normalized", "field": op.field.value})
         if op.op == "set" and op.field == PreferenceField.COMMUTE_FREQUENCY:
             from api.domain.requirement_semantics import normalized_frequency
             canonical = normalized_frequency(str(op.value))

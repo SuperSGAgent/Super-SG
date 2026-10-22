@@ -3,10 +3,13 @@ from __future__ import annotations
 import re
 
 from api.domain.preferences import (
+    COOKING_ALLOWED_ALIASES,
     DateRange,
     PreferenceField,
     PreferenceState,
     linked_total_budgets,
+    redundant_cooking_policy,
+    whole_unit_capacity_covers_two,
 )
 from api.domain.screening import CriterionKind, CriterionType, ScreeningCriterion
 from api.domain.search import SEARCH_RULE_SET_VERSION, ListingSearchRequest
@@ -31,6 +34,16 @@ def search_request_for_preferences(state: PreferenceState) -> ListingSearchReque
             PreferenceField.UTILITIES_INCLUDED_REQUIRED: "utilities_included",
             PreferenceField.TWO_OCCUPANTS_REQUIRED: "two_occupants_allowed",
         }
+        if item.field == PreferenceField.POLICY_COOKING and str(item.value).strip().casefold() in COOKING_ALLOWED_ALIASES:
+            if not redundant_cooking_policy(state):
+                criteria.append(ScreeningCriterion(criterion_id="preference:policy.cooking", kind=kind,
+                    type="cooking_allowed", target=True))
+            continue
+        if item.field == PreferenceField.TWO_OCCUPANTS_REQUIRED and any(v.field==PreferenceField.RENTAL_MODE and v.value=="whole_unit" for v in state.values):
+            if item.value and not whole_unit_capacity_covers_two(state):
+                criteria.append(ScreeningCriterion(criterion_id="preference:two_occupants.required",
+                    kind=kind, type=CriterionType.MIN_MAX_OCCUPANTS, target=2))
+            continue
         if item.field in room_rules:
             active = (
                 not item.value

@@ -55,3 +55,20 @@ while unresolved conditions remain blockers to verified qualification.
 A separate frozen9scenario/12turn first-submit set and final Chrome/replay/auth/
 CI/main checks remain required. Known-case recovery is evidence of repair, not a
 claim of root-cause elimination for every future utterance or human-level quality.
+
+## Final role/scope acceptance
+
+The additional12first turns passed their initial automated subset, but manual
+review found a quoted home area lost after the model assigned a frequent-visit
+role, and a whole-unit query acquiring a room-only two-person policy. The typed
+quoted entity is now reconciled with affirmed housing context, independent of
+catalog membership; this does not geocode or verify the location. Whole units
+use actual occupancy capacity, while shared rooms retain the separate permission
+check. Exact legacy 'cooking allowed' aliases reuse the canonical physical fact;
+nuanced restrictions remain distinct and unverified. Cancellation clears only an
+equivalent legacy alias, never unrelated or nuanced requirements.
+
+Actual PG tests prove capacity1 is excluded for2people, capacity2 needs no room
+permission, cooking=false is excluded and cooking=true is not blocked by a second
+unsupported synonym. Latest complete regression:1336Backend,7Contacts,155Web,
+Ruff/lint/build. These counts remain separate from live conversation evidence.

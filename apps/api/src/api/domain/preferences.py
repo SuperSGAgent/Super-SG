@@ -1019,6 +1019,14 @@ def apply_preference_patch(
         if values.get(operation.field) != item:
             values[operation.field] = item
             changed = True
+    # An explicit canonical cooking update supersedes the equivalent legacy
+    # alias, including cancellation; nuanced policies are retained separately.
+    if any(op.field == PreferenceField.COOKING_REQUIRED for op in patch.operations):
+        legacy = values.get(PreferenceField.POLICY_COOKING)
+        if legacy and str(legacy.value).strip().casefold() in COOKING_ALLOWED_ALIASES:
+            values.pop(PreferenceField.POLICY_COOKING)
+            pending.pop(PreferenceField.POLICY_COOKING, None)
+            changed = True
     budget = values.get(PreferenceField.BUDGET_MAX_MONTHLY_SGD)
     pair_budget = values.get(PreferenceField.TWO_OCCUPANT_BUDGET)
     if (budget and pair_budget and budget.value == pair_budget.value
@@ -1221,3 +1229,21 @@ def apply_preference_patch(
 
 def empty_preference_state() -> PreferenceState:
     return PreferenceState()
+
+
+def whole_unit_capacity_covers_two(state: PreferenceState) -> bool:
+    values = {v.field:v for v in state.values}
+    mode = values.get(PreferenceField.RENTAL_MODE)
+    people = values.get(PreferenceField.HOUSEHOLD_OCCUPANTS)
+    return bool(mode and mode.value == "whole_unit" and people and people.strength == PreferenceStrength.HARD and people.value >= 2)
+
+
+COOKING_ALLOWED_ALIASES = {"allowed", "yes", "cooking allowed", "允许", "允许做饭", "可以做饭", "可做饭"}
+
+
+def redundant_cooking_policy(state: PreferenceState) -> bool:
+    values = {v.field:v for v in state.values}
+    legacy, canonical = values.get(PreferenceField.POLICY_COOKING), values.get(PreferenceField.COOKING_REQUIRED)
+    return bool(legacy and str(legacy.value).strip().casefold() in COOKING_ALLOWED_ALIASES and canonical and (
+        canonical.value is True and (canonical.strength == PreferenceStrength.HARD or legacy.strength == PreferenceStrength.SOFT)
+        or canonical.value is False and room_requirement_literal(PreferenceField.COOKING_REQUIRED, canonical.evidence_text) is False))

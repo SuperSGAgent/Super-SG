@@ -11,7 +11,12 @@ from typing import TYPE_CHECKING, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from api.domain.candidate_evaluation import CandidateEvaluation, CriterionEvaluation
-from api.domain.preferences import ROOM_BOOLEAN_FIELDS, PreferenceImportance
+from api.domain.preferences import (
+    ROOM_BOOLEAN_FIELDS,
+    PreferenceImportance,
+    redundant_cooking_policy,
+    whole_unit_capacity_covers_two,
+)
 from api.domain.preferences import PreferenceField as F
 from api.domain.screening import DecisionStatus as D
 
@@ -120,14 +125,16 @@ def evaluate_screened_candidate(
             if pref.field == F.LANDLORD_RESIDENT_ACCEPTED
             else pref.value is False
         )
-        if inactive:
+        capacity_covered = pref.field == F.TWO_OCCUPANTS_REQUIRED and whole_unit_capacity_covers_two(state)
+        alias_covered = pref.field == F.POLICY_COOKING and redundant_cooking_policy(state)
+        if inactive or capacity_covered or alias_covered:
             rows.append(
                 CriterionEvaluation(
                     criterion=pref.field,
                     result="not_applicable",
                     severity=pref.strength.value,
                     importance=pref.importance,
-                    reason_code="NO_ACTIVE_REQUIREMENT",
+                    reason_code="COVERED_BY_CANONICAL_COOKING" if alias_covered else "COVERED_BY_WHOLE_UNIT_CAPACITY" if capacity_covered else "NO_ACTIVE_REQUIREMENT",
                     freshness="not_applicable",
                 )
             )

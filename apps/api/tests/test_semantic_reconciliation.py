@@ -286,3 +286,56 @@ def test_untrusted_cosmetic_reply_shape_is_never_used_as_semantic_authority():
             'operations':[{'f':'budget.max_monthly_sgd','v':1800,'s':'hard','q':'最多1800'}]})
         assert wire.canonical('m').patch.operations[0].value==1800
         assert wire.reply=='已记下。'
+
+
+def test_proposed_place_retains_housing_role_even_outside_local_catalog():
+    text='I live alone and need a private bedroom near Little India.'
+    state,_=apply_text(text,operations=(operation(F.DESTINATION_FREQUENT,'Little India','near Little India','soft'),))
+    fields={v.field:v for v in state.values}
+    assert fields[F.LOCATION_AREA].value=='Little India'
+    assert F.DESTINATION_FREQUENT not in fields
+    assert search_request_for_preferences(state).soft_locations==('Little India',)
+
+
+def test_negated_home_reference_is_not_rewritten_as_residence():
+    from api.domain.requirement_semantics import affirmed_residential_reference
+    assert not affirmed_residential_reference("I do not want to live near Little India",'Little India')
+    assert affirmed_residential_reference('I work in Bishan and need a room near Bishan','Bishan')
+
+
+def test_whole_unit_capacity_does_not_reuse_room_only_policy():
+    state,_=apply_text('我们两人整租一房',operations=(operation(F.TWO_OCCUPANTS_REQUIRED,True,'我们两人整租一房'),))
+    request=search_request_for_preferences(state)
+    assert not any(c.type=='two_occupants_allowed' for c in request.criteria)
+    assert sum(c.type=='minimum_supported_occupants' for c in request.criteria)==1
+
+
+def test_generic_evaluation_scopes_two_person_permission_to_capacity_for_whole_unit():
+    from datetime import UTC, datetime
+    from uuid import uuid4
+
+    from api.domain.advisor_facts import PreferenceFact
+    from api.domain.candidate_evaluation import ListingFactEvidence, evaluate_candidate
+    now=datetime.now(UTC)
+    pref=PreferenceFact(field=F.TWO_OCCUPANTS_REQUIRED,value=True,strength='hard',status='confirmed',task_revision=1)
+    facts={'max_occupants':ListingFactEvidence(value=2,status='present',reference='capacity',revision='1',observed_at=now)}
+    whole=evaluate_candidate(listing_id=uuid4(),preferences=(pref,),facts=facts,catalog_revision='1',as_of=now,listing_type='whole_unit')
+    shared=evaluate_candidate(listing_id=uuid4(),preferences=(pref,),facts=facts,catalog_revision='1',as_of=now,listing_type='shared')
+    assert whole.group=='verified'
+    assert shared.group=='needs_verification'
+
+
+def test_equivalent_legacy_cooking_alias_does_not_survive_canonical_cancellation():
+    from api.domain.preferences import PreferenceValue
+    state=PreferenceState(values=(PreferenceValue(field=F.POLICY_COOKING,value='allowed',strength='hard',source_message_id='old',evidence_text='必须可以做饭'),))
+    state,_=apply_text('不需要做饭了',state,operations=(operation(F.COOKING_REQUIRED,False,'不需要做饭了'),))
+    assert not any(v.field==F.POLICY_COOKING for v in state.values)
+    assert not any(c.type in ('cooking_allowed','policy.cooking') for c in search_request_for_preferences(state).criteria)
+
+
+def test_nuanced_cooking_policy_is_not_erased_as_a_boolean_alias():
+    from api.domain.preferences import PreferenceValue
+    state=PreferenceState(values=(
+        PreferenceValue(field=F.POLICY_COOKING,value='light cooking only',strength='hard',source_message_id='old',evidence_text='light cooking only'),
+        PreferenceValue(field=F.COOKING_REQUIRED,value=True,strength='hard',source_message_id='old',evidence_text='Cooking must be allowed'),))
+    assert any(c.type=='policy.cooking' for c in search_request_for_preferences(state).criteria)
