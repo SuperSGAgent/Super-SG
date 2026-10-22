@@ -1,6 +1,7 @@
 # SPEC-066 implementation and admission evidence
 
-Status: implementation candidate; **not production-qualified or deployed**.
+Status: implementation verification record; **no global production/default promotion**.
+Protected merge and serving verification are separate from these implementation gates.
 
 ## Scope
 
@@ -16,7 +17,7 @@ Model weights are not trained or modified. No contact, payment or booking.
 
 ## Local engineering gates
 
-- Complete Backend: **1,445 passed**, including actual PostgreSQL atomicity,
+- Complete Backend: **1,448 passed**, including actual PostgreSQL atomicity,
   invalid updates, provider failure, task/owner fences, replay, current-search
   binding and context reset/history retention.
 - Contacts PostgreSQL: **7 passed** in its separate test database.
@@ -89,12 +90,65 @@ it does **not** satisfy the saved30-minute goal. Nine candidates without precise
 origin evidence failed explicitly, without invented routes. Query time, timezone,
 reference assumptions and route legs remain visible. No continuous worker was added.
 
+## Separately frozen performance candidate
+
+The previous41.185s P95 failed admission and was not excused. A release-scoped
+on_rejection review mode now avoids regenerating already guard-valid replies;
+invalid answers still invoke bounded correction. Search adds bounded untrusted
+original excerpts so obvious pet bans/room scope/pricing contradictions are visible
+without redundant reads. The actual question is answered concisely, not a repeated
+requirement checklist. No validation, auth, threshold or model-default change.
+
+After a complete1,447-test gate, another five new three-turn journeys were frozen
+and submitted once on the same original authorized owner/task clone. All15 first
+turns returned200 and valid finals, passed the frozen subset and whole-state checks,
+with zero correction turns. Scored latency: **6.297–14.004s**, median **12.069s**,
+P95 **14.004s**; **26 model calls /168,833 tokens**. Five setup turns used10calls /
+51,303tokens; all20 requests P95 **13.980s**. Source hashes remained unchanged during
+the first-submit set. This sample meets the unchanged15s latency checkpoint, not a
+guarantee for all users/traffic or an independently certified production release.
+
+Manual checks: SIT was not replaced by an NTU question; two-bedroom hard floor
+survived a three-bedroom bonus; HDB definition did not set property-type preference;
+two occupants/private bedroom/cooking requirement remained; landlord refusal and
+quiet priority did not introduce a hard MRT filter; cat/weekly Novena visits were
+preserved without making Novena a residence. Pet-banned and couple-only advertised
+rooms were not called suitable for a solo renter with a cat. Unclear bills remain
+an extra-cost planning concern, not a newly executed all-in-price filter.
+
+The new set differs from the earlier set: do not present its latency distribution
+as a same-input causal benchmark. Same-input development probes and call-count tests
+separately establish the removed duplicate model round trips. Qwen is still NOT
+qualified for default migration. No fee/legal-policy knowledge base or autonomous
+verified route-read capability is claimed.
+
+Final error-path audit tightened on_rejection to review after **any** model/tool
+rejection, including a valid independent answer following a rejected preference
+proposal. The subsequent complete gate is1,448 tests. The15-turn performance set had
+zero rejections, so this refinement does not remove a review actually exercised in
+those timings. Its raw frozen-source manifest remains evidence for that measured
+candidate, not a claim that all later files are byte-identical.
+
+Final isolated genuine-password webpage acceptance used normal unchanged budgets:
+4model calls,30s workflow,45s lease,40k tokens. Three fresh first inputs passed with
+2/1/2model calls, no errors, correct1550rent ceiling/SMU/utility indifference and later
+40-minute target. Displayed replies matched persistence, including exclusion of an
+ad whose actual single-occupant price exceeded the ceiling.
+
+Qwen's final common-set development check improved to13/15 subset checks but still
+failed admission. All15 finals were schema-valid, illustrating why that is not a
+semantic success rate. The SIT proposal failed to persist while prose claimed it
+was confirmed; a following NTU answer incorrectly placed nearest stations near
+one-north/Clementi. [NTU's official directions](https://www.ntu.edu.sg/about-us/visiting-ntu)
+identify Boon Lay/Pioneer instead. This was not repaired by another place keyword
+exception, and no default Qwen switch is justified.
+
 ## Remaining admission work
 
 - The adviser currently has no new autonomous verified route-read tool: the existing
   UI/worker handoff above is tested, not an autonomous end-to-end route-agent claim.
-- Optimize model-call/context/output costs without weakening grounding, then freeze
-  another independent set if a repaired case influences the candidate.
+- Broader production/traffic/cost qualification remains separate; further repaired
+  cases must become development evidence and use another frozen independent set.
 - Cross-engine canary/shadow needs full-turn accounting and write-free semantics;
   extraction-only shadow metrics cannot qualify this controller.
 - Obtain final-head CI on a protected PR. Do not merge/activate a production switch
@@ -102,7 +156,7 @@ reference assumptions and route legs remain visible. No continuous worker was ad
 
 ## Data preservation
 
-Normal 3300/8300 remains on main `816b0d6`, migration `20261022_0047`. Read-only
+Pre-deployment3300/8300 baseline: main `816b0d6`, migration `20261022_0047`. Read-only
 checkpoint: 228 listings, 213 published/searchable listings, 516 media records,
 14 acquisition jobs, 882 acquired items, 1,068 revisions and 22 existing tasks;
 all pre-existing preference-state hashes unchanged. No normal service restart,

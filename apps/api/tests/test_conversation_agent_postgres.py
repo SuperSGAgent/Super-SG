@@ -102,6 +102,60 @@ def test_question_noop_is_natural_and_replay_does_not_call_model_or_mutate(agent
         assert len(list(session.scalars(select(RentalPreferenceTurn).where(RentalPreferenceTurn.task_id == agent.task)))) == 1
 
 
+def repair_only_review(monkeypatch):
+    from dataclasses import replace
+    original = rental_chat.resolve_agent_release_plan
+    def resolve(*args, **kwargs):
+        selected = original(*args, **kwargs)
+        return replace(selected, served=replace(selected.served,
+            policy={**selected.served.policy, "conversation_review_mode": "on_rejection"}))
+    monkeypatch.setattr(rental_chat, "resolve_agent_release_plan", resolve)
+
+
+def test_qualified_noop_answer_avoids_duplicate_model_rewrite(agent, monkeypatch):
+    repair_only_review(monkeypatch)
+    agent.actions.append({"action": "answer", "reply": "NUS是新加坡国立大学。"})
+    response = post(agent, "NUS是哪里")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["conversation_agent"]["final_answer_valid"]
+    assert body["conversation_agent"]["review_status"] == "not_required"
+    assert body["conversation_agent"]["model_calls"] == 1
+    assert not body["preference_state"]["values"]
+    assert len(agent.calls) == 1
+
+
+def test_repair_only_policy_cannot_skip_unsupported_travel_guard(agent, monkeypatch):
+    repair_only_review(monkeypatch)
+    agent.actions.append({"action": "answer", "reply": "The commute takes 30 minutes."})
+    response = post(agent, "Where is NUS?")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert not body["conversation_agent"]["final_answer_valid"]
+    assert body["conversation_agent"]["review_status"] == "failed"
+    assert "ANSWER.UNSUPPORTED_TRAVEL_MEASUREMENT" in body["conversation_agent"]["errors"]
+    assert body["conversation_agent"]["model_calls"] == 3
+    assert not body["preference_state"]["values"]
+
+
+def test_tool_rejection_also_requires_review_without_blocking_independent_answer(agent, monkeypatch):
+    repair_only_review(monkeypatch)
+    agent.actions.extend([
+        {"action": "tools", "calls": [{"tool": "preferences.propose", "operations": [
+            {"f": "destination.school", "v": "SIT Punggol", "s": "hard",
+             "q": "在SIT的榜鹅校区上学"}]}]},
+        {"action": "answer", "reply": "NUS是新加坡国立大学；这轮学校修改尚未保存。"},
+    ])
+    response = post(agent, "在SIT的榜鹅校区上学，另问NUS是什么学校")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["conversation_agent"]["final_answer_valid"]
+    assert body["conversation_agent"]["review_status"] == "unchanged"
+    assert body["conversation_agent"]["model_calls"] == 3
+    assert body["conversation_agent"]["errors"]
+    assert not body["preference_state"]["values"]
+
+
 def test_staged_update_then_answer_commits_once_and_returns_context(agent):
     agent.actions.extend([
         {"action": "tools", "calls": [{"tool": "preferences.propose", "operations": [

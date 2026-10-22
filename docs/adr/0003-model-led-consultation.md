@@ -32,6 +32,11 @@ evaluation. Server-side route measurement checks reject unsupported numeric asse
 Budget allows up to six model calls/four tool calls, with one reserved final review;
 actual usage, including rejected completions, is recorded. Configured budgets may be
 lower. Prompts, typed transport, context, read tools and commit authority are separate.
+The default review mode remains always. A separately qualified on_rejection release
+may avoid a second model rewriting a valid answer; any rejected answer still requires
+bounded correction under the same deterministic guards. Search returns bounded
+untrusted source excerpts to reduce redundant detail/model round trips and expose
+source-vs-index contradictions, never to silently rewrite canonical property facts.
 
 Rejected: app-wide rewrite; regex intent routing; parallel semantic repair; unrestricted
 SQL/browser tools; an unbounded agent loop; immediate multi-agent coordination/fine-tuning.

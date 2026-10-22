@@ -220,6 +220,11 @@ class ConversationTools:
         if detail:
             fields |= {"description", "field_statuses"}
         value = row.model_dump(mode="json", include=fields)
+        if not detail and row.description:
+            # Bounded source text helps the adviser detect contradictory prices
+            # or room scope without another model round-trip. Still an untrusted
+            # source report, never a silently corrected canonical property fact.
+            value["source_excerpt"] = row.description[:1200]
         if row.advisor_evaluation:
             value["criterion_evidence"] = {c.criterion.value: c.result
                 for c in row.advisor_evaluation.criteria}

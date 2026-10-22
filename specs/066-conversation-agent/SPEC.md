@@ -43,7 +43,10 @@ No new model vendor, paid service, autonomous contact/payment or infrastructure.
 8. Final prose is model-authored (not a fixed questionnaire). Recommendations carry
    grounded cards and evidence; free-prose factual entailment remains an evaluated
    risk, not something a citation-ID check alone proves.
-   A final evidence/expression pass cannot edit state or execute tools. Unsupported
+   A final evidence/expression pass cannot edit state or execute tools. Releases
+   default to always reviewing; explicitly qualified on_rejection mode avoids a
+   duplicate rewrite of a guard-valid answer. Rejected answers still require bounded
+   correction, with unchanged evidence/execution guards and call accounting. Unsupported
    numeric travel assertions are rejected without route evidence; this guard does
    not classify incoming user intent. Literal clause references bind user provenance;
    no inferred administrative area may become a residence constraint.

@@ -66,7 +66,7 @@ class AgentTurnTrace(AgentModel):
     citations: dict[str, dict[str, str]] = Field(default_factory=dict)
     errors: tuple[str, ...] = ()
     final_answer_valid: bool
-    review_status: Literal["not_called", "unchanged", "revised", "failed"] = "not_called"
+    review_status: Literal["not_called", "not_required", "unchanged", "revised", "failed"] = "not_called"
     dialogue_intent: str | None = None
     presentation_action: str | None = None
     context_epoch_start_turn: int = Field(default=0, ge=0)

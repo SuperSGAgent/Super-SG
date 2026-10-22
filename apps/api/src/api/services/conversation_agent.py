@@ -167,6 +167,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
     answer = None
     errors = []
     rejected_update = False
+    answer_requires_review = False
     configured = max(1, min(settings.RENTAL_AGENT_MAX_MODEL_CALLS, 6))
     max_calls = min(configured, int(release.policy.get("conversation_max_calls_per_turn")
         or (release.policy.get("max_calls_per_turn", 1) if release.managed else configured)))
@@ -254,6 +255,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                     # A reserved final review can correct draft metadata/prose;
                     # only its verified final selection is allowed to commit.
                     answer = step
+                    answer_requires_review = True
                     break
                 messages.append({"role": "user", "content": json.dumps({"answer_rejected": str(exc),
                     "instruction": "Correct the answer using observed sources/current state; no state was committed."})})
@@ -335,7 +337,14 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             observation({"tool_result_data": {"source_id": source_id, "tool": name, **result}}, call_id)
             tools.observations[source_id] = {"tool": name, **result}
     review_status = "not_called"
-    for review_attempt in range(min(2, max_calls - calls_used)):
+    # A second model author is not an execution/grounding authority. Explicit
+    # release qualification may avoid rewriting an already validated answer;
+    # rejected answers still require bounded repair, with all guards unchanged.
+    skip_review = (answer is not None and not answer_requires_review and not errors
+                   and release.policy.get("conversation_review_mode") == "on_rejection")
+    if skip_review:
+        review_status = "not_required"
+    for review_attempt in range(0 if skip_review else min(2, max_calls - calls_used)):
         if answer is None:
             break
         # Separate expression/grounding pass, never an authority to alter needs.
