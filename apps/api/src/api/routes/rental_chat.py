@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import re
 from datetime import UTC, datetime
 from time import monotonic
@@ -58,6 +59,8 @@ from api.services.rental_preferences import (
 from api.services.rental_wire import CompactRentalOutput
 from api.services.rollouts import record_observation
 from api.services.workflows import RentalWorkflowService
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1", tags=["rental-chat"])
 
@@ -626,6 +629,7 @@ def _authoritative_rental_chat(
         _fail_workflow(
             principal.subject,
             workflow_run_id,
+            expected_lease_owner=lease_owner,
             code="PREFERENCE.REVISION_CONFLICT",
             retryable=False,
         )
@@ -636,6 +640,7 @@ def _authoritative_rental_chat(
         _fail_workflow(
             principal.subject,
             workflow_run_id,
+            expected_lease_owner=lease_owner,
             code="PREFERENCE.MESSAGE_ID_REUSED",
             retryable=False,
         )
@@ -646,6 +651,7 @@ def _authoritative_rental_chat(
         _fail_workflow(
             principal.subject,
             workflow_run_id,
+            expected_lease_owner=lease_owner,
             code="PREFERENCE.PATCH_REJECTED",
             retryable=False,
         )
@@ -684,6 +690,7 @@ def _authoritative_rental_chat(
         _fail_workflow(
             principal.subject,
             workflow_run_id,
+            expected_lease_owner=lease_owner,
             code=exc.code.value,
             retryable=exc.retryable,
         )
@@ -703,23 +710,39 @@ def _authoritative_rental_chat(
         WorkflowTransitionError,
     ) as exc:
         _fail_workflow(
-            principal.subject, workflow_run_id, code=exc.code, retryable=False
+            principal.subject, workflow_run_id, expected_lease_owner=lease_owner, code=exc.code, retryable=False
         )
         raise HTTPException(status_code=409, detail={"code": exc.code}) from exc
     except (UnknownToolError, ToolPermissionError, ToolParameterError) as exc:
         _fail_workflow(
-            principal.subject, workflow_run_id, code=exc.code, retryable=False
+            principal.subject, workflow_run_id, expected_lease_owner=lease_owner, code=exc.code, retryable=False
         )
         raise HTTPException(status_code=422, detail={"code": exc.code}) from exc
     except SQLAlchemyError as exc:
         _fail_workflow(
             principal.subject,
             workflow_run_id,
+            expected_lease_owner=lease_owner,
             code="WORKFLOW.PERSISTENCE_FAILED",
             retryable=True,
         )
         raise HTTPException(
             status_code=500, detail={"code": "WORKFLOW.PERSISTENCE_FAILED"}
+        ) from exc
+
+    except Exception as exc:
+        # Internal producer/validator failures must not leave a live run lease.
+        # Do not expose validation inputs (which may contain user data) to clients.
+        logger.error("Rental workflow failed internally: %s", type(exc).__name__)
+        _fail_workflow(
+            principal.subject,
+            workflow_run_id,
+            expected_lease_owner=lease_owner,
+            code="WORKFLOW.INTERNAL_ERROR",
+            retryable=True,
+        )
+        raise HTTPException(
+            status_code=500, detail={"code": "WORKFLOW.INTERNAL_ERROR"}
         ) from exc
 
 
@@ -729,6 +752,7 @@ def _fail_workflow(
     *,
     code: str,
     retryable: bool,
+    expected_lease_owner: str,
 ) -> None:
     if workflow_run_id is None:
         return
@@ -736,6 +760,8 @@ def _fail_workflow(
         with SessionFactory.begin() as session:
             service = RentalWorkflowService(session)
             run = service.owned_run(user_id=user_id, run_id=workflow_run_id, lock=True)
+            if run.lease_owner != expected_lease_owner:
+                return  # An expired attempt cannot fail a newer lease owner.
             service.fail_run(run, code=code, retryable=retryable)
     except WorkflowNotFoundError:
         return

@@ -533,3 +533,119 @@ def test_screenshot_api_roundtrip_replay_corrections_and_unparsed_feedback(
         ).all()
         assert len(events) == 1 and events[0].payload["issues"]
         assert "private-output" not in str(events[0].payload)
+
+
+@pytest.mark.parametrize("failure_stage", ["generation", "recovery", "commit"])
+def test_internal_failure_finishes_run_rolls_back_and_allows_idempotent_retry(
+    postgres_engine: Engine, monkeypatch: pytest.MonkeyPatch, failure_stage: str
+) -> None:
+    factory = sessionmaker(bind=postgres_engine, expire_on_commit=False)
+    task_id = uuid4()
+    with factory.begin() as session:
+        session.add(UserTask(
+            id=task_id, user_id=USER_ID, task_type="find_home", status="active",
+            title="SPEC064 fault injection", state={}, revision=1,
+            preference_state=PreferenceState().model_dump(mode="json"),
+            preference_revision=0, conversation_turn_sequence=0,
+        ))
+    for name, value in {
+        "JWT_TRUSTED_ISSUER": ISSUER, "JWT_TRUSTED_AUDIENCE": AUDIENCE,
+        "JWT_SIGNATURE_ALGORITHM": "HS256", "JWT_VERIFICATION_KEY": KEY,
+        "LISTING_SEARCH_PERMISSION": "listing:search",
+    }.items():
+        monkeypatch.setattr(settings, name, value)
+    monkeypatch.setattr(rental_chat, "SessionFactory", factory)
+    monkeypatch.setattr(rental_chat, "resolve_agent_release_plan", lambda *a, **kw:
+        SimpleNamespace(served=environment_release(), rollout_id=None, mode=None, shadow=None))
+    message = "想在NUS附近租房，预算最多2000"
+    output = rental_chat.RentalPatchModelOutput(
+        reply="收到", patch=evidence_only_preference_fallback(
+            message=message, client_message_id="fault", state=PreferenceState()
+        ).patch,
+    )
+    armed = True
+    def fault():
+        nonlocal armed
+        if armed:
+            armed = False
+            # The actual incident was a strict-patch constructor error.
+            PreferencePatch.model_validate({"base_revision": "invalid private input"})
+    class Runtime:
+        def __init__(self, release):
+            pass
+        def generate_structured(self, **kwargs):
+            if failure_stage == "generation":
+                fault()
+            return SimpleNamespace(value=output, fallback_used=False,
+                generation=GenerationResult(content="{}", model="fixture", usage=GenerationUsage()))
+    monkeypatch.setattr(rental_chat, "AgentRuntime", Runtime)
+    recover = rental_chat.recover_model_preferences
+    def recovery(*args, **kwargs):
+        if failure_stage == "recovery":
+            fault()
+        return recover(*args, **kwargs)
+    monkeypatch.setattr(rental_chat, "recover_model_preferences", recovery)
+    complete = rental_chat.RentalWorkflowService.complete_run
+    def completion(self, *args, **kwargs):
+        if failure_stage == "commit":
+            fault()
+        return complete(self, *args, **kwargs)
+    monkeypatch.setattr(rental_chat.RentalWorkflowService, "complete_run", completion)
+    monkeypatch.setattr(rental_advisor, "search_listings", lambda *a, **kw:
+        ListingSearchResult(rule_set_version="m05-search-v1", total=0, listings=()))
+    client = TestClient(app)
+    request = {"task_id": str(task_id), "client_message_id": "fault",
+        "base_preference_revision": 0, "message": message}
+    headers = {"Authorization": f"Bearer {_token()}"}
+    failed = client.post("/api/v1/rental-chat", json=request, headers=headers)
+    assert failed.status_code == 500
+    assert failed.json() == {"detail": {"code": "WORKFLOW.INTERNAL_ERROR"}}
+    assert "private input" not in failed.text
+    with factory() as session:
+        task = session.get(UserTask, task_id)
+        assert task.preference_revision == 0
+        assert task.conversation_turn_sequence == 0
+        assert session.scalar(select(RentalPreferenceTurn).where(RentalPreferenceTurn.task_id == task_id)) is None
+        run = session.scalar(select(RentalWorkflowRun).where(RentalWorkflowRun.task_id == task_id))
+        assert run.status == "failed" and run.last_error_retryable
+        assert run.lease_owner is None and run.lease_expires_at is None
+        run_id = run.id
+    retried = client.post("/api/v1/rental-chat", json=request, headers=headers)
+    assert retried.status_code == 200, retried.text
+    with factory() as session:
+        run = session.get(RentalWorkflowRun, run_id)
+        assert run.status == "completed" and run.attempt_count == 2
+        event_count = run.next_event_sequence
+        assert session.get(UserTask, task_id).conversation_turn_sequence == 1
+    replay = client.post("/api/v1/rental-chat", json=request, headers=headers)
+    assert replay.status_code == 200 and replay.json()["replayed"]
+    with factory() as session:
+        assert session.get(RentalWorkflowRun, run_id).next_event_sequence == event_count
+        assert session.get(UserTask, task_id).conversation_turn_sequence == 1
+
+
+def test_stale_attempt_cannot_fail_a_new_workflow_lease(postgres_engine, monkeypatch):
+    from api.services.workflows import RentalWorkflowService
+    factory = sessionmaker(bind=postgres_engine, expire_on_commit=False)
+    monkeypatch.setattr(rental_chat, "SessionFactory", factory)
+    with factory.begin() as session:
+        task = UserTask(user_id=USER_ID, task_type="find_home", status="active",
+            title="Lease fencing fixture", state={}, revision=1,
+            preference_state=PreferenceState().model_dump(mode="json"),
+            preference_revision=0, conversation_turn_sequence=0)
+        session.add(task)
+        session.flush()
+        run = RentalWorkflowService(session).start(user_id=USER_ID, task_id=task.id,
+            client_message_id="lease-test", request_hash="a" * 64,
+            expected_preference_revision=0, release_id=None, max_tool_calls=4,
+            time_budget_ms=30000, lease_owner="new-owner", lease_seconds=30).run
+        run_id = run.id
+    rental_chat._fail_workflow(USER_ID, run_id, expected_lease_owner="expired-owner",
+        code="WORKFLOW.INTERNAL_ERROR", retryable=True)
+    with factory() as session:
+        run = session.get(RentalWorkflowRun, run_id)
+        assert run.status == "running" and run.lease_owner == "new-owner"
+    rental_chat._fail_workflow(USER_ID, run_id, expected_lease_owner="new-owner",
+        code="WORKFLOW.INTERNAL_ERROR", retryable=True)
+    with factory() as session:
+        assert session.get(RentalWorkflowRun, run_id).status == "failed"
