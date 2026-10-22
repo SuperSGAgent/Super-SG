@@ -11,7 +11,7 @@ from api.domain.preference_display import boolean_preference_display
 from api.domain.preferences import PreferenceField as F
 from api.domain.preferences import PreferenceState, linked_total_budgets
 
-POLICY_VERSION = "advisor-policy-v8"
+POLICY_VERSION = "advisor-policy-v9"
 Action = Literal[
     "ask", "confirm", "advise", "recommend", "preview", "no_suitable_candidates"
 ]
@@ -62,6 +62,10 @@ class AdvisorDecision(AdvisorModel):
 
 
 QUESTIONS = {
+    F.LANDLORD_RESIDENT_ACCEPTED: (
+        "关于屋主同住，你是不能接受，还是可以考虑？",
+        "只确认尚未决定的同住条件；已明确的拒绝不会重新询问。",
+    ),
     F.RENTAL_MODE: ("你想整租一套，还是租房间？", "租住对象决定哪些房源值得比较。"),
     F.RENTAL_PRIVACY: (
         "你希望独享一间卧室，还是也接受与别人同住一间？",

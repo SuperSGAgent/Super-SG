@@ -62,3 +62,25 @@ Private first-run artifacts: ~/.local/share/super-sg-evidence-062/.
 - Complete Backend1211 + Contacts7, Web155, Ruff/lint/build passed. Real provider
   request displays one1800 total and negotiable utilities; no 'must utilities'
   wording. No claim that every semantic model proposal was valid.
+
+## Stage4 — material clarification and bounded preliminary browsing
+
+- Rail clarifications require an actual rail topic, not a quoted workplace or
+  generic commute sentence. A stated trip mode is not a nearby-station request.
+  An unstated mode cannot be stored as the user's chosen transport method.
+- Added a concrete question for genuine landlord co-residence uncertainty;
+  explicit refusals remain false. Range words on a later budget do not turn an
+  earlier people count into an ambiguity. Explicit lack of a commute limit is
+  not a request to fill a routing form. Park/running details stay unscreened text.
+- Independently committed recovered changes may support a labelled preview only
+  when required user decisions are settled. Unparsed change requests retain the
+  old safety gate; no stale-intent recommendations. Preview withholds a winner,
+  excludes known price conflicts and does not relax hard criteria. Policyv9;
+  old snapshots remain historical rather than being rewritten.
+- Complete Backend1222 + separate Contacts7, Web155, Ruff/lint and production
+  build passed. Retained the initial stage4 failed complete suite, then reran
+  the complete suite after correcting the stale-intent boundary.
+- Frozen three new authored journeys/six first submissions before running them.
+  First run exposed additional polarity/count/optional-commute gaps; saved
+  first-submit-journeys.private.json unchanged. Fixes have explicit regressions;
+  their subsequent reruns are development recovery, not blind evidence.

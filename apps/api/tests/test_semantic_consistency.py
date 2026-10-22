@@ -178,3 +178,101 @@ def test_boolean_chat_and_cards_have_the_same_strength(message,has_must):
     assert ('必须' in cards[0]['value']) is has_must
     assert cards[0]['value'] in chat
     assert '水电网' not in chat
+
+
+@pytest.mark.parametrize('quote,valid', [
+    ('符合通勤就行', False), ('我去one-north上班', False),
+    ('最好靠近地铁，站点还没决定', True), ('MRT station undecided', True),
+])
+def test_rail_clarification_requires_rail_topic_not_generic_commute(quote, valid):
+    from api.domain.preferences import PreferenceClarification
+    patch = PreferencePatch(base_revision=0, clarifications=(PreferenceClarification(
+        field=F.TRANSIT_MRT, evidence_text=quote, source_message_id='m', reason='待明确',
+    ),))
+    if valid:
+        assert apply_preference_patch(PreferenceState(), patch, client_message_id='m', user_message=quote, proposed_profile=None).state.pending_clarifications
+    else:
+        with pytest.raises(PreferencePatchError) as error:
+            apply_preference_patch(PreferenceState(), patch, client_message_id='m', user_message=quote, proposed_profile=None)
+        assert error.value.issue['reason'] == 'ungrounded_clarification_topic'
+        out, issues = recover_model_preferences(RentalPatchModelOutput(reply='ok', patch=patch), state=PreferenceState(), message=quote, client_message_id='m')
+        assert all(item.field != F.TRANSIT_MRT for item in out.patch.clarifications)
+        assert any(x['reason'] == 'ungrounded_clarification_topic' for x in issues)
+
+
+def test_recovered_requirements_allow_only_labelled_preview_not_winner():
+    from test_rental_advisor_dialogues import complete, inventory
+
+    from api.domain.selection_advice import selection_advice
+    from api.services.rental_advisor import choose_decision
+    result = inventory('primary', 'pending')
+    state = complete()
+    decision = choose_decision(state, '租独立普通房，NUS，预算1500左右，一个人住', result, extraction_status='rules', previous_state=PreferenceState())
+    assert decision.action == 'preview' and len(decision.candidate_ids) == 2
+    assert '不代表已经符合全部要求' in decision.summary
+    assert 'EXTRACTION_REQUIRES_VERIFICATION' in decision.reason_codes
+    advice = selection_advice(result=result, action=decision.action, displayed_ids=decision.candidate_ids)
+    assert advice.status == 'withheld'
+    assert choose_decision(state, '谢谢', result, extraction_status='unparsed').action == 'advise'
+
+
+def test_unresolved_user_requirements_still_block_automatic_previews():
+    from test_rental_advisor_dialogues import inventory, parse
+
+    from api.services.rental_advisor import choose_decision
+    decision = choose_decision(parse('NUS'), '谢谢', inventory('primary'), extraction_status='rules')
+    assert decision.action == 'ask' and not decision.candidate_ids and len(decision.questions) == 1
+
+
+def test_master_room_and_park_detail_are_unscreened_not_a_formal_match():
+    from test_rental_advisor_dialogues import complete, inventory
+
+    from api.services.rental_advisor import choose_decision
+    text = '主人房，附近有公园会加分'
+    decision = choose_decision(complete(), text, inventory('primary'))
+    assert decision.action == 'preview' and decision.candidate_ids
+    assert '主人房' in decision.summary and '公园' in decision.summary and '尚未自动筛选或核实' in decision.summary
+    packet = consultation_packet('不再要求公园', [{'role':'user','content':text}])
+    assert not any('公园' in detail for detail in packet.unprojected_details)
+
+
+def test_genuine_landlord_uncertainty_has_specific_question():
+    from test_rental_advisor_dialogues import complete, inventory
+
+    from api.services.rental_advisor import choose_decision
+    state = _apply_fallback(complete(), '是否跟房东住还没决定', 'm')
+    decision = choose_decision(state, '是否跟房东住还没决定', inventory('pending'))
+    assert decision.action == 'ask' and len(decision.questions) == 1
+    assert '屋主同住' in decision.questions[0].question
+
+
+def test_unstated_transport_mode_is_not_persisted_as_a_user_choice():
+    quote = '希望单程大概35分钟以内'
+    patch = PreferencePatch(base_revision=0, operations=(PreferenceOperation(
+        op='set', field=F.COMMUTE_MODE, value='public_transport', strength='hard',
+        source_message_id='m', evidence_text=quote,
+    ),))
+    with pytest.raises(PreferencePatchError) as error:
+        apply_preference_patch(PreferenceState(), patch, client_message_id='m', user_message=quote, proposed_profile=None)
+    assert error.value.issue['reason'] == 'ungrounded_commute_mode'
+    out, issues = recover_model_preferences(RentalPatchModelOutput(reply='ok', patch=patch), state=PreferenceState(), message=quote, client_message_id='m')
+    assert all(item.field != F.COMMUTE_MODE for item in out.patch.operations)
+    assert all(item.field != F.COMMUTE_MODE for item in out.patch.clarifications)
+    assert any(x['reason'] == 'ungrounded_commute_mode' for x in issues)
+
+
+def test_first_submit_journey_regressions_do_not_repeat_settled_questions():
+    state = _apply_fallback(PreferenceState(), '我们情侣租独立房间，两个人总预算2000左右，区域不限，租一年，能做饭是必须的，水电最好包含。', 'a')
+    state = _apply_fallback(state, '两个人总预算改为最多2100，其他要求保留。', 'b')
+    assert not state.pending_clarifications
+    assert next(v.value for v in state.values if v.field == F.HOUSEHOLD_OCCUPANTS) == 2
+    assert room_requirement_literal(F.LANDLORD_RESIDENT_ACCEPTED, '不能跟屋主同住') is False
+    out = evidence_only_preference_fallback(message='坐地铁大概40分钟以内就行', client_message_id='c', state=state)
+    assert all(c.field != F.TRANSIT_MRT for c in out.patch.clarifications)
+    assert all(c.field != F.TRANSIT_MRT for c in out.patch.operations)
+
+
+def test_no_commute_time_requirement_does_not_create_an_ambiguity():
+    state = _apply_fallback(PreferenceState(), '没有通勤时间要求', 'm')
+    assert not state.pending_clarifications
+    assert all(v.field != F.COMMUTE_MAX_MINUTES for v in state.values)

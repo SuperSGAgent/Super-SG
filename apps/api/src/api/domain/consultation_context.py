@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict
 # Also used by the owned PostgreSQL history reader to retain the latest report
 # for these topics beyond the six-turn conversational window.
 CONTEXT_TOPIC_PATTERNS = (
+    r"公园|跑步|运动场|park|running|sports field",
     r"主人房|普通房|master room|common room",
     r"入住|搬入|move.?in|上旬|中旬|下旬",
     r"卫|浴室|bathroom",
@@ -70,6 +71,7 @@ def consultation_packet(message: str, history=()) -> ConsultationPacket:
     # These are quoted concerns, not newly invented preference fields. Keep the
     # latest mention of each topic, including cancellation/uncertainty wording.
     for topic, pattern in (
+        (r"公园|跑步|运动场|park|running|sports field", r"公园|跑步|运动场|park|running|sports field"),
         (r"主人房|普通房|master room|common room", r"主人房|master room"),
         (r"入住|搬入|move.?in|上旬|中旬|下旬", r"上旬|中旬|下旬|月底|月初|mid[- ]|early next month|late next month"),
         (r"卫|浴室|bathroom", r"[一二两三四五六七八九十0-9]+\s*(?:卫|浴室)|bathrooms?"),

@@ -254,7 +254,7 @@ def evidence_only_preference_fallback(
             clause, approximate=field == PreferenceField.COMMUTE_MAX_MINUTES
         )
         cancelled = re.search(
-            r"取消.{0,12}(?:要求|限制)|不再要求|不需要.{0,12}(?:要求|限制)|(?:remove|cancel).{0,30}(?:requirement|limit)",
+            r"取消.{0,12}(?:要求|限制)|不再要求|(?:不需要|没有).{0,12}(?:要求|限制)|(?:remove|cancel).{0,30}(?:requirement|limit)",
             clause,
             re.IGNORECASE,
         )
@@ -276,6 +276,9 @@ def evidence_only_preference_fallback(
                 accept(field, clause, clause, strength or PreferenceStrength.HARD)
             elif re.search(r"噪音|吵|noise|noisy", clause, re.IGNORECASE):
                 # Asking about the railway's noise is not a transit preference.
+                continue
+            elif re.search(r"坐地铁|乘地铁|搭地铁|take.{0,8}(?:MRT|train)|by (?:MRT|train)", clause, re.IGNORECASE):
+                # A trip mode is not a request to live near a rail station.
                 continue
             else:
                 ambiguous(field, clause)
@@ -527,7 +530,9 @@ def evidence_only_preference_fallback(
             len(counts) != 1
             or None in counts
             or _uncertain_clause(message, evidence)
-            or _COUNT_RANGE.search(clause)
+            # A later price ceiling does not make an earlier literal people or
+            # bedroom count a range. Keep range prefixes on that count itself.
+            or _COUNT_RANGE.search(clause[:clause.find(evidence) + len(evidence)])
             or (
                 field == PreferenceField.BEDROOMS_MINIMUM
                 and re.search(r"hdb|组屋", clause, re.IGNORECASE)
@@ -677,6 +682,11 @@ def evidence_only_preference_fallback(
         ):
             literal = room_requirement_literal(field, clause)
             if literal is None:
+                if (field == PreferenceField.LANDLORD_RESIDENT_ACCEPTED
+                        and re.search(r"房东|屋主|landlord|owner", clause, re.IGNORECASE)
+                        and re.search(r"同住|一起住|跟.{0,10}住|live with", clause, re.IGNORECASE)
+                        and re.search(r"还没决定|不确定|在考虑|undecided|not sure", clause, re.IGNORECASE)):
+                    ambiguous(field, clause)
                 continue
             if field == PreferenceField.COOKING_REQUIRED and not re.search(
                 r"必须|允许|可以做饭|能做饭|不需要|不要求|不是必须|不必|可选|must|permission|cooking allowed|allowed to cook|optional|not required|don't need",

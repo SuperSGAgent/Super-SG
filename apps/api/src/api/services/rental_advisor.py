@@ -116,7 +116,14 @@ def choose_decision(
     if extraction_status not in {"model", "control"} and (
         allowed or action in {"recommend", "preview"}
     ):
-        action, allowed = "advise", ()
+        # Grounded recovery is not model-valid extraction. It can support only
+        # labelled browsing, without a winner or a claim of full qualification.
+        if (extraction_status == "rules" and allowed and not options.blockers
+                and previous_state is not None
+                and state.values != previous_state.values):
+            action = "preview"
+        else:
+            action, allowed = "advise", ()
         codes.append("EXTRACTION_REQUIRES_VERIFICATION")
     if proposal is not None and proposal._validation_failed:
         codes.append("PROPOSAL_REJECTED")
@@ -165,7 +172,7 @@ def choose_decision(
             action, questions = "ask", (choices[F.RENTAL_MODE],)
             codes.append("TASK_INTENT_UNCONFIRMED")
     if packet.unprojected_details and action == "recommend":
-        action, allowed, questions = "advise", (), ()
+        action, questions = "preview" if allowed else "advise", ()
         codes.append("UNPROJECTED_REQUIREMENTS_NOT_VERIFIED")
     summary = requirement_summary(state, message=message)
     summary += context_detail_note(packet)
