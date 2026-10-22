@@ -84,3 +84,14 @@ Private first-run artifacts: ~/.local/share/super-sg-evidence-062/.
   First run exposed additional polarity/count/optional-commute gaps; saved
   first-submit-journeys.private.json unchanged. Fixes have explicit regressions;
   their subsequent reruns are development recovery, not blind evidence.
+
+### Browser-discovered gate refinement
+
+- Actual Chrome first submission retained a generic question because the model
+  invented an arrival/departure ambiguity from a stated duration. Require exact
+  topic evidence for optional route mode/time clarifications as well as MRT, and
+  reject month-part dates as lease ambiguities. Generated recovery clarifications
+  use the same validator instead of reintroducing rejected unrelated fields.
+- Final complete Backend1227 + Contacts7, Web155 and Ruff/lint/build passed.
+  Actual browser recovery and final remote-head checks are still in progress;
+  the serving formal main remains unchanged until those gates pass.

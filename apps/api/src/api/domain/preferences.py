@@ -1003,20 +1003,24 @@ def apply_preference_patch(
                 if clarification.source_message_id != client_message_id
                 else "ungrounded_evidence",
             )
+        # Missing optional routing inputs are not user-stated ambiguities.
+        # Each technical clarification needs evidence about that exact topic.
+        clarification_topics = {
+            PreferenceField.TRANSIT_MRT: r"\bMRT\b|地铁|站点|车站|\bstation\b|\b(?:green|red|yellow|blue|purple|brown|east.west|north.south)\s+line\b|绿线|红线|黄线|蓝线|紫线|棕线",
+            PreferenceField.COMMUTE_MODE: r"交通方式|出行方式|公共交通|公交|巴士|地铁|MRT|步行|开车|驾车|骑车|骑行|transport|walk|driv|cycl|bik|train|bus",
+            PreferenceField.COMMUTE_TIME_SEMANTICS: r"出发|到达|抵达|depart|arriv",
+            PreferenceField.COMMUTE_TIME_WINDOW: r"时段|几点|早上|上午|下午|晚上|\d{1,2}[:：]\d{2}|a\.?m\.?|p\.?m\.?|departure time|arrival time",
+            PreferenceField.LEASE_TERM: r"租期|租多久|租.{0,8}(?:年|月)|住.{0,8}(?:年|月)|lease|tenancy|year",
+        }
+        topic = clarification_topics.get(clarification.field)
+        if topic and not re.search(topic, clarification.evidence_text, re.IGNORECASE):
+            raise PreferencePatchError(
+                "clarification does not concern a stated requirement topic",
+                path=f"patch.clarifications.{index}.evidence_text",
+                reason="ungrounded_clarification_topic",
+                field=clarification.field,
+            )
         if pending.get(clarification.field) != clarification:
-            # Quoting a workplace/commute sentence does not make a rail-station
-            # preference ambiguous. Missing optional slots belong to planning,
-            # not to invented user requirements.
-            if clarification.field == PreferenceField.TRANSIT_MRT and not re.search(
-                r"\bMRT\b|地铁|站点|车站|\bstation\b|\b(?:green|red|yellow|blue|purple|brown|east.west|north.south)\s+line\b|绿线|红线|黄线|蓝线|紫线|棕线",
-                clarification.evidence_text, re.IGNORECASE,
-            ):
-                raise PreferencePatchError(
-                    "clarification does not concern a stated rail preference",
-                    path=f"patch.clarifications.{index}.evidence_text",
-                    reason="ungrounded_clarification_topic",
-                    field=clarification.field,
-                )
             pending[clarification.field] = clarification
             changed = True
     seen_acknowledgements = set()

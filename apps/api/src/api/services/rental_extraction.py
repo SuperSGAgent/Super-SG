@@ -394,6 +394,14 @@ def recover_model_preferences(
         else:
             acknowledgements[ack.field] = ack
             pending.pop(ack.field, None)
+    # A rejected operation may have generated a provisional clarification.
+    # Recheck its topic too; a date rejected as a lease is not a lease ambiguity.
+    for field, item in tuple(pending.items()):
+        try:
+            validate(single(clarifications=(item,)))
+        except PreferencePatchError as exc:
+            pending.pop(field)
+            issues.append({**exc.issue, "field": field.value})
     patch = single(
         operations=tuple(accepted.values()),
         clarifications=tuple(pending.values()),

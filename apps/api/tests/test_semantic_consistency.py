@@ -276,3 +276,31 @@ def test_no_commute_time_requirement_does_not_create_an_ambiguity():
     state = _apply_fallback(PreferenceState(), '没有通勤时间要求', 'm')
     assert not state.pending_clarifications
     assert all(v.field != F.COMMUTE_MAX_MINUTES for v in state.values)
+
+
+@pytest.mark.parametrize('field,quote', [
+    (F.COMMUTE_TIME_SEMANTICS, '希望单程大概35分钟以内'),
+    (F.COMMUTE_TIME_WINDOW, '一周去办公室四天'),
+    (F.COMMUTE_MODE, '希望单程大概35分钟以内'),
+    (F.LEASE_TERM, '12月初入住'),
+])
+def test_optional_route_inputs_and_month_are_not_invented_ambiguities(field, quote):
+    from api.domain.preferences import PreferenceClarification
+    patch = PreferencePatch(base_revision=0, clarifications=(PreferenceClarification(
+        field=field, evidence_text=quote, source_message_id='m', reason='没有给全',
+    ),))
+    out, issues = recover_model_preferences(RentalPatchModelOutput(reply='ok', patch=patch), state=PreferenceState(), message=quote, client_message_id='m')
+    assert all(c.field != field for c in out.patch.clarifications)
+    assert any(x['reason'] == 'ungrounded_clarification_topic' for x in issues)
+
+
+def test_rejected_date_as_lease_does_not_reenter_through_generated_clarification():
+    quote = '12月初入住'
+    patch = PreferencePatch(base_revision=0, operations=(PreferenceOperation(
+        op='set', field=F.LEASE_TERM, value='十二个月', strength='hard',
+        evidence_text=quote, source_message_id='m',
+    ),))
+    out, issues = recover_model_preferences(RentalPatchModelOutput(reply='ok', patch=patch), state=PreferenceState(), message=quote, client_message_id='m')
+    assert all(v.field != F.LEASE_TERM for v in out.patch.operations)
+    assert all(v.field != F.LEASE_TERM for v in out.patch.clarifications)
+    assert any(v['reason'] == 'ungrounded_clarification_topic' for v in issues)
