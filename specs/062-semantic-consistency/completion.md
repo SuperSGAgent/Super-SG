@@ -26,3 +26,22 @@ Private first-run artifacts: ~/.local/share/super-sg-evidence-062/.
 - Actual qwen-plus request on the independent clone verified all3 checkpoints,
   original proposal marked unverified, committed values equal persisted state and
   one model.completed. This trace-only rerun is not a replacement first result.
+
+## Stage2 — semantic roles, negative requirements and linked totals
+
+- Shared full-entity/role evidence prevents north inside one-north from becoming
+  a residential boundary. Explicit flexible residence is grounded and can remove
+  a prior residence restriction without changing the workplace destination.
+- Clear refusal of landlord co-residence is false, not a pending ambiguity;
+  frequency retains its period. Shared total-budget aliases preserve strength
+  and follow explicit corrections; distinct single/double quotes stay separate.
+- Approximate month-part text does not fabricate day boundaries. An explicit
+  correction to a vague date removes the stale exact cutoff and retains raw text.
+  Master-room requirements remain explicitly unprojected, not falsely satisfied
+  by private-bedroom privacy alone. No new canonical field or schema migration.
+- Complete Backend1205 + Contacts7, Web155, Ruff/lint/build passed. Retained an
+  initial complete1198pass/1fail run: generic common-room wording was incorrectly
+  made an unsupported detail; its existing supported privacy path was restored.
+- Real stage2 request corrected destination/north, landlord false and budget
+  strengths. It still exposed an unsolicited MRT clarification from the model;
+  this remains an explicit stage4 target, not an accepted useful conversation.

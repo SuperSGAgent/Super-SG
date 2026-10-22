@@ -20,6 +20,12 @@ from api.domain.rental_language import (
     household_counts,
     lease_literal,
 )
+from api.domain.requirement_semantics import (
+    approximate_date,
+    flexible_residence,
+    frequency_literal,
+    non_residential_reference,
+)
 
 
 class PreferenceModel(BaseModel):
@@ -98,7 +104,7 @@ def room_requirement_literal(field: PreferenceField, quote: str) -> bool | None:
         return None
     if field == PreferenceField.LANDLORD_RESIDENT_ACCEPTED:
         if re.search(
-            r"没有|不要|不接受|不同住|不和|不与|不跟|无屋主|屋主不住|房东不住|without|no landlord|no owner|not.*live",
+            r"没有|不要|不接受|不同住|不和|不与|不跟|不(?:想|希望|愿意|要).{0,6}(?:跟|和|与).{0,6}(?:屋主|房东)|无屋主|屋主不住|房东不住|without|no landlord|no owner|not.*live|(?:don't|do not) want to (?:live|stay).{0,12}(?:landlord|owner)",
             quote,
             re.IGNORECASE,
         ):
@@ -576,6 +582,15 @@ class PreferencePatchError(ValueError):
             self.issue["actual_strength"] = actual_strength.value
 
 
+def linked_total_budgets(state: PreferenceState) -> bool:
+    values = {v.field: v for v in state.values}
+    ordinary = values.get(PreferenceField.BUDGET_MAX_MONTHLY_SGD)
+    pair = values.get(PreferenceField.TWO_OCCUPANT_BUDGET)
+    return bool(ordinary and pair and ordinary.value == pair.value
+                and ordinary.source_message_id == pair.source_message_id
+                and not re.search(r"每人|单人|一个人|per person|each person|single.person", ordinary.evidence_text + pair.evidence_text, re.IGNORECASE))
+
+
 def apply_preference_patch(
     prior: PreferenceState,
     patch: PreferencePatch,
@@ -595,7 +610,15 @@ def apply_preference_patch(
     pending = {item.field: item for item in prior.pending_clarifications}
     changed = False
     acknowledgements = {a.field: a for a in prior.consultation.acknowledgements}
-    for index, operation in enumerate(patch.operations):
+    operations = list(patch.operations)
+    budget_fields = {PreferenceField.BUDGET_MAX_MONTHLY_SGD, PreferenceField.TWO_OCCUPANT_BUDGET}
+    updates = [op for op in operations if op.op == "set" and op.field in budget_fields]
+    if len(updates) == 1 and linked_total_budgets(prior):
+        update = updates[0]
+        if not re.search(r"每人|单人|一个人|per person|each person|single.person", update.evidence_text, re.IGNORECASE):
+            other = next(field for field in budget_fields if field != update.field)
+            operations.append(update.model_copy(update={"field": other}))
+    for index, operation in enumerate(operations):
         previous_value = values.get(operation.field)
         priority_only = bool(
             operation.op == "set"
@@ -706,6 +729,15 @@ def apply_preference_patch(
                     reason="room_requirement_evidence_mismatch",
                     field=operation.field,
                 )
+        if operation.op == "set" and not priority_only:
+            if operation.field == PreferenceField.LOCATION_AREA and non_residential_reference(user_message, str(operation.value)):
+                raise PreferencePatchError("destination or partial name is not a residence", path=f"patch.operations.{index}.value", reason="destination_reference_not_residence", field=operation.field)
+            if operation.field == PreferenceField.MOVE_IN_DATE_RANGE and approximate_date(requirement_clause(user_message, operation.evidence_text)):
+                raise PreferencePatchError("approximate date has no confirmed day boundaries", path=f"patch.operations.{index}.value", reason="unconfirmed_date_boundaries", field=operation.field)
+            if operation.field == PreferenceField.COMMUTE_FREQUENCY:
+                literal_frequency = frequency_literal(requirement_clause(user_message, operation.evidence_text))
+                if literal_frequency is None or str(operation.value) != literal_frequency:
+                    raise PreferencePatchError("frequency requires its stated period", path=f"patch.operations.{index}.value", reason="ungrounded_frequency_period", field=operation.field)
         inactive_room_permission = operation.field in ROOM_BOOLEAN_FIELDS and (
             (
                 operation.field == PreferenceField.LANDLORD_RESIDENT_ACCEPTED
@@ -819,7 +851,14 @@ def apply_preference_patch(
                     re.IGNORECASE,
                 )
             )
-            if not _REMOVAL_MARKERS.search(operation.evidence_text) and not mode_change:
+            scoped_replacement = (
+                operation.field == PreferenceField.LOCATION_AREA and flexible_residence(operation.evidence_text)
+            ) or (
+                operation.field == PreferenceField.MOVE_IN_DATE_RANGE
+                and approximate_date(operation.evidence_text)
+                and re.search(r"改到|改成|改为|换成|instead|change", operation.evidence_text, re.IGNORECASE)
+            )
+            if not _REMOVAL_MARKERS.search(operation.evidence_text) and not mode_change and not scoped_replacement:
                 raise PreferencePatchError(
                     "remove requires explicit cancellation evidence",
                     path=f"patch.operations.{index}.evidence_text",
@@ -928,6 +967,13 @@ def apply_preference_patch(
         if values.get(operation.field) != item:
             values[operation.field] = item
             changed = True
+    budget = values.get(PreferenceField.BUDGET_MAX_MONTHLY_SGD)
+    pair_budget = values.get(PreferenceField.TWO_OCCUPANT_BUDGET)
+    if (budget and pair_budget and budget.value == pair_budget.value
+            and budget.source_message_id == pair_budget.source_message_id == client_message_id
+            and budget.strength != pair_budget.strength
+            and not re.search(r"每人|单人|一个人|per person|each person|single.person", budget.evidence_text + pair_budget.evidence_text, re.IGNORECASE)):
+        raise PreferencePatchError("one total budget cannot have conflicting strengths", path="patch.operations", reason="inconsistent_total_budget", field=PreferenceField.TWO_OCCUPANT_BUDGET)
     for index, clarification in enumerate(patch.clarifications):
         if (
             clarification.source_message_id != client_message_id
@@ -988,7 +1034,9 @@ def apply_preference_patch(
             ack.source_message_id != client_message_id
             or not _evidence_is_grounded(ack.evidence_text, user_message)
             or not any(
-                re.search(marker, clause, re.IGNORECASE)
+                (re.search(marker, clause, re.IGNORECASE) or (
+                    ack.field == PreferenceField.LOCATION_AREA and ack.status == "flexible" and flexible_residence(clause)
+                ))
                 and (
                     re.search(
                         ack_subjects.get(ack.field, r"(?!)"), clause, re.IGNORECASE

@@ -95,6 +95,9 @@ def preference_model_context(
         "租一个房间/租一间房/普通房/主人房/rent a room 对应 rental_mode=shared，不代表整套房卧室数。"
         "租期一年/租一年/lease for one year 必须保存 lease.term 的原文时长，租期不等于入住日期。"
         "屋主同住接受与否用 landlord_resident.accepted 布尔值；不接受为false，接受true不代表必须有屋主。"
+        "不想跟房东一起住是明确false，不是歧义。地点不一定在某处且以通勤为准是居住范围flexible，不能从工作地名中截取north等区域。one-north等名称必须完整保留。"
+        "同一双人总预算同时输出普通预算和双人预算时，值和strength必须一致；不同计费口径须有各自明确证据。每周/一周去办公室几天的频率保留原话，不伪造频率枚举或常去公园。"
+        "入住中旬/上旬/下旬等模糊日期先保留原话待核实，不能发明具体日期边界；主人房名称保留为待核实房型诉求，不声称独享卧室就满足了主人房。"
         "独立卫生间、做饭、包含水电、双人入住分别用 private_bathroom.required / cooking.required / utilities_included.required / two_occupants.required 布尔值。"
         "可没有独立卫生间表示 private_bathroom.required=false，不是房屋没有卫生间，也不是禁止独卫。"
         "双人总月租上限用 budget.two_occupants_max_monthly_sgd；不从最大入住人数推断双人政策或租金。"
@@ -207,6 +210,7 @@ def recover_model_preferences(
                     PreferenceField.HOUSEHOLD_OCCUPANTS,
                     PreferenceField.BEDROOMS_MINIMUM,
                     PreferenceField.BUDGET_MAX_MONTHLY_SGD,
+                    PreferenceField.TWO_OCCUPANT_BUDGET,
                 }
                 and op.op == "set"
             ):
@@ -234,7 +238,7 @@ def recover_model_preferences(
                         }
                     )
                 elif (
-                    op.field == PreferenceField.BUDGET_MAX_MONTHLY_SGD
+                    op.field in {PreferenceField.BUDGET_MAX_MONTHLY_SGD, PreferenceField.TWO_OCCUPANT_BUDGET}
                     and op.field in literal
                     and op.strength != literal[op.field].strength
                 ):
@@ -283,6 +287,8 @@ def recover_model_preferences(
                 "ungrounded_duration",
                 "ungrounded_frequent_destination",
                 "access_leg_not_commute_mode",
+                "destination_reference_not_residence",
+                "unconfirmed_date_boundaries",
             }:
                 pending[op.field] = PreferenceClarification(
                     field=op.field,

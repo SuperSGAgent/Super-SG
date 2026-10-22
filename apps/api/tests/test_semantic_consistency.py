@@ -1,0 +1,147 @@
+import pytest
+
+from api.domain.consultation_context import consultation_packet
+from api.domain.preferences import PreferenceField as F
+from api.domain.preferences import (
+    PreferenceOperation,
+    PreferencePatch,
+    PreferencePatchError,
+    PreferenceState,
+    apply_preference_patch,
+    room_requirement_literal,
+)
+from api.domain.requirement_semantics import (
+    flexible_residence,
+    non_residential_reference,
+)
+from api.services.rental_extraction import (
+    RentalPatchModelOutput,
+    recover_model_preferences,
+)
+from api.services.rental_fallback import evidence_only_preference_fallback
+
+
+@pytest.mark.parametrize('text,value,nonresidential', [
+    ('我在one-north上班', 'north', True),
+    ('我在one-north上班', 'one-north', True),
+    ('I work in one-north', 'north', True),
+    ('我想住在north', 'north', False),
+    ('I want to live in one-north', 'one-north', False),
+    ('我想在Bishan租房', 'Bishan', False),
+    ('我在Bishan上班', 'Bishan', True),
+    ('我想住在Bishan，也在Bishan上班', 'Bishan', False),
+    ('地点不一定非在one-north', 'one-north', True),
+])
+def test_entity_roles_use_full_names_and_current_message(text, value, nonresidential):
+    assert non_residential_reference(text, value) is nonresidential
+
+
+@pytest.mark.parametrize('quote,result', [
+    ('不想跟房东一起住', False), ('不希望与屋主同住', False),
+    ("I don't want to live with a landlord", False),
+    ('不介意跟房东一起住', True), ('接受屋主同住', True),
+    ('是否跟房东住还没决定', None),
+])
+def test_negative_landlord_preference_is_not_ambiguous(quote,result):
+    assert room_requirement_literal(F.LANDLORD_RESIDENT_ACCEPTED, quote) is result
+
+
+@pytest.mark.parametrize('quote,expected', [
+    ('地点不一定非在one-north', True), ('区域不限', True),
+    ('工作地点不一定在one-north', False), ('不一定能租到', False),
+])
+def test_flexibility_requires_residential_scope_not_general_uncertainty(quote,expected):
+    assert flexible_residence(quote) is expected
+
+
+def test_first_failure_has_consistent_grounded_semantics_in_fallback():
+    message='我和女朋友想租一间主人房，11月中旬入住，先租一年。两个人总预算1800新币，最好包水电。我平时一周去 one-north 上班四天，希望单程大概35分钟以内；周末喜欢跑步，附近有公园会加分。我们会做饭，不想跟房东一起住。地点不一定非在 one-north，符合通勤就行。'
+    fallback=evidence_only_preference_fallback(message=message,client_message_id='m',state=PreferenceState())
+    state=apply_preference_patch(PreferenceState(),fallback.patch,client_message_id='m',user_message=message,proposed_profile=fallback.profile).state
+    fields={v.field:v for v in state.values}
+    assert F.LOCATION_AREA not in fields
+    assert fields[F.DESTINATION_WORKPLACE].value=='one-north'
+    assert fields[F.LANDLORD_RESIDENT_ACCEPTED].value is False
+    assert fields[F.BUDGET_MAX_MONTHLY_SGD].strength==fields[F.TWO_OCCUPANT_BUDGET].strength=='soft'
+    assert fields[F.UTILITIES_INCLUDED_REQUIRED].strength=='soft'
+    assert F.COMMUTE_FREQUENCY in fields
+    assert fields[F.COMMUTE_MAX_MINUTES].value==35
+    assert F.DESTINATION_FREQUENT not in fields
+    assert F.MOVE_IN_DATE_RANGE not in fields
+    assert any(a.field==F.LOCATION_AREA and a.status=='flexible' for a in state.consultation.acknowledgements)
+    assert not state.pending_clarifications
+    details=consultation_packet(message).unprojected_details
+    assert any('主人房' in d for d in details) and any('中旬' in d for d in details)
+
+
+def test_model_cannot_reintroduce_partial_destination_or_unconfirmed_day_boundaries():
+    text='我在one-north上班，11月中旬入住'
+    for field,value,quote,reason in [
+        (F.LOCATION_AREA,'north','north','destination_reference_not_residence'),
+        (F.MOVE_IN_DATE_RANGE,{'earliest':'2026-11-15','latest':'2026-11-21'},'11月中旬入住','unconfirmed_date_boundaries'),
+    ]:
+        patch=PreferencePatch(base_revision=0,operations=(PreferenceOperation(op='set',field=field,value=value,strength='hard',source_message_id='m',evidence_text=quote),))
+        with pytest.raises(PreferencePatchError) as error:
+            apply_preference_patch(PreferenceState(),patch,client_message_id='m',user_message=text,proposed_profile=None)
+        assert error.value.issue['reason']==reason
+        out,_=recover_model_preferences(RentalPatchModelOutput(reply='ok',patch=patch),state=PreferenceState(),message=text,client_message_id='m')
+        assert not any(op.field==field for op in out.patch.operations)
+        assert not any(p.field==field for p in out.patch.clarifications)
+
+
+def _apply_fallback(state, message, mid):
+    f=evidence_only_preference_fallback(message=message,client_message_id=mid,state=state)
+    return apply_preference_patch(state,f.patch,client_message_id=mid,user_message=message,proposed_profile=f.profile).state
+
+
+def test_total_budget_correction_updates_both_linked_prices_without_stale_cap():
+    state=_apply_fallback(PreferenceState(),'两个人总预算1800','first')
+    state=_apply_fallback(state,'总预算改成最多2000，其他不变','second')
+    values={v.field:v for v in state.values}
+    assert values[F.BUDGET_MAX_MONTHLY_SGD].value==values[F.TWO_OCCUPANT_BUDGET].value==2000
+    assert values[F.BUDGET_MAX_MONTHLY_SGD].strength==values[F.TWO_OCCUPANT_BUDGET].strength=='hard'
+
+
+def test_separately_quoted_single_and_double_budgets_are_not_synchronized():
+    text='单人预算1500，双人上限1800'
+    patch=PreferencePatch(base_revision=0,operations=(
+        PreferenceOperation(op='set',field=F.BUDGET_MAX_MONTHLY_SGD,value=1500,strength='soft',source_message_id='a',evidence_text='单人预算1500'),
+        PreferenceOperation(op='set',field=F.TWO_OCCUPANT_BUDGET,value=1800,strength='hard',source_message_id='a',evidence_text='双人上限1800'),
+    ))
+    state=apply_preference_patch(PreferenceState(),patch,client_message_id='a',user_message=text,proposed_profile=None).state
+    state=_apply_fallback(state,'预算改到1600','b')
+    assert next(v.value for v in state.values if v.field==F.TWO_OCCUPANT_BUDGET)==1800
+
+
+def test_explicit_residential_flexibility_removes_old_hard_area():
+    state=_apply_fallback(PreferenceState(),'想住在Toa Payoh','a')
+    assert any(v.field==F.LOCATION_AREA for v in state.values)
+    state=_apply_fallback(state,'地点不一定非在Toa Payoh，符合通勤就行','b')
+    assert not any(v.field==F.LOCATION_AREA for v in state.values)
+    assert any(a.field==F.LOCATION_AREA and a.status=='flexible' for a in state.consultation.acknowledgements)
+
+
+def test_changing_precise_date_to_approximate_does_not_keep_old_cutoff():
+    text='11月10日入住'
+    patch=PreferencePatch(base_revision=0,operations=(PreferenceOperation(op='set',field=F.MOVE_IN_DATE_RANGE,value={'earliest':'2026-11-10'},strength='hard',source_message_id='a',evidence_text=text),))
+    state=apply_preference_patch(PreferenceState(),patch,client_message_id='a',user_message=text,proposed_profile=None).state
+    state=_apply_fallback(state,'改到11月中旬','b')
+    assert not any(v.field==F.MOVE_IN_DATE_RANGE for v in state.values)
+    assert any('中旬' in d for d in consultation_packet('改到11月中旬').unprojected_details)
+
+
+def test_frequency_recovery_preserves_the_period_not_only_number_of_days():
+    text='我一周去one-north上班四天'
+    patch=PreferencePatch(base_revision=0,operations=(PreferenceOperation(op='set',field=F.COMMUTE_FREQUENCY,value='四天',strength='hard',source_message_id='a',evidence_text=text),))
+    out,issues=recover_model_preferences(RentalPatchModelOutput(reply='ok',patch=patch),state=PreferenceState(),message=text,client_message_id='a')
+    assert any(x['reason']=='ungrounded_frequency_period' for x in issues)
+    frequency=next(op.value for op in out.patch.operations if op.field==F.COMMUTE_FREQUENCY)
+    assert '一周' in frequency and '四天' in frequency
+
+
+def test_domain_rejects_two_strengths_for_one_total_budget_even_without_recovery():
+    message='两个人总预算1800'
+    patch=PreferencePatch(base_revision=0,operations=tuple(PreferenceOperation(op='set',field=f,value=1800,strength=strength,source_message_id='m',evidence_text=message) for f,strength in [(F.BUDGET_MAX_MONTHLY_SGD,'soft'),(F.TWO_OCCUPANT_BUDGET,'hard')]))
+    with pytest.raises(PreferencePatchError) as error:
+        apply_preference_patch(PreferenceState(),patch,client_message_id='m',user_message=message,proposed_profile=None)
+    assert error.value.issue['reason']=='inconsistent_total_budget'
