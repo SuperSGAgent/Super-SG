@@ -145,3 +145,36 @@ def test_domain_rejects_two_strengths_for_one_total_budget_even_without_recovery
     with pytest.raises(PreferencePatchError) as error:
         apply_preference_patch(PreferenceState(),patch,client_message_id='m',user_message=message,proposed_profile=None)
     assert error.value.issue['reason']=='inconsistent_total_budget'
+
+
+def test_cancel_total_budget_clears_both_linked_caps():
+    state=_apply_fallback(PreferenceState(),'两个人总预算1800','a')
+    state=_apply_fallback(state,'预算不限','b')
+    assert not any(v.field in {F.BUDGET_MAX_MONTHLY_SGD,F.TWO_OCCUPANT_BUDGET} for v in state.values)
+
+
+def test_one_total_budget_has_one_screening_dimension_and_one_display_card():
+    from api.domain.rental_advisor import requirement_summary
+    from api.services.rental_preferences import project_constraints
+    from api.services.rental_search import search_request_for_preferences
+    state=_apply_fallback(PreferenceState(),'两个人总预算1800，最好包水电','a')
+    request=search_request_for_preferences(state)
+    price=[c for c in request.criteria if 'rent_sgd' in c.type]
+    assert len(price)==1 and price[0].type=='maximum_two_occupant_monthly_rent_sgd' and price[0].kind=='SOFT'
+    assert len([c for c in project_constraints(state) if c['kind']=='budget'])==1
+    reply=requirement_summary(state,message='中文')
+    assert reply.count('1800')==1 and '左右' in reply
+    assert '必须' not in reply and '优先考虑' in reply
+
+
+@pytest.mark.parametrize('message,has_must', [('最好包水电',False),('必须包水电',True)])
+def test_boolean_chat_and_cards_have_the_same_strength(message,has_must):
+    from api.domain.rental_advisor import requirement_summary
+    from api.services.rental_preferences import project_constraints
+    state=_apply_fallback(PreferenceState(),message,'a')
+    chat=requirement_summary(state,message='中文')
+    cards=project_constraints(state)
+    assert ('必须' in chat) is has_must
+    assert ('必须' in cards[0]['value']) is has_must
+    assert cards[0]['value'] in chat
+    assert '水电网' not in chat

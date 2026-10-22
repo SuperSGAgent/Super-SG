@@ -7,8 +7,9 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
+from api.domain.preference_display import boolean_preference_display
 from api.domain.preferences import PreferenceField as F
-from api.domain.preferences import PreferenceState
+from api.domain.preferences import PreferenceState, linked_total_budgets
 
 POLICY_VERSION = "advisor-policy-v8"
 Action = Literal[
@@ -377,6 +378,8 @@ def requirement_summary(state: PreferenceState, *, message="") -> str:
         }
     parts = []
     for v in state.values:
+        if v.field == F.BUDGET_MAX_MONTHLY_SGD and linked_total_budgets(state):
+            continue
         if v.field == F.PRIORITY and any(
             item.importance_source_message_id
             for item in state.values
@@ -392,6 +395,9 @@ def requirement_summary(state: PreferenceState, *, message="") -> str:
                 if is_english
                 else ("是" if v.value else "否")
             )
+            display = boolean_preference_display(v.field, v.value, v.strength, english=is_english)
+            if display:
+                labels[v.field], value = display
         if v.field == F.PROPERTY_TYPE:
             aliases = {
                 "hdb_block": "HDB",
@@ -414,6 +420,9 @@ def requirement_summary(state: PreferenceState, *, message="") -> str:
             ) + f"{v.value:g}分钟（路线待核实）"
         elif v.field == F.MOVE_IN_DATE_RANGE:
             value = "至".join(dict.fromkeys(x for x in v.value.values() if x))
+        elif v.field == F.TWO_OCCUPANT_BUDGET:
+            labels[v.field] = "Total monthly budget for two" if is_english else "双人总预算"
+            value = ("around " if v.strength.value == "soft" else "up to ") + f"S${v.value:g}" if is_english else f"S${v.value:g}" + ("左右（可商量）" if v.strength.value == "soft" else "以内")
         if is_english and v.field == F.BUDGET_MAX_MONTHLY_SGD:
             value = (
                 "around " if v.strength.value == "soft" else "up to "

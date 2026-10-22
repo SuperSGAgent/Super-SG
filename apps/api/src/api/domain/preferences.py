@@ -612,7 +612,7 @@ def apply_preference_patch(
     acknowledgements = {a.field: a for a in prior.consultation.acknowledgements}
     operations = list(patch.operations)
     budget_fields = {PreferenceField.BUDGET_MAX_MONTHLY_SGD, PreferenceField.TWO_OCCUPANT_BUDGET}
-    updates = [op for op in operations if op.op == "set" and op.field in budget_fields]
+    updates = [op for op in operations if op.field in budget_fields]
     if len(updates) == 1 and linked_total_budgets(prior):
         update = updates[0]
         if not re.search(r"每人|单人|一个人|per person|each person|single.person", update.evidence_text, re.IGNORECASE):

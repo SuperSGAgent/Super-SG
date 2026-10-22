@@ -45,3 +45,20 @@ Private first-run artifacts: ~/.local/share/super-sg-evidence-062/.
 - Real stage2 request corrected destination/north, landlord false and budget
   strengths. It still exposed an unsolicited MRT clarification from the model;
   this remains an explicit stage4 target, not an accepted useful conversation.
+
+## Stage3 — state, actual filtering and shared display
+
+- Chat and constraint cards share boolean strength labels; soft utilities are
+  preferred/negotiable, hard utilities required, false feature requirements are
+  inactive, and accepting landlord co-residence is permission rather than demand.
+  Utilities wording no longer adds internet to a water/electricity request.
+- Linked double-total aliases produce one relevant price criterion/card; their
+  explicit cancellation removes both caps. Independently quoted prices remain
+  independent. Existing typed criteria/unknown/hard gates remain authoritative.
+- Actual PostgreSQL published fixtures prove soft utilities retain false/unknown,
+  hard utilities exclude known false and never mark missing evidence eligible;
+  explicit landlord refusal excludes resident-owner facts. These are executed
+  search checks, not merely string assertions.
+- Complete Backend1211 + Contacts7, Web155, Ruff/lint/build passed. Real provider
+  request displays one1800 total and negotiable utilities; no 'must utilities'
+  wording. No claim that every semantic model proposal was valid.
