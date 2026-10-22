@@ -325,7 +325,7 @@ def requirement_summary(state: PreferenceState, *, message="") -> str:
         F.LANDLORD_RESIDENT_ACCEPTED: "接受屋主同住",
         F.PRIVATE_BATHROOM_REQUIRED: "必须独立卫生间",
         F.COOKING_REQUIRED: "必须允许做饭",
-        F.UTILITIES_INCLUDED_REQUIRED: "必须包水电网",
+        F.UTILITIES_INCLUDED_REQUIRED: "包含水电",
         F.TWO_OCCUPANTS_REQUIRED: "必须允许双人入住",
         F.TWO_OCCUPANT_BUDGET: "双人总月租上限",
         F.COMMUTE_MODE: "通勤方式",

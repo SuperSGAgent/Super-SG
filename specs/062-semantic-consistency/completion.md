@@ -101,3 +101,27 @@ Private first-run artifacts: ~/.local/share/super-sg-evidence-062/.
   operations and clarifications require stated travel intent. Generic amenities
   do not become compulsory destination inputs. Complete Backend1228 + Contacts7
   passed after this final narrow role correction. Web155/lint/build unchanged.
+
+## Final candidate evidence (before remote/main delivery)
+
+- Coarse month-part move-in reports are retained without a compulsory exact-day
+  parser question (genuine conflicting periods and urgent planning stay distinct).
+  Frequent-travel checks now reject negated examples such as 'not every day'; a
+  nearby park is not a frequent destination. Card disclosures name water and
+  electricity without silently adding internet.
+- Final complete Backend1230 + Contacts7, Web155, Ruff/lint and production build
+  passed. No schema migration/dependency/default-model/membership-scope change.
+- Chrome normal local guest session: actual single-submit failures retained and
+  targeted fixes recorded. Recovery shows 3 labelled preliminary candidates,
+  no forced technical routing question, no winner, correct soft total/utilities
+  and explicit landlord refusal. Persisted replies/state and task-owned trace
+  checked. Desktop1440 and mobile390 have no horizontal overflow; page errors
+  and console errors empty. Runtime API9000/Web4000 on complete stock clone.
+- Visual limitation: pre-existing search-only media authorization shows image
+  placeholders for these old imported listings (canonical status vs published
+  projection). No claim that normal-tenant photo access passed; not broadened
+  authorization or folded into this semantic change. Existing admin/media data
+  are retained. This needs a separate scoped access fix.
+- Public-case-derived and newly authored cases used during fixes are development
+  evidence, not blind scores. Final first-head CI/merge/main proof is recorded
+  separately at delivery; formal3300 is still untouched at this commit.

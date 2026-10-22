@@ -49,5 +49,16 @@ def frequency_literal(clause: str) -> str | None:
     return match.group() if match else None
 
 
+def frequent_travel_intent(text: str) -> bool:
+    """Affirmed visits, not an amenity wish or a negated daily-visit example."""
+    pattern = r"经常去|常去|一般去|通常去|每天去|每周.{0,8}去|frequently visit|often go to|usual destination"
+    for clause in re.split(r"[，,。；;!?！？\n]", text):
+        for match in re.finditer(pattern, clause, re.IGNORECASE):
+            prefix = clause[max(0, match.start() - 12):match.start()]
+            if not re.search(r"不是|并非|不|没有|不要|并不|not|don't|never", prefix, re.IGNORECASE):
+                return True
+    return False
+
+
 def approximate_date(clause: str) -> bool:
     return bool(re.search(r"上旬|中旬|下旬|月底|月初|mid[- ](?:nov|dec|jan|feb|mar|apr|may|jun|jul|aug|sep|oct)|early next month|late next month", clause, re.IGNORECASE))

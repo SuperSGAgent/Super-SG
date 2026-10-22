@@ -24,6 +24,7 @@ from api.domain.requirement_semantics import (
     approximate_date,
     flexible_residence,
     frequency_literal,
+    frequent_travel_intent,
     non_residential_reference,
 )
 
@@ -761,7 +762,7 @@ def apply_preference_patch(
             }
             if not re.search(mode_literals[str(operation.value)], operation.evidence_text, re.IGNORECASE):
                 raise PreferencePatchError("commute mode requires stated transport evidence", path=f"patch.operations.{index}.value", reason="ungrounded_commute_mode", field=operation.field)
-        if operation.op == "set" and operation.field == PreferenceField.DESTINATION_FREQUENT and not priority_only and not re.search(r"经常去|常去|一般去|通常去|每天去|每周.{0,8}去|frequently visit|often go to|usual destination", requirement_clause(user_message, operation.evidence_text), re.IGNORECASE):
+        if operation.op == "set" and operation.field == PreferenceField.DESTINATION_FREQUENT and not priority_only and not frequent_travel_intent(requirement_clause(user_message, operation.evidence_text)):
             raise PreferencePatchError("frequent destination lacks travel intent", path=f"patch.operations.{index}.value", reason="ungrounded_frequent_destination", field=operation.field)
         if operation.op == "set" and operation.field in {PreferenceField.DESTINATION_FREQUENT, PreferenceField.COMMUTE_FREQUENCY} and _normalized(str(operation.value)) not in _normalized(operation.evidence_text):
             raise PreferencePatchError("frequent destination/frequency must quote the renter", path=f"patch.operations.{index}.value", reason="ungrounded_frequent_destination", field=operation.field)
@@ -1015,6 +1016,22 @@ def apply_preference_patch(
             PreferenceField.LEASE_TERM: r"租期|租多久|租.{0,8}(?:年|月)|住.{0,8}(?:年|月)|lease|tenancy|year",
         }
         topic = clarification_topics.get(clarification.field)
+        if clarification.field == PreferenceField.DESTINATION_FREQUENT and not frequent_travel_intent(clarification.evidence_text):
+            raise PreferencePatchError(
+                "frequent-destination ambiguity requires affirmed travel intent",
+                path=f"patch.clarifications.{index}.evidence_text",
+                reason="ungrounded_clarification_topic",
+                field=clarification.field,
+            )
+        if (clarification.field == PreferenceField.MOVE_IN_DATE_RANGE
+                and approximate_date(clarification.evidence_text)
+                and not re.search(r"或|还是|冲突|不确定|\bor\b|unsure", clarification.evidence_text, re.IGNORECASE)):
+            raise PreferencePatchError(
+                "a coarse move-in period is retained, not a parser ambiguity",
+                path=f"patch.clarifications.{index}.evidence_text",
+                reason="unconfirmed_date_boundaries",
+                field=clarification.field,
+            )
         if topic and not re.search(topic, clarification.evidence_text, re.IGNORECASE):
             raise PreferencePatchError(
                 "clarification does not concern a stated requirement topic",

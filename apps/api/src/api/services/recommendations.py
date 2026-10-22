@@ -392,7 +392,7 @@ class RecommendationService:
                 "landlord_resident": "屋主同住条件",
                 "private_bathroom": "独立卫生间",
                 "cooking_allowed": "做饭政策",
-                "utilities_included": "包含水电网",
+                "utilities_included": "包含水电",
                 "two_occupants_allowed": "双人入住政策",
                 "two_occupant_rent_sgd": "双人总月租",
                 "policy.pets": "宠物要求",

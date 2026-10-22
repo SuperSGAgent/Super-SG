@@ -234,7 +234,7 @@ def choose_decision(
                 "landlord_resident": "屋主是否同住",
                 "private_bathroom": "是否有独立卫生间",
                 "cooking_allowed": "是否允许做饭",
-                "utilities_included": "是否包含水电网",
+                "utilities_included": "是否包含水电",
                 "two_occupants_allowed": "是否允许双人入住",
                 "two_occupant_rent_sgd": "双人总月租",
             }

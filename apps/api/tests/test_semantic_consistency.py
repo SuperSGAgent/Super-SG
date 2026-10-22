@@ -306,9 +306,9 @@ def test_rejected_date_as_lease_does_not_reenter_through_generated_clarification
     assert any(v['reason'] == 'ungrounded_clarification_topic' for v in issues)
 
 
-def test_nearby_park_wish_cannot_become_a_frequent_destination_ambiguity():
+@pytest.mark.parametrize('quote', ['周末喜欢跑步，附近有公园会加分', '喜欢附近有公园，不是说我每天去'])
+def test_nearby_park_wish_cannot_become_a_frequent_destination_ambiguity(quote):
     from api.domain.preferences import PreferenceClarification
-    quote = '周末喜欢跑步，附近有公园会加分'
     patch = PreferencePatch(base_revision=0, clarifications=(PreferenceClarification(
         field=F.DESTINATION_FREQUENT, evidence_text=quote, source_message_id='m', reason='公园名称未知',
     ),))
@@ -316,3 +316,16 @@ def test_nearby_park_wish_cannot_become_a_frequent_destination_ambiguity():
     assert all(c.field != F.DESTINATION_FREQUENT for c in out.patch.clarifications)
     assert any(x['reason'] == 'ungrounded_clarification_topic' for x in issues)
     assert '公园' in ' '.join(consultation_packet(quote).unprojected_details)
+
+
+
+def test_coarse_move_period_is_retained_without_compulsory_exact_date_question():
+    from api.domain.preferences import PreferenceClarification
+    quote = '下个月中旬搬'
+    patch = PreferencePatch(base_revision=0, clarifications=(PreferenceClarification(
+        field=F.MOVE_IN_DATE_RANGE, evidence_text=quote, source_message_id='m', reason='结构尚未通过校验',
+    ),))
+    out, issues = recover_model_preferences(RentalPatchModelOutput(reply='ok', patch=patch), state=PreferenceState(), message=quote, client_message_id='m')
+    assert not out.patch.clarifications
+    assert any(x['reason'] == 'unconfirmed_date_boundaries' for x in issues)
+    assert quote in consultation_packet(quote).unprojected_details
