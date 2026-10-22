@@ -3,7 +3,6 @@
 import json
 import logging
 import re
-from datetime import UTC, datetime
 from typing import Literal
 
 from pydantic import (
@@ -29,6 +28,7 @@ from api.domain.preferences import (
     requirement_clause,
 )
 from api.domain.rental_advisor import AdvisorProposal
+from api.domain.requirement_semantics import relative_calendar_month, singapore_today
 from api.services.rental_fallback import (
     destination_reference_only,
     evidence_only_preference_fallback,
@@ -75,10 +75,13 @@ def preference_model_context(
         separators=(",", ":"),
     )
     return (
-        f"当前日期：{datetime.now(UTC).date().isoformat()}。\n"
+        f"当前日期：{singapore_today().isoformat()}。\n"
         f"当前需求读视图（无内部候选标识）：{json.dumps(model_preference_context(state),ensure_ascii=False)}\n"
         f"当前 preference revision：{state.revision}。\n"
         f"当前消息 ID：{message_id}。\n"
+        "比较中的次要项不是硬要求：安静比靠近地铁重要不等于必须靠近地铁。公共交通可坐地铁或巴士是同一交通方式族，不是分钟数歧义。"
+        "用户说不用强求/不再要求独卫，使用private_bathroom.required=false或remove，保留其他条件。没有宠物是租客事实，不得输出policy.pets=no限制房源。"
+        "明年/今年/后年按给定新加坡当前日期解析；明确整月可用当月首末日，模糊月初中旬月底不可编造边界。安静、夜班、禁烟等无法筛选的诉求保留原话待核实，不阻断已有条件的初步找房。"
         "只提取最后一条用户消息支持的 patch；历史消息仅供理解，不能复制历史 evidence。"
         "source_message_id 原样使用当前消息 ID，base_revision 原样使用当前 revision。"
         "本轮明确说‘一家三口’就是 family，并提取 household.occupants=3；‘整租两房’对应 whole_unit 和 bedrooms.minimum=2。这些只是映射示例，原文没有的条件绝不能添加。"
@@ -181,6 +184,7 @@ def recover_model_preferences(
 
     accepted = {}
     pending = {}
+    blocked_replacements = set()
     for index, op in enumerate(output.patch.operations):
         if property_question(op.field, op.evidence_text):
             issues.append({'path': f'patch.operations.{index}', 'field': op.field.value,
@@ -256,6 +260,16 @@ def recover_model_preferences(
             )
             issues.append(issue)
             replacement = literal.get(op.field)
+            if exc.issue["reason"] == "relative_calendar_mismatch":
+                expected = relative_calendar_month(requirement_clause(message, op.evidence_text))
+                replacement = op.model_copy(update={"value": expected})
+            # Never turn a removal/false proposal into an asserted requirement
+            # merely because the fallback lacks the vocabulary to understand it.
+            if replacement is not None and (op.op == "remove" and replacement.op == "set"
+                    or op.field in ROOM_BOOLEAN_FIELDS and op.value is False and replacement.value is True
+                    and not (op.strength == replacement.strength == "soft")) :
+                blocked_replacements.add(op.field)
+                replacement = None
             if (
                 replacement is None
                 and exc.issue["reason"] == "explicit_strength_mismatch"
@@ -291,6 +305,8 @@ def recover_model_preferences(
                 "ungrounded_commute_mode",
                 "destination_reference_not_residence",
                 "unconfirmed_date_boundaries",
+                "station_reference_not_requirement",
+                "tenant_fact_not_property_requirement",
             }:
                 pending[op.field] = PreferenceClarification(
                     field=op.field,
@@ -330,6 +346,8 @@ def recover_model_preferences(
             pending[item.field] = item
 
     for field, op in literal.items():
+        if field in blocked_replacements:
+            continue
         if (
             op.importance is not None
             and field in accepted
@@ -398,7 +416,10 @@ def recover_model_preferences(
     # Recheck its topic too; a date rejected as a lease is not a lease ambiguity.
     for field, item in tuple(pending.items()):
         try:
-            validate(single(clarifications=(item,)))
+            # Topic validity depends on the accepted current-turn facts too.
+            # Validating against old state alone can admit a redundant blocker
+            # and then fail the final atomic patch after those facts are applied.
+            validate(single(operations=tuple(accepted.values()), clarifications=(item,)))
         except PreferencePatchError as exc:
             pending.pop(field)
             issues.append({**exc.issue, "field": field.value})
@@ -420,15 +441,9 @@ def recover_model_preferences(
 
 
 def extraction_reply(reply: str, status: ExtractionStatus, message: str) -> str:
-    if status in {"model", "unparsed", "control"}:
-        return reply
-    chinese = any("\u3400" <= char <= "\u9fff" for char in message)
-    notice = (
-        "这条信息还没完全理解清楚，已保留能确认的要求；未确认的部分不会当作已满足。"
-        if chinese
-        else "I have not fully understood every detail yet. Confirmed requirements are retained; unconfirmed details will not be treated as satisfied."
-    )
-    return f"{notice}\n\n{reply}"
+    # Recovery is observable through typed status and audit events. It is not
+    # itself evidence that every renter statement needs repeating.
+    return reply
 
 
 def explicit_preview_control(

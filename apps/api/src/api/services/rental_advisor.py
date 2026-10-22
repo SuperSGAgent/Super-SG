@@ -122,6 +122,13 @@ def choose_decision(
                 and previous_state is not None
                 and state.values != previous_state.values):
             action = "preview"
+        elif (extraction_status == "rules" and not options.blockers
+              and previous_state is not None and state.values != previous_state.values
+              and not result.listings):
+            # An executed empty query is an inventory gap, not a failure to
+            # understand the renter and not a reason to solicit all details again.
+            action, allowed = "no_suitable_candidates", ()
+            codes.append("EMPTY_INVENTORY_AFTER_GROUNDED_RECOVERY")
         else:
             action, allowed = "advise", ()
         codes.append("EXTRACTION_REQUIRES_VERIFICATION")
@@ -152,7 +159,10 @@ def choose_decision(
                 questions = tuple(available_questions[f] for f in proposal.question_fields)
                 allowed = ()
                 codes.append("MODEL_QUESTION_SELECTED")
-            elif proposal.action == "advise":
+            elif proposal.action == "advise" and not (
+                proposal.advice == "evidence_gap" and allowed and not options.blockers
+                and not packet.information_topics
+            ):
                 action, allowed, questions = "advise", (), ()
                 codes.append("MODEL_ADVICE_SELECTED")
         else:
