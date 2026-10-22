@@ -11,7 +11,7 @@ from api.domain.preference_display import boolean_preference_display
 from api.domain.preferences import PreferenceField as F
 from api.domain.preferences import PreferenceState, linked_total_budgets
 
-POLICY_VERSION = "advisor-policy-v10"
+POLICY_VERSION = "advisor-policy-v11"
 Action = Literal[
     "ask", "confirm", "advise", "recommend", "preview", "no_suitable_candidates"
 ]
@@ -197,6 +197,10 @@ def consultation_options(
             )
 
     for p in state.pending_clarifications:
+        from api.domain.clarification_policy import assess_clarification
+        if not assess_clarification(p, state).ask_user:
+            blockers.append(p.field)  # Remains unqualified; never silently satisfied.
+            continue
         # The model's raw reason is not allowed to introduce listing facts.
         require(
             p.field,
@@ -303,6 +307,8 @@ def consultation_options(
 
 def requirement_summary(state: PreferenceState, *, message="") -> str:
     labels = {
+        F.BUDGET_TARGET_MONTHLY_SGD: "理想月租",
+        F.HOUSEHOLD_PETS: "随住宠物（单位许可待核实）",
         F.BUDGET_MAX_MONTHLY_SGD: "月租预算",
         F.LOCATION_AREA: "区域",
         F.DESTINATION_SCHOOL: "学校",
@@ -353,6 +359,8 @@ def requirement_summary(state: PreferenceState, *, message="") -> str:
         labels.update(
             {
                 F.BUDGET_MAX_MONTHLY_SGD: "Monthly budget",
+                F.BUDGET_TARGET_MONTHLY_SGD: "Ideal rent (not a cap)",
+                F.HOUSEHOLD_PETS: "Pets moving in (permission unverified)",
                 F.LOCATION_AREA: "Area",
                 F.DESTINATION_SCHOOL: "School",
                 F.DESTINATION_WORKPLACE: "Workplace",
@@ -423,7 +431,9 @@ def requirement_summary(state: PreferenceState, *, message="") -> str:
                 aliases.get(t, t)
                 for t in (v.value if isinstance(v.value, list) else [v.value])
             )
-        if v.field == F.BUDGET_MAX_MONTHLY_SGD:
+        if v.field == F.BUDGET_TARGET_MONTHLY_SGD:
+            value = f"S${v.value:g}" + (" target, not a ceiling" if is_english else "左右（理想目标）")
+        elif v.field == F.BUDGET_MAX_MONTHLY_SGD:
             value = f"S${v.value:g}" + (
                 "左右" if v.strength.value == "soft" else "以内"
             )

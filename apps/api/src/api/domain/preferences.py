@@ -22,11 +22,15 @@ from api.domain.rental_language import (
 )
 from api.domain.requirement_semantics import (
     approximate_date,
+    bedroom_minimum_literal,
+    budget_target_literal,
     flexible_residence,
     frequency_literal,
     frequent_travel_intent,
+    household_pet_literal,
     non_residential_reference,
     normalize_public_alternatives,
+    normalized_frequency,
     relative_calendar_month,
     requirement_clauses,
     station_reference_not_requirement,
@@ -40,6 +44,8 @@ class PreferenceModel(BaseModel):
 
 class PreferenceField(StrEnum):
     BUDGET_MAX_MONTHLY_SGD = "budget.max_monthly_sgd"
+    BUDGET_TARGET_MONTHLY_SGD = "budget.target_monthly_sgd"
+    HOUSEHOLD_PETS = "household.pets"
     BEDROOMS_MINIMUM = "bedrooms.minimum"
     LOCATION_AREA = "location.area"
     COMMUTE_MAX_MINUTES = "commute.max_minutes"
@@ -101,7 +107,7 @@ def room_requirement_literal(field: PreferenceField, quote: str) -> bool | None:
         PreferenceField.TWO_OCCUPANTS_REQUIRED: r"两人|双人|两个人|two people|two occupants",
     }
     if re.search(
-        r"不确定|在考虑|还没决定|是否|要不要|吗|么|maybe|unsure|not sure|whether|[?？]|^\s*(?:does|is|are)\b",
+        r"不确定|在考虑|还没决定|是否|要不要|能不能|可不可以|吗|么|maybe|unsure|not sure|whether|[?？]|^\s*(?:does|is|are|can|could)\b",
         quote,
         re.IGNORECASE,
     ):
@@ -120,8 +126,10 @@ def room_requirement_literal(field: PreferenceField, quote: str) -> bool | None:
         ):
             return True
         return None
+    if re.search(r"加分|有更好|nice.to.have|bonus", quote, re.IGNORECASE):
+        return True
     if re.search(
-        r"可.{0,2}没有|不需要|不要求|(?:暂)?不保留|不用强求|不强求|可有可无|不必|不是必须|无所谓|也行|not required|optional|don't need",
+        r"可.{0,2}没有|不需要|不要求|(?:暂)?不保留|不用强求|不强求|可有可无|不必|不是必须|无所谓|也行|not required|no longer (?:required|essential|necessary|mandatory)|not (?:a )?requirement|not mandatory|not essential|optional|don't need",
         quote,
         re.IGNORECASE,
     ):
@@ -159,7 +167,7 @@ def explicit_strength(
 ) -> tuple[PreferenceStrength | None, bool]:
     soft = bool(
         re.search(
-            r"最好|优先|尽量|希望|倾向|尽可能|加分|nice.to.have|\b(?:prefer|preferably|ideally|hope)\b|would like",
+            r"最好|优先|尽量|希望|倾向|尽可能|加分|nice.to.have|\bbonus\b|\b(?:prefer|preferably|ideally|hope)\b|would like",
             clause,
             re.IGNORECASE,
         )
@@ -214,6 +222,7 @@ def _bounded_text(value: Any, *, maximum: int = 240) -> str:
 def validate_preference_value(field: PreferenceField, value: Any) -> Any:
     if field in {
         PreferenceField.BUDGET_MAX_MONTHLY_SGD,
+        PreferenceField.BUDGET_TARGET_MONTHLY_SGD,
         PreferenceField.TWO_OCCUPANT_BUDGET,
     }:
         if isinstance(value, bool) or not isinstance(value, (int, float)):
@@ -392,6 +401,7 @@ def preference_value_schema(field: PreferenceField) -> dict[str, Any]:
     """The wire contract mirrors validate_preference_value, including JSON types."""
     if field in {
         PreferenceField.BUDGET_MAX_MONTHLY_SGD,
+        PreferenceField.BUDGET_TARGET_MONTHLY_SGD,
         PreferenceField.TWO_OCCUPANT_BUDGET,
     }:
         return {"type": "number", "exclusiveMinimum": 0, "maximum": 100_000}
@@ -749,9 +759,29 @@ def apply_preference_patch(
                 raise PreferencePatchError("destination or partial name is not a residence", path=f"patch.operations.{index}.value", reason="destination_reference_not_residence", field=operation.field)
             if operation.field == PreferenceField.MOVE_IN_DATE_RANGE and approximate_date(requirement_clause(user_message, operation.evidence_text)):
                 raise PreferencePatchError("approximate date has no confirmed day boundaries", path=f"patch.operations.{index}.value", reason="unconfirmed_date_boundaries", field=operation.field)
+            if operation.field in {PreferenceField.BUDGET_MAX_MONTHLY_SGD, PreferenceField.TWO_OCCUPANT_BUDGET}:
+                amounts = {float(n.replace(",", "")) for n in re.findall(r"(?<![0-9])([0-9]{1,3}(?:,[0-9]{3})+|[0-9]{3,6})(?![0-9])", clause)}
+                if amounts and operation.value not in amounts:
+                    raise PreferencePatchError("rent amount disagrees with quote", path=f"patch.operations.{index}", reason="literal_value_mismatch", field=operation.field)
+            if operation.field == PreferenceField.BUDGET_TARGET_MONTHLY_SGD:
+                target = budget_target_literal(clause)
+                quoted_amounts = {float(n.replace(",", "")) for n in re.findall(r"(?<![0-9])([0-9]{1,3}(?:,[0-9]{3})+|[0-9]{3,6})(?![0-9])", operation.evidence_text)}
+                goal = re.search(r"最好|理想|目标|ideal|prefer|target|goal", clause, re.IGNORECASE)
+                if operation.strength != PreferenceStrength.SOFT or not goal or operation.value not in quoted_amounts or (target and target[0] != operation.value):
+                    raise PreferencePatchError("target rent requires explicit soft target evidence", path=f"patch.operations.{index}", reason="ungrounded_budget_target", field=operation.field)
+            if operation.field == PreferenceField.HOUSEHOLD_PETS and household_pet_literal(operation.evidence_text) != operation.value:
+                raise PreferencePatchError("household pets require possession evidence", path=f"patch.operations.{index}", reason="ungrounded_pet_fact", field=operation.field)
+            if operation.field == PreferenceField.HOUSEHOLD_OCCUPANTS and operation.strength == PreferenceStrength.SOFT:
+                raise PreferencePatchError("stated household size is capacity, not a soft preference", path=f"patch.operations.{index}.strength", reason="explicit_strength_mismatch", field=operation.field, expected_strength=PreferenceStrength.HARD, actual_strength=operation.strength)
+            if operation.field == PreferenceField.BEDROOMS_MINIMUM and previous_value is not None and previous_value.strength == PreferenceStrength.HARD and operation.value <= previous_value.value and operation.strength == PreferenceStrength.SOFT and explicit_strength(clause)[0] != PreferenceStrength.SOFT:
+                raise PreferencePatchError("lowering a floor does not waive the new floor", path=f"patch.operations.{index}.strength", reason="explicit_strength_mismatch", field=operation.field, expected_strength=PreferenceStrength.HARD, actual_strength=operation.strength)
+            if operation.field == PreferenceField.BEDROOMS_MINIMUM:
+                literal_count = bedroom_minimum_literal(clause)
+                if literal_count is None or literal_count != operation.value:
+                    raise PreferencePatchError("bedroom count is not established", path=f"patch.operations.{index}", reason="ambiguous_literal_value", field=operation.field)
             if operation.field == PreferenceField.COMMUTE_FREQUENCY:
                 literal_frequency = frequency_literal(requirement_clause(user_message, operation.evidence_text))
-                if literal_frequency is None or str(operation.value) != literal_frequency:
+                if literal_frequency is None or not normalized_frequency(str(operation.value)) or normalized_frequency(str(operation.value)) != normalized_frequency(literal_frequency):
                     raise PreferencePatchError("frequency requires its stated period", path=f"patch.operations.{index}.value", reason="ungrounded_frequency_period", field=operation.field)
         inactive_room_permission = operation.field in ROOM_BOOLEAN_FIELDS and (
             (
@@ -778,7 +808,7 @@ def apply_preference_patch(
                 raise PreferencePatchError("commute mode requires stated transport evidence", path=f"patch.operations.{index}.value", reason="ungrounded_commute_mode", field=operation.field)
         if operation.op == "set" and operation.field == PreferenceField.DESTINATION_FREQUENT and not priority_only and not frequent_travel_intent(requirement_clause(user_message, operation.evidence_text)):
             raise PreferencePatchError("frequent destination lacks travel intent", path=f"patch.operations.{index}.value", reason="ungrounded_frequent_destination", field=operation.field)
-        if operation.op == "set" and operation.field in {PreferenceField.DESTINATION_FREQUENT, PreferenceField.COMMUTE_FREQUENCY} and _normalized(str(operation.value)) not in _normalized(operation.evidence_text):
+        if operation.op == "set" and operation.field == PreferenceField.DESTINATION_FREQUENT and _normalized(str(operation.value)) not in _normalized(operation.evidence_text):
             raise PreferencePatchError("frequent destination/frequency must quote the renter", path=f"patch.operations.{index}.value", reason="ungrounded_frequent_destination", field=operation.field)
         if (
             operation.op == "set"
@@ -993,6 +1023,14 @@ def apply_preference_patch(
         if values.get(operation.field) != item:
             values[operation.field] = item
             changed = True
+    # An explicit canonical cooking update supersedes the equivalent legacy
+    # alias, including cancellation; nuanced policies are retained separately.
+    if any(op.field == PreferenceField.COOKING_REQUIRED for op in patch.operations):
+        legacy = values.get(PreferenceField.POLICY_COOKING)
+        if legacy and str(legacy.value).strip().casefold() in COOKING_ALLOWED_ALIASES:
+            values.pop(PreferenceField.POLICY_COOKING)
+            pending.pop(PreferenceField.POLICY_COOKING, None)
+            changed = True
     budget = values.get(PreferenceField.BUDGET_MAX_MONTHLY_SGD)
     pair_budget = values.get(PreferenceField.TWO_OCCUPANT_BUDGET)
     if (budget and pair_budget and budget.value == pair_budget.value
@@ -1067,7 +1105,7 @@ def apply_preference_patch(
         PreferenceField.LOCATION_AREA: (
             r"区域|地区|(?<!工作)(?<!公司)(?<!通勤)地点|哪里|\barea\b|(?<!work )\blocation\b|\banywhere\b"
         ),
-        PreferenceField.MOVE_IN_DATE_RANGE: r"日期|入住|时间|date|move.?in|when",
+        PreferenceField.MOVE_IN_DATE_RANGE: r"日期|入住|时间|date|mov(?:e|ing).?in|when",
         PreferenceField.BUDGET_MAX_MONTHLY_SGD: r"预算|租金|价格|budget|price|rent",
         PreferenceField.LEASE_TERM: r"租期|多久|lease|duration",
         PreferenceField.DESTINATION_WORKPLACE: r"工作|公司|单位|work|office",
@@ -1195,3 +1233,21 @@ def apply_preference_patch(
 
 def empty_preference_state() -> PreferenceState:
     return PreferenceState()
+
+
+def whole_unit_capacity_covers_two(state: PreferenceState) -> bool:
+    values = {v.field:v for v in state.values}
+    mode = values.get(PreferenceField.RENTAL_MODE)
+    people = values.get(PreferenceField.HOUSEHOLD_OCCUPANTS)
+    return bool(mode and mode.value == "whole_unit" and people and people.strength == PreferenceStrength.HARD and people.value >= 2)
+
+
+COOKING_ALLOWED_ALIASES = {"allowed", "yes", "cooking allowed", "允许", "允许做饭", "可以做饭", "可做饭"}
+
+
+def redundant_cooking_policy(state: PreferenceState) -> bool:
+    values = {v.field:v for v in state.values}
+    legacy, canonical = values.get(PreferenceField.POLICY_COOKING), values.get(PreferenceField.COOKING_REQUIRED)
+    return bool(legacy and str(legacy.value).strip().casefold() in COOKING_ALLOWED_ALIASES and canonical and (
+        canonical.value is True and (canonical.strength == PreferenceStrength.HARD or legacy.strength == PreferenceStrength.SOFT)
+        or canonical.value is False and room_requirement_literal(PreferenceField.COOKING_REQUIRED, canonical.evidence_text) is False))

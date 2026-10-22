@@ -85,3 +85,90 @@ def test_relaxing_bathroom_changes_executed_search_without_relaxing_cooking(owne
         new = {r.listing_id for r in search_listings(session, relaxed_request).listings}
     assert listings[True] in old and listings[False] not in old
     assert set(listings.values()) <= new and forbidden not in new
+
+
+def test_target_rent_changes_soft_match_not_ceiling_eligibility(owned_case):
+    case = owned_case
+    listings = {price: publish(case, request_for(case, address=f'{uuid4().hex[:9]} Budget Road',
+        rental_mode='shared', monthly_rent_sgd=str(price), description='Monthly rent per month')).listing_id
+        for price in (1400, 1600, 1800)}
+    state = _apply_fallback(PreferenceState(), '月租最好1500左右，最多不超过1700', 'm')
+    request = search_request_for_preferences(state)
+    with Session(case.engine) as session:
+        rows = {r.listing_id: r for r in search_listings(session, request).listings}
+    assert listings[1400] in rows and listings[1600] in rows
+    assert listings[1800] not in rows
+    for price, expected in [(1400, 'SOFT_MATCH'), (1600, 'SOFT_MISS')]:
+        decision = next(d for d in rows[listings[price]].screening.decisions
+            if d.criterion_id == 'preference:budget_target')
+        assert decision.status.value == expected
+
+
+def test_whole_unit_uses_capacity_not_room_only_double_occupant_permission(owned_case):
+    from api.domain.advisor_ranking import rank_search_result
+    from api.domain.preferences import (
+        PreferenceOperation,
+        PreferencePatch,
+        apply_preference_patch,
+    )
+    from api.services.rental_extraction import (
+        RentalPatchModelOutput,
+        recover_model_preferences,
+    )
+    case=owned_case
+    ids={n:publish(case,request_for(case,address=f'{uuid4().hex[:9]} Capacity Road',
+        rental_mode='whole_unit',max_occupants=n,bedrooms=1,two_occupants_allowed=None,
+        monthly_rent_sgd='2500',description='Monthly rent per month')).listing_id for n in (1,2)}
+    text='我们两人整租一房，最多3000'
+    output,_=recover_model_preferences(RentalPatchModelOutput(reply='ok',patch=PreferencePatch(base_revision=0,operations=(
+        PreferenceOperation(op='set',field=F.TWO_OCCUPANTS_REQUIRED,value=True,strength='hard',source_message_id='m',evidence_text='我们两人整租一房'),))),state=PreferenceState(),message=text,client_message_id='m')
+    state=apply_preference_patch(PreferenceState(),output.patch,client_message_id='m',user_message=text,proposed_profile=output.profile).state
+    request=search_request_for_preferences(state)
+    with Session(case.engine) as session:
+        result=rank_search_result(state,search_listings(session,request))
+    rows={r.listing_id:r for r in result.listings}
+    assert ids[1] not in rows and ids[2] in rows
+    assert rows[ids[2]].eligibility.value=='eligible'
+    assert rows[ids[2]].advisor_group=='primary'
+
+
+def test_old_closed_cooking_alias_and_canonical_boolean_share_one_physical_rule(owned_case):
+    from api.domain.advisor_ranking import rank_search_result
+    from api.domain.preferences import PreferenceValue
+    case=owned_case
+    ids={allowed:publish(case,request_for(case,address=f'{uuid4().hex[:9]} Cooking Road',
+        rental_mode='whole_unit',cooking_allowed=allowed,monthly_rent_sgd='2500',description='Monthly rent per month')).listing_id for allowed in (True,False)}
+    state=PreferenceState(values=(
+        PreferenceValue(field=F.RENTAL_MODE,value='whole_unit',strength='hard',source_message_id='old',evidence_text='整租'),
+        PreferenceValue(field=F.POLICY_COOKING,value='allowed',strength='hard',source_message_id='old',evidence_text='必须可以做饭'),
+        PreferenceValue(field=F.COOKING_REQUIRED,value=True,strength='hard',source_message_id='old',evidence_text='必须可以做饭'),))
+    request=search_request_for_preferences(state)
+    assert sum(c.type=='cooking_allowed' for c in request.criteria)==1
+    with Session(case.engine) as session:
+        result=rank_search_result(state,search_listings(session,request))
+    rows={r.listing_id:r for r in result.listings}
+    assert ids[True] in rows and ids[False] not in rows
+    assert rows[ids[True]].advisor_group=='primary'
+
+
+def test_lowered_hard_bedroom_floor_excludes_one_bedroom_units(owned_case):
+    from api.domain.preferences import (
+        PreferenceOperation,
+        PreferencePatch,
+        apply_preference_patch,
+    )
+    from api.services.rental_extraction import (
+        RentalPatchModelOutput,
+        recover_model_preferences,
+    )
+    case=owned_case
+    ids={n:publish(case,request_for(case,address=f'{uuid4().hex[:9]} Bedroom Road',
+        rental_mode='whole_unit',bedrooms=n,monthly_rent_sgd='3000',description='Monthly rent per month')).listing_id for n in (1,2,3)}
+    prior=_apply_fallback(PreferenceState(),'整租三房，最多5000','first')
+    message='两房也能接受'
+    repaired,_=recover_model_preferences(RentalPatchModelOutput(reply='ok',patch=PreferencePatch(base_revision=prior.revision,operations=(
+        PreferenceOperation(op='set',field=F.BEDROOMS_MINIMUM,value=2,strength='soft',source_message_id='m',evidence_text=message),))),state=prior,message=message,client_message_id='m')
+    state=apply_preference_patch(prior,repaired.patch,client_message_id='m',user_message=message,proposed_profile=repaired.profile).state
+    with Session(case.engine) as session:
+        rows={r.listing_id for r in search_listings(session,search_request_for_preferences(state)).listings}
+    assert ids[1] not in rows and {ids[2],ids[3]} <= rows

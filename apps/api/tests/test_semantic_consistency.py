@@ -136,7 +136,8 @@ def test_frequency_recovery_preserves_the_period_not_only_number_of_days():
     out,issues=recover_model_preferences(RentalPatchModelOutput(reply='ok',patch=patch),state=PreferenceState(),message=text,client_message_id='a')
     assert any(x['reason']=='ungrounded_frequency_period' for x in issues)
     frequency=next(op.value for op in out.patch.operations if op.field==F.COMMUTE_FREQUENCY)
-    assert '一周' in frequency and '四天' in frequency
+    assert frequency == '4/week'
+    assert '一周' in next(op.evidence_text for op in out.patch.operations if op.field == F.COMMUTE_FREQUENCY)
 
 
 def test_domain_rejects_two_strengths_for_one_total_budget_even_without_recovery():

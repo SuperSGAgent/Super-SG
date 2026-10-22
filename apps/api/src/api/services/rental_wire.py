@@ -83,8 +83,15 @@ class CompactRentalOutput(BaseModel):
     @model_validator(mode="wrap")
     @classmethod
     def salvage_unknown_operation_fields(cls, data, handler):
+        cosmetic = isinstance(data, dict) and "reply" in data and (not isinstance(data["reply"], str) or not data["reply"].strip() or len(data["reply"]) > 240)
+        if cosmetic:
+            safe_reply = data["reply"].strip()[:240] if isinstance(data["reply"], str) else ""
+            data = {**data, "reply": safe_reply or "已记下。"}
         try:
-            return handler(data)
+            result = handler(data)
+            if cosmetic:
+                result._transport_issues = ({"path": "reply", "reason": "cosmetic_reply_normalized"},)
+            return result
         except ValidationError as exc:
             errors = exc.errors()
             # Do not repair malformed envelopes, identities, types or bounds.
@@ -225,28 +232,26 @@ class CompactRentalOutput(BaseModel):
                 }
                 for field in sorted(conflicts)
             )
-            valid = [v for v in valid if v.field not in conflicts]
         try:
+            from api.domain.preference_reconciliation import reconcile_patch
+            from api.domain.preferences import (
+                PreferenceAcknowledgement,
+                PreferenceClarification,
+            )
+            patch = reconcile_patch(
+                base_revision=self.base_revision, operations=valid,
+                clarifications=tuple(PreferenceClarification.model_validate(v) for v in clarifications.values()),
+                acknowledgements=tuple(PreferenceAcknowledgement(
+                    field=v.f, status=v.status, source_message_id=message_id, evidence_text=v.q
+                ) for v in self.acknowledgements),
+            )
             output = RentalPatchModelOutput.model_validate(
                 {
                     "reply": self.reply,
                     "profile": self.profile,
                     "ready": self.ready,
                     "advisor": self.advisor,
-                    "patch": {
-                        "base_revision": self.base_revision,
-                        "operations": valid,
-                        "clarifications": list(clarifications.values()),
-                        "acknowledgements": [
-                            {
-                                "field": v.f,
-                                "status": v.status,
-                                "source_message_id": message_id,
-                                "evidence_text": v.q,
-                            }
-                            for v in self.acknowledgements
-                        ],
-                    },
+                    "patch": patch,
                 }
             )
             output._wire_issues = tuple(issues)

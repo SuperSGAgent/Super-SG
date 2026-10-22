@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import asdict, replace
 from datetime import UTC, datetime
 
@@ -101,6 +102,16 @@ def choose_decision(
         if primary
         else "no_suitable_candidates"
     )
+    from api.domain.clarification_policy import (
+        actionable_search_scope,
+        assess_clarification,
+    )
+    non_user_pending = [p for p in state.pending_clarifications if not assess_clarification(p, state).ask_user]
+    if non_user_pending and not questions and actionable_search_scope(state):
+        # Keep blockers and qualification gates; browse existing evidence rather
+        # than making the renter resolve our internal representation problem.
+        action = "preview"
+        codes.append("NON_USER_UNCERTAINTY_PRELIMINARY_SEARCH")
     allowed = (
         tuple(
             r
@@ -118,7 +129,7 @@ def choose_decision(
     ):
         # Grounded recovery is not model-valid extraction. It can support only
         # labelled browsing, without a winner or a claim of full qualification.
-        if (extraction_status == "rules" and allowed and not options.blockers
+        if (non_user_pending and actionable_search_scope(state) and allowed) or (extraction_status == "rules" and allowed and not options.blockers
                 and previous_state is not None
                 and state.values != previous_state.values):
             action = "preview"
@@ -159,6 +170,8 @@ def choose_decision(
                 questions = tuple(available_questions[f] for f in proposal.question_fields)
                 allowed = ()
                 codes.append("MODEL_QUESTION_SELECTED")
+            elif proposal.action == "advise" and proposal.advice == "defer" and allowed and not options.blockers and re.search(r"找|租|看看|搜索|推荐|寻找|\b(?:find|rent|search|look|show|need|want)\b", message, re.IGNORECASE) and not packet.information_topics:
+                codes.append("UNJUSTIFIED_DEFERRAL_REJECTED")
             elif proposal.action == "advise" and not (
                 proposal.advice == "evidence_gap" and allowed and not options.blockers
                 and not packet.information_topics

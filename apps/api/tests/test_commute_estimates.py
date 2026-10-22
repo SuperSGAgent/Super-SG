@@ -38,7 +38,8 @@ def test_frequent_destination_frequency_and_minutes_are_not_residential_area():
     ).state
     values = {v.field.value: v.value for v in state.values}
     assert values["destination.frequent"] == "One-North"
-    assert values["commute.frequency"] == "每周三次"
+    assert values["commute.frequency"] == "3/week"
+    assert next(v.evidence_text for v in state.values if v.field.value == "commute.frequency") == "每周三次"
     assert values["commute.max_minutes"] == 30
     query = search_request_for_preferences(state)
     assert query.locations == () and query.destination_anchors == ("One-North",)

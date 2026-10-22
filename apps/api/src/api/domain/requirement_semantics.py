@@ -5,7 +5,7 @@ import re
 
 def requirement_clauses(text: str) -> list[str]:
     """Sentence/coordinate boundaries, preserving decimal numbers and quotes."""
-    return [part.strip() for part in re.split(r"[，,。；;!?！？\n]|\.(?=\s|$)", text) if part.strip()]
+    return [part.strip() for part in re.split(r"[，。；;!?！？\n]|(?<!\d),|,(?!\d{3}(?:\D|$))|\.(?=\s|$)", text) if part.strip()]
 
 
 def entity_pattern(value: str) -> str:
@@ -24,6 +24,8 @@ def non_residential_reference(message: str, value: str) -> bool:
     # Generic facilities describe a home's surroundings, not a named home area.
     if re.fullmatch(r"\s*(?:附近|有|靠近|近|在|想住|希望|周边|周围|的|near|a|an|the|around|\s)*(?:超市|商场|公园|医院|supermarket|mall|park|hospital)(?:附近|周边|周围|就好|即可|就行|会加分|nearby|\s)*[。.!！]?", value, re.IGNORECASE):
         return True
+    if affirmed_residential_reference(message, value):
+        return False
     occurrences = list(re.finditer(entity_pattern(value), message, re.IGNORECASE))
     if not occurrences:
         # Only reject an actual partial name; do not decide novel paraphrases.
@@ -47,7 +49,13 @@ def workplace_literal(clause: str) -> str | None:
     match = re.search(r"(?:在|去)\s*(.{1,64}?)\s*(?:上班|工作)", clause)
     if match:
         return match.group(1).strip()
-    match = re.search(r"\bwork(?:ing)?\s+(?:at|in)\s+([A-Za-z0-9][A-Za-z0-9 _\-]{0,63}?)(?:\s+(?:four|three|two|\d+)\s+days|\s+(?:but|although|while)\b|[.;,]|$)", clause, re.IGNORECASE)
+    moved = re.search(r"\b(?:office|workplace) (?:has )?moved to\s+([A-Za-z0-9][A-Za-z0-9 _-]{0,63})(?:[.;,]|$)", clause, re.IGNORECASE)
+    if moved:
+        return moved.group(1).strip()
+    named = re.fullmatch(r"\s*(?:我的|我们)?(?:工作|公司|办公室)(?:地点)?(?:在|是|改到|搬到)\s*(.{1,64})", clause)
+    if named:
+        return named.group(1).strip()
+    match = re.search(r"\bwork(?:ing)?\s+(?:at|in)\s+([A-Za-z0-9][A-Za-z0-9 _\-]{0,63}?)(?:\s+(?:four|three|two|\d+)\s+days|\s+(?:but|although|while|and\s+(?:prefer|hope|need|want|would))\b|[.;,]|$)", clause, re.IGNORECASE)
     return match.group(1).strip() if match else None
 
 
@@ -84,6 +92,7 @@ def normalize_public_alternatives(clause: str) -> str:
 def station_reference_not_requirement(clause: str) -> bool:
     """A lower-priority comparator or a trip mode does not assert proximity."""
     return bool(re.search(
+        r"(?:不要|别|不必).{0,20}(?:限定|限制|推断|假设|默认).{0,15}(?:地铁|MRT|station)|"
         r"比.{0,20}(?:地铁|MRT|station).{0,8}(?:重要|优先)|比起.{0,20}(?:地铁|MRT|station)|"
         r"(?:地铁|MRT|station).{0,12}(?:不重要|不用强求|不需要|不要求)|"
         r"(?:不需要|不要求|不必).{0,12}(?:靠近|近).{0,8}(?:地铁|MRT)|"
@@ -106,7 +115,7 @@ def relative_calendar_month(clause: str, *, today=None) -> dict[str, str] | None
     """Only whole, explicitly relative months; never invent early/mid/late days."""
     import calendar
     from datetime import date
-    if approximate_date(clause):
+    if approximate_date(clause) or re.search(r"\b(?:early|mid|late)(?:\s+next)?\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\b", clause, re.IGNORECASE):
         return None
     # A specific day or alternatives are not a whole-month request.
     if re.search(r"月\s*(?:[0-9]{1,2}|[一二三四五六七八九十]+)\s*(?:日|号)|next month.{0,8}\d", clause, re.IGNORECASE) or len(re.findall(r"(?:1[0-2]|[1-9])月", clause)) > 1:
@@ -119,6 +128,92 @@ def relative_calendar_month(clause: str, *, today=None) -> dict[str, str] | None
     elif re.search(r"下个月|next month", clause, re.IGNORECASE):
         year, month = today.year + (today.month == 12), today.month % 12 + 1
     else:
-        return None
+        names = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+        found = re.search(r"\bnext\s+(" + "|".join(names) + r")\b", clause, re.IGNORECASE)
+        if not found or len(re.findall("|".join(names), clause, re.IGNORECASE)) != 1 or re.match(r"\s*\d", clause[found.end():]):
+            return None
+        month = next(i for i, name in enumerate(names, 1) if name.casefold() == found[1].casefold())
+        year = today.year + (month <= today.month)
     return {"earliest": date(year, month, 1).isoformat(),
             "latest": date(year, month, calendar.monthrange(year, month)[1]).isoformat()}
+
+
+def normalized_frequency(value: str) -> str | None:
+    """Canonical meaning is distinct from the exact source quote (legacy safe)."""
+    from api.domain.rental_language import literal_number
+    text = value.strip().lower()
+    if text in {"daily", "每天", "每日", "1/day"}:
+        return "1/day"
+    if text in {"weekly", "每周", "1/week"}:
+        return "1/week"
+    match = re.search(r"([1-7])/week", text)
+    if match and match.group() == text:
+        return text
+    literal = frequency_literal(text)
+    if not literal:
+        return None
+    if re.search(r"每周|一周|week", literal):
+        match = re.search(r"([一二两三四五六七1-7]|one|two|three|four|five|six|seven)\s*(?:天|次|days?)", literal)
+        count = literal_number(match.group(1)) if match else None
+        if count is not None and 1 <= count <= 7:
+            return f"{int(count)}/week"
+    return None
+
+
+def household_pet_literal(text: str) -> str | None:
+    """Only affirmed possession/bringing; never a question about a listing."""
+    if tenant_has_no_pets(text):
+        return "none"
+    if re.search(r"不带|不养|没养|没有猫|没有狗|not bringing|no cats|no dogs|还没决定|不确定|not sure", text, re.IGNORECASE):
+        return None
+    if re.search(r"要能|想养|希望养|打算养|would like to|want to|plan to", text, re.IGNORECASE):
+        return None
+    if re.search(r"[?？]|是否|能否|允许|可不可以|\b(?:does|can|allowed|allow)\b", text, re.IGNORECASE):
+        return None
+    if not re.search(r"带|养|我们.{0,12}有|我.{0,8}有|\b(?:have|bringing|bring|with|own)\b", text, re.IGNORECASE):
+        return None
+    species = [kind for pattern,kind in ((r"猫|\bcats?\b", "cat"), (r"狗|\bdogs?\b", "dog")) if re.search(pattern,text,re.IGNORECASE)]
+    return ",".join(species) if species else None
+
+
+def bedroom_minimum_literal(text: str) -> int | None:
+    from api.domain.rental_language import literal_number
+    matches = list(re.finditer(r"([一二两三四五六七八九十0-9]{1,2}|one|two|three|four|five)\s*(?:间卧室|卧室|居室|房(?!式)|[- ]?bedrooms?\b)", text, re.IGNORECASE))
+    counts = {int(n) for m in matches if (n := literal_number(m.group(1))) is not None}
+    if len(counts) == 1:
+        return next(iter(counts))
+    # Explicit concession describes a newly acceptable lower floor, not two
+    # incompatible simultaneous exact counts. Unqualified '2 or 3' stays unknown.
+    if counts and re.search(r"退一步|也行|也可以|可以接受|可接受|would also work|also (?:fine|okay|ok)|can (?:accept|settle)|instead",text,re.IGNORECASE):
+        return min(counts)
+    return None
+
+
+def budget_target_literal(text: str):
+    for clause in requirement_clauses(text):
+        match = re.search(r"(?:最好|理想|目标|ideal(?:ly)?|prefer(?:ably)?|target)[^0-9，,。.;；\n]{0,32}([0-9]{1,3}(?:,[0-9]{3})+|[0-9]{3,6})(?![0-9])", clause, re.IGNORECASE)
+        if match and re.search(r"月租|租金|预算|rent|budget|S\$|SGD|\$", clause, re.IGNORECASE):
+            return float(match.group(1).replace(",", "")), match.group()
+    return None
+
+
+def is_property_query(clause: str, message: str = "") -> bool:
+    """Question cues belong to their clause, not an unrelated sentence's 'do'."""
+    return bool(re.search(r"吗|么|是否|能否|能不能|可不可以|会不会|哪些|多少|担心|worried|concerned|^\s*(?:and\s+)?(?:what|which|how|is|are|will|does|do|can|could|would)\b", clause, re.IGNORECASE)
+        or re.search(re.escape(clause.strip()) + r"\s*[?？]", message))
+
+
+def affirmed_residential_reference(message: str, value: str) -> bool:
+    """A quoted name's housing role is independent of catalog membership."""
+    entity = entity_pattern(value)
+    patterns = [
+        r"\b(?:room|bedroom|home|unit|flat|apartment|live|living|stay|rent)\b[^,.;。；]{0,32}\b(?:in|near|around)\s+" + entity,
+        r"(?:住在|租在)\s*" + entity,
+        r"(?:想|要|希望)在\s*" + entity + r".{0,12}(?:租|住|找房)",
+    ]
+    for clause in requirement_clauses(message):
+        for pattern in patterns:
+            match = re.search(pattern, clause, re.IGNORECASE)
+            if match and not re.search(r"不想|不需要|不用|不必|不要|don't|do not|not", clause[max(0,match.start()-24):match.start()], re.IGNORECASE):
+                return True
+    return False
