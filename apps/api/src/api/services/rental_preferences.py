@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from api.domain.advisor_facts import preference_facts
+from api.domain.preference_display import boolean_preference_display
 from api.domain.preferences import (
     CommuteTimeWindow,
     DateRange,
@@ -24,6 +25,7 @@ from api.domain.preferences import (
     RentalProfile,
     apply_preference_patch,
     empty_preference_state,
+    linked_total_budgets,
 )
 from api.persistence.models import RentalPreferenceTurn, UserTask
 from api.services.rental_extraction import ExtractionStatus, extraction_reply
@@ -499,6 +501,8 @@ _LABELS = {
 def project_constraints(state: PreferenceState) -> list[dict[str, Any]]:
     result: list[dict[str, Any]] = []
     for item in state.values:
+        if item.field == PreferenceField.BUDGET_MAX_MONTHLY_SGD and linked_total_budgets(state):
+            continue
         kind, label = _LABELS[item.field]
         numeric: float | int | None = None
         value: str
@@ -578,10 +582,17 @@ def project_constraints(state: PreferenceState) -> list[dict[str, Any]]:
         elif item.field == PreferenceField.TWO_OCCUPANT_BUDGET:
             numeric = item.value
             value = f"S${item.value:g} / 双人每月"
+            if item.strength == PreferenceStrength.SOFT:
+                label = "双人总预算参考"
+                value = f"约 S${item.value:g} / 双人每月（可浮动）"
         elif item.field == PreferenceField.MEDIA_REQUIRED:
             value = "required" if item.value else "not_required"
         else:
             value = str(item.value)
+        if isinstance(item.value, bool):
+            display = boolean_preference_display(item.field, item.value, item.strength)
+            if display:
+                label, value = display
         result.append(
             {
                 "kind": kind,

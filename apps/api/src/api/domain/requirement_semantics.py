@@ -1,0 +1,64 @@
+"""Shared role/polarity evidence; not a place resolver or property fact source."""
+
+import re
+
+
+def entity_pattern(value: str) -> str:
+    # Hyphens belong to names. 'north' inside 'one-north' is not a region mention.
+    return r"(?<![A-Za-z0-9_\-])" + re.escape(value) + r"(?![A-Za-z0-9_\-])"
+
+
+def flexible_residence(clause: str) -> bool:
+    return bool(
+        re.search(r"区域|地区|(?<!工作)(?<!公司)(?<!通勤)地点|住哪|哪里|\barea\b|(?<!work )\blocation\b|anywhere", clause, re.IGNORECASE)
+        and re.search(r"不限|不限定|不局限|不一定(?:非)?在|都可以|都行|灵活|flexible|anywhere|not restricted|not limited", clause, re.IGNORECASE)
+    )
+
+
+def non_residential_reference(message: str, value: str) -> bool:
+    occurrences = list(re.finditer(entity_pattern(value), message, re.IGNORECASE))
+    if not occurrences:
+        # Only reject an actual partial name; do not decide novel paraphrases.
+        return value.casefold() in message.casefold()
+    relevant = [c for c in re.split(r"[，,。；;!?！？\n]", message)
+                if re.search(entity_pattern(value), c, re.IGNORECASE)]
+    residential = r"想住|住在|租在|想在.{0,40}(?:租|住|找房)|居住区域|(?:live|living|stay|rent)\s+(?:in|near|around)|\b(?:area|neighbou?rhood)\b"
+    if any(re.search(residential, c, re.IGNORECASE) and not flexible_residence(c)
+           and not re.search(r"不想住|不住|不要住|don't want to live|do not live", c, re.IGNORECASE)
+           for c in relevant):
+        return False
+    return bool(relevant) and all(
+        flexible_residence(c) or re.search(r"上班|工作|公司|学校|通勤|目的地|常去|office|work|school|commut|destination", c, re.IGNORECASE)
+        for c in relevant
+    )
+
+
+def workplace_literal(clause: str) -> str | None:
+    if re.search(r"不在|不去|不再|可能|也许|是否|[?？]|don't work|not work|maybe", clause, re.IGNORECASE):
+        return None
+    match = re.search(r"(?:在|去)\s*(.{1,64}?)\s*(?:上班|工作)", clause)
+    if match:
+        return match.group(1).strip()
+    match = re.search(r"\bwork(?:ing)?\s+(?:at|in)\s+([A-Za-z0-9][A-Za-z0-9 _\-]{0,63}?)(?:\s+(?:four|three|two|\d+)\s+days|[.;,]|$)", clause, re.IGNORECASE)
+    return match.group(1).strip() if match else None
+
+
+def frequency_literal(clause: str) -> str | None:
+    number = r"[一二两三四五六七1-7]"
+    match = re.search(rf"(?:每周|一周).{{0,70}}?{number}\s*(?:天|次)|\b(?:[1-7]|one|two|three|four|five|six|seven)\s+days?\s+(?:a|per|each)\s+week\b|每天|每日|\bdaily\b|\bweekly\b", clause, re.IGNORECASE)
+    return match.group() if match else None
+
+
+def frequent_travel_intent(text: str) -> bool:
+    """Affirmed visits, not an amenity wish or a negated daily-visit example."""
+    pattern = r"经常去|常去|一般去|通常去|每天去|每周.{0,8}去|frequently visit|often go to|usual destination"
+    for clause in re.split(r"[，,。；;!?！？\n]", text):
+        for match in re.finditer(pattern, clause, re.IGNORECASE):
+            prefix = clause[max(0, match.start() - 12):match.start()]
+            if not re.search(r"不是|并非|不|没有|不要|并不|not|don't|never", prefix, re.IGNORECASE):
+                return True
+    return False
+
+
+def approximate_date(clause: str) -> bool:
+    return bool(re.search(r"上旬|中旬|下旬|月底|月初|mid[- ](?:nov|dec|jan|feb|mar|apr|may|jun|jul|aug|sep|oct)|early next month|late next month", clause, re.IGNORECASE))

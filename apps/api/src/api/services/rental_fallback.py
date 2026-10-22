@@ -19,10 +19,19 @@ from api.domain.preferences import (
     room_requirement_literal,
 )
 from api.domain.rental_language import (
+    DURATION,
     SHARED_ROOM,
     commute_minutes,
     household_counts,
     lease_literal,
+)
+from api.domain.requirement_semantics import (
+    approximate_date,
+    entity_pattern,
+    flexible_residence,
+    frequency_literal,
+    non_residential_reference,
+    workplace_literal,
 )
 from api.services.search import (
     AMBIGUOUS_LOCATION_TERMS,
@@ -153,6 +162,8 @@ def _uncertain_clause(message: str, evidence: str) -> bool:
 
 def destination_reference_only(state: PreferenceState, message: str, value: str) -> bool:
     """An entity's known destination role is not evidence of a home location."""
+    if non_residential_reference(message, value):
+        return True
     destinations = {str(item.value).strip().casefold() for item in state.values if item.field in {
         PreferenceField.DESTINATION_SCHOOL, PreferenceField.DESTINATION_WORKPLACE,
         PreferenceField.DESTINATION_FREQUENT,
@@ -220,7 +231,7 @@ def evidence_only_preference_fallback(
     # These are requirements only, never verified distance or route facts.
     for field, marker in (
         (PreferenceField.TRANSIT_MRT, r"(?<![A-Za-z0-9])MRT(?![A-Za-z0-9])|地铁"),
-        (PreferenceField.COMMUTE_MAX_MINUTES, r"通勤|\bcommut\w*\b"),
+        (PreferenceField.COMMUTE_MAX_MINUTES, r"通勤|单程|\bcommut\w*\b|one.way"),
     ):
         clauses = [
             part.strip()
@@ -230,6 +241,10 @@ def evidence_only_preference_fallback(
         if field == PreferenceField.TRANSIT_MRT:
             clauses = [c for c in clauses if not re.search(r"噪音|吵|noise|noisy", c, re.IGNORECASE)
                        or re.search(r"靠近|附近|步行到|走到|\bnear\b|\bclose\b", c, re.IGNORECASE)]
+        elif any(DURATION.search(c) for c in clauses):
+            # A later 'as long as the commute works' is context, not a second
+            # duration proposal conflicting with the explicit one-way limit.
+            clauses = [c for c in clauses if DURATION.search(c)]
         if not clauses:
             continue
         clause = clauses[0]
@@ -239,7 +254,7 @@ def evidence_only_preference_fallback(
             clause, approximate=field == PreferenceField.COMMUTE_MAX_MINUTES
         )
         cancelled = re.search(
-            r"取消.{0,12}(?:要求|限制)|不再要求|不需要.{0,12}(?:要求|限制)|(?:remove|cancel).{0,30}(?:requirement|limit)",
+            r"取消.{0,12}(?:要求|限制)|不再要求|(?:不需要|没有).{0,12}(?:要求|限制)|(?:remove|cancel).{0,30}(?:requirement|limit)",
             clause,
             re.IGNORECASE,
         )
@@ -261,6 +276,9 @@ def evidence_only_preference_fallback(
                 accept(field, clause, clause, strength or PreferenceStrength.HARD)
             elif re.search(r"噪音|吵|noise|noisy", clause, re.IGNORECASE):
                 # Asking about the railway's noise is not a transit preference.
+                continue
+            elif re.search(r"坐地铁|乘地铁|搭地铁|take.{0,8}(?:MRT|train)|by (?:MRT|train)", clause, re.IGNORECASE):
+                # A trip mode is not a request to live near a rail station.
                 continue
             else:
                 ambiguous(field, clause)
@@ -322,6 +340,12 @@ def evidence_only_preference_fallback(
 
     frequent_clauses = []
     for clause in re.split(r"[，,。；;!?！？\n]", message):
+        workplace = workplace_literal(clause)
+        if workplace:
+            location(PreferenceField.DESTINATION_WORKPLACE, workplace, workplace)
+        frequency = frequency_literal(clause)
+        if frequency and (workplace or re.search(r"通勤|上班|工作|commut|work|office|常去|经常去", clause, re.IGNORECASE)):
+            accept(PreferenceField.COMMUTE_FREQUENCY, frequency, frequency, PreferenceStrength.SOFT)
         match = re.search(
             r"(?:经常去|常去|一般去|通常去|每天去|每周.{0,8}去|frequently visit\s+|often go to\s+)(.+?)(?:上班|工作|学习|读书|通勤|希望|$)",
             clause, re.IGNORECASE,
@@ -357,7 +381,7 @@ def evidence_only_preference_fallback(
         for alias in area.aliases:
             pattern = re.escape(alias)
             if alias.isascii():
-                pattern = r"(?<![A-Za-z0-9])" + pattern + r"(?![A-Za-z0-9])"
+                pattern = entity_pattern(alias)
             match = re.search(pattern, message, re.IGNORECASE)
             if (
                 match
@@ -379,9 +403,11 @@ def evidence_only_preference_fallback(
             pattern = (
                 re.escape(region)
                 if not region.isascii()
-                else rf"\b{re.escape(region)}\b"
+                else entity_pattern(region)
             )
             if match := re.search(pattern, message, re.IGNORECASE):
+                if destination_reference_only(state, message, match.group()):
+                    continue
                 location(PreferenceField.LOCATION_AREA, match.group(), match.group())
                 break
 
@@ -456,6 +482,8 @@ def evidence_only_preference_fallback(
                 clause,
                 budget_strength,
             )
+            if re.search(r"两个人.{0,8}(?:总)?预算|两人.{0,8}(?:总)?预算|双人.{0,8}(?:预算|上限)|two.{0,12}(?:total|budget)", clause, re.IGNORECASE):
+                accept(PreferenceField.TWO_OCCUPANT_BUDGET, value, clause, budget_strength)
     if (price := _PRICE_PRIORITY.search(message)) and not _uncertain_clause(
         message, price.group()
     ):
@@ -502,7 +530,9 @@ def evidence_only_preference_fallback(
             len(counts) != 1
             or None in counts
             or _uncertain_clause(message, evidence)
-            or _COUNT_RANGE.search(clause)
+            # A later price ceiling does not make an earlier literal people or
+            # bedroom count a range. Keep range prefixes on that count itself.
+            or _COUNT_RANGE.search(clause[:clause.find(evidence) + len(evidence)])
             or (
                 field == PreferenceField.BEDROOMS_MINIMUM
                 and re.search(r"hdb|组屋", clause, re.IGNORECASE)
@@ -562,6 +592,8 @@ def evidence_only_preference_fallback(
     acknowledgements = []
     for clause in re.split(r"[，,。；;!?！？\n]", message):
         clause = clause.strip()
+        if approximate_date(clause) and re.search(r"改到|改成|改为|换成|instead|change", clause, re.IGNORECASE) and any(v.field == PreferenceField.MOVE_IN_DATE_RANGE for v in state.values):
+            operations.append(PreferenceOperation(op="remove", field=PreferenceField.MOVE_IN_DATE_RANGE, source_message_id=client_message_id, evidence_text=clause))
         for pattern, privacy in (
             (
                 r"独享(?:一间)?卧室|独立(?:卧室|房间|普通房)|private (?:bed)?room|own bedroom",
@@ -591,6 +623,8 @@ def evidence_only_preference_fallback(
                 clause,
                 re.IGNORECASE,
             )
+            if field == PreferenceField.LOCATION_AREA and flexible_residence(clause):
+                flexible = True
             declined = re.search(
                 r"暂不|不想(?:提供|说)|不愿|不方便|不提供|不透露|prefer not|rather not",
                 clause,
@@ -648,6 +682,11 @@ def evidence_only_preference_fallback(
         ):
             literal = room_requirement_literal(field, clause)
             if literal is None:
+                if (field == PreferenceField.LANDLORD_RESIDENT_ACCEPTED
+                        and re.search(r"房东|屋主|landlord|owner", clause, re.IGNORECASE)
+                        and re.search(r"同住|一起住|跟.{0,10}住|live with", clause, re.IGNORECASE)
+                        and re.search(r"还没决定|不确定|在考虑|undecided|not sure", clause, re.IGNORECASE)):
+                    ambiguous(field, clause)
                 continue
             if field == PreferenceField.COOKING_REQUIRED and not re.search(
                 r"必须|允许|可以做饭|能做饭|不需要|不要求|不是必须|不必|可选|must|permission|cooking allowed|allowed to cook|optional|not required|don't need",

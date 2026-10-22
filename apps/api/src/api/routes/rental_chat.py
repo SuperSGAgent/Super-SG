@@ -37,6 +37,7 @@ from api.security.auth import (
     authorize_listing_search,
     permissions_for,
 )
+from api.services.preference_trace import patch_checkpoint, state_checkpoint
 from api.services.rental_advisor import run_advisor_turn
 from api.services.rental_extraction import (
     ExtractionStatus,
@@ -354,6 +355,7 @@ def _authoritative_rental_chat(
         generation_started = monotonic()
         model_error_code: str | None = None
         model_issues: tuple[dict[str, str], ...] = ()
+        model_proposal_patch = None
         try:
             generated = AgentRuntime(release).generate_structured(
                 role="rental_intake",
@@ -377,6 +379,7 @@ def _authoritative_rental_chat(
                 else RentalPatchModelOutput.model_validate(generated.value)
             )
             generation_model = generated.generation.model
+            model_proposal_patch = output.patch.model_copy(deep=True)
             generation_usage = generated.generation.usage
             generation_fallback_used = generated.fallback_used
         except LLMRuntimeError as exc:
@@ -504,6 +507,15 @@ def _authoritative_rental_chat(
                     "total_tokens": generation_usage.total_tokens,
                 },
             )
+            workflow_service.append_event(
+                run, "preferences.proposed",
+                {"authority": "unverified_model_proposal", **patch_checkpoint(model_proposal_patch)},
+            )
+            workflow_service.append_event(
+                run, "preferences.recovered",
+                {"error_code": model_error_code, "issues": list(model_issues),
+                 **patch_checkpoint(output.patch)},
+            )
             if model_error_code is not None:
                 workflow_service.append_event(
                     run,
@@ -574,6 +586,10 @@ def _authoritative_rental_chat(
                     "ready": response["ready"],
                 },
                 result_preference_revision=response["preference_revision"],
+            )
+            workflow_service.append_event(
+                run, "preferences.committed",
+                state_checkpoint(PreferenceState.model_validate(response["preference_state"])),
             )
             response = run_advisor_turn(
                 session=session,

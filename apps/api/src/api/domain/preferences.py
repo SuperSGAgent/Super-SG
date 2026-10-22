@@ -20,6 +20,13 @@ from api.domain.rental_language import (
     household_counts,
     lease_literal,
 )
+from api.domain.requirement_semantics import (
+    approximate_date,
+    flexible_residence,
+    frequency_literal,
+    frequent_travel_intent,
+    non_residential_reference,
+)
 
 
 class PreferenceModel(BaseModel):
@@ -98,7 +105,7 @@ def room_requirement_literal(field: PreferenceField, quote: str) -> bool | None:
         return None
     if field == PreferenceField.LANDLORD_RESIDENT_ACCEPTED:
         if re.search(
-            r"没有|不要|不接受|不同住|不和|不与|不跟|无屋主|屋主不住|房东不住|without|no landlord|no owner|not.*live",
+            r"没有|不要|不接受|不同住|不和|不与|不跟|不(?:想|希望|愿意|要|能).{0,6}(?:跟|和|与).{0,6}(?:屋主|房东)|无屋主|屋主不住|房东不住|without|no landlord|no owner|not.*live|(?:don't|do not) want to (?:live|stay).{0,12}(?:landlord|owner)",
             quote,
             re.IGNORECASE,
         ):
@@ -576,6 +583,15 @@ class PreferencePatchError(ValueError):
             self.issue["actual_strength"] = actual_strength.value
 
 
+def linked_total_budgets(state: PreferenceState) -> bool:
+    values = {v.field: v for v in state.values}
+    ordinary = values.get(PreferenceField.BUDGET_MAX_MONTHLY_SGD)
+    pair = values.get(PreferenceField.TWO_OCCUPANT_BUDGET)
+    return bool(ordinary and pair and ordinary.value == pair.value
+                and ordinary.source_message_id == pair.source_message_id
+                and not re.search(r"每人|单人|一个人|per person|each person|single.person", ordinary.evidence_text + pair.evidence_text, re.IGNORECASE))
+
+
 def apply_preference_patch(
     prior: PreferenceState,
     patch: PreferencePatch,
@@ -595,7 +611,15 @@ def apply_preference_patch(
     pending = {item.field: item for item in prior.pending_clarifications}
     changed = False
     acknowledgements = {a.field: a for a in prior.consultation.acknowledgements}
-    for index, operation in enumerate(patch.operations):
+    operations = list(patch.operations)
+    budget_fields = {PreferenceField.BUDGET_MAX_MONTHLY_SGD, PreferenceField.TWO_OCCUPANT_BUDGET}
+    updates = [op for op in operations if op.field in budget_fields]
+    if len(updates) == 1 and linked_total_budgets(prior):
+        update = updates[0]
+        if not re.search(r"每人|单人|一个人|per person|each person|single.person", update.evidence_text, re.IGNORECASE):
+            other = next(field for field in budget_fields if field != update.field)
+            operations.append(update.model_copy(update={"field": other}))
+    for index, operation in enumerate(operations):
         previous_value = values.get(operation.field)
         priority_only = bool(
             operation.op == "set"
@@ -706,6 +730,15 @@ def apply_preference_patch(
                     reason="room_requirement_evidence_mismatch",
                     field=operation.field,
                 )
+        if operation.op == "set" and not priority_only:
+            if operation.field == PreferenceField.LOCATION_AREA and non_residential_reference(user_message, str(operation.value)):
+                raise PreferencePatchError("destination or partial name is not a residence", path=f"patch.operations.{index}.value", reason="destination_reference_not_residence", field=operation.field)
+            if operation.field == PreferenceField.MOVE_IN_DATE_RANGE and approximate_date(requirement_clause(user_message, operation.evidence_text)):
+                raise PreferencePatchError("approximate date has no confirmed day boundaries", path=f"patch.operations.{index}.value", reason="unconfirmed_date_boundaries", field=operation.field)
+            if operation.field == PreferenceField.COMMUTE_FREQUENCY:
+                literal_frequency = frequency_literal(requirement_clause(user_message, operation.evidence_text))
+                if literal_frequency is None or str(operation.value) != literal_frequency:
+                    raise PreferencePatchError("frequency requires its stated period", path=f"patch.operations.{index}.value", reason="ungrounded_frequency_period", field=operation.field)
         inactive_room_permission = operation.field in ROOM_BOOLEAN_FIELDS and (
             (
                 operation.field == PreferenceField.LANDLORD_RESIDENT_ACCEPTED
@@ -720,7 +753,16 @@ def apply_preference_patch(
             raise PreferencePatchError("commute minutes lack duration evidence", path=f"patch.operations.{index}.value", reason="ungrounded_duration", field=operation.field)
         if operation.op == "set" and operation.field == PreferenceField.COMMUTE_MODE and operation.value == "walk" and re.search(r"(?:步行|走).{0,8}(?:到|去).{0,8}(?:地铁|MRT)|walk.{0,12}(?:to|from).{0,12}(?:MRT|station)", requirement_clause(user_message, operation.evidence_text), re.IGNORECASE):
             raise PreferencePatchError("station access is not whole-trip mode", path=f"patch.operations.{index}.value", reason="access_leg_not_commute_mode", field=operation.field)
-        if operation.op == "set" and operation.field == PreferenceField.DESTINATION_FREQUENT and not priority_only and not re.search(r"经常去|常去|一般去|通常去|每天去|每周.{0,8}去|frequently visit|often go to|usual destination", requirement_clause(user_message, operation.evidence_text), re.IGNORECASE):
+        if operation.op == "set" and operation.field == PreferenceField.COMMUTE_MODE and not priority_only:
+            mode_literals = {
+                "public_transport": r"公共交通|公交|巴士|地铁|MRT|public.transport|bus|train",
+                "walk": r"步行|走路|walk",
+                "drive": r"开车|驾车|自驾|driv",
+                "cycle": r"骑车|骑行|自行车|cycl|bik",
+            }
+            if not re.search(mode_literals[str(operation.value)], operation.evidence_text, re.IGNORECASE):
+                raise PreferencePatchError("commute mode requires stated transport evidence", path=f"patch.operations.{index}.value", reason="ungrounded_commute_mode", field=operation.field)
+        if operation.op == "set" and operation.field == PreferenceField.DESTINATION_FREQUENT and not priority_only and not frequent_travel_intent(requirement_clause(user_message, operation.evidence_text)):
             raise PreferencePatchError("frequent destination lacks travel intent", path=f"patch.operations.{index}.value", reason="ungrounded_frequent_destination", field=operation.field)
         if operation.op == "set" and operation.field in {PreferenceField.DESTINATION_FREQUENT, PreferenceField.COMMUTE_FREQUENCY} and _normalized(str(operation.value)) not in _normalized(operation.evidence_text):
             raise PreferencePatchError("frequent destination/frequency must quote the renter", path=f"patch.operations.{index}.value", reason="ungrounded_frequent_destination", field=operation.field)
@@ -819,7 +861,17 @@ def apply_preference_patch(
                     re.IGNORECASE,
                 )
             )
-            if not _REMOVAL_MARKERS.search(operation.evidence_text) and not mode_change:
+            scoped_replacement = (
+                operation.field == PreferenceField.LOCATION_AREA and flexible_residence(operation.evidence_text)
+            ) or (
+                operation.field == PreferenceField.MOVE_IN_DATE_RANGE
+                and approximate_date(operation.evidence_text)
+                and re.search(r"改到|改成|改为|换成|instead|change", operation.evidence_text, re.IGNORECASE)
+            ) or (
+                operation.field == PreferenceField.COMMUTE_MAX_MINUTES
+                and re.search(r"没有.{0,6}通勤.{0,6}(?:要求|限制)", operation.evidence_text)
+            )
+            if not _REMOVAL_MARKERS.search(operation.evidence_text) and not mode_change and not scoped_replacement:
                 raise PreferencePatchError(
                     "remove requires explicit cancellation evidence",
                     path=f"patch.operations.{index}.evidence_text",
@@ -928,6 +980,13 @@ def apply_preference_patch(
         if values.get(operation.field) != item:
             values[operation.field] = item
             changed = True
+    budget = values.get(PreferenceField.BUDGET_MAX_MONTHLY_SGD)
+    pair_budget = values.get(PreferenceField.TWO_OCCUPANT_BUDGET)
+    if (budget and pair_budget and budget.value == pair_budget.value
+            and budget.source_message_id == pair_budget.source_message_id == client_message_id
+            and budget.strength != pair_budget.strength
+            and not re.search(r"每人|单人|一个人|per person|each person|single.person", budget.evidence_text + pair_budget.evidence_text, re.IGNORECASE)):
+        raise PreferencePatchError("one total budget cannot have conflicting strengths", path="patch.operations", reason="inconsistent_total_budget", field=PreferenceField.TWO_OCCUPANT_BUDGET)
     for index, clarification in enumerate(patch.clarifications):
         if (
             clarification.source_message_id != client_message_id
@@ -944,6 +1003,41 @@ def apply_preference_patch(
                 reason="wrong_message_id"
                 if clarification.source_message_id != client_message_id
                 else "ungrounded_evidence",
+            )
+        # Missing optional routing inputs are not user-stated ambiguities.
+        # Each technical clarification needs evidence about that exact topic.
+        clarification_topics = {
+            PreferenceField.DESTINATION_FREQUENT: r"经常去|常去|一般去|通常去|每天去|每周.{0,8}去|frequently visit|often go to|usual destination",
+            PreferenceField.COMMUTE_FREQUENCY: r"每周|一周|每天|每日|周几|几次|几天|frequency|daily|weekly|per week|a week",
+            PreferenceField.TRANSIT_MRT: r"\bMRT\b|地铁|站点|车站|\bstation\b|\b(?:green|red|yellow|blue|purple|brown|east.west|north.south)\s+line\b|绿线|红线|黄线|蓝线|紫线|棕线",
+            PreferenceField.COMMUTE_MODE: r"交通方式|出行方式|公共交通|公交|巴士|地铁|MRT|步行|开车|驾车|骑车|骑行|transport|walk|driv|cycl|bik|train|bus",
+            PreferenceField.COMMUTE_TIME_SEMANTICS: r"出发|到达|抵达|depart|arriv",
+            PreferenceField.COMMUTE_TIME_WINDOW: r"时段|几点|早上|上午|下午|晚上|\d{1,2}[:：]\d{2}|a\.?m\.?|p\.?m\.?|departure time|arrival time",
+            PreferenceField.LEASE_TERM: r"租期|租多久|租.{0,8}(?:年|月)|住.{0,8}(?:年|月)|lease|tenancy|year",
+        }
+        topic = clarification_topics.get(clarification.field)
+        if clarification.field == PreferenceField.DESTINATION_FREQUENT and not frequent_travel_intent(clarification.evidence_text):
+            raise PreferencePatchError(
+                "frequent-destination ambiguity requires affirmed travel intent",
+                path=f"patch.clarifications.{index}.evidence_text",
+                reason="ungrounded_clarification_topic",
+                field=clarification.field,
+            )
+        if (clarification.field == PreferenceField.MOVE_IN_DATE_RANGE
+                and approximate_date(clarification.evidence_text)
+                and not re.search(r"或|还是|冲突|不确定|\bor\b|unsure", clarification.evidence_text, re.IGNORECASE)):
+            raise PreferencePatchError(
+                "a coarse move-in period is retained, not a parser ambiguity",
+                path=f"patch.clarifications.{index}.evidence_text",
+                reason="unconfirmed_date_boundaries",
+                field=clarification.field,
+            )
+        if topic and not re.search(topic, clarification.evidence_text, re.IGNORECASE):
+            raise PreferencePatchError(
+                "clarification does not concern a stated requirement topic",
+                path=f"patch.clarifications.{index}.evidence_text",
+                reason="ungrounded_clarification_topic",
+                field=clarification.field,
             )
         if pending.get(clarification.field) != clarification:
             pending[clarification.field] = clarification
@@ -988,7 +1082,9 @@ def apply_preference_patch(
             ack.source_message_id != client_message_id
             or not _evidence_is_grounded(ack.evidence_text, user_message)
             or not any(
-                re.search(marker, clause, re.IGNORECASE)
+                (re.search(marker, clause, re.IGNORECASE) or (
+                    ack.field == PreferenceField.LOCATION_AREA and ack.status == "flexible" and flexible_residence(clause)
+                ))
                 and (
                     re.search(
                         ack_subjects.get(ack.field, r"(?!)"), clause, re.IGNORECASE

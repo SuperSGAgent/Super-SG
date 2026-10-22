@@ -2,7 +2,12 @@ from __future__ import annotations
 
 import re
 
-from api.domain.preferences import DateRange, PreferenceField, PreferenceState
+from api.domain.preferences import (
+    DateRange,
+    PreferenceField,
+    PreferenceState,
+    linked_total_budgets,
+)
 from api.domain.screening import CriterionKind, CriterionType, ScreeningCriterion
 from api.domain.search import SEARCH_RULE_SET_VERSION, ListingSearchRequest
 
@@ -51,14 +56,15 @@ def search_request_for_preferences(state: PreferenceState) -> ListingSearchReque
                 )
             )
         elif item.field == PreferenceField.BUDGET_MAX_MONTHLY_SGD:
-            criteria.append(
+            if not linked_total_budgets(state):
+                criteria.append(
                 ScreeningCriterion(
                     criterion_id="preference:budget",
                     kind=kind,
                     type=CriterionType.MAX_MONTHLY_RENT_SGD,
                     target=item.value,
                 )
-            )
+                )
             if not any(
                 v.field == PreferenceField.UTILITIES_INCLUDED_REQUIRED
                 for v in state.values

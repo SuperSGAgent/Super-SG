@@ -7,10 +7,11 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, PrivateAttr
 
+from api.domain.preference_display import boolean_preference_display
 from api.domain.preferences import PreferenceField as F
-from api.domain.preferences import PreferenceState
+from api.domain.preferences import PreferenceState, linked_total_budgets
 
-POLICY_VERSION = "advisor-policy-v8"
+POLICY_VERSION = "advisor-policy-v9"
 Action = Literal[
     "ask", "confirm", "advise", "recommend", "preview", "no_suitable_candidates"
 ]
@@ -61,6 +62,10 @@ class AdvisorDecision(AdvisorModel):
 
 
 QUESTIONS = {
+    F.LANDLORD_RESIDENT_ACCEPTED: (
+        "关于屋主同住，你是不能接受，还是可以考虑？",
+        "只确认尚未决定的同住条件；已明确的拒绝不会重新询问。",
+    ),
     F.RENTAL_MODE: ("你想整租一套，还是租房间？", "租住对象决定哪些房源值得比较。"),
     F.RENTAL_PRIVACY: (
         "你希望独享一间卧室，还是也接受与别人同住一间？",
@@ -320,7 +325,7 @@ def requirement_summary(state: PreferenceState, *, message="") -> str:
         F.LANDLORD_RESIDENT_ACCEPTED: "接受屋主同住",
         F.PRIVATE_BATHROOM_REQUIRED: "必须独立卫生间",
         F.COOKING_REQUIRED: "必须允许做饭",
-        F.UTILITIES_INCLUDED_REQUIRED: "必须包水电网",
+        F.UTILITIES_INCLUDED_REQUIRED: "包含水电",
         F.TWO_OCCUPANTS_REQUIRED: "必须允许双人入住",
         F.TWO_OCCUPANT_BUDGET: "双人总月租上限",
         F.COMMUTE_MODE: "通勤方式",
@@ -377,6 +382,8 @@ def requirement_summary(state: PreferenceState, *, message="") -> str:
         }
     parts = []
     for v in state.values:
+        if v.field == F.BUDGET_MAX_MONTHLY_SGD and linked_total_budgets(state):
+            continue
         if v.field == F.PRIORITY and any(
             item.importance_source_message_id
             for item in state.values
@@ -392,6 +399,9 @@ def requirement_summary(state: PreferenceState, *, message="") -> str:
                 if is_english
                 else ("是" if v.value else "否")
             )
+            display = boolean_preference_display(v.field, v.value, v.strength, english=is_english)
+            if display:
+                labels[v.field], value = display
         if v.field == F.PROPERTY_TYPE:
             aliases = {
                 "hdb_block": "HDB",
@@ -414,6 +424,9 @@ def requirement_summary(state: PreferenceState, *, message="") -> str:
             ) + f"{v.value:g}分钟（路线待核实）"
         elif v.field == F.MOVE_IN_DATE_RANGE:
             value = "至".join(dict.fromkeys(x for x in v.value.values() if x))
+        elif v.field == F.TWO_OCCUPANT_BUDGET:
+            labels[v.field] = "Total monthly budget for two" if is_english else "双人总预算"
+            value = ("around " if v.strength.value == "soft" else "up to ") + f"S${v.value:g}" if is_english else f"S${v.value:g}" + ("左右（可商量）" if v.strength.value == "soft" else "以内")
         if is_english and v.field == F.BUDGET_MAX_MONTHLY_SGD:
             value = (
                 "around " if v.strength.value == "soft" else "up to "
