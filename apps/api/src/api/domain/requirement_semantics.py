@@ -122,3 +122,57 @@ def relative_calendar_month(clause: str, *, today=None) -> dict[str, str] | None
         return None
     return {"earliest": date(year, month, 1).isoformat(),
             "latest": date(year, month, calendar.monthrange(year, month)[1]).isoformat()}
+
+
+def normalized_frequency(value: str) -> str | None:
+    """Canonical meaning is distinct from the exact source quote (legacy safe)."""
+    from api.domain.rental_language import literal_number
+    text = value.strip().lower()
+    if text in {"daily", "每天", "每日", "1/day"}:
+        return "1/day"
+    if text in {"weekly", "每周", "1/week"}:
+        return "1/week"
+    match = re.search(r"([1-7])/week", text)
+    if match and match.group() == text:
+        return text
+    literal = frequency_literal(text)
+    if not literal:
+        return None
+    if re.search(r"每周|一周|week", literal):
+        match = re.search(r"([一二两三四五六七1-7]|one|two|three|four|five|six|seven)\s*(?:天|次|days?)", literal)
+        count = literal_number(match.group(1)) if match else None
+        if count is not None and 1 <= count <= 7:
+            return f"{int(count)}/week"
+    return None
+
+
+def household_pet_literal(text: str) -> str | None:
+    """Only affirmed possession/bringing; never a question about a listing."""
+    if tenant_has_no_pets(text):
+        return "none"
+    if re.search(r"要能|想养|希望养|打算养|would like to|want to|plan to", text, re.IGNORECASE):
+        return None
+    if re.search(r"[?？]|是否|能否|允许|可不可以|\b(?:does|can|allowed|allow)\b", text, re.IGNORECASE):
+        return None
+    if not re.search(r"带|养|我们.{0,12}有|我.{0,8}有|\b(?:have|bringing|bring|with|own)\b", text, re.IGNORECASE):
+        return None
+    species = [kind for pattern,kind in ((r"猫|\bcats?\b", "cat"), (r"狗|\bdogs?\b", "dog")) if re.search(pattern,text,re.IGNORECASE)]
+    return ",".join(species) if species else None
+
+
+def bedroom_minimum_literal(text: str) -> int | None:
+    from api.domain.rental_language import literal_number
+    matches = list(re.finditer(r"([一二两三四五六七八九十0-9]{1,2}|one|two|three|four|five)\s*(?:间卧室|卧室|居室|房(?!式)|[- ]?bedrooms?\b)", text, re.IGNORECASE))
+    counts = {int(n) for m in matches if (n := literal_number(m.group(1))) is not None}
+    if len(counts) == 1:
+        return next(iter(counts))
+    # Explicit concession describes a newly acceptable lower floor, not two
+    # incompatible simultaneous exact counts. Unqualified '2 or 3' stays unknown.
+    if counts and re.search(r"退一步|也行|也可以|可以接受|可接受|would also work|also (?:fine|okay|ok)|can (?:accept|settle)|instead",text,re.IGNORECASE):
+        return min(counts)
+    return None
+
+
+def budget_target_literal(text: str):
+    match = re.search(r"(?:月租|预算|rent|budget)?\s*(?:最好|理想|目标|ideal(?:ly)?|prefer(?:ably)?|target)\s*(?:是|在|为|around|of)?\s*(?:S\$|SGD|\$)?\s*([0-9]{3,6})", text,re.IGNORECASE)
+    return (float(match.group(1)), match.group()) if match else None

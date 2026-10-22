@@ -411,6 +411,29 @@ def _authoritative_rental_chat(
             model_issues = exc.validation_issues or (
                 {"path": "$", "reason": "invalid_response"},
             )
+        # Preserve transport/proposal evidence independently of the atomic
+        # preference commit; a later recovery failure must not erase its cause.
+        with SessionFactory.begin() as session:
+            workflow_service = RentalWorkflowService(session)
+            run = workflow_service.owned_run(
+                user_id=principal.subject, run_id=workflow_run_id, lock=True
+            )
+            if run.lease_owner != lease_owner or run.status != "running":
+                raise WorkflowConflictError("workflow lease changed")
+            workflow_service.record_model_result(
+                run,
+                model=generation_model,
+                fallback_used=generation_fallback_used,
+                usage={
+                    "input_tokens": generation_usage.input_tokens,
+                    "output_tokens": generation_usage.output_tokens,
+                    "total_tokens": generation_usage.total_tokens,
+                },
+            )
+            workflow_service.append_event(
+                run, "preferences.proposed",
+                {"authority": "unverified_model_proposal", **patch_checkpoint(model_proposal_patch)},
+            )
         if model_error_code is None:
             output, model_issues = recover_model_preferences(
                 output,
@@ -500,20 +523,6 @@ def _authoritative_rental_chat(
                         output_tokens=rollout_observation["output_tokens"],
                         error_code=rollout_observation["error_code"],
                     )
-            workflow_service.record_model_result(
-                run,
-                model=generation_model,
-                fallback_used=generation_fallback_used,
-                usage={
-                    "input_tokens": generation_usage.input_tokens,
-                    "output_tokens": generation_usage.output_tokens,
-                    "total_tokens": generation_usage.total_tokens,
-                },
-            )
-            workflow_service.append_event(
-                run, "preferences.proposed",
-                {"authority": "unverified_model_proposal", **patch_checkpoint(model_proposal_patch)},
-            )
             workflow_service.append_event(
                 run, "preferences.recovered",
                 {"error_code": model_error_code, "issues": list(model_issues),

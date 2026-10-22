@@ -44,6 +44,7 @@ class CandidateEvaluation(FactModel):
 
 FIELD_MAP = {
     F.BUDGET_MAX_MONTHLY_SGD: "monthly_rent_sgd",
+    F.BUDGET_TARGET_MONTHLY_SGD: "monthly_rent_sgd",
     F.TWO_OCCUPANT_BUDGET: "two_occupant_rent_sgd",
     F.HOUSEHOLD_OCCUPANTS: "max_occupants",
     F.BEDROOMS_MINIMUM: "bedrooms",
@@ -62,6 +63,7 @@ REQUIREMENT_BOOLEANS = {
 CONTEXT_FIELDS = {
     F.DESTINATION_FREQUENT,
     F.COMMUTE_FREQUENCY,
+    F.HOUSEHOLD_PETS,
     F.PRIORITY,
     F.COMMUTE_MODE,
     F.COMMUTE_TIME_SEMANTICS,
@@ -87,6 +89,7 @@ def _compare(field: F, desired: Any, actual: Any) -> bool | None:
         return actual is (field != F.LANDLORD_RESIDENT_ACCEPTED)
     if field in {
         F.BUDGET_MAX_MONTHLY_SGD,
+        F.BUDGET_TARGET_MONTHLY_SGD,
         F.TWO_OCCUPANT_BUDGET,
         F.HOUSEHOLD_OCCUPANTS,
         F.BEDROOMS_MINIMUM,
@@ -99,7 +102,7 @@ def _compare(field: F, desired: Any, actual: Any) -> bool | None:
                 return None
             return (
                 a <= b
-                if field in {F.BUDGET_MAX_MONTHLY_SGD, F.TWO_OCCUPANT_BUDGET}
+                if field in {F.BUDGET_MAX_MONTHLY_SGD, F.BUDGET_TARGET_MONTHLY_SGD, F.TWO_OCCUPANT_BUDGET}
                 else a >= b
             )
         except (InvalidOperation, ValueError):

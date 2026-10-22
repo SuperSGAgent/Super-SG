@@ -85,3 +85,20 @@ def test_relaxing_bathroom_changes_executed_search_without_relaxing_cooking(owne
         new = {r.listing_id for r in search_listings(session, relaxed_request).listings}
     assert listings[True] in old and listings[False] not in old
     assert set(listings.values()) <= new and forbidden not in new
+
+
+def test_target_rent_changes_soft_match_not_ceiling_eligibility(owned_case):
+    case = owned_case
+    listings = {price: publish(case, request_for(case, address=f'{uuid4().hex[:9]} Budget Road',
+        rental_mode='shared', monthly_rent_sgd=str(price), description='Monthly rent per month')).listing_id
+        for price in (1400, 1600, 1800)}
+    state = _apply_fallback(PreferenceState(), '月租最好1500左右，最多不超过1700', 'm')
+    request = search_request_for_preferences(state)
+    with Session(case.engine) as session:
+        rows = {r.listing_id: r for r in search_listings(session, request).listings}
+    assert listings[1400] in rows and listings[1600] in rows
+    assert listings[1800] not in rows
+    for price, expected in [(1400, 'SOFT_MATCH'), (1600, 'SOFT_MISS')]:
+        decision = next(d for d in rows[listings[price]].screening.decisions
+            if d.criterion_id == 'preference:budget_target')
+        assert decision.status.value == expected

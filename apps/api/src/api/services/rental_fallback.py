@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass
 
 from api.domain.furnishing import furnishing_literal
+from api.domain.preference_reconciliation import reconcile_patch
 from api.domain.preferences import (
     PreferenceAcknowledgement,
     PreferenceClarification,
@@ -27,11 +28,15 @@ from api.domain.rental_language import (
 )
 from api.domain.requirement_semantics import (
     approximate_date,
+    bedroom_minimum_literal,
+    budget_target_literal,
     entity_pattern,
     flexible_residence,
     frequency_literal,
+    household_pet_literal,
     non_residential_reference,
     normalize_public_alternatives,
+    normalized_frequency,
     relative_calendar_month,
     requirement_clauses,
     station_reference_not_requirement,
@@ -214,6 +219,8 @@ def evidence_only_preference_fallback(
         evidence: str,
         strength: PreferenceStrength = PreferenceStrength.HARD,
     ) -> None:
+        if field == PreferenceField.COMMUTE_FREQUENCY:
+            value = normalized_frequency(str(value)) or value
         operations.append(_set(field, value, strength, client_message_id, evidence))
 
     def location(field: PreferenceField, value: str, evidence: str) -> None:
@@ -253,7 +260,7 @@ def evidence_only_preference_fallback(
         if not clauses:
             continue
         clause = clauses[0]
-        if field == PreferenceField.TRANSIT_MRT and station_reference_not_requirement(clause):
+        if field == PreferenceField.TRANSIT_MRT and (station_reference_not_requirement(clause) or (normalize_public_alternatives(clause) != clause and DURATION.search(clause))):
             continue
         if re.search(r"(?:不要|别).{0,8}(?:替我|假设|猜|默认|设置)|do not.{0,8}(?:assume|invent|set)", clause, re.IGNORECASE):
             continue
@@ -354,8 +361,8 @@ def evidence_only_preference_fallback(
         if workplace:
             location(PreferenceField.DESTINATION_WORKPLACE, workplace, workplace)
         frequency = frequency_literal(clause)
-        if frequency and (workplace or re.search(r"通勤|上班|工作|commut|work|office|常去|经常去", clause, re.IGNORECASE)):
-            accept(PreferenceField.COMMUTE_FREQUENCY, frequency, frequency, PreferenceStrength.SOFT)
+        if frequency and (workplace or re.search(r"通勤|上班|工作|办公室|commut|work|office|常去|经常去", clause, re.IGNORECASE)):
+            accept(PreferenceField.COMMUTE_FREQUENCY, normalized_frequency(frequency) or frequency, frequency, PreferenceStrength.SOFT)
         match = re.search(
             r"(?:经常去|常去|一般去|通常去|每天去|每周.{0,8}去|frequently visit\s+|often go to\s+)(.+?)(?:上班|工作|学习|读书|通勤|希望|$)",
             clause, re.IGNORECASE,
@@ -454,6 +461,15 @@ def evidence_only_preference_fallback(
                 strength or PreferenceStrength.HARD,
             )
 
+    target = budget_target_literal(message)
+    if target and 0 < target[0] <= 100_000:
+        accept(PreferenceField.BUDGET_TARGET_MONTHLY_SGD, target[0], target[1], PreferenceStrength.SOFT)
+    for pet_clause in requirement_clauses(message):
+        pet = household_pet_literal(pet_clause)
+        if pet:
+            accept(PreferenceField.HOUSEHOLD_PETS, pet, pet_clause)
+            if pet != "none":
+                accept(PreferenceField.POLICY_PETS, pet, pet_clause)
     budgets = list(_BUDGET.finditer(message))
     if budgets:
         budget = budgets[0]
@@ -535,6 +551,11 @@ def evidence_only_preference_fallback(
                 if len(counts) == 1 and clauses and not _uncertain_clause(message, clauses[0]):
                     accept(field, counts.pop(), clauses[0])
             continue
+        if field == PreferenceField.BEDROOMS_MINIMUM and len(matches) > 1:
+            minimum = bedroom_minimum_literal(message)
+            if minimum is not None:
+                accept(field, minimum, message[:500])
+                continue
         evidence = matches[0].group()
         counts = {
             _count(next(value for value in item.groups() if value)) for item in matches
@@ -590,6 +611,8 @@ def evidence_only_preference_fallback(
                    PreferenceStrength.SOFT if any(op.strength == PreferenceStrength.SOFT for op in type_ops) else PreferenceStrength.HARD)
     whole_unit = _WHOLE_UNIT.search(message)
     shared = _SHARED.search(message)
+    if shared and re.search(r"不能|不跟|不与|不和|拒绝|不接受|不想|不愿|don't|do not|cannot", _clause(message, shared.group()), re.IGNORECASE):
+        shared = None  # Refusing sharing is never evidence for switching to it.
     rental_mode = whole_unit or shared
     if rental_mode:
         if (whole_unit and shared) or _uncertain_clause(message, rental_mode.group()):
@@ -812,9 +835,9 @@ def evidence_only_preference_fallback(
         )
     return EvidenceOnlyPreferenceFallback(
         reply=reply,
-        patch=PreferencePatch(
+        patch=reconcile_patch(
             base_revision=state.revision,
-            operations=tuple({op.field: op for op in operations}.values()),
+            operations=tuple(operations),
             acknowledgements=tuple(acknowledgements),
             clarifications=tuple(clarifications),
         ),

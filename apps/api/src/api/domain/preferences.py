@@ -22,11 +22,15 @@ from api.domain.rental_language import (
 )
 from api.domain.requirement_semantics import (
     approximate_date,
+    bedroom_minimum_literal,
+    budget_target_literal,
     flexible_residence,
     frequency_literal,
     frequent_travel_intent,
+    household_pet_literal,
     non_residential_reference,
     normalize_public_alternatives,
+    normalized_frequency,
     relative_calendar_month,
     requirement_clauses,
     station_reference_not_requirement,
@@ -40,6 +44,8 @@ class PreferenceModel(BaseModel):
 
 class PreferenceField(StrEnum):
     BUDGET_MAX_MONTHLY_SGD = "budget.max_monthly_sgd"
+    BUDGET_TARGET_MONTHLY_SGD = "budget.target_monthly_sgd"
+    HOUSEHOLD_PETS = "household.pets"
     BEDROOMS_MINIMUM = "bedrooms.minimum"
     LOCATION_AREA = "location.area"
     COMMUTE_MAX_MINUTES = "commute.max_minutes"
@@ -214,6 +220,7 @@ def _bounded_text(value: Any, *, maximum: int = 240) -> str:
 def validate_preference_value(field: PreferenceField, value: Any) -> Any:
     if field in {
         PreferenceField.BUDGET_MAX_MONTHLY_SGD,
+        PreferenceField.BUDGET_TARGET_MONTHLY_SGD,
         PreferenceField.TWO_OCCUPANT_BUDGET,
     }:
         if isinstance(value, bool) or not isinstance(value, (int, float)):
@@ -392,6 +399,7 @@ def preference_value_schema(field: PreferenceField) -> dict[str, Any]:
     """The wire contract mirrors validate_preference_value, including JSON types."""
     if field in {
         PreferenceField.BUDGET_MAX_MONTHLY_SGD,
+        PreferenceField.BUDGET_TARGET_MONTHLY_SGD,
         PreferenceField.TWO_OCCUPANT_BUDGET,
     }:
         return {"type": "number", "exclusiveMinimum": 0, "maximum": 100_000}
@@ -749,9 +757,23 @@ def apply_preference_patch(
                 raise PreferencePatchError("destination or partial name is not a residence", path=f"patch.operations.{index}.value", reason="destination_reference_not_residence", field=operation.field)
             if operation.field == PreferenceField.MOVE_IN_DATE_RANGE and approximate_date(requirement_clause(user_message, operation.evidence_text)):
                 raise PreferencePatchError("approximate date has no confirmed day boundaries", path=f"patch.operations.{index}.value", reason="unconfirmed_date_boundaries", field=operation.field)
+            if operation.field in {PreferenceField.BUDGET_MAX_MONTHLY_SGD, PreferenceField.TWO_OCCUPANT_BUDGET}:
+                amounts = {float(n.replace(",", "")) for n in re.findall(r"(?<![0-9])([0-9]{1,3}(?:,[0-9]{3})+|[0-9]{3,6})(?![0-9])", clause)}
+                if amounts and operation.value not in amounts:
+                    raise PreferencePatchError("rent amount disagrees with quote", path=f"patch.operations.{index}", reason="literal_value_mismatch", field=operation.field)
+            if operation.field == PreferenceField.BUDGET_TARGET_MONTHLY_SGD:
+                target = budget_target_literal(clause)
+                if not target or target[0] != operation.value or operation.strength != PreferenceStrength.SOFT:
+                    raise PreferencePatchError("target rent requires explicit soft target evidence", path=f"patch.operations.{index}", reason="ungrounded_budget_target", field=operation.field)
+            if operation.field == PreferenceField.HOUSEHOLD_PETS and household_pet_literal(operation.evidence_text) != operation.value:
+                raise PreferencePatchError("household pets require possession evidence", path=f"patch.operations.{index}", reason="ungrounded_pet_fact", field=operation.field)
+            if operation.field == PreferenceField.BEDROOMS_MINIMUM:
+                literal_count = bedroom_minimum_literal(clause)
+                if literal_count is None or literal_count != operation.value:
+                    raise PreferencePatchError("bedroom count is not established", path=f"patch.operations.{index}", reason="ambiguous_literal_value", field=operation.field)
             if operation.field == PreferenceField.COMMUTE_FREQUENCY:
                 literal_frequency = frequency_literal(requirement_clause(user_message, operation.evidence_text))
-                if literal_frequency is None or str(operation.value) != literal_frequency:
+                if literal_frequency is None or not normalized_frequency(str(operation.value)) or normalized_frequency(str(operation.value)) != normalized_frequency(literal_frequency):
                     raise PreferencePatchError("frequency requires its stated period", path=f"patch.operations.{index}.value", reason="ungrounded_frequency_period", field=operation.field)
         inactive_room_permission = operation.field in ROOM_BOOLEAN_FIELDS and (
             (
@@ -778,7 +800,7 @@ def apply_preference_patch(
                 raise PreferencePatchError("commute mode requires stated transport evidence", path=f"patch.operations.{index}.value", reason="ungrounded_commute_mode", field=operation.field)
         if operation.op == "set" and operation.field == PreferenceField.DESTINATION_FREQUENT and not priority_only and not frequent_travel_intent(requirement_clause(user_message, operation.evidence_text)):
             raise PreferencePatchError("frequent destination lacks travel intent", path=f"patch.operations.{index}.value", reason="ungrounded_frequent_destination", field=operation.field)
-        if operation.op == "set" and operation.field in {PreferenceField.DESTINATION_FREQUENT, PreferenceField.COMMUTE_FREQUENCY} and _normalized(str(operation.value)) not in _normalized(operation.evidence_text):
+        if operation.op == "set" and operation.field == PreferenceField.DESTINATION_FREQUENT and _normalized(str(operation.value)) not in _normalized(operation.evidence_text):
             raise PreferencePatchError("frequent destination/frequency must quote the renter", path=f"patch.operations.{index}.value", reason="ungrounded_frequent_destination", field=operation.field)
         if (
             operation.op == "set"

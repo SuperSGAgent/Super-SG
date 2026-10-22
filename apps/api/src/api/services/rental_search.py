@@ -55,6 +55,11 @@ def search_request_for_preferences(state: PreferenceState) -> ListingSearchReque
                     target=item.value,
                 )
             )
+        elif item.field == PreferenceField.BUDGET_TARGET_MONTHLY_SGD:
+            criteria.append(ScreeningCriterion(
+                criterion_id="preference:budget_target", kind=CriterionKind.SOFT,
+                type=CriterionType.MAX_MONTHLY_RENT_SGD, target=item.value,
+            ))
         elif item.field == PreferenceField.BUDGET_MAX_MONTHLY_SGD:
             if not linked_total_budgets(state):
                 criteria.append(

@@ -15,6 +15,7 @@ from pydantic import (
 )
 
 from api.domain.consultation_context import model_preference_context
+from api.domain.preference_reconciliation import reconcile_patch
 from api.domain.preferences import (
     ROOM_BOOLEAN_FIELDS,
     PreferenceClarification,
@@ -99,7 +100,7 @@ def preference_model_context(
         "租期一年/租一年/lease for one year 必须保存 lease.term 的原文时长，租期不等于入住日期。"
         "屋主同住接受与否用 landlord_resident.accepted 布尔值；不接受为false，接受true不代表必须有屋主。"
         "不想跟房东一起住是明确false，不是歧义。地点不一定在某处且以通勤为准是居住范围flexible，不能从工作地名中截取north等区域。one-north等名称必须完整保留。"
-        "同一双人总预算同时输出普通预算和双人预算时，值和strength必须一致；不同计费口径须有各自明确证据。每周/一周去办公室几天的频率保留原话，不伪造频率枚举或常去公园。"
+        "同一双人总预算同时输出普通预算和双人预算时，值和strength必须一致；不同计费口径须有各自明确证据。频率 commute.frequency 使用例如3/week或1/day的标准值，evidence_text保留原话，不添加未说明的频率。"
         "入住中旬/上旬/下旬等模糊日期先保留原话待核实，不能发明具体日期边界；主人房名称保留为待核实房型诉求，不声称独享卧室就满足了主人房。"
         "clarifications仅用于用户实际提到但含义有冲突的条件，不用于补齐所有未知字段。工作目的地/通勤时限已明确时，不得用该句伪造transit.mrt歧义或强迫用户选择站点、交通方式、步行距离。"
         "独立卫生间、做饭、包含水电、双人入住分别用 private_bathroom.required / cooking.required / utilities_included.required / two_occupants.required 布尔值。"
@@ -112,7 +113,7 @@ def preference_model_context(
         "预算‘左右/约/around’表示 soft；明确上限/最多/不超过才是 hard。不要把 soft 擅自改成 hard。"
         "日期使用 earliest/latest，至少一个明确日期边界；有歧义才 clarification。"
         "字段缺失保留已有值，不要重复追问已确认的信息。reply 简短，把输出空间留给完整 patch。"
-        "询问房源事实（例如广告月租包括水电吗、是否允许宠物）不代表用户要求必须包含水电或必须允许宠物；已有宠物与明确必须养宠是不同语义。"
+        "询问房源事实（例如广告月租包括水电吗、是否允许宠物）不代表用户要求必须包含水电或必须允许宠物；随住宠物用household.pets=cat/dog/cat,dog/none，原话证明带宠物时应同时用policy.pets表达需要接纳这些宠物；这是用户需求，不是房源已许可。不得重复询问已明确的宠物种类。理想月租用budget.target_monthly_sgd且soft，硬上限另用budget.max_monthly_sgd；两者不可合并或互相覆盖。"
         "household.occupants只在原话明确人数、家庭几口、情侣夫妻或独自入住时输出；我、孩子、宠物不构成具体人数证据。"
         "每个字段每轮最多一个operation：多个区域或MRT站点保留在同一个原话字符串，不能拆成同字段多个操作。"
         "schema未支持的浴室数量、犬体型、噪音和否定户型等细节由原始用户上下文保留待核实，不能发明字段，也不能改写成独立卫生间要求。每个q使用最短充分原话，避免整段重复。"
@@ -186,6 +187,11 @@ def recover_model_preferences(
     pending = {}
     blocked_replacements = set()
     for index, op in enumerate(output.patch.operations):
+        if op.op == "set" and op.field == PreferenceField.COMMUTE_FREQUENCY:
+            from api.domain.requirement_semantics import normalized_frequency
+            canonical = normalized_frequency(str(op.value))
+            if canonical:
+                op = op.model_copy(update={"value": canonical})
         if property_question(op.field, op.evidence_text):
             issues.append({'path': f'patch.operations.{index}', 'field': op.field.value,
                            'reason': 'property_question_not_preference'})
@@ -219,7 +225,7 @@ def recover_model_preferences(
                 }
                 and op.op == "set"
             ):
-                if op.field in literal_pending:
+                if op.field in literal_pending and op.field != PreferenceField.BEDROOMS_MINIMUM:
                     accepted.pop(op.field)
                     pending[op.field] = literal_pending[op.field]
                     issues.append(
@@ -231,7 +237,7 @@ def recover_model_preferences(
                             else "ambiguous_literal_value",
                         }
                     )
-                elif op.field in literal and op.value != literal[op.field].value:
+                elif op.field in literal and op.value != literal[op.field].value and op.field not in {PreferenceField.BEDROOMS_MINIMUM, PreferenceField.HOUSEHOLD_OCCUPANTS}:
                     accepted[op.field] = literal[op.field]
                     issues.append(
                         {
@@ -415,6 +421,9 @@ def recover_model_preferences(
     # A rejected operation may have generated a provisional clarification.
     # Recheck its topic too; a date rejected as a lease is not a lease ambiguity.
     for field, item in tuple(pending.items()):
+        if field in accepted:
+            pending.pop(field)
+            continue
         try:
             # Topic validity depends on the accepted current-turn facts too.
             # Validating against old state alone can admit a redundant blocker
@@ -423,7 +432,8 @@ def recover_model_preferences(
         except PreferencePatchError as exc:
             pending.pop(field)
             issues.append({**exc.issue, "field": field.value})
-    patch = single(
+    patch = reconcile_patch(
+        base_revision=state.revision,
         operations=tuple(accepted.values()),
         clarifications=tuple(pending.values()),
         acknowledgements=tuple(acknowledgements.values()),

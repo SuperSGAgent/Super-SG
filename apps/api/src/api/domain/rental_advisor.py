@@ -303,6 +303,8 @@ def consultation_options(
 
 def requirement_summary(state: PreferenceState, *, message="") -> str:
     labels = {
+        F.BUDGET_TARGET_MONTHLY_SGD: "理想月租",
+        F.HOUSEHOLD_PETS: "随住宠物（单位许可待核实）",
         F.BUDGET_MAX_MONTHLY_SGD: "月租预算",
         F.LOCATION_AREA: "区域",
         F.DESTINATION_SCHOOL: "学校",
@@ -353,6 +355,8 @@ def requirement_summary(state: PreferenceState, *, message="") -> str:
         labels.update(
             {
                 F.BUDGET_MAX_MONTHLY_SGD: "Monthly budget",
+                F.BUDGET_TARGET_MONTHLY_SGD: "Ideal rent (not a cap)",
+                F.HOUSEHOLD_PETS: "Pets moving in (permission unverified)",
                 F.LOCATION_AREA: "Area",
                 F.DESTINATION_SCHOOL: "School",
                 F.DESTINATION_WORKPLACE: "Workplace",
@@ -423,7 +427,9 @@ def requirement_summary(state: PreferenceState, *, message="") -> str:
                 aliases.get(t, t)
                 for t in (v.value if isinstance(v.value, list) else [v.value])
             )
-        if v.field == F.BUDGET_MAX_MONTHLY_SGD:
+        if v.field == F.BUDGET_TARGET_MONTHLY_SGD:
+            value = f"S${v.value:g}" + (" target, not a ceiling" if is_english else "左右（理想目标）")
+        elif v.field == F.BUDGET_MAX_MONTHLY_SGD:
             value = f"S${v.value:g}" + (
                 "左右" if v.strength.value == "soft" else "以内"
             )

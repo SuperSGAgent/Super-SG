@@ -1,0 +1,136 @@
+"""SPEC064 development contracts, not blind or overall intelligence scores."""
+import pytest
+
+from api.domain.preference_reconciliation import reconcile_patch
+from api.domain.preferences import (
+    PreferenceClarification,
+    PreferenceOperation,
+    PreferencePatch,
+    PreferencePatchError,
+    PreferenceState,
+    apply_preference_patch,
+)
+from api.domain.preferences import PreferenceField as F
+from api.domain.requirement_semantics import normalized_frequency
+from api.services.rental_extraction import (
+    RentalPatchModelOutput,
+    recover_model_preferences,
+)
+from api.services.rental_fallback import evidence_only_preference_fallback
+from api.services.rental_search import search_request_for_preferences
+
+
+def apply_text(message, state=None, operations=(), clarifications=()):
+    state = state or PreferenceState()
+    proposed = RentalPatchModelOutput(reply="fixture", patch=PreferencePatch(
+        base_revision=state.revision, operations=operations, clarifications=clarifications))
+    recovered, issues = recover_model_preferences(proposed, state=state,
+        message=message, client_message_id="m")
+    return apply_preference_patch(state, recovered.patch, client_message_id="m",
+        user_message=message, proposed_profile=recovered.profile).state, issues
+
+
+def operation(field, value, quote, strength="hard"):
+    return PreferenceOperation(op="set", field=field, value=value, strength=strength,
+        source_message_id="m", evidence_text=quote)
+
+
+@pytest.mark.parametrize("text,canonical", [
+    ("一周去办公室三天", "3/week"), ("每周上班四天", "4/week"),
+    ("three days per week", "3/week"), ("two days a week", "2/week"),
+    ("daily", "1/day"), ("每天", "1/day"), ("四天", None),
+])
+def test_frequency_normalization_preserves_period_across_languages(text, canonical):
+    assert normalized_frequency(text) == canonical
+
+
+def test_correct_translated_frequency_is_not_rejected_as_ungrounded():
+    message = "一周去办公室三天"
+    state, issues = apply_text(message, operations=(operation(F.COMMUTE_FREQUENCY,
+        "three days per week", message, "soft"),))
+    assert state.values[0].value == "3/week"
+    assert state.values[0].evidence_text == message
+    assert not state.pending_clarifications
+    assert not issues
+
+
+def test_ideal_budget_and_ceiling_have_separate_execution_semantics():
+    message = "月租最好1500左右，最多不超过1700，通勤坐地铁或巴士45分钟内都行"
+    state, _ = apply_text(message)
+    values = {v.field: v for v in state.values}
+    assert values[F.BUDGET_TARGET_MONTHLY_SGD].value == 1500
+    assert values[F.BUDGET_TARGET_MONTHLY_SGD].strength == "soft"
+    assert values[F.BUDGET_MAX_MONTHLY_SGD].value == 1700
+    assert values[F.BUDGET_MAX_MONTHLY_SGD].strength == "hard"
+    assert F.TRANSIT_MRT not in values
+    assert not state.pending_clarifications
+    criteria = {c.criterion_id: c for c in search_request_for_preferences(state).criteria}
+    assert criteria["preference:budget"].kind.value == "HARD"
+    assert criteria["preference:budget_target"].kind.value == "SOFT"
+    assert criteria["preference:budget_target"].target == 1500
+
+
+def test_household_cat_is_known_but_unit_permission_is_not_fabricated():
+    text = "我们夫妻带一只猫"
+    clarify = PreferenceClarification(field=F.POLICY_PETS, source_message_id="m",
+        evidence_text=text, reason="是否要求房源允许宠物？")
+    state, _ = apply_text(text, clarifications=(clarify,))
+    values = {v.field: v for v in state.values}
+    assert values[F.HOUSEHOLD_PETS].value == "cat"
+    assert values[F.POLICY_PETS].value == "cat"
+    assert values[F.POLICY_PETS].strength == "hard"
+    assert not state.pending_clarifications
+    assert not any(c.criterion_id == "preference:household.pets" for c in search_request_for_preferences(state).criteria)
+
+
+@pytest.mark.parametrize("text", ["我们没有宠物", "We don't have pets"])
+def test_no_pets_does_not_require_property_to_ban_pets(text):
+    state, _ = apply_text(text)
+    assert not any(v.field == F.POLICY_PETS for v in state.values)
+
+
+def test_explicit_lower_bedroom_floor_resolves_without_atomic_patch_crash():
+    state, _ = apply_text("我们夫妻带一只猫，想整租两房，月租上限3800，明年1月入住，租两年")
+    message = "预算上限降到3500，两房可以退一步，一房也行，但不能跟别人合租；猫还是要带，做饭必须可以。入住改成明年2月，其他不变。"
+    # Supply the model's explicit budget update independently of rule coverage.
+    state, _ = apply_text(message, state, operations=(operation(F.BUDGET_MAX_MONTHLY_SGD,
+        3500, "预算上限降到3500"),))
+    values = {v.field: v for v in state.values}
+    assert values[F.BUDGET_MAX_MONTHLY_SGD].value == 3500
+    assert values[F.BEDROOMS_MINIMUM].value == 1
+    assert values[F.RENTAL_MODE].value == "whole_unit"
+    assert values[F.COOKING_REQUIRED].value is True
+    assert values[F.COOKING_REQUIRED].strength == "hard"
+    assert values[F.HOUSEHOLD_PETS].value == "cat"
+    assert values[F.POLICY_PETS].value == "cat"
+    assert values[F.MOVE_IN_DATE_RANGE].value["earliest"] == "2027-02-01"
+    assert not state.pending_clarifications
+
+
+def test_reducer_does_not_last_write_win_conflicting_caps():
+    a = operation(F.BUDGET_MAX_MONTHLY_SGD, 1500, "上限1500")
+    b = operation(F.BUDGET_MAX_MONTHLY_SGD, 1700, "上限1700")
+    for items in [(a,b), (b,a)]:
+        patch = reconcile_patch(base_revision=0, operations=items)
+        assert not patch.operations
+        assert len(patch.clarifications) == 1
+
+
+def test_true_bedroom_ambiguity_does_not_become_model_guess():
+    text = "两房或三房还没决定"
+    state, _ = apply_text(text, operations=(operation(F.BEDROOMS_MINIMUM, 2, text),))
+    assert not any(v.field == F.BEDROOMS_MINIMUM for v in state.values)
+    assert any(v.field == F.BEDROOMS_MINIMUM for v in state.pending_clarifications)
+
+
+def test_unquoted_budget_target_cannot_be_added_by_model():
+    with pytest.raises(PreferencePatchError):
+        apply_preference_patch(PreferenceState(), PreferencePatch(base_revision=0,
+            operations=(operation(F.BUDGET_TARGET_MONTHLY_SGD, 1500, "预算最多1700", "soft"),)),
+            client_message_id="m", user_message="预算最多1700", proposed_profile=None)
+
+
+def test_fallback_never_constructs_update_and_question_for_same_field():
+    result = evidence_only_preference_fallback(message="两房可以退一步，一房也行",
+        state=PreferenceState(), client_message_id="m")
+    assert not ({o.field for o in result.patch.operations} & {q.field for q in result.patch.clarifications})

@@ -465,6 +465,8 @@ def _legacy_value(raw: dict[str, Any]) -> tuple[PreferenceField, Any] | None:
 
 _LABELS = {
     PreferenceField.BUDGET_MAX_MONTHLY_SGD: ("budget", "最高月租"),
+    PreferenceField.BUDGET_TARGET_MONTHLY_SGD: ("budget", "理想月租"),
+    PreferenceField.HOUSEHOLD_PETS: ("pets", "随住宠物"),
     PreferenceField.BEDROOMS_MINIMUM: ("bedrooms", "最少卧室"),
     PreferenceField.LOCATION_AREA: ("area", "目标区域"),
     PreferenceField.COMMUTE_MAX_MINUTES: ("commute", "最长通勤"),
@@ -512,6 +514,9 @@ def project_constraints(state: PreferenceState) -> list[dict[str, Any]]:
             if item.strength == PreferenceStrength.SOFT:
                 label = "预算参考"
                 value = f"约 S${item.value:g} / 月（可浮动）"
+        elif item.field == PreferenceField.BUDGET_TARGET_MONTHLY_SGD:
+            numeric = item.value
+            value = f"约 S${item.value:g} / 月（理想目标，非硬上限）"
         elif item.field in {
             PreferenceField.BEDROOMS_MINIMUM,
             PreferenceField.HOUSEHOLD_OCCUPANTS,

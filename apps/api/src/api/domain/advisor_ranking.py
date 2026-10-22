@@ -25,6 +25,7 @@ SCORE_VERSION = "advisor-ordinal-v1"
 WEIGHTS = {"primary": 3, "important": 2, "nice_to_have": 1}
 ALIASES = {
     "budget": F.BUDGET_MAX_MONTHLY_SGD,
+    "budget_target": F.BUDGET_TARGET_MONTHLY_SGD,
     "two_person_budget": F.TWO_OCCUPANT_BUDGET,
     "bedrooms": F.BEDROOMS_MINIMUM,
     "furnishing": F.FURNISHING,
@@ -39,6 +40,7 @@ CONTEXT_FIELDS = {
     F.DESTINATION_WORKPLACE,
     F.DESTINATION_FREQUENT,
     F.COMMUTE_FREQUENCY,
+    F.HOUSEHOLD_PETS,
     F.COMMUTE_MODE,
     F.COMMUTE_TIME_SEMANTICS,
     F.COMMUTE_TIME_WINDOW,
