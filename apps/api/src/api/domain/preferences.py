@@ -623,7 +623,16 @@ def apply_preference_patch(
     user_message: str,
     proposed_profile: RentalProfile | None,
     accepted_at: datetime | None = None,
+    strict_proposal: bool = False,
 ) -> PreferenceTransition:
+    if strict_proposal:
+        # Model-led consultation has a distinct authority contract. Its typed
+        # reducer does not re-run legacy lexical intent/number extraction.
+        from api.domain.model_preferences import apply_model_preference_patch
+
+        return apply_model_preference_patch(prior, patch,
+            client_message_id=client_message_id, user_message=user_message,
+            proposed_profile=proposed_profile, accepted_at=accepted_at)
     if patch.base_revision != prior.revision:
         raise PreferencePatchError(
             "stale preference revision",

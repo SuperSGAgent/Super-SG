@@ -269,7 +269,8 @@ def activate_profile(
 class BehaviorProfileInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1, max_length=80)
-    prompts: dict[Literal["intent", "rental_intake", "owner_intake"], str] = Field(
+    prompts: dict[Literal["intent", "rental_intake", "owner_intake", "rental_conversation",
+                          "rental_conversation_native", "rental_answer_review"], str] = Field(
         default_factory=dict
     )
     language: str = Field(default="user_language", max_length=40)
@@ -285,6 +286,9 @@ class PolicyProfileInput(BaseModel):
         min_length=1
     )
     max_calls_per_turn: int = Field(default=1, ge=1, le=4)
+    conversation_engine: Literal["legacy", "model_led"] = "legacy"
+    conversation_max_calls_per_turn: int = Field(default=4, ge=1, le=6)
+    reasoning_effort: Literal["low", "medium", "high", "xhigh", "max"] | None = None
     max_tool_calls_per_turn: int = Field(default=4, ge=1, le=16)
     max_output_tokens: int = Field(default=800, ge=100, le=4000)
     fallback_on: list[

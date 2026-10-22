@@ -202,6 +202,7 @@ def generate_membership_response(
     max_output_tokens: int,
     timeout_seconds: float,
     response_format: dict[str, Any] | None = None,
+    reasoning_effort: str | None = None,
 ) -> GenerationResult:
     if (
         not endpoint.membership_authorized
@@ -228,6 +229,10 @@ def generate_membership_response(
             for message in messages
         ],
     }
+    if reasoning_effort is not None:
+        if reasoning_effort not in {"low", "medium", "high", "xhigh", "max"}:
+            raise _fail(LLMErrorCode.CAPABILITY_UNSUPPORTED)
+        payload["reasoning"] = {"effort": reasoning_effort}
     if response_format is not None:
         if response_format["type"] == "json_schema":
             payload["text"] = {

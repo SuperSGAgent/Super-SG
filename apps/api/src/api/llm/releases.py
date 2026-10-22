@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 
 from api.config import settings
 from api.llm.contracts import ModelEndpoint
+from api.llm.conversation_prompts import NATIVE_PROMPT, REVIEW_PROMPT, SYSTEM_PROMPT
 from api.llm.prompts import (
     INTENT_SYSTEM_PROMPT,
     OWNER_SYSTEM_PROMPT,
@@ -53,6 +54,9 @@ class ResolvedAgentRelease:
     def prompt(self, role: str) -> str:
         defaults = {
             "rental_intake": RENTAL_SYSTEM_PROMPT,
+            "rental_conversation": SYSTEM_PROMPT,
+            "rental_answer_review": REVIEW_PROMPT,
+            "rental_conversation_native": NATIVE_PROMPT,
             "preference_patch": PREFERENCE_PATCH_SYSTEM_PROMPT,
             "preference_patch_compact": PREFERENCE_COMPACT_SYSTEM_PROMPT,
             "owner_intake": OWNER_SYSTEM_PROMPT,

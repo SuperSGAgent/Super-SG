@@ -142,6 +142,11 @@ class PreferencePatchToolInput(BaseModel):
     proposed_ready: bool = False
 
 
+class ListingDetailToolInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    listing_id: UUID
+
+
 class PreferenceSnapshotToolInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -185,6 +190,18 @@ class ToolDefinition:
 
 
 TOOL_REGISTRY: dict[str, ToolDefinition] = {
+    "preferences.propose": ToolDefinition(
+        name="preferences.propose", version="1",
+        allowed_phases=frozenset({WorkflowPhase.VALIDATING}),
+        required_permission="listing:search", execution_mode="sync",
+        parameters_model=PreferencePatchToolInput, timeout_ms=5000, max_attempts=1,
+    ),
+    "listings.detail": ToolDefinition(
+        name="listings.detail", version="1",
+        allowed_phases=frozenset({WorkflowPhase.VALIDATING}),
+        required_permission="listing:search", execution_mode="sync",
+        parameters_model=ListingDetailToolInput, timeout_ms=5000, max_attempts=1,
+    ),
     "places.lookup": ToolDefinition(
         name="places.lookup", version="1",
         allowed_phases=frozenset({WorkflowPhase.VALIDATING, WorkflowPhase.QUERYING, WorkflowPhase.COMPARING}),
@@ -216,7 +233,7 @@ TOOL_REGISTRY: dict[str, ToolDefinition] = {
     "listings.search": ToolDefinition(
         name="listings.search",
         version="1",
-        allowed_phases=frozenset({WorkflowPhase.QUERYING}),
+        allowed_phases=frozenset({WorkflowPhase.VALIDATING, WorkflowPhase.QUERYING}),
         required_permission="listing:search",
         execution_mode="sync",
         parameters_model=ListingSearchToolInput,

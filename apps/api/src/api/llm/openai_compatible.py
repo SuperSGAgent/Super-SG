@@ -33,6 +33,7 @@ class OpenAICompatibleAdapter:
         temperature: float,
         max_output_tokens: int,
         timeout_seconds: float,
+        reasoning_effort: str | None = None,
     ) -> tuple[BaseModel, GenerationResult]:
         capabilities = endpoint.capabilities
         if capabilities.get("json_schema"):
@@ -55,6 +56,7 @@ class OpenAICompatibleAdapter:
             max_output_tokens=max_output_tokens,
             timeout_seconds=timeout_seconds,
             response_format=response_format,
+            reasoning_effort=reasoning_effort,
         )
         try:
             return response_model.model_validate_json(result.content), result
@@ -62,11 +64,13 @@ class OpenAICompatibleAdapter:
             raise LLMRuntimeError(
                 LLMErrorCode.MALFORMED_RESPONSE,
                 validation_issues=validation_issues(exc, response_model),
+                generation=result,
             ) from exc
         except (TypeError, ValueError) as exc:
             raise LLMRuntimeError(
                 LLMErrorCode.MALFORMED_RESPONSE,
                 validation_issues=({"path": "$", "reason": "invalid_value"},),
+                generation=result,
             ) from exc
 
     def generate_text(
@@ -77,6 +81,7 @@ class OpenAICompatibleAdapter:
         temperature: float,
         max_output_tokens: int,
         timeout_seconds: float,
+        reasoning_effort: str | None = None,
     ) -> GenerationResult:
         return self._generate(
             endpoint,
@@ -84,7 +89,17 @@ class OpenAICompatibleAdapter:
             temperature=temperature,
             max_output_tokens=max_output_tokens,
             timeout_seconds=timeout_seconds,
+            reasoning_effort=reasoning_effort,
         )
+
+    def generate_tools(self, endpoint, *, messages, tools, tool_choice="auto",
+                       temperature=0, max_output_tokens=800, timeout_seconds=20,
+                       reasoning_effort=None):
+        if endpoint.capabilities.get("chatgpt_plan"):
+            raise LLMRuntimeError(LLMErrorCode.CAPABILITY_UNSUPPORTED)
+        return self._generate(endpoint, messages=messages, tools=tools, tool_choice=tool_choice,
+            temperature=temperature, max_output_tokens=max_output_tokens, timeout_seconds=timeout_seconds,
+            reasoning_effort=reasoning_effort)
 
     def _generate(
         self,
@@ -95,6 +110,9 @@ class OpenAICompatibleAdapter:
         max_output_tokens: int,
         timeout_seconds: float,
         response_format: dict[str, Any] | None = None,
+        tools: list[dict[str, Any]] | None = None,
+        tool_choice: str | dict[str, Any] = "auto",
+        reasoning_effort: str | None = None,
     ) -> GenerationResult:
         if endpoint.capabilities.get("chatgpt_plan"):
             from api.llm.chatgpt_plan import generate_membership_response
@@ -105,6 +123,7 @@ class OpenAICompatibleAdapter:
                 max_output_tokens=max_output_tokens,
                 timeout_seconds=timeout_seconds,
                 response_format=response_format,
+                reasoning_effort=reasoning_effort,
             )
         if not endpoint.base_url or (endpoint.api_key_env and not endpoint.api_key):
             raise LLMRuntimeError(LLMErrorCode.NOT_CONFIGURED)
@@ -116,6 +135,12 @@ class OpenAICompatibleAdapter:
         }
         if response_format is not None:
             payload["response_format"] = response_format
+        if reasoning_effort is not None:
+            if endpoint.provider_type != "openai" or reasoning_effort not in {"low", "medium", "high", "xhigh", "max"}:
+                raise LLMRuntimeError(LLMErrorCode.CAPABILITY_UNSUPPORTED)
+            payload["reasoning_effort"] = reasoning_effort
+        if tools is not None:
+            payload.update(tools=tools, tool_choice=tool_choice, parallel_tool_calls=False)
         headers = {"Content-Type": "application/json"}
         if endpoint.api_key:
             headers["Authorization"] = f"Bearer {endpoint.api_key}"
@@ -148,10 +173,22 @@ class OpenAICompatibleAdapter:
                     LLMErrorCode.MALFORMED_RESPONSE,
                     validation_issues=({"path": "$", "reason": "output_truncated"},),
                 )
-            content = choice["message"]["content"]
+            message = choice.get("message")
+            if not isinstance(message, dict):
+                raise TypeError("invalid message")
+            content = message.get("content")
+            if tools is not None:
+                message = choice["message"]
+                if not message.get("tool_calls") and not (isinstance(content, str) and content.strip()):
+                    raise ValueError("empty tool response")
+                # Do not retain provider reasoning/private-chain fields.
+                content = json.dumps({"role": "assistant", "content": content or "",
+                    "tool_calls": message.get("tool_calls") or []}, ensure_ascii=False)
             if not isinstance(content, str) or not content.strip():
                 raise ValueError("empty content")
             usage = body.get("usage") or {}
+            if not isinstance(usage, dict):
+                raise TypeError("invalid usage")
             return GenerationResult(
                 content=content,
                 model=str(body.get("model") or endpoint.model),

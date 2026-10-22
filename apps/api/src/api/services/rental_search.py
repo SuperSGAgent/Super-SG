@@ -15,7 +15,9 @@ from api.domain.screening import CriterionKind, CriterionType, ScreeningCriterio
 from api.domain.search import SEARCH_RULE_SET_VERSION, ListingSearchRequest
 
 
-def search_request_for_preferences(state: PreferenceState) -> ListingSearchRequest:
+def search_request_for_preferences(state: PreferenceState, *, infer_legacy_evidence: bool | None = None) -> ListingSearchRequest:
+    if infer_legacy_evidence is None:
+        infer_legacy_evidence = state.consultation.policy_version != "conversation-agent-v1"
     criteria: list[ScreeningCriterion] = []
     locations: list[str] = []
     soft_locations: list[str] = []
@@ -83,7 +85,7 @@ def search_request_for_preferences(state: PreferenceState) -> ListingSearchReque
                     target=item.value,
                 )
                 )
-            if not any(
+            if infer_legacy_evidence and not any(
                 v.field == PreferenceField.UTILITIES_INCLUDED_REQUIRED
                 for v in state.values
             ) and re.search(

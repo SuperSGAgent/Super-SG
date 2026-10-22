@@ -338,3 +338,22 @@ def test_membership_cannot_claim_local_only_data_egress(local):
     with pytest.raises(ValidationError):
         LLMProfileInput(name="test", provider_type="openai", base_url=chatgpt_plan.ORIGIN,
             model="gpt-6.1-sol", capabilities={"chatgpt_plan":True}, data_egress_policy="local_only")
+
+
+def test_explicit_reasoning_policy_uses_responses_effort_not_paid_tier(local, monkeypatch):
+    calls = mock_stream(monkeypatch, [finished()])
+    _, result = OpenAICompatibleAdapter().generate_structured(endpoint(),
+        messages=[{'role': 'user', 'content': 'Return JSON'}], response_model=Result,
+        schema_name='result', temperature=0, max_output_tokens=200, timeout_seconds=2,
+        reasoning_effort='low')
+    payload = json.loads(calls[0].content)
+    assert payload['reasoning'] == {'effort': 'low'}
+    assert 'service_tier' not in payload
+    assert result.usage.total_tokens == 9
+
+
+def test_unsupported_reasoning_setting_never_falls_back_to_billing(local):
+    with pytest.raises(LLMRuntimeError) as error:
+        chatgpt_plan.generate_membership_response(endpoint(), messages=[],
+            max_output_tokens=200, timeout_seconds=1, reasoning_effort='minimal')
+    assert error.value.code == LLMErrorCode.CAPABILITY_UNSUPPORTED

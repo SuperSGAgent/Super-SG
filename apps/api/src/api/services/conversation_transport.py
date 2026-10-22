@@ -1,0 +1,114 @@
+"""Native functions <-> provider-independent consultation actions."""
+import json
+
+from pydantic import ValidationError
+
+from api.config import settings
+from api.domain.conversation_agent import (
+    AgentStep,
+    FinalAnswer,
+    LookupPlace,
+    ReadHome,
+    SearchHomes,
+)
+from api.domain.rental_need_changes import RentalNeedChanges
+from api.llm.contracts import LLMErrorCode, LLMRuntimeError
+from api.llm.diagnostics import validation_issues
+
+NATIVE_TOOLS = {
+    'update_requirements': ('preferences.propose', RentalNeedChanges,
+        'Record ONLY this message\'s explicit rental needs/changes. Named business parameters: occupants, rental_mode, budget_ceiling_sgd, school/workplace, etc. Preserve all unspecified saved needs. Whole unit has no room_privacy. Use context_clause_indices for exact concerns such as quiet/night shifts. Questions/hypothetical prices do not edit requirements.'),
+    'search_listings': ('listings.search', SearchHomes,
+        'Search real inventory using staged requirements, no arbitrary filters. A destination is not a verified proximity filter. Unknown facts are not satisfied.'),
+    'read_listing': ('listings.detail', ReadHome,
+        'Read a current search candidate description, facts and available nearby evidence.'),
+    'lookup_place': ('places.lookup', LookupPlace,
+        'Look up an exact place using OneMap. Multiple building results do not choose a campus or establish travel time.'),
+    'respond': (None, FinalAnswer,
+        'Finish naturally. Cite only actually returned source-N IDs. Select at most3 observed listing IDs if useful. No invented prices, matches or journey minutes.'),
+}
+
+
+def conversation_enabled(release):
+    return bool(settings.RENTAL_CONVERSATION_AGENT_ENABLED
+                and release.policy.get('conversation_engine') == 'model_led')
+
+
+def native_enabled(release):
+    endpoint = release.primary
+    identity = endpoint.base_url.rstrip('/') + '#' + endpoint.model
+    qualified = {s.strip() for s in settings.RENTAL_AGENT_NATIVE_QUALIFIED_ENDPOINTS.split(',') if s.strip()}
+    return bool(settings.RENTAL_AGENT_NATIVE_TOOLS_ENABLED
+        and not endpoint.capabilities.get('chatgpt_plan')
+        and (identity in qualified or (release.managed and endpoint.capabilities.get('tools'))))
+
+
+def native_tool_specs(*, final_only=False):
+    specs = []
+    for name, (_, model, description) in NATIVE_TOOLS.items():
+        if final_only and name != 'respond':
+            continue
+        schema = model.model_json_schema()
+        schema.get('properties', {}).pop('tool', None)
+        schema['required'] = [k for k in schema.get('required', []) if k != 'tool']
+        specs.append({'type': 'function', 'function': {
+            'name': name, 'description': description, 'parameters': schema}})
+    return specs
+
+
+def native_step(generation, *, message=''):
+    """Typed business arguments become canonical actions without language repair."""
+    try:
+        raw = json.loads(generation.content)
+        if not isinstance(raw, dict):
+            raise TypeError('native message must be an object')
+        calls = raw.get('tool_calls') or []
+        if not calls:
+            return AgentStep(action='answer', reply=raw['content']), raw, []
+        parsed, ids, final = [], [], None
+        for call in calls:
+            function = call['function']
+            name = function['name']
+            tool, model, _ = NATIVE_TOOLS[name]
+            data = json.loads(function['arguments'])
+            if 'tool' in data:
+                raise ValueError('native arguments must not override tool identity')
+            try:
+                if name == 'respond':
+                    final = FinalAnswer.model_validate(data)
+                else:
+                    value = (RentalNeedChanges.model_validate(data).to_action(message)
+                             if name == 'update_requirements'
+                             else model.model_validate({**data, 'tool': tool}))
+                    parsed.append(value)
+                    ids.append(call['id'])
+            except ValidationError as exc:
+                raise LLMRuntimeError(LLMErrorCode.MALFORMED_RESPONSE,
+                    validation_issues=validation_issues(exc, model), generation=generation) from exc
+        if final is not None:
+            if len(calls) != 1:
+                raise ValueError('mixed answer and tool calls')
+            return AgentStep(action='answer', **final.model_dump()), raw, []
+        if len(set(ids)) != len(ids) or any(not isinstance(i, str) or not i for i in ids):
+            raise ValueError('invalid tool call identity')
+        normalized = {'role': 'assistant', 'content': raw.get('content') or '',
+            'tool_calls': [{'id': c['id'], 'type': 'function', 'function': c['function']} for c in calls]}
+        return AgentStep(action='tools', calls=parsed), normalized, ids
+    except (ValueError, KeyError, TypeError) as exc:
+        raise LLMRuntimeError(LLMErrorCode.MALFORMED_RESPONSE,
+            validation_issues=({'path': 'native_tool_calls', 'reason': 'invalid_typed_action'},),
+            generation=generation) from exc
+
+
+def json_step(generated, *, message):
+    from api.domain.rental_need_changes import ConversationWireStep
+    try:
+        return (generated.value.canonical(message) if isinstance(generated.value, ConversationWireStep)
+                else AgentStep.model_validate(generated.value))
+    except ValidationError as exc:
+        raise LLMRuntimeError(LLMErrorCode.MALFORMED_RESPONSE,
+            validation_issues=validation_issues(exc, ConversationWireStep), generation=generated.generation) from exc
+    except ValueError as exc:
+        raise LLMRuntimeError(LLMErrorCode.MALFORMED_RESPONSE,
+            validation_issues=({'path': 'calls', 'reason': 'conflicting_business_arguments'},),
+            generation=generated.generation) from exc

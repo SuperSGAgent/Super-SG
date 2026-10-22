@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.exc import SQLAlchemyError
 
 from api.config import settings
+from api.domain.conversation_agent import AgentTurnTrace
 from api.domain.preferences import (
     PreferenceState,
 )
@@ -102,6 +103,7 @@ from api.domain.advisor_facts import PreferenceFact
 
 
 class RentalChatResponse(BaseModel):
+    conversation_agent: AgentTurnTrace | None = None
     reply: str
     model: str
     profile: str = Field(pattern="^(student|professional|family|general)$")
@@ -334,6 +336,9 @@ def _authoritative_rental_chat(
                 session, user_id=principal.subject, task_id=request.task_id
             )
             release = rollout_selection.served
+            from api.services.conversation_transport import conversation_enabled
+
+            model_led = conversation_enabled(release)
             started = RentalWorkflowService(session).start(
                 user_id=principal.subject,
                 task_id=request.task_id,
@@ -345,12 +350,23 @@ def _authoritative_rental_chat(
                 time_budget_ms=settings.WORKFLOW_TIME_BUDGET_MS,
                 lease_owner=lease_owner,
                 lease_seconds=settings.WORKFLOW_LEASE_SECONDS,
+                exclusive_task_turn=model_led,
             )
             workflow_run_id = started.run.id
             if started.run.status == "completed" and started.run.response_payload:
                 return RentalChatResponse.model_validate(
                     {**started.run.response_payload, "replayed": True}
                 )
+        if model_led:
+            from api.services.conversation_agent import run_conversation_turn
+
+            return RentalChatResponse.model_validate(run_conversation_turn(
+                session_factory=SessionFactory, runtime_class=AgentRuntime, release=release,
+                prepared=prepared, user_id=principal.subject, task_id=request.task_id,
+                message_id=request.client_message_id, message=request.message,
+                run_id=workflow_run_id, lease_owner=lease_owner,
+                permissions=permissions_for(principal),
+            ))
         compact = not release.managed
         context = preference_model_context(
             prepared.state, request.client_message_id, compact=compact
