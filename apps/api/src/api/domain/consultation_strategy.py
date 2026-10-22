@@ -119,3 +119,17 @@ def context_detail_note(packet):
         if english(packet.current_message)
         else f" 原话补充仍保留，但尚未自动筛选或核实：{quotes}。"
     )
+
+
+def proximity_question(state, packet):
+    """One material question for a stated nearby destination, never a mode form."""
+    if any(v.field == F.COMMUTE_MAX_MINUTES for v in state.values) or any(a.field == F.COMMUTE_MAX_MINUTES for a in state.consultation.acknowledgements):
+        return None
+    near = any(re.search(r"(?:靠近|near).{0,32}(?:学校|公司|school|office|NUS|NTU|SMU|SUTD|SIT|SUSS)|(?:学校|公司|NUS|NTU|SMU|SUTD|SIT|SUSS).{0,8}(?:附近|旁边|周边)", quote, re.IGNORECASE) and not re.search(r"不用靠近|不需要靠近|不必靠近|不要求靠近|not need.{0,10}near", quote, re.IGNORECASE) for quote in packet.unprojected_details)
+    anchors = [str(v.value) for v in state.values if v.field in {F.DESTINATION_SCHOOL,F.DESTINATION_WORKPLACE}]
+    if not near or len(anchors) != 1:
+        return None
+    is_en = english(packet.current_message)
+    return AdvisorQuestion(field=F.COMMUTE_MAX_MINUTES,
+        question=f"About how many minutes would you like to take to reach {anchors[0]}? An approximate target is enough; no route settings are needed." if is_en else f"到{anchors[0]}希望大约多少分钟内？给个大致目标就好，不用选择交通方式或路线细节。",
+        reason="Nearby has not been measured for these listings; a price match alone is not a nearby match." if is_en else "目前还没核实这些房源离学校或公司的距离，不能把仅符合价格的房源当成附近房源。")

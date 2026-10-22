@@ -198,6 +198,17 @@ def choose_decision(
     if packet.unprojected_details and action == "recommend":
         action, questions = "preview" if allowed else "advise", ()
         codes.append("UNPROJECTED_REQUIREMENTS_NOT_VERIFIED")
+    from api.domain.consultation_strategy import proximity_question
+    proximity = proximity_question(state, packet)
+    if proximity and not place_answer and not options.preview_requested and action in {"preview", "recommend", "no_suitable_candidates"}:
+        # A hard named destination is not a measured proximity match. Ask once
+        # for an actionable rough goal instead of dumping unrelated cheap units.
+        already_asked = any(m.get("role") == "assistant" and proximity.question in m.get("content", "") for m in recent_messages)
+        action, allowed = ("advise" if already_asked else "ask"), ()
+        questions = () if already_asked else (proximity,)
+        if already_asked:
+            answer = proximity.reason
+        codes.append("PROXIMITY_NOT_MEASURED")
     summary = requirement_summary(state, message=message)
     summary += context_detail_note(packet)
     if previous_state is not None:

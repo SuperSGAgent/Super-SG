@@ -12,7 +12,7 @@ from api.domain.requirement_semantics import is_property_query, requirement_clau
 # for these topics beyond the six-turn conversational window.
 CONTEXT_TOPIC_PATTERNS = (
     r"公园|跑步|运动场|park|running|sports field",
-    r"超市|商场|医院|学校|supermarket|mall|hospital|school",
+    r"超市|商场|医院|学校|NUS|NTU|SMU|SUTD|SIT|SUSS|supermarket|mall|hospital|school",
     r"在家办公|居家办公|work from home|work remotely",
     r"主人房|普通房|master room|common room",
     r"入住|搬入|mov(?:e|ing).?in|上旬|中旬|下旬",
@@ -67,7 +67,7 @@ def consultation_packet(message: str, history=()) -> ConsultationPacket:
     # latest mention of each topic, including cancellation/uncertainty wording.
     for topic, pattern in (
         (r"公园|跑步|运动场|park|running|sports field", r"公园|跑步|运动场|park|running|sports field"),
-        (r"超市|商场|医院|学校|supermarket|mall|hospital|school", r"(?:附近|靠近|离).{0,12}(?:超市|商场|医院|学校)|(?:学校|school).{0,8}(?:附近|周边|nearby)|near.{0,20}(?:supermarket|mall|hospital|school)"),
+        (r"超市|商场|医院|学校|NUS|NTU|SMU|SUTD|SIT|SUSS|supermarket|mall|hospital|school", r"(?:附近|靠近|离).{0,12}(?:超市|商场|医院|学校)|(?:学校|school|NUS|NTU|SMU|SUTD|SIT|SUSS).{0,8}(?:附近|周边|nearby)|near.{0,20}(?:supermarket|mall|hospital|school)"),
         (r"在家办公|居家办公|work from home|work remotely", r"在家办公|居家办公|work from home|work remotely"),
         (r"主人房|普通房|master room|common room", r"主人房|master room"),
         (r"入住|搬入|mov(?:e|ing).?in|上旬|中旬|下旬", r"上旬|中旬|下旬|月底|月初|mid[- ]|early next month|late next month"),

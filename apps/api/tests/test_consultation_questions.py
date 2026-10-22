@@ -79,3 +79,15 @@ def test_pure_place_question_cannot_add_a_school_constraint():
     state, _ = apply_text(text, operations=(operation(F.DESTINATION_SCHOOL, 'SMU', 'SMU'),))
     assert not state.values and not state.pending_clarifications
     assert place_information_query(state,text) == 'SMU'
+
+
+def test_near_school_does_not_dump_unlocated_price_matches():
+    history = ({'role':'user','content':'我在SMU上学，想找一个靠近学校的房子'},)
+    state, _ = apply_text('我在SMU上学，想租独立房间，预算不超过1500，水电包不包都可以')
+    decision = choose_decision(state,'预算不超过1500，水电包不包都可以',inventory(),recent_messages=history)
+    assert decision.action == 'ask' and len(decision.questions)==1
+    assert decision.questions[0].field == F.COMMUTE_MAX_MINUTES
+    assert not decision.candidate_ids
+    assert '不用选择交通方式' in decision.summary
+    second = choose_decision(state,'我没决定',inventory(),recent_messages=(*history,{'role':'assistant','content':decision.summary}))
+    assert second.action == 'advise' and not second.questions and not second.candidate_ids
