@@ -21,6 +21,16 @@ function snapshot(action,rows){
  const card=r=>({listing:r,satisfied:['有依据的原因'],tradeoffs:['有依据的取舍'],unknowns:['可执行的下一步']});
  return {advisor:{policy_version:'advisor-policy-v12',action,summary:'建议'},binding:{task_id:'task',preference_revision:2,score_version:'advisor-ordinal-v1',ranking_policy_version:'advisor-ranking-v1',expires_at:'2099-01-01T00:00:00Z'},search_result:{listings:rows},confirmed_matches:action==='recommend'?rows.filter(r=>r.advisor_group==='primary').map(card):[],alternatives:action==='recommend'?rows.filter(r=>r.advisor_group==='alternative').map(card):[],preview:action==='preview'?rows.map(card):[],needs_confirmation:[]};
 }
+test('model-led agent snapshots retain the existing preview evidence gate',()=>{
+ const api=load(); const payload=snapshot('preview',[row('pending','pending',1500)]);
+ payload.advisor.policy_version='conversation-agent-v1';
+ const session=api.searchSessionFromRecommendation(payload,[],'general');
+ assert.equal(api.isHistoricalSearchSession(session),false);
+ assert.equal(session.listings[0].advisorGroup,'pending');
+ assert.equal(session.listings[0].recommendationScore,undefined);
+ payload.binding.context_current=false;
+ assert.equal(api.isHistoricalSearchSession(api.searchSessionFromRecommendation(payload,[],'general')),true);
+});
 test('previews never acquire a main recommendation badge or invented monthly rent',()=>{
  const api=load(); const payload=snapshot('preview',[row('unknown','primary',null)]); const before=JSON.stringify(payload);
  const session=api.searchSessionFromRecommendation(payload,[],'general');

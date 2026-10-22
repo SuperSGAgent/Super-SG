@@ -29,6 +29,28 @@ class AgentRuntime:
         self.release = release
         self.adapter = OpenAICompatibleAdapter()
 
+    def _messages(self, role, messages):
+        policy = self.release.prompt(role)
+        if role not in {"rental_conversation", "rental_conversation_native", "rental_answer_review"}:
+            return [{"role": "system", "content": policy}, *messages]
+        # A single leading policy/context message is portable across chat
+        # templates. Never interleave system messages with native tool replies.
+        system = [policy, *(m["content"] for m in messages if m["role"] == "system")]
+        return [{"role": "system", "content": "\n\n".join(system)},
+                *(m for m in messages if m["role"] != "system")]
+
+    def generate_tools(self, *, role, messages, tools, prompt_role=None, tool_choice="auto",
+                       temperature=0, max_output_tokens=None, timeout_seconds=None):
+        self._authorize_role(role)
+        result = self.adapter.generate_tools(self.release.primary,
+            messages=self._messages(prompt_role or role, messages),
+            tools=tools, tool_choice=tool_choice, temperature=temperature,
+            max_output_tokens=self._output_limit(max_output_tokens),
+            timeout_seconds=min(settings.LLM_TIMEOUT_SECONDS, timeout_seconds)
+                if timeout_seconds is not None else settings.LLM_TIMEOUT_SECONDS,
+            **self._options())
+        return TextRuntimeResult(result, False)
+
     def generate_structured(
         self,
         *,
@@ -39,13 +61,12 @@ class AgentRuntime:
         prompt_role: str | None = None,
         temperature: float = 0,
         max_output_tokens: int | None = None,
+        timeout_seconds: float | None = None,
     ) -> StructuredRuntimeResult:
         self._authorize_role(role)
         limit = self._output_limit(max_output_tokens)
-        prepared = [
-            {"role": "system", "content": self.release.prompt(prompt_role or role)},
-            *messages,
-        ]
+        options = self._options()
+        prepared = self._messages(prompt_role or role, messages)
         try:
             value, result = self.adapter.generate_structured(
                 self.release.primary,
@@ -54,7 +75,8 @@ class AgentRuntime:
                 schema_name=schema_name,
                 temperature=temperature,
                 max_output_tokens=limit,
-                timeout_seconds=settings.LLM_TIMEOUT_SECONDS,
+                timeout_seconds=min(settings.LLM_TIMEOUT_SECONDS, timeout_seconds) if timeout_seconds is not None else settings.LLM_TIMEOUT_SECONDS,
+                **options,
             )
             return StructuredRuntimeResult(value, result, False)
         except LLMRuntimeError as error:
@@ -73,7 +95,8 @@ class AgentRuntime:
                 schema_name=schema_name,
                 temperature=temperature,
                 max_output_tokens=limit,
-                timeout_seconds=settings.LLM_TIMEOUT_SECONDS,
+                timeout_seconds=min(settings.LLM_TIMEOUT_SECONDS, timeout_seconds) if timeout_seconds is not None else settings.LLM_TIMEOUT_SECONDS,
+                **options,
             )
             return StructuredRuntimeResult(value, result, True)
 
@@ -95,6 +118,7 @@ class AgentRuntime:
                 temperature=temperature,
                 max_output_tokens=limit,
                 timeout_seconds=settings.LLM_TIMEOUT_SECONDS,
+                **self._options(),
             )
             return TextRuntimeResult(result, False)
         except LLMRuntimeError as error:
@@ -112,8 +136,13 @@ class AgentRuntime:
                 temperature=temperature,
                 max_output_tokens=limit,
                 timeout_seconds=settings.LLM_TIMEOUT_SECONDS,
+                **self._options(),
             )
             return TextRuntimeResult(result, True)
+
+    def _options(self):
+        return ({"reasoning_effort": self.release.policy["reasoning_effort"]}
+                if self.release.policy.get("reasoning_effort") else {})
 
     def _authorize_role(self, role: str) -> None:
         allowed_roles = set(self.release.policy.get("allowed_roles") or [])

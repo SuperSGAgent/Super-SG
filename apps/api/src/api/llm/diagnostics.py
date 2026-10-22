@@ -32,6 +32,8 @@ def validation_issues(
         "Value error, unsupported priority": "invalid_priority",
         "Value error, unsupported property type": "invalid_property_type",
         "Value error, set requires strength": "missing_strength",
+        "Value error, tools requires calls, not an unexecuted answer": "tools_step_must_omit_reply",
+        "Value error, answer requires prose and no tool calls": "answer_requires_reply_without_calls",
     }
     result = []
     for item in error.errors(

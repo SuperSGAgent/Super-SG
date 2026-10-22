@@ -70,6 +70,7 @@ class RentalWorkflowService:
         lease_owner: str,
         lease_seconds: int,
         max_run_attempts: int = 3,
+        exclusive_task_turn: bool = False,
     ) -> StartedWorkflow:
         now = datetime.now(UTC)
         task = self.session.scalar(
@@ -79,6 +80,17 @@ class RentalWorkflowService:
         )
         if task is None:
             raise WorkflowNotFoundError
+        if exclusive_task_turn:
+            # Serialize dialogue turns even when a factual no-op does not bump
+            # preference revision. The owned task row is already locked above.
+            other = self.session.scalar(select(RentalWorkflowRun).where(
+                RentalWorkflowRun.task_id == task_id,
+                RentalWorkflowRun.client_message_id != client_message_id,
+                RentalWorkflowRun.status == WorkflowStatus.RUNNING.value,
+                RentalWorkflowRun.lease_expires_at > now,
+            ).limit(1))
+            if other is not None:
+                raise WorkflowInProgressError(str(other.id))
         run = self.session.scalar(
             select(RentalWorkflowRun)
             .where(

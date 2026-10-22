@@ -24,11 +24,13 @@ class LLMRuntimeError(RuntimeError):
         *,
         retryable: bool = False,
         validation_issues: tuple[dict[str, str], ...] = (),
+        generation: GenerationResult | None = None,
     ):
         super().__init__(code.value)
         self.code = code
         self.retryable = retryable
         self.validation_issues = validation_issues
+        self.generation = generation
 
 
 @dataclass(frozen=True)

@@ -1,0 +1,47 @@
+"""Owner-scoped read view; original reports, not keyword-selected pseudo memory."""
+from sqlalchemy import select
+
+from api.domain.conversation_agent import ContextNote, ConversationContext
+from api.persistence.models import RentalPreferenceTurn
+from api.services.rental_preferences import RentalPreferenceService
+
+
+def load_conversation_context(session, *, user_id, task_id):
+    service = RentalPreferenceService(session)
+    task = service._owned_task(user_id, task_id)
+    turns = list(session.scalars(select(RentalPreferenceTurn).where(
+        RentalPreferenceTurn.task_id == task.id,
+    ).order_by(RentalPreferenceTurn.sequence.desc()).limit(12)))
+    notes = ()
+    epoch = 0
+    if turns:
+        epoch = turns[0].response_payload.get("conversation_agent", {}).get("context_epoch_start_turn", 0)
+        notes = tuple(ContextNote.model_validate(n) for n in
+                      turns[0].response_payload.get("conversation_agent", {}).get("notes", ()))
+    selected, chars = [], 0
+    for t in turns:
+        if t.sequence < epoch:
+            break
+        size = min(len(t.user_message), 4000) + min(len(t.assistant_reply), 4000)
+        if chars + size > 18000:
+            break
+        selected.append(t)
+        chars += size
+    recent = tuple(m for t in reversed(selected) for m in (
+        {"role": "user", "content": t.user_message[:4000]},
+        {"role": "assistant", "content": t.assistant_reply[:4000]},
+    ))
+    historical_refs = ()
+    for turn in turns:
+        if turn.sequence < epoch:
+            break
+        recommendation = turn.response_payload.get("recommendation") or {}
+        rows = (recommendation.get("search_result") or {}).get("listings", [])
+        if rows:
+            historical_refs = tuple({"listing_id": row["listing_id"],
+                "title": (row.get("title") or "")[:200], "authority": "historical_reference_not_current_fact"}
+                for row in rows[:5])
+            break
+    return ConversationContext(preferences=service._state(task), epoch_start_turn=epoch,
+                               recent_dialogue=recent, notes=notes,
+                               historical_candidate_refs=historical_refs)

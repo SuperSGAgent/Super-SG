@@ -1,0 +1,461 @@
+"""Actual PostgreSQL orchestration; mocked model/provider are not live evidence."""
+import json
+from types import SimpleNamespace
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import select
+from sqlalchemy.orm import sessionmaker
+from test_rental_chat_malformed_fallback import AUDIENCE, ISSUER, KEY, USER_ID, _token
+from test_rental_chat_malformed_fallback import (
+    postgres_engine as existing_postgres_engine,
+)
+
+from api.config import settings
+from api.domain.conversation_agent import AgentStep
+from api.domain.preferences import PreferenceState
+from api.llm.contracts import (
+    GenerationResult,
+    GenerationUsage,
+    LLMErrorCode,
+    LLMRuntimeError,
+)
+from api.main import app
+from api.persistence.models import RentalPreferenceTurn, RentalWorkflowRun, UserTask
+from api.routes import rental_chat
+
+
+@pytest.fixture(scope="module")
+def postgres_engine():
+    yield from existing_postgres_engine.__wrapped__()
+
+
+@pytest.fixture
+def agent(postgres_engine, monkeypatch):
+    factory = sessionmaker(bind=postgres_engine, expire_on_commit=False)
+    for name, value in {"JWT_TRUSTED_ISSUER": ISSUER, "JWT_TRUSTED_AUDIENCE": AUDIENCE,
+        "JWT_SIGNATURE_ALGORITHM": "HS256", "JWT_VERIFICATION_KEY": KEY,
+        "LISTING_SEARCH_PERMISSION": "listing:search", "RENTAL_CONVERSATION_AGENT_ENABLED": True,
+        "RENTAL_AGENT_MAX_MODEL_CALLS": 4, "WORKFLOW_TIME_BUDGET_MS": 60000}.items():
+        monkeypatch.setattr(settings, name, value)
+    monkeypatch.setattr(rental_chat, "SessionFactory", factory)
+    from dataclasses import replace
+    original_resolver = rental_chat.resolve_agent_release_plan
+    def model_led_release(*args, **kwargs):
+        selected = original_resolver(*args, **kwargs)
+        return replace(selected, served=replace(selected.served,
+            policy={**selected.served.policy, "conversation_engine": "model_led"}))
+    monkeypatch.setattr(rental_chat, "resolve_agent_release_plan", model_led_release)
+    actions = []
+    calls = []
+    last_answer = []
+
+    class Runtime:
+        def __init__(self, release):
+            pass
+
+        def generate_structured(self, **kwargs):
+            calls.append(kwargs)
+            action = ((last_answer[-1] if last_answer else {"action": "answer", "reply": "按照实际工具结果处理。"})
+                      if kwargs.get("schema_name") == "rental_agent_answer_review"
+                      else actions.pop(0))
+            if isinstance(action, dict) and action.get("action") == "answer":
+                last_answer.append(action)
+            if isinstance(action, Exception):
+                raise action
+            return SimpleNamespace(value=AgentStep.model_validate(action),
+                generation=GenerationResult(content="{}", model="mock-agent",
+                    usage=GenerationUsage(input_tokens=100, output_tokens=50, total_tokens=150)),
+                fallback_used=False)
+
+    monkeypatch.setattr(rental_chat, "AgentRuntime", Runtime)
+    task_id = uuid4()
+    with factory.begin() as session:
+        session.add(UserTask(id=task_id, user_id=USER_ID, task_type="find_home", status="active",
+            title="SPEC066 synthetic", state={}, revision=1,
+            preference_state=PreferenceState().model_dump(mode="json"), preference_revision=0,
+            conversation_turn_sequence=0))
+    return SimpleNamespace(factory=factory, actions=actions, calls=calls, task=task_id,
+                           client=TestClient(app), token=_token())
+
+
+def post(agent, message, revision=0, message_id=None, token=None):
+    return agent.client.post("/api/v1/rental-chat", headers={"Authorization": "Bearer " + (token or agent.token)},
+        json={"task_id": str(agent.task), "client_message_id": message_id or str(uuid4()),
+              "base_preference_revision": revision, "message": message})
+
+
+def test_question_noop_is_natural_and_replay_does_not_call_model_or_mutate(agent):
+    agent.actions.append({"action": "answer", "reply": "NUS是新加坡国立大学。"})
+    mid = str(uuid4())
+    first = post(agent, "NUS是哪里", message_id=mid)
+    assert first.status_code == 200, first.text
+    body = first.json()
+    assert body["reply"] == "NUS是新加坡国立大学。"
+    assert body["preference_state"]["values"] == []
+    assert body["conversation_agent"]["final_answer_valid"]
+    second = post(agent, "NUS是哪里", message_id=mid)
+    assert second.status_code == 200 and second.json()["replayed"]
+    assert len(agent.calls) == 2
+    with agent.factory() as session:
+        assert len(list(session.scalars(select(RentalPreferenceTurn).where(RentalPreferenceTurn.task_id == agent.task)))) == 1
+
+
+def repair_only_review(monkeypatch):
+    from dataclasses import replace
+    original = rental_chat.resolve_agent_release_plan
+    def resolve(*args, **kwargs):
+        selected = original(*args, **kwargs)
+        return replace(selected, served=replace(selected.served,
+            policy={**selected.served.policy, "conversation_review_mode": "on_rejection"}))
+    monkeypatch.setattr(rental_chat, "resolve_agent_release_plan", resolve)
+
+
+def test_qualified_noop_answer_avoids_duplicate_model_rewrite(agent, monkeypatch):
+    repair_only_review(monkeypatch)
+    agent.actions.append({"action": "answer", "reply": "NUS是新加坡国立大学。"})
+    response = post(agent, "NUS是哪里")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["conversation_agent"]["final_answer_valid"]
+    assert body["conversation_agent"]["review_status"] == "not_required"
+    assert body["conversation_agent"]["model_calls"] == 1
+    assert not body["preference_state"]["values"]
+    assert len(agent.calls) == 1
+
+
+def test_repair_only_policy_cannot_skip_unsupported_travel_guard(agent, monkeypatch):
+    repair_only_review(monkeypatch)
+    agent.actions.append({"action": "answer", "reply": "The commute takes 30 minutes."})
+    response = post(agent, "Where is NUS?")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert not body["conversation_agent"]["final_answer_valid"]
+    assert body["conversation_agent"]["review_status"] == "failed"
+    assert "ANSWER.UNSUPPORTED_TRAVEL_MEASUREMENT" in body["conversation_agent"]["errors"]
+    assert body["conversation_agent"]["model_calls"] == 3
+    assert not body["preference_state"]["values"]
+
+
+def test_tool_rejection_also_requires_review_without_blocking_independent_answer(agent, monkeypatch):
+    repair_only_review(monkeypatch)
+    agent.actions.extend([
+        {"action": "tools", "calls": [{"tool": "preferences.propose", "operations": [
+            {"f": "destination.school", "v": "SIT Punggol", "s": "hard",
+             "q": "在SIT的榜鹅校区上学"}]}]},
+        {"action": "answer", "reply": "NUS是新加坡国立大学；这轮学校修改尚未保存。"},
+    ])
+    response = post(agent, "在SIT的榜鹅校区上学，另问NUS是什么学校")
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["conversation_agent"]["final_answer_valid"]
+    assert body["conversation_agent"]["review_status"] == "unchanged"
+    assert body["conversation_agent"]["model_calls"] == 3
+    assert body["conversation_agent"]["errors"]
+    assert not body["preference_state"]["values"]
+
+
+def test_staged_update_then_answer_commits_once_and_returns_context(agent):
+    agent.actions.extend([
+        {"action": "tools", "calls": [{"tool": "preferences.propose", "operations": [
+            {"f": "budget.max_monthly_sgd", "v": 1500, "s": "hard", "q": "预算最多1500"}],
+            "notes": ["希望安静"]}]},
+        {"action": "answer", "reply": "会按1500上限找，安静还需要逐套核实。你更倾向整租还是房间？", "intent": "ask"},
+    ])
+    r = post(agent, "预算最多1500，希望安静")
+    assert r.status_code == 200, r.text
+    b = r.json()
+    assert b["preference_revision"] == 1
+    assert b["reply"].startswith("会按1500")
+    assert b["conversation_agent"]["notes"][0]["quote"] == "希望安静"
+    assert b["conversation_agent"]["tool_calls"] == 1
+    assert len(agent.calls) == 3
+    with agent.factory() as session:
+        task = session.get(UserTask, agent.task)
+        assert task.preference_state["values"][0]["value"] == 1500
+        assert task.conversation_turn_sequence == 1
+
+
+def test_invalid_proposal_is_rejected_not_repaired_or_500(agent):
+    agent.actions.extend([
+        {"action": "tools", "calls": [{"tool": "preferences.propose", "operations": [
+            {"f": "location.area", "v": "West Coast", "s": "hard", "q": "NUS是哪里"}]}]},
+        {"action": "answer", "reply": "NUS是新加坡国立大学。没有修改你的找房条件。"},
+    ])
+    r = post(agent, "NUS是哪里")
+    assert r.status_code == 200, r.text
+    assert not r.json()["preference_state"]["values"]
+    assert "TOOL.INVALID_TYPED_PROPOSAL" in r.json()["conversation_agent"]["errors"]
+
+
+def test_reset_starts_new_context_epoch_without_deleting_history(agent):
+    agent.actions.extend([
+        {"action": "tools", "calls": [{"tool": "preferences.propose", "operations": [
+            {"f": "budget.max_monthly_sgd", "v": 1500, "s": "hard", "q": "预算最多1500"}],
+            "notes": ["希望安静"]}]},
+        {"action": "answer", "reply": "预算上限1500，安静仍需核实。"},
+    ])
+    first = post(agent, "预算最多1500，希望安静")
+    assert first.status_code == 200, first.text
+    agent.actions.extend([
+        {"action": "tools", "calls": [{"tool": "preferences.propose", "reset_search": True,
+            "reset_quote": "重新开始找房", "operations": [
+            {"f": "budget.max_monthly_sgd", "v": 2300, "s": "hard", "q": "预算最多2300"}]}]},
+        {"action": "answer", "reply": "新找房需求以2300为上限。"},
+    ])
+    reset = post(agent, "重新开始找房，预算最多2300", first.json()["preference_revision"])
+    assert reset.status_code == 200, reset.text
+    assert reset.json()["conversation_agent"]["context_epoch_start_turn"] == 2
+    second_plan = agent.calls[-2]
+    packet = json.loads(second_plan["messages"][0]["content"])
+    assert packet["context_reset_this_turn"]
+    assert packet["context"]["preferences"]["values"][0]["value"] == 2300
+    from api.services.conversation_context import load_conversation_context
+    with agent.factory() as session:
+        context = load_conversation_context(session, user_id=USER_ID, task_id=agent.task)
+        turns = list(session.scalars(select(RentalPreferenceTurn).where(
+            RentalPreferenceTurn.task_id == agent.task).order_by(RentalPreferenceTurn.sequence)))
+        assert len(turns) == 2
+        assert turns[0].user_message == "预算最多1500，希望安静"
+        assert context.epoch_start_turn == 2
+        assert len(context.recent_dialogue) == 2
+        assert context.recent_dialogue[0]["content"] == "重新开始找房，预算最多2300"
+        assert all(n.status == "withdrawn" for n in context.notes)
+    agent.actions.append({"action": "answer", "reply": "NUS是新加坡国立大学。"})
+    question = post(agent, "NUS是哪里", reset.json()["preference_revision"])
+    assert question.status_code == 200, question.text
+    assert question.json()["conversation_agent"]["context_epoch_start_turn"] == 2
+    # Existing API versions each committed turn, including a semantic no-op.
+    # Facts/provenance must remain unchanged; do not confuse the turn fence
+    # with a semantic requirement edit.
+    assert question.json()["preference_state"]["values"] == reset.json()["preference_state"]["values"]
+    assert question.json()["preference_revision"] == reset.json()["preference_revision"] + 1
+
+
+def test_provider_failure_after_staging_rolls_back_updates_and_has_failed_terminal(agent):
+    agent.actions.extend([
+        {"action": "tools", "calls": [{"tool": "preferences.propose", "operations": [
+            {"f": "budget.max_monthly_sgd", "v": 1500, "s": "hard", "q": "预算最多1500"}]}]},
+        LLMRuntimeError(LLMErrorCode.TIMEOUT, retryable=True),
+    ])
+    r = post(agent, "预算最多1500")
+    assert r.status_code == 200, r.text
+    b = r.json()
+    assert not b["preference_state"]["values"]
+    assert not b["conversation_agent"]["final_answer_valid"]
+    with agent.factory() as session:
+        run = session.get(RentalWorkflowRun, b["workflow_run_id"])
+        assert run.status == "failed"
+        assert run.lease_owner is None
+
+
+def test_actual_search_uses_current_staged_state_not_model_overrides(agent):
+    agent.actions.extend([
+        {"action": "tools", "calls": [{"tool": "preferences.propose", "operations": [
+            {"f": "budget.max_monthly_sgd", "v": 1500, "s": "hard", "q": "预算最多1500"}]},
+            {"tool": "listings.search"}]},
+        {"action": "answer", "reply": "已经按1500上限查询，尚未核实的细节会单独说明。", "citations": ["source-2"]},
+    ])
+    r = post(agent, "预算最多1500")
+    assert r.status_code == 200, r.text
+    assert r.json()["conversation_agent"]["tool_calls"] == 2
+    assert r.json()["recommendation"]["binding"]["preference_revision"] == r.json()["preference_revision"]
+    assert r.json()["recommendation"]["confirmed_matches"] == []
+    assert 'maximum_monthly_rent_sgd' in str(agent.calls[-1]["messages"])
+
+
+def test_invalid_typed_operation_is_an_observation_not_500(agent):
+    agent.actions.extend([
+        {"action": "tools", "calls": [{"tool": "preferences.propose", "operations": [
+            {"f": "budget.max_monthly_sgd", "v": "1500", "s": "hard", "q": "预算最多1500"}]}]},
+        {"action": "answer", "reply": "这次预算更新没有保存，原条件保持不变。"},
+    ])
+    r = post(agent, "预算最多1500")
+    assert r.status_code == 200, r.text
+    assert not r.json()["preference_state"]["values"]
+    assert "TOOL.INVALID_TYPED_PROPOSAL" in r.json()["conversation_agent"]["errors"]
+
+
+def test_place_provider_failure_is_not_no_results_or_requirement_change(agent, monkeypatch):
+    from api.enrichment.providers import AddressProviderError
+    from api.services import conversation_agent
+
+    class Provider:
+        def resolve(self, query):
+            raise AddressProviderError("unavailable")
+    monkeypatch.setattr(conversation_agent, "address_provider", lambda: Provider())
+    agent.actions.extend([
+        {"action": "tools", "calls": [{"tool": "places.lookup", "query": "NUS"}]},
+        {"action": "answer", "reply": "NUS是新加坡国立大学；地点服务暂不可用，无法核实详细地址。"},
+    ])
+    r = post(agent, "NUS是哪里")
+    assert r.status_code == 200, r.text
+    assert not r.json()["preference_state"]["values"]
+    assert r.json()["conversation_agent"]["tool_calls"] == 1
+    assert "ENRICHMENT.ADDRESS_PROVIDER_UNAVAILABLE" in r.json()["conversation_agent"]["errors"]
+
+
+def test_model_call_budget_exhaustion_is_terminal_and_replayable(agent, monkeypatch):
+    monkeypatch.setattr(settings, "RENTAL_AGENT_MAX_MODEL_CALLS", 1)
+    agent.actions.append({"action": "tools", "calls": [{"tool": "listings.search"}]})
+    mid = str(uuid4())
+    first = post(agent, "先看看房源", message_id=mid)
+    assert first.status_code == 200, first.text
+    b = first.json()
+    assert not b["conversation_agent"]["final_answer_valid"]
+    assert b["conversation_agent"]["tool_calls"] == 0
+    assert len(agent.calls) == 1
+    again = post(agent, "先看看房源", message_id=mid)
+    assert again.status_code == 200 and again.json()["replayed"]
+    assert len(agent.calls) == 1
+
+
+def test_other_owner_is_denied_before_model_execution(agent):
+    from datetime import UTC, datetime, timedelta
+
+    import jwt
+    token = jwt.encode({"sub": "other-owner", "iss": ISSUER, "aud": AUDIENCE,
+        "exp": datetime.now(UTC) + timedelta(minutes=5), "permissions": ["listing:search"]}, KEY,
+        algorithm="HS256")
+    r = post(agent, "NUS是哪里", token=token)
+    assert r.status_code == 404
+    assert not agent.calls
+
+
+def test_concurrent_task_turn_is_fenced_before_second_model_call(agent, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    started, proceed = Event(), Event()
+    original = rental_chat.AgentRuntime
+
+    class BlockingRuntime(original):
+        def generate_structured(self, **kwargs):
+            started.set()
+            assert proceed.wait(5)
+            return super().generate_structured(**kwargs)
+
+    monkeypatch.setattr(rental_chat, "AgentRuntime", BlockingRuntime)
+    agent.actions.append({"action": "answer", "reply": "NUS是新加坡国立大学。"})
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        future = executor.submit(post, agent, "NUS是哪里")
+        assert started.wait(5)
+        try:
+            other = post(agent, "SMU是哪里")
+            assert other.status_code == 409, other.text
+        finally:
+            proceed.set()
+        assert future.result().status_code == 200
+    assert len(agent.calls) == 2
+
+
+def test_expired_lease_cannot_commit_even_a_completed_model_reply(agent, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+    original = rental_chat.AgentRuntime
+
+    class ExpireLease(original):
+        def generate_structured(self, **kwargs):
+            result = super().generate_structured(**kwargs)
+            with agent.factory.begin() as session:
+                run = session.scalar(select(RentalWorkflowRun).where(
+                    RentalWorkflowRun.task_id == agent.task, RentalWorkflowRun.status == "running"))
+                run.lease_expires_at = datetime.now(UTC) - timedelta(seconds=1)
+            return result
+
+    monkeypatch.setattr(rental_chat, "AgentRuntime", ExpireLease)
+    agent.actions.append({"action": "answer", "reply": "NUS是新加坡国立大学。"})
+    r = post(agent, "NUS是哪里")
+    assert r.status_code == 409, r.text
+    with agent.factory() as session:
+        task = session.get(UserTask, agent.task)
+        assert task.preference_revision == 0 and task.conversation_turn_sequence == 0
+        assert not task.preference_state["values"]
+
+
+def test_final_review_failure_discards_staged_update(agent, monkeypatch):
+    original = rental_chat.AgentRuntime
+
+    class FailReview(original):
+        def generate_structured(self, **kwargs):
+            if kwargs.get("schema_name") == "rental_agent_answer_review":
+                raise LLMRuntimeError(LLMErrorCode.TIMEOUT)
+            return super().generate_structured(**kwargs)
+
+    monkeypatch.setattr(rental_chat, "AgentRuntime", FailReview)
+    agent.actions.extend([
+        {"action": "tools", "calls": [{"tool": "preferences.propose", "operations": [
+            {"f": "budget.max_monthly_sgd", "v": 1500, "s": "hard", "q": "预算最多1500"}]}]},
+        {"action": "answer", "reply": "按1500上限找。"},
+    ])
+    r = post(agent, "预算最多1500")
+    assert r.status_code == 200, r.text
+    assert not r.json()["preference_state"]["values"]
+    assert r.json()["conversation_agent"]["review_status"] == "failed"
+    assert not r.json()["conversation_agent"]["final_answer_valid"]
+
+
+def test_native_tools_use_matching_tool_messages_and_atomic_current_clause_evidence(agent, monkeypatch):
+    from api.llm.releases import environment_release
+    endpoint = environment_release().primary
+    monkeypatch.setattr(settings, "RENTAL_AGENT_NATIVE_TOOLS_ENABLED", True)
+    monkeypatch.setattr(settings, "RENTAL_AGENT_NATIVE_QUALIFIED_ENDPOINTS",
+                        endpoint.base_url.rstrip("/") + "#" + endpoint.model)
+    native_calls = [
+        ("update_requirements", {"budget_ceiling_sgd": 1500, "utilities_included_required": False,
+            "soft_fields": ["utilities_included_required"],
+            "evidence_clauses": {"budget_ceiling_sgd": 0, "utilities_included_required": 1}}),
+        ("respond", {"reply": "按1500上限找，水电包不包均可。", "intent": "advise"}),
+    ]
+    original = rental_chat.AgentRuntime
+    class NativeRuntime(original):
+        def generate_tools(self, **kwargs):
+            agent.calls.append(kwargs)
+            name, args = native_calls.pop(0)
+            message = {"role": "assistant", "content": None, "tool_calls": [{
+                "id": "call-0", "type": "function", "function": {"name": name,
+                "arguments": json.dumps(args)}}]}
+            return SimpleNamespace(generation=GenerationResult(content=json.dumps(message),
+                model="mock-native", usage=GenerationUsage(total_tokens=100)), fallback_used=False)
+    monkeypatch.setattr(rental_chat, "AgentRuntime", NativeRuntime)
+    r = post(agent, "预算最多1500，水电包不包都可以")
+    assert r.status_code == 200, r.text
+    assert r.json()["conversation_agent"]["final_answer_valid"]
+    values = {v["field"]: v for v in r.json()["preference_state"]["values"]}
+    assert values["budget.max_monthly_sgd"]["value"] == 1500
+    assert values["utilities_included.required"]["value"] is False
+    assert values["utilities_included.required"]["evidence_text"] == "水电包不包都可以"
+    history = agent.calls[1]["messages"]
+    assert [m["tool_call_id"] for m in history if m["role"] == "tool"] == ["call-0"]
+    assert len(agent.calls) == 3
+
+
+def test_read_only_search_snapshot_uses_committed_turn_revision_not_original_revision(agent):
+    # Every accepted turn advances the fence even when no preference tool ran.
+    agent.actions.extend([
+        {'action': 'tools', 'calls': [{'tool': 'listings.search'}]},
+        {'action': 'answer', 'reply': '已查询现有库存，具体适配仍需核实。', 'citations': ['source-1']},
+    ])
+    response = post(agent, '先看看现有房源')
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body['conversation_agent']['final_answer_valid']
+    assert body['preference_state']['values'] == []
+    assert body['recommendation']['binding']['preference_revision'] == body['preference_revision'] == 1
+
+
+def test_failed_batched_update_never_searches_with_missing_new_requirements(agent):
+    agent.actions.extend([
+        {'action': 'tools', 'calls': [
+            {'tool': 'preferences.propose', 'operations': [
+                {'f': 'commute.max_minutes', 'v': 15, 's': 'soft', 'q': '想靠近学校'}]},
+            {'tool': 'listings.search'}]},
+        {'action': 'answer', 'reply': '到学校希望大约多久以内？', 'intent': 'ask'},
+    ])
+    response = post(agent, '想靠近学校')
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body['conversation_agent']['tool_calls'] == 1
+    assert 'PREFERENCES.REJECTED_UPDATE_BLOCKS_DEPENDENT_SEARCH' in body['conversation_agent']['errors']
+    assert body['preference_state']['values'] == []
+    assert body.get('recommendation') is None

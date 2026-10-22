@@ -193,6 +193,7 @@ class RentalPreferenceService:
         fallback_used: bool,
         extraction_status: ExtractionStatus = "model",
         workflow_run_id: UUID | None = None,
+        agent_managed: bool = False,
     ) -> dict[str, Any]:
         task = self._owned_task(user_id, task_id, lock=True)
         existing = self._existing_turn(task_id, client_message_id)
@@ -211,6 +212,7 @@ class RentalPreferenceService:
                 user_message=message,
                 proposed_profile=proposed_profile,
                 accepted_at=datetime.now(UTC),
+                strict_proposal=agent_managed,
             )
         except ValueError as exc:
             raise RentalPreferenceValidationError(str(exc)) from exc
@@ -225,30 +227,32 @@ class RentalPreferenceService:
         # policy derived from the authoritative state so sparse requests do not
         # immediately dump a low-value candidate list on the user.
         _ = proposed_ready
-        consultation = consultation_decision(next_state, message=message)
-        ready = consultation.ready
-        if extraction_status == "unparsed":
-            ready = False
-        elif consultation.reply is not None:
-            assistant_reply = consultation.reply
-        if extraction_status != "model" and not ready:
-            previous = self.session.scalar(
-                select(RentalPreferenceTurn)
-                .where(RentalPreferenceTurn.task_id == task_id)
-                .order_by(RentalPreferenceTurn.sequence.desc())
-                .limit(1)
-            )
-            if (
-                previous
-                and previous.fallback_used
-                and previous.user_message.strip() == message.strip()
-            ):
-                assistant_reply = (
-                    "这条补充仍没有完全理解清楚；你的原话和已有条件都已保留，未确认的内容不会当作已满足，我不会继续重复追问。"
-                    if _CJK.search(message)
-                    else "I have not fully understood this update. Your original message and existing preferences are retained; unconfirmed details will not be treated as satisfied. I will not repeat the same question."
+        ready = proposed_ready if agent_managed else False
+        if not agent_managed:
+            consultation = consultation_decision(next_state, message=message)
+            ready = consultation.ready
+            if extraction_status == "unparsed":
+                ready = False
+            elif consultation.reply is not None:
+                assistant_reply = consultation.reply
+            if extraction_status != "model" and not ready:
+                previous = self.session.scalar(
+                    select(RentalPreferenceTurn)
+                    .where(RentalPreferenceTurn.task_id == task_id)
+                    .order_by(RentalPreferenceTurn.sequence.desc())
+                    .limit(1)
                 )
-        assistant_reply = extraction_reply(assistant_reply, extraction_status, message)
+                if (
+                    previous
+                    and previous.fallback_used
+                    and previous.user_message.strip() == message.strip()
+                ):
+                    assistant_reply = (
+                        "这条补充仍没有完全理解清楚；你的原话和已有条件都已保留，未确认的内容不会当作已满足，我不会继续重复追问。"
+                        if _CJK.search(message)
+                        else "I have not fully understood this update. Your original message and existing preferences are retained; unconfirmed details will not be treated as satisfied. I will not repeat the same question."
+                    )
+            assistant_reply = extraction_reply(assistant_reply, extraction_status, message)
         response: dict[str, Any] = {
             "reply": assistant_reply,
             "model": model,

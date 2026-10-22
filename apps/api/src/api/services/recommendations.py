@@ -303,7 +303,7 @@ class RecommendationService:
 
         catalog_current = _projection_metadata(self.session).catalog_revision == experience.binding.catalog_revision
         from api.domain.rental_advisor import POLICY_VERSION
-        if experience.advisor is not None and experience.advisor.policy_version != POLICY_VERSION:
+        if experience.advisor is not None and experience.advisor.policy_version not in {POLICY_VERSION, "conversation-agent-v1"}:
             catalog_current = False
         experience = experience.model_copy(update={"binding": experience.binding.model_copy(update={"context_current": catalog_current})})
         if experience.binding.route_context_id:

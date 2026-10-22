@@ -1,0 +1,239 @@
+"""Allowlisted read tools and staged proposals, without semantic supplementation."""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from datetime import UTC, datetime
+
+from api.domain.advisor_ranking import rank_search_result
+from api.domain.conversation_agent import (
+    ContextNote,
+    LookupPlace,
+    ReadHome,
+    SearchHomes,
+    UpdatePreferences,
+)
+from api.domain.place_information import place_search_name
+from api.domain.preferences import (
+    PreferenceField,
+    PreferenceOperation,
+    PreferencePatch,
+    RentalProfile,
+    apply_preference_patch,
+)
+from api.domain.requirement_semantics import entity_pattern
+from api.enrichment.providers import OneMapAddressProvider
+from api.services.rental_search import search_request_for_preferences
+from api.services.search import search_listings
+
+
+def state_identity(state):
+    return hashlib.sha256(json.dumps({"values": [
+        (v.field.value, v.value, v.strength.value, v.importance.value)
+        for v in state.values
+    ], "pending": [v.model_dump(mode="json") for v in state.pending_clarifications],
+       "feedback": state.consultation.listing_feedback.model_dump(mode="json")},
+        sort_keys=True, default=str).encode()).hexdigest()
+
+
+def model_state_view(state):
+    """Compact semantic read view; original provenance remains in PostgreSQL."""
+    return {"revision": state.revision, "profile": state.profile.value,
+        "values": [{"field": v.field.value, "value": v.value, "strength": v.strength.value,
+                    "importance": v.importance.value, "quote": v.evidence_text}
+                   for v in state.values],
+        "pending_clarifications": [p.model_dump(mode="json") for p in state.pending_clarifications],
+        "acknowledgements": [a.model_dump(mode="json") for a in state.consultation.acknowledgements]}
+
+
+class ConversationTools:
+    """One request-local staging area. No preference writes before final commit."""
+
+    def __init__(self, context, *, message, message_id):
+        self.original = context.preferences
+        self.state = context.preferences
+        self.message, self.message_id = message, message_id
+        self.patch = PreferencePatch(base_revision=self.original.revision)
+        self.profile = None
+        self.notes = {n.id: n for n in context.notes}
+        self.search_request = self.search_result = self.search_identity = None
+        self.sources = {}
+        self.source_listing_ids = {}
+        self.observed_listing_ids = set()
+        self.observations = {}
+        self.context_reset = False
+
+    def parameters(self, call):
+        if isinstance(call, UpdatePreferences):
+            patch, _ = self.proposed_patch(call)
+            return {"patch": patch.model_dump(mode="json"), "proposed_profile":
+                    call.profile.value if call.profile else None}
+        if isinstance(call, SearchHomes):
+            return {"request": search_request_for_preferences(self.state, infer_legacy_evidence=False).model_dump(mode="json")}
+        if isinstance(call, LookupPlace):
+            return {"query": place_search_name(call.query)}
+        return {"listing_id": str(call.listing_id)}
+
+    def proposed_patch(self, call):
+        current = call.patch(self.original.revision, self.message_id, self.message)
+        if len({op.field for op in current.operations}) != len(current.operations):
+            raise ValueError("DUPLICATE_FIELD_PROPOSAL")
+        prior = {v.field: v for v in self.state.values}
+        # A repeated identical value is a no-op, not new current-turn evidence.
+        # Do not reattribute its provenance or reject an otherwise valid delta
+        # merely because the model echoed an already confirmed fact.
+        current = current.model_copy(update={"operations": tuple(op for op in current.operations
+            if not (op.op == "set" and op.field in prior
+                    and not call.reset_search
+                    and op.value == prior[op.field].value
+                    and op.strength == prior[op.field].strength
+                    and (op.importance is None or op.importance == prior[op.field].importance)))})
+        # Entity provenance is literal, not geocoded inference. Query tools may
+        # expand a name; writing a new residence/destination must preserve the
+        # user's actual entity span. Never turn a school's administrative area
+        # returned by a lookup into an authorized residence constraint.
+        named_fields = {PreferenceField.LOCATION_AREA, PreferenceField.DESTINATION_SCHOOL,
+                        PreferenceField.DESTINATION_WORKPLACE, PreferenceField.DESTINATION_FREQUENT}
+        for op in current.operations:
+            if (op.op == "set" and op.field in named_fields and isinstance(op.value, str)
+                    and not re.search(entity_pattern(op.value.strip()), op.evidence_text or "", re.IGNORECASE)):
+                raise ValueError("ENTITY_VALUE_REQUIRES_USER_LITERAL")
+        if call.reset_search:
+            quote = call.reset_quote or self.message
+            if not quote.strip() or quote not in self.message or len(quote) > 500:
+                raise ValueError("RESET_QUOTE_NOT_GROUNDED")
+            fields = {v.field for state in (self.original, self.state)
+                      for v in (*state.values, *state.pending_clarifications,
+                                *state.consultation.acknowledgements)}
+            operations = {f: PreferenceOperation(op="remove", field=f,
+                source_message_id=self.message_id, evidence_text=quote) for f in fields}
+        else:
+            operations = {op.field: op for op in self.patch.operations}
+        operations.update({op.field: op for op in current.operations})
+        acknowledgements = {} if call.reset_search else {a.field: a for a in self.patch.acknowledgements}
+        acknowledgements.update({a.field: a for a in current.acknowledgements})
+        patch = PreferencePatch(base_revision=self.original.revision,
+                                operations=tuple(operations.values()),
+                                acknowledgements=tuple(acknowledgements.values()))
+        return patch, call.profile or (RentalProfile.GENERAL if call.reset_search else self.profile)
+
+    def execute(self, call, *, session=None, provider=None):
+        if isinstance(call, UpdatePreferences):
+            patch, profile = self.proposed_patch(call)
+            transition = apply_preference_patch(self.original, patch,
+                client_message_id=self.message_id, user_message=self.message,
+                proposed_profile=profile, strict_proposal=True)
+            fields = {v.field for v in transition.state.values}
+            if PreferenceField.RENTAL_PRIVACY in fields and PreferenceField.RENTAL_MODE not in fields:
+                raise ValueError("PRIVACY_REQUIRES_EXPLICIT_RENTAL_MODE")
+            values = {v.field: v.value for v in transition.state.values}
+            if values.get(PreferenceField.RENTAL_MODE) == "whole_unit" and PreferenceField.RENTAL_PRIVACY in fields:
+                raise ValueError("ROOM_PRIVACY_FIELD_DOES_NOT_APPLY_TO_WHOLE_UNIT")
+            notes = dict(self.notes)
+            if call.reset_search:
+                notes = {k: n.model_copy(update={"status": "withdrawn"}) for k, n in notes.items()}
+            for quote in call.note_quotes(self.message):
+                if any(n.quote == quote and n.status == "unverified" for n in notes.values()):
+                    continue
+                if not quote.strip() or len(quote) > 500 or quote not in self.message:
+                    raise ValueError("NOTE_QUOTE_NOT_GROUNDED")
+                key = hashlib.sha256((self.message_id + quote).encode()).hexdigest()[:24]
+                notes[key] = ContextNote(id=key, source_message_id=self.message_id, quote=quote)
+            if call.withdraw_notes:
+                if not call.withdrawal_quote or call.withdrawal_quote not in self.message:
+                    raise ValueError("WITHDRAWAL_NOT_GROUNDED")
+                for key in call.withdraw_notes:
+                    if key not in notes:
+                        raise ValueError("NOTE_NOT_FOUND")
+                    notes[key] = notes[key].model_copy(update={"status": "withdrawn"})
+            if len(notes) > 30:
+                # Prune only withdrawn read-view entries; original turn/audit
+                # records remain immutable. Active user concerns are not lost.
+                for key in list(notes):
+                    if len(notes) <= 30:
+                        break
+                    if notes[key].status == "withdrawn":
+                        del notes[key]
+                if len(notes) > 30:
+                    raise ValueError("CONTEXT_NOTE_LIMIT")
+            self.patch, self.profile, self.state, self.notes = patch, profile, transition.state, notes
+            if call.reset_search:
+                self.context_reset = True
+                self.search_request = self.search_result = self.search_identity = None
+                self.observed_listing_ids.clear()
+            return {"status": "staged_not_committed", "preferences": model_state_view(self.state),
+                    "context_reset": call.reset_search,
+                    "notes": [n.model_dump(mode="json") for n in notes.values()]}
+        if isinstance(call, SearchHomes):
+            request = search_request_for_preferences(self.state, infer_legacy_evidence=False)
+            result = rank_search_result(self.state, search_listings(session, request))
+            rejected = self.state.consultation.listing_feedback.rejected_listing_ids
+            result = result.model_copy(update={"listings": tuple(r for r in result.listings
+                if r.listing_id not in rejected)})
+            self.search_request, self.search_result = request, result
+            self.search_identity = state_identity(self.state)
+            self.observed_listing_ids = {r.listing_id for r in result.listings[:5]}
+            return {"status": "succeeded", "executed_criteria": request.model_dump(mode="json"),
+                    "total": result.total, "eligible": result.eligible_total,
+                    "unknown_dimensions": result.unavailable_dimensions,
+                    "failure_summary": [s.model_dump(mode="json") for s in result.hard_failure_summary],
+                    "listings": [self.card(r) for r in result.listings[:5]],
+                    "inspected_rows": min(5, len(result.listings)),
+                    "limitation": "Search scope is bounded. Destinations alone do not prove proximity or commute; source reports are not independently verified."}
+        if isinstance(call, ReadHome):
+            if self.search_result is None or self.search_identity != state_identity(self.state):
+                raise ValueError("SEARCH_CURRENT_PREFERENCES_FIRST")
+            row = next((r for r in self.search_result.listings if r.listing_id == call.listing_id), None)
+            if row is None:
+                raise ValueError("LISTING_OUTSIDE_CURRENT_SEARCH")
+            self.observed_listing_ids.add(row.listing_id)
+            from api.services.enrichment import (
+                EnrichmentNotFoundError,
+                EnrichmentService,
+            )
+            try:
+                nearby = EnrichmentService(session).listing_payload(row.listing_id)
+                # Exact property evidence, not admin correction fields or raw instructions.
+                nearby = {"amenities": nearby["amenities"], "geo_usable": bool(
+                    nearby["geo_fact"] and nearby["geo_fact"]["usable"])}
+            except EnrichmentNotFoundError:
+                nearby = {"amenities": None, "geo_usable": False}
+            return {"status": "succeeded", "listing": self.card(row, detail=True),
+                    "nearby_evidence": nearby,
+                    "limitation": "Amenity distances are straight-line, not travel times. Missing/stale coverage is unknown, not zero."}
+        if isinstance(call, LookupPlace):
+            resolution = provider.resolve(place_search_name(call.query))
+            return {"status": "succeeded", "query": call.query, "provider": "OneMap",
+                    "observed_at": datetime.now(UTC).isoformat(),
+                    "resolution": resolution.model_dump(mode="json"),
+                    "limitation": "Location reference only; multiple campus/building candidates are not a chosen route endpoint."}
+        raise ValueError("UNKNOWN_TOOL")
+
+    @staticmethod
+    def card(row, detail=False):
+        fields = {"listing_id", "title", "address", "monthly_rent_sgd", "bedrooms",
+                  "max_occupants", "rental_mode", "utilities_included", "cooking_allowed",
+                  "private_bathroom", "eligibility", "missing_fields", "hard_failure_reasons",
+                  "advisor_group", "source_url", "observation_id",
+                  "fact_observed_at"}
+        if detail:
+            fields |= {"description", "field_statuses"}
+        value = row.model_dump(mode="json", include=fields)
+        if not detail and row.description:
+            # Bounded source text helps the adviser detect contradictory prices
+            # or room scope without another model round-trip. Still an untrusted
+            # source report, never a silently corrected canonical property fact.
+            value["source_excerpt"] = row.description[:1200]
+        if row.advisor_evaluation:
+            value["criterion_evidence"] = {c.criterion.value: c.result
+                for c in row.advisor_evaluation.criteria}
+        if detail and value.get("description"):
+            value["description"] = value["description"][:2000]
+        return value
+
+
+def address_provider():
+    from api.config import settings
+    return OneMapAddressProvider(token=settings.ONEMAP_SEARCH_TOKEN or settings.ONEMAP_ROUTE_TOKEN,
+                                 timeout_seconds=3.0)

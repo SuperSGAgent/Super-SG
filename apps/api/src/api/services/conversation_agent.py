@@ -1,0 +1,481 @@
+"""Bounded model-led consultation. Network calls never hold a DB write lock."""
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import replace
+from datetime import UTC, datetime
+from uuid import UUID
+
+from pydantic import ValidationError
+
+from api.config import settings
+from api.domain.conversation_agent import (
+    AGENT_POLICY_VERSION,
+    AgentStep,
+    FinalAnswer,
+    ReadHome,
+    SearchHomes,
+    UpdatePreferences,
+    source_clauses,
+)
+from api.domain.preferences import (
+    PreferencePatch,
+    PreferencePatchError,
+    PreferenceState,
+)
+from api.domain.rental_advisor import AdvisorDecision
+from api.domain.rental_need_changes import ConversationWireStep
+from api.domain.workflows import WorkflowConflictError, WorkflowPhase
+from api.enrichment.providers import AddressProviderError
+from api.llm.contracts import LLMRuntimeError
+from api.llm.diagnostics import validation_issues
+from api.services.conversation_context import load_conversation_context
+from api.services.conversation_tools import (
+    ConversationTools,
+    address_provider,
+    model_state_view,
+    state_identity,
+)
+from api.services.conversation_transport import (
+    json_step,
+    native_enabled,
+    native_step,
+    native_tool_specs,
+)
+from api.services.recommendations import RecommendationService
+from api.services.rental_preferences import RentalPreferenceService
+from api.services.workflows import RentalWorkflowService
+
+
+def _owned_run(session, user_id, run_id, lease_owner):
+    workflows = RentalWorkflowService(session)
+    run = workflows.owned_run(user_id=user_id, run_id=run_id, lock=True)
+    if run.status != "running" or run.lease_owner != lease_owner:
+        raise WorkflowConflictError("workflow lease changed")
+    if run.lease_expires_at is None or run.lease_expires_at <= datetime.now(UTC):
+        raise WorkflowConflictError("workflow lease expired")
+    return workflows, run
+
+
+def bind_execution_evidence(answer, tools):
+    """Backend owns provenance links, not the model's ability to copy source IDs."""
+    if not set(answer.citations).issubset(tools.sources):
+        raise ValueError("SOURCE_NOT_OBSERVED")
+    selected = set(answer.listing_ids)
+    actual = [source for source, ids in tools.source_listing_ids.items() if ids & selected]
+    return answer.model_copy(update={"citations": tuple(dict.fromkeys((*answer.citations, *actual)))})
+
+
+def validate_answer(answer, tools):
+    # Measurement provenance, not intent classification. This version has no
+    # route-read tool; a plausible number must not masquerade as a measured route.
+    unit_pattern = r"(?:\d+(?:\.\d+)?|[一二两三四五六七八九十百半]+)\s*[- ]?\s*(?:分钟|分鐘|小时|小時|\b(?:minutes?|mins?|hours?|hrs?)\b)|\b(?:one|two|three|four|five|half)\s+(?:minutes?|hours?)\b"
+    route_pattern = r"通勤|车程|路程|地铁|公交|巴士|步行|骑行|开车|驾车|路线|(?:到|至).{1,30}(?:需|约)|\b(?:commut\w*|transit|journey|trip|walk\w*|driv\w*|away)\b"
+    # Apply only to travel assertions, not ordinary arithmetic, lease deadlines
+    # or cooking advice containing time units. This does not route user intent.
+    clauses = [s.strip() for s in re.split(r"[，,；;。！？!?\n]", answer.reply) if s.strip()]
+    covered_goals = set()
+    values = {v.field.value: v.value for v in tools.state.values}
+    for ref in answer.travel_references:
+        if ref.text not in clauses:
+            raise ValueError("ANSWER.TRAVEL_REFERENCE_NOT_EXACT_CLAUSE")
+        if ref.kind == "user_goal":
+            if values.get("commute.max_minutes") != ref.minutes:
+                raise ValueError("ANSWER.TRAVEL_GOAL_NOT_IN_ACCEPTED_STATE")
+            numeric_values = [float(n) for n in re.findall(r"\d+(?:\.\d+)?", ref.text)]
+            if not numeric_values or any(n not in {ref.minutes, ref.minutes / 60} for n in numeric_values):
+                raise ValueError("ANSWER.TRAVEL_REFERENCE_NUMBER_MISMATCH")
+            covered_goals.add(ref.text)
+        elif not tools.observations.get(ref.source or "", {}).get("verified_route"):
+            raise ValueError("ANSWER.UNSUPPORTED_TRAVEL_MEASUREMENT")
+    duration = any(re.search(unit_pattern, sentence, re.IGNORECASE) and re.search(route_pattern, sentence, re.IGNORECASE)
+                   for sentence in clauses if sentence not in covered_goals)
+    if duration and not any(o.get("verified_route") is True for o in tools.observations.values()):
+        raise ValueError("ANSWER.UNSUPPORTED_TRAVEL_MEASUREMENT")
+    if not set(answer.citations).issubset(tools.sources):
+        raise ValueError("SOURCE_NOT_OBSERVED")
+    if answer.listing_ids:
+        if tools.search_result is None or tools.search_identity != state_identity(tools.state):
+            raise ValueError("SEARCH_CURRENT_PREFERENCES_FIRST")
+        available = {r.listing_id: r for r in tools.search_result.listings}
+        if not set(answer.listing_ids).issubset(available):
+            raise ValueError("LISTING_NOT_OBSERVED")
+        if not set(answer.listing_ids).issubset(tools.observed_listing_ids):
+            raise ValueError("LISTING_NOT_SHOWN_TO_MODEL")
+        if not answer.citations:
+            raise ValueError("LISTING_SOURCE_REQUIRED")
+        cited_listings = set().union(*(tools.source_listing_ids.get(c, set()) for c in answer.citations))
+        if not set(answer.listing_ids).issubset(cited_listings):
+            raise ValueError("LISTING_SOURCE_MISMATCH")
+        # Asking a question or giving advice may legitimately reference an
+        # observed candidate. Conversation intent and shortlist presentation
+        # are separate; a display label must not roll back valid requirements.
+        if answer.intent == "recommend":
+            if tools.state.pending_clarifications or any(n.status == "unverified" for n in tools.notes.values()):
+                raise ValueError("UNVERIFIED_REQUIREMENTS_USE_PREVIEW")
+            if any(available[i].advisor_group != "primary" for i in answer.listing_ids):
+                raise ValueError("NOT_FULLY_QUALIFIED_USE_PREVIEW")
+    elif answer.intent == "recommend":
+        raise ValueError("SELECT_OBSERVED_CANDIDATES")
+    if answer.intent == "no_suitable_candidates" and (
+        tools.search_result is None or tools.search_identity != state_identity(tools.state)
+        or any(r.advisor_group in {"primary", "alternative"} for r in tools.search_result.listings)
+    ):
+        raise ValueError("NO_RESULTS_REQUIRES_CURRENT_EMPTY_SEARCH")
+
+
+def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
+                          user_id, task_id, message_id, message, run_id, lease_owner,
+                          permissions):
+    native = native_enabled(release)
+    with session_factory.begin() as session:
+        context = load_conversation_context(session, user_id=user_id, task_id=task_id)
+        workflows, run = _owned_run(session, user_id, run_id, lease_owner)
+        workflows.transition(run, WorkflowPhase.VALIDATING, reason=AGENT_POLICY_VERSION)
+        deadline = run.deadline_at
+        max_tools = run.max_tool_calls
+        workflows.append_event(run, "agent.started", {"policy": AGENT_POLICY_VERSION,
+            "context_version": context.version, "protocol": "native_tools" if native else "typed_action_json",
+            "current_user_message": message, "client_message_id": message_id,
+            "max_model_calls": settings.RENTAL_AGENT_MAX_MODEL_CALLS})
+    tools = ConversationTools(context, message=message, message_id=message_id)
+    # Endpoint/release role authorization and configurable prompt roles stay intact.
+    # Disable implicit transport fallback so every call remains in this loop's budget.
+    bounded_release = replace(release, fallback=None)
+    runtime = runtime_class(bounded_release)
+    from api.domain.requirement_semantics import singapore_today
+    messages = [{"role": "system", "content": json.dumps({
+        "singapore_date": singapore_today().isoformat(),
+        "context": context.model_dump(mode="json"),
+        "current_source_clauses": list(enumerate(source_clauses(message))),
+        **({} if native else {"response_schema": ConversationWireStep.model_json_schema()}),
+    }, ensure_ascii=False)}, *context.recent_dialogue, {"role": "user", "content": message}]
+    # Context carries paired dialogue separately; avoid sending it twice.
+    first_context = json.loads(messages[0]["content"])
+    first_context["context"].pop("recent_dialogue", None)
+    first_context["context"]["preferences"] = model_state_view(context.preferences)
+    messages[0]["content"] = json.dumps(first_context, ensure_ascii=False)
+    current_message_index = len(messages) - 1
+    def observation(payload, call_id=None):
+        encoded = json.dumps(payload, ensure_ascii=False)
+        messages.append({"role": "tool", "tool_call_id": call_id, "content": encoded}
+                        if native and call_id else {"role": "user", "content": encoded})
+
+    calls_used = token_total = tools_used = 0
+    model_name = release.primary.model
+    answer = None
+    errors = []
+    rejected_update = False
+    answer_requires_review = False
+    configured = max(1, min(settings.RENTAL_AGENT_MAX_MODEL_CALLS, 6))
+    max_calls = min(configured, int(release.policy.get("conversation_max_calls_per_turn")
+        or (release.policy.get("max_calls_per_turn", 1) if release.managed else configured)))
+    # Reserve one final grounding pass. Early answers leave room for a bounded
+    # correction; a four-tool path still needs its own answer before review.
+    planning_calls = max(1, max_calls - 1)
+    for index in range(planning_calls):
+        remaining = (deadline - datetime.now(UTC)).total_seconds()
+        if remaining < 1 or token_total >= settings.RENTAL_AGENT_MAX_TOTAL_TOKENS:
+            errors.append("AGENT.BUDGET_EXHAUSTED")
+            break
+        if tools.context_reset and current_message_index > 1:
+            messages = [messages[0], *messages[current_message_index:]]
+            current_message_index = 1
+        packet = json.loads(messages[0]["content"])
+        packet["context"]["preferences"] = model_state_view(tools.state)
+        packet["context"]["notes"] = [n.model_dump(mode="json") for n in tools.notes.values()]
+        if tools.context_reset:
+            packet["context"]["historical_candidate_refs"] = []
+            packet["context_reset_this_turn"] = True
+        packet["execution_budget"] = {
+            "model_steps_remaining": planning_calls - index,
+            "tool_calls_remaining": max_tools - tools_used,
+            "last_step_must_answer": index == planning_calls - 1,
+        }
+        messages[0]["content"] = json.dumps(packet, ensure_ascii=False)
+        calls_used += 1
+        try:
+            timeout = max(0.1, min(settings.LLM_TIMEOUT_SECONDS, remaining - 0.5))
+            native_message, tool_call_ids = None, []
+            if native:
+                last = index == planning_calls - 1
+                generated = runtime.generate_tools(role="rental_intake", prompt_role="rental_conversation_native",
+                    messages=messages, tools=native_tool_specs(final_only=last),
+                    tool_choice={"type": "function", "function": {"name": "respond"}} if last else "auto",
+                    max_output_tokens=800, temperature=0, timeout_seconds=timeout)
+                step, native_message, tool_call_ids = native_step(generated.generation, message=message)
+            else:
+                generated = runtime.generate_structured(role="rental_intake", prompt_role="rental_conversation",
+                    messages=messages, response_model=ConversationWireStep, schema_name="rental_agent_action",
+                    max_output_tokens=800, temperature=0, timeout_seconds=timeout)
+                step = json_step(generated, message=message)
+                native_message = {"role": "assistant", "content": generated.value.model_dump_json()}
+            usage = generated.generation.usage
+            model_name = generated.generation.model
+            token_total += usage.total_tokens or len(json.dumps(messages)) // 2 + len(generated.generation.content) // 2
+            with session_factory.begin() as session:
+                workflows, run = _owned_run(session, user_id, run_id, lease_owner)
+                workflows.record_model_result(run, model=model_name, fallback_used=False,
+                    usage={"input_tokens": usage.input_tokens, "output_tokens": usage.output_tokens,
+                           "total_tokens": usage.total_tokens})
+                workflows.append_event(run, "agent.proposed", {"step": index + 1,
+                    "action": step.action, "calls": [c.model_dump(mode="json") for c in step.calls],
+                    "intent": step.intent, "listing_ids": [str(i) for i in step.listing_ids],
+                    "reply": step.reply, "transport_message": native_message,
+                    "travel_references": [v.model_dump(mode="json") for v in step.travel_references]})
+        except LLMRuntimeError as exc:
+            errors.append(exc.code.value)
+            with session_factory.begin() as session:
+                workflows, run = _owned_run(session, user_id, run_id, lease_owner)
+                if exc.generation is not None:
+                    usage = exc.generation.usage
+                    token_total += usage.total_tokens or len(json.dumps(messages)) // 2
+                    workflows.record_model_result(run, model=exc.generation.model, fallback_used=False,
+                        usage={"input_tokens": usage.input_tokens, "output_tokens": usage.output_tokens,
+                               "total_tokens": usage.total_tokens})
+                workflows.append_event(run, "agent.model_failed", {"code": exc.code.value,
+                    "issues": list(exc.validation_issues), "step": index + 1})
+            if exc.code.value != "LLM.MALFORMED_RESPONSE":
+                break
+            messages.append({"role": "user", "content": json.dumps({"protocol_error":
+                exc.code.value, "issues": list(exc.validation_issues), "instruction":
+                ("Correct the native tool arguments using the declared schema and the precise issue paths. Use the declared named business parameters of update_requirements, not database operations. No edits or tools were executed."
+                 if native else "Return a valid conversation action with the declared named business parameters, not database patch operations. No edits or tools were executed.")})})
+            continue
+        messages.append(native_message if native_message is not None else
+                        {"role": "assistant", "content": step.model_dump_json()})
+        if step.action == "answer":
+            try:
+                step = bind_execution_evidence(step, tools)
+                validate_answer(step, tools)
+            except ValueError as exc:
+                errors.append(str(exc))
+                if calls_used < max_calls:
+                    # A reserved final review can correct draft metadata/prose;
+                    # only its verified final selection is allowed to commit.
+                    answer = step
+                    answer_requires_review = True
+                    break
+                messages.append({"role": "user", "content": json.dumps({"answer_rejected": str(exc),
+                    "instruction": "Correct the answer using observed sources/current state; no state was committed."})})
+                continue
+            answer = step
+            break
+        if index == planning_calls - 1:
+            errors.append("AGENT.ANSWER_BUDGET_EXHAUSTED")
+            break
+        for call_index, call in enumerate(step.calls):
+            call_id = tool_call_ids[call_index] if native else None
+            if tools_used >= max_tools or (deadline - datetime.now(UTC)).total_seconds() < 0.5:
+                errors.append("AGENT.TOOL_BUDGET_EXHAUSTED")
+                observation({"tool_error": "AGENT.TOOL_BUDGET_EXHAUSTED"}, call_id)
+                continue
+            tools_used += 1
+            source_id = f"source-{tools_used}"
+            name = "preferences.propose" if isinstance(call, UpdatePreferences) else call.tool
+            if rejected_update and isinstance(call, (SearchHomes, ReadHome)):
+                code = "PREFERENCES.REJECTED_UPDATE_BLOCKS_DEPENDENT_SEARCH"
+                errors.append(code)
+                with session_factory.begin() as session:
+                    workflows, run = _owned_run(session, user_id, run_id, lease_owner)
+                    workflows.append_event(run, "agent.tool_skipped", {"tool": name, "code": code})
+                observation({"tool_error": code, "instruction":
+                    "Correct the rejected requirement update before searching. Independent factual place questions may still be answered."}, call_id)
+                continue
+            try:
+                parameters = tools.parameters(call)
+            except ValueError as exc:
+                if isinstance(call, UpdatePreferences):
+                    rejected_update = True
+                code = "TOOL.INVALID_TYPED_PROPOSAL"
+                issues = list(validation_issues(exc, PreferencePatch)) if isinstance(exc, ValidationError) else [{"reason": str(exc)}]
+                errors.append(code)
+                with session_factory.begin() as session:
+                    workflows, run = _owned_run(session, user_id, run_id, lease_owner)
+                    workflows.append_event(run, "agent.tool_rejected", {"tool": name, "code": code, "issues": issues})
+                observation({"tool_error": code, "issues": issues,
+                    "instruction": "Correct parameter types; no change was staged."}, call_id)
+                continue
+            with session_factory.begin() as session:
+                workflows, run = _owned_run(session, user_id, run_id, lease_owner)
+                tool = workflows.authorize_tool(run, tool_name=name,
+                    proposal_id=f"agent-{index}-{tools_used}", parameters=parameters,
+                    permissions=permissions, expected_preference_revision=prepared.state.revision)
+                tool_id = tool.id
+            try:
+                # Read-only DB session, no row locks. Provider calls use fixed endpoint.
+                with session_factory() as session:
+                    result = tools.execute(call, session=session, provider=address_provider())
+            except (PreferencePatchError, ValueError, AddressProviderError) as exc:
+                code = exc.code if isinstance(exc, AddressProviderError) else (
+                    exc.issue["reason"] if isinstance(exc, PreferencePatchError) else str(exc))
+                errors.append(code)
+                result = {"status": "failed", "code": code,
+                    "issues": [exc.issue] if isinstance(exc, PreferencePatchError) else [],
+                    "accepted_preferences": model_state_view(tools.state),
+                    "instruction": "This update was REJECTED entirely. Correct only the rejected proposal using the original user text before searching. Do not replace a rejected update with an unrelated lookup or search using missing requirements. Never invent a numeric target from a qualitative preference. If uncertain, answer what can be answered and ask one focused question."}
+                if code == "NOTE_QUOTE_NOT_GROUNDED":
+                    result["instruction"] = "The note strings were paraphrases, not exact user quotations. Use top-level note_clauses with current source-clause indexes instead of notes. Re-propose the SAME valid operations with literal note references; do not ask the user to repeat clear requirements. No changes from this proposal were staged."
+            if isinstance(call, UpdatePreferences):
+                rejected_update = result["status"] == "failed"
+            with session_factory.begin() as session:
+                workflows, run = _owned_run(session, user_id, run_id, lease_owner)
+                from api.persistence.models import RentalWorkflowToolRun
+                tool = session.get(RentalWorkflowToolRun, tool_id)
+                if result["status"] == "failed":
+                    workflows.fail_sync_tool(run, tool, code=result["code"])
+                else:
+                    workflows.succeed_sync_tool(run, tool, result=result,
+                        result_preference_revision=tools.state.revision)
+                    tools.sources[source_id] = {"tool": name, "tool_run_id": str(tool_id),
+                        "authority": "user_report" if isinstance(call, UpdatePreferences) else "retrieved_source"}
+                    rows = result.get("listings", [])
+                    if result.get("listing"):
+                        rows = [result["listing"]]
+                    tools.source_listing_ids[source_id] = {UUID(r["listing_id"]) for r in rows}
+            observation({"tool_result_data": {"source_id": source_id, "tool": name, **result}}, call_id)
+            tools.observations[source_id] = {"tool": name, **result}
+    review_status = "not_called"
+    # A second model author is not an execution/grounding authority. Explicit
+    # release qualification may avoid rewriting an already validated answer;
+    # rejected answers still require bounded repair, with all guards unchanged.
+    skip_review = (answer is not None and not answer_requires_review and not errors
+                   and release.policy.get("conversation_review_mode") == "on_rejection")
+    if skip_review:
+        review_status = "not_required"
+    for review_attempt in range(0 if skip_review else min(2, max_calls - calls_used)):
+        if answer is None:
+            break
+        # Separate expression/grounding pass, never an authority to alter needs.
+        # Included in the SAME explicit model-call/time budget, not a hidden agent.
+        remaining = (deadline - datetime.now(UTC)).total_seconds()
+        if remaining < 1 or token_total >= settings.RENTAL_AGENT_MAX_TOTAL_TOKENS:
+            answer = None
+            errors.append("AGENT.REVIEW_BUDGET_EXHAUSTED")
+        else:
+            calls_used += 1
+            final = None
+            try:
+                reviewed = runtime_class(bounded_release).generate_structured(role="rental_intake", prompt_role="rental_answer_review",
+                    messages=[{"role": "user", "content": json.dumps({
+                        "current_user_message": message,
+                        "recent_dialogue": [] if tools.context_reset else list(context.recent_dialogue[-6:]),
+                        "accepted_preferences": model_state_view(tools.state),
+                        "unverified_user_notes": [n.model_dump(mode="json") for n in tools.notes.values()],
+                        "tool_observations_data": tools.observations,
+                        # Compose from evidence, not from the planner's prose:
+                        # even a warning-labelled draft anchors invented facts.
+                        "answer_plan": answer.model_dump(mode="json", exclude={"reply", "travel_references"}),
+                        "response_language": "Chinese" if any('\u3400' <= ch <= '\u9fff' for ch in message) else "English",
+                        "draft_validation_errors": errors,
+                        "response_schema": FinalAnswer.model_json_schema(),
+                    }, ensure_ascii=False)}, *([{"role": "system", "content":
+                        "The draft contains a numeric travel statement without grounded attribution. Actual travel measurements need route evidence. A restatement of an accepted user goal is allowed only with travel_references kind=user_goal, exact whole clause text and matching accepted minutes. Otherwise omit unsupported numbers. Do not change preferences."}]
+                        if "ANSWER.UNSUPPORTED_TRAVEL_MEASUREMENT" in errors else [])],
+                    response_model=FinalAnswer, schema_name="rental_agent_answer_review",
+                    temperature=0, max_output_tokens=800,
+                    timeout_seconds=max(0.1, min(settings.LLM_TIMEOUT_SECONDS, remaining - 0.5)))
+                # A rejected completion still consumed provider time/tokens.
+                # Account before validating its contents, not only on success.
+                usage = reviewed.generation.usage
+                token_total += usage.total_tokens or len(json.dumps(tools.observations, ensure_ascii=False))
+                with session_factory.begin() as session:
+                    workflows, run = _owned_run(session, user_id, run_id, lease_owner)
+                    workflows.record_model_result(run, model=reviewed.generation.model, fallback_used=False,
+                        usage={"input_tokens": usage.input_tokens, "output_tokens": usage.output_tokens,
+                               "total_tokens": usage.total_tokens})
+                final = (reviewed.value if isinstance(reviewed.value, AgentStep) else
+                         AgentStep(action="answer", **FinalAnswer.model_validate(reviewed.value).model_dump()))
+                if final.action != "answer":
+                    raise ValueError("REVIEW_CANNOT_EXECUTE_TOOLS")
+                final = bind_execution_evidence(final, tools)
+                validate_answer(final, tools)
+                final = final.model_copy(update={"listing_ids": final.listing_ids[:3]})
+                review_status = "unchanged" if final == answer else "revised"
+                answer = final
+                with session_factory.begin() as session:
+                    workflows, run = _owned_run(session, user_id, run_id, lease_owner)
+                    workflows.append_event(run, "agent.answer_reviewed", {"outcome": review_status})
+                break
+            except (LLMRuntimeError, ValueError) as exc:
+                code = (exc.code.value if isinstance(exc, LLMRuntimeError) else
+                        "AGENT.REVIEW_INVALID_SCHEMA" if isinstance(exc, ValidationError) else str(exc))
+                errors.append(code)
+                with session_factory.begin() as session:
+                    workflows, run = _owned_run(session, user_id, run_id, lease_owner)
+                    if isinstance(exc, LLMRuntimeError) and exc.generation is not None:
+                        usage = exc.generation.usage
+                        token_total += usage.total_tokens or 0
+                        workflows.record_model_result(run, model=exc.generation.model, fallback_used=False,
+                            usage={"input_tokens": usage.input_tokens, "output_tokens": usage.output_tokens,
+                                   "total_tokens": usage.total_tokens})
+                    workflows.append_event(run, "agent.review_failed", {"code": code,
+                        "candidate_answer": final.model_dump(mode="json") if isinstance(final, AgentStep) else None})
+                if (isinstance(exc, ValueError) and not isinstance(exc, ValidationError)
+                        and review_attempt == 0
+                        and calls_used < max_calls):
+                    answer = final
+                    continue
+                answer = None
+                review_status = "failed"
+    fallback = answer is None
+    if fallback:
+        # Never commit partial edits when no usable final answer was produced.
+        tools = ConversationTools(context, message=message, message_id=message_id)
+        answer = AgentStep(action="answer", reply=(
+            "这轮处理没有完成，已有找房条件保持不变，本轮修改尚未保存。请稍后继续，我不会把未查到的房源或路线当成事实。"
+            if any('\u3400' <= ch <= '\u9fff' for ch in message) else
+            "I could not complete this turn. Your existing requirements are unchanged and this turn's edits were not saved. Unverified homes or routes will not be treated as facts."))
+    with session_factory.begin() as session:
+        workflows, run = _owned_run(session, user_id, run_id, lease_owner)
+        response = RentalPreferenceService(session).commit(user_id=user_id, task_id=task_id,
+            client_message_id=message_id, base_revision=prepared.state.revision,
+            message=message, digest=prepared.request_hash, patch=tools.patch,
+            proposed_profile=tools.profile, proposed_ready=bool(answer.listing_ids),
+            assistant_reply=answer.reply, model=model_name, release_id=release.id,
+            fallback_used=fallback, extraction_status="unparsed" if fallback else "model",
+            workflow_run_id=run_id, agent_managed=True)
+        presentation = ("preview" if answer.listing_ids and answer.intent in {"ask", "advise"}
+            else "advise" if not answer.listing_ids and answer.intent == "preview" else answer.intent)
+        decision = AdvisorDecision(policy_version=AGENT_POLICY_VERSION, action=presentation,
+            candidate_ids=tuple(str(i) for i in answer.listing_ids),
+            preference_revision=response["preference_revision"], summary=answer.reply,
+            model_status="fallback" if fallback else "model",
+            reason_codes=("MODEL_LED_CONSULTATION",))
+        additions = {"advisor": decision.model_dump(mode="json"), "conversation_agent": {
+            "version": AGENT_POLICY_VERSION, "context_version": context.version,
+            "notes": [n.model_dump(mode="json") for n in tools.notes.values()],
+            "model_calls": calls_used, "tool_calls": run.tool_calls_used,
+            "tool_attempts": tools_used, "total_tokens": token_total,
+            "citations": {k: tools.sources[k] for k in answer.citations},
+            "errors": errors, "final_answer_valid": not fallback,
+            "review_status": review_status,
+            "dialogue_intent": answer.intent, "presentation_action": presentation,
+            "context_epoch_start_turn": response["turn_sequence"] if tools.context_reset else context.epoch_start_turn,
+        }}
+        if tools.search_result is not None and tools.search_identity == state_identity(tools.state):
+            # An empty displayed shortlist still carries the owned search context.
+            # Existing commute estimation UI can continue its evidence workflow;
+            # do not require an unsupported recommendation just to expose it.
+            experience = RecommendationService(session).build_and_store(user_id=user_id,
+                task_id=task_id, workflow_run_id=run_id,
+                state=PreferenceState.model_validate(response["preference_state"]),
+                search_request=tools.search_request, search_result=tools.search_result, advisor=decision)
+            additions.update(recommendation=experience.model_dump(mode="json"),
+                             search_result=tools.search_result.model_dump(mode="json"))
+        # Do not pass final prose through legacy extraction/advisor rendering.
+        response = RentalPreferenceService(session).add_response_data(workflow_run_id=run_id,
+                                                                     additions=additions)
+        workflows.append_event(run, "agent.committed", {"policy": AGENT_POLICY_VERSION,
+            "revision": response["preference_revision"], "model_calls": calls_used,
+            "final_answer_valid": not fallback})
+        workflows.transition(run, WorkflowPhase.RESPONDING, reason="agent_answer_prepared")
+        if fallback:
+            run.response_payload = response
+            run.resulting_preference_revision = response["preference_revision"]
+            workflows.fail_run(run, code="AGENT.CONVERSATION_INCOMPLETE", retryable=True)
+        else:
+            workflows.complete_run(run, response_payload=response,
+                                   resulting_preference_revision=response["preference_revision"])
+    return response
