@@ -95,3 +95,9 @@ Private first-run artifacts: ~/.local/share/super-sg-evidence-062/.
 - Final complete Backend1227 + Contacts7, Web155 and Ruff/lint/build passed.
   Actual browser recovery and final remote-head checks are still in progress;
   the serving formal main remains unchanged until those gates pass.
+
+- Additional Chrome recovery exposed an unrelated frequent-destination ambiguity
+  generated from a nearby-park wish. Preserved that response too; now both actual
+  operations and clarifications require stated travel intent. Generic amenities
+  do not become compulsory destination inputs. Complete Backend1228 + Contacts7
+  passed after this final narrow role correction. Web155/lint/build unchanged.

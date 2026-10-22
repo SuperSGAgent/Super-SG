@@ -1006,6 +1006,8 @@ def apply_preference_patch(
         # Missing optional routing inputs are not user-stated ambiguities.
         # Each technical clarification needs evidence about that exact topic.
         clarification_topics = {
+            PreferenceField.DESTINATION_FREQUENT: r"经常去|常去|一般去|通常去|每天去|每周.{0,8}去|frequently visit|often go to|usual destination",
+            PreferenceField.COMMUTE_FREQUENCY: r"每周|一周|每天|每日|周几|几次|几天|frequency|daily|weekly|per week|a week",
             PreferenceField.TRANSIT_MRT: r"\bMRT\b|地铁|站点|车站|\bstation\b|\b(?:green|red|yellow|blue|purple|brown|east.west|north.south)\s+line\b|绿线|红线|黄线|蓝线|紫线|棕线",
             PreferenceField.COMMUTE_MODE: r"交通方式|出行方式|公共交通|公交|巴士|地铁|MRT|步行|开车|驾车|骑车|骑行|transport|walk|driv|cycl|bik|train|bus",
             PreferenceField.COMMUTE_TIME_SEMANTICS: r"出发|到达|抵达|depart|arriv",
