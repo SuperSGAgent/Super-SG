@@ -13,11 +13,14 @@ from api.domain.requirement_semantics import (
 
 
 class ClarificationAssessment(BaseModel):
-    kind: Literal["user_decision", "already_stated", "internal_normalization"]
+    kind: Literal["user_decision", "already_stated", "internal_normalization", "not_yet_material"]
     ask_user: bool
 
 
 def assess_clarification(item, state):
+    known = {v.field for v in state.values}
+    if item.field == F.DESTINATION_SCHOOL and known & {F.LOCATION_AREA, F.DESTINATION_WORKPLACE, F.DESTINATION_FREQUENT} and not re.search(r"必须|只能|must|only|\d+\s*(?:分钟|minutes)", item.evidence_text, re.IGNORECASE):
+        return ClarificationAssessment(kind="not_yet_material", ask_user=False)
     # A real unresolved choice always remains a question; older values do not
     # justify ignoring a new conflicting request.
     if re.search(r"还没决定|不确定|没想好|not sure|undecided|haven't decided", item.evidence_text, re.IGNORECASE):

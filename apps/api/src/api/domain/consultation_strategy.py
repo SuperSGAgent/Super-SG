@@ -95,6 +95,12 @@ def information_advice(packet):
             if is_en
             else "仅凭广告月租不能确认包不包水电。应核对具体广告和拟签条款中的水电、网络及维护费，区分每月支出与一次性款项；没有写明的项目仍待核实。这不是把包水电设成你的硬要求。"
         )
+    if "cooking_permission" in packet.information_topics:
+        text.append(
+            "An advertisement that does not state cooking rules cannot establish permission. Check the specific unit and landlord's rules; permission is unverified, not automatically your hard requirement."
+            if is_en else
+            "广告没写明做饭规则，就不能确定这套房允许做饭。需要核对具体单位和屋主规则，目前仍待核实；这不会自动变成你的硬筛选要求。"
+        )
     if "pet_permission" in packet.information_topics:
         text.append(
             "Pet-friendly wording does not establish permission for your pets at a particular unit. Check the actual landlord and applicable management rules for the number, size and breed; permission has not been confirmed."

@@ -179,9 +179,9 @@ def recover_model_preferences(
     literal = {op.field: op for op in fallback.patch.operations}
     literal_pending = {item.field: item for item in fallback.patch.clarifications}
     def property_question(field, quote):
-        return field in {*ROOM_BOOLEAN_FIELDS, PreferenceField.POLICY_PETS} and bool(
-            re.search(r"吗|么|是否|能否|\?|？|^\s*(?:does|is|are|can|could)\b|\bwhether\b", quote, re.IGNORECASE)
-        ) and not re.search(r"必须|我要求|我需要|一定要|\b(?:must|require|need)\b", quote, re.IGNORECASE)
+        from api.domain.requirement_semantics import is_property_query
+        clause = requirement_clause(message, quote)
+        return field in {*ROOM_BOOLEAN_FIELDS, PreferenceField.POLICY_PETS, PreferenceField.POLICY_COOKING, PreferenceField.POLICY_VISITORS, PreferenceField.AMENITIES} and is_property_query(clause, message) and not re.search(r"必须|我要求|我需要|一定要|\b(?:must|require|need)\b", clause, re.IGNORECASE)
 
     accepted = {}
     pending = {}

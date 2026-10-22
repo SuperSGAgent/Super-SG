@@ -6,7 +6,7 @@ import re
 
 from pydantic import BaseModel, ConfigDict
 
-from api.domain.requirement_semantics import requirement_clauses
+from api.domain.requirement_semantics import is_property_query, requirement_clauses
 
 # Also used by the owned PostgreSQL history reader to retain the latest report
 # for these topics beyond the six-turn conversational window.
@@ -53,31 +53,15 @@ def consultation_packet(message: str, history=()) -> ConsultationPacket:
         if m.get("role") == "user" and isinstance(m.get("content"), str)
     )[-12:]
     topics = []
-    if any(
-        re.search(r"噪音|吵|安静|noise|noisy|quiet", clause, re.IGNORECASE)
-        and (re.search(r"吗|么|是否|会不会|担心|worried|concerned|^\s*(?:and\s+)?(?:what|how|is|are|will|does|do|can|could|would)\b", clause, re.IGNORECASE)
-             or re.search(re.escape(clause) + r"\s*[?？]", message))
-        for clause in requirement_clauses(message)
+    for topic, pattern in (
+        ("noise", r"噪音|吵|安静|noise|noisy|quiet"),
+        ("costs", r"水电|费用|账单|收费|utilities|bills|fees|included|electricity|internet|water|charges|costs"),
+        ("pet_permission", r"宠物|猫|狗|犬|pets?|cats?|dogs?"),
+        ("cooking_permission", r"做饭|煮饭|开火|cook|kitchen"),
     ):
-        topics.append("noise")
-    if re.search(
-        r"水电|费用|账单|收费|utilities|bills|fees|included|electricity|internet|water|charges|costs",
-        message,
-        re.IGNORECASE,
-    ) and re.search(
-        r"吗|么|是否|哪些|多少|\?|？|\b(?:does|do|is|are|what|which|how)\b",
-        message,
-        re.IGNORECASE,
-    ):
-        topics.append("costs")
-    if re.search(
-        r"宠物|猫|狗|犬|pets?|cats?|dogs?", message, re.IGNORECASE
-    ) and re.search(
-        r"吗|么|是否|哪些|能否|接受|友好|pet.friendly|allow|accept",
-        message,
-        re.IGNORECASE,
-    ):
-        topics.append("pet_permission")
+        if any(re.search(pattern, clause, re.IGNORECASE) and is_property_query(clause, message)
+               for clause in requirement_clauses(message)):
+            topics.append(topic)
     details = []
     # These are quoted concerns, not newly invented preference fields. Keep the
     # latest mention of each topic, including cancellation/uncertainty wording.

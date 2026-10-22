@@ -5,7 +5,7 @@ import re
 
 def requirement_clauses(text: str) -> list[str]:
     """Sentence/coordinate boundaries, preserving decimal numbers and quotes."""
-    return [part.strip() for part in re.split(r"[，,。；;!?！？\n]|\.(?=\s|$)", text) if part.strip()]
+    return [part.strip() for part in re.split(r"[，。；;!?！？\n]|(?<!\d),|,(?!\d{3}(?:\D|$))|\.(?=\s|$)", text) if part.strip()]
 
 
 def entity_pattern(value: str) -> str:
@@ -47,10 +47,13 @@ def workplace_literal(clause: str) -> str | None:
     match = re.search(r"(?:在|去)\s*(.{1,64}?)\s*(?:上班|工作)", clause)
     if match:
         return match.group(1).strip()
+    moved = re.search(r"\b(?:office|workplace) (?:has )?moved to\s+([A-Za-z0-9][A-Za-z0-9 _-]{0,63})(?:[.;,]|$)", clause, re.IGNORECASE)
+    if moved:
+        return moved.group(1).strip()
     named = re.fullmatch(r"\s*(?:我的|我们)?(?:工作|公司|办公室)(?:地点)?(?:在|是|改到|搬到)\s*(.{1,64})", clause)
     if named:
         return named.group(1).strip()
-    match = re.search(r"\bwork(?:ing)?\s+(?:at|in)\s+([A-Za-z0-9][A-Za-z0-9 _\-]{0,63}?)(?:\s+(?:four|three|two|\d+)\s+days|\s+(?:but|although|while)\b|[.;,]|$)", clause, re.IGNORECASE)
+    match = re.search(r"\bwork(?:ing)?\s+(?:at|in)\s+([A-Za-z0-9][A-Za-z0-9 _\-]{0,63}?)(?:\s+(?:four|three|two|\d+)\s+days|\s+(?:but|although|while|and\s+(?:prefer|hope|need|want|would))\b|[.;,]|$)", clause, re.IGNORECASE)
     return match.group(1).strip() if match else None
 
 
@@ -87,6 +90,7 @@ def normalize_public_alternatives(clause: str) -> str:
 def station_reference_not_requirement(clause: str) -> bool:
     """A lower-priority comparator or a trip mode does not assert proximity."""
     return bool(re.search(
+        r"(?:不要|别|不必).{0,20}(?:限定|限制|推断|假设|默认).{0,15}(?:地铁|MRT|station)|"
         r"比.{0,20}(?:地铁|MRT|station).{0,8}(?:重要|优先)|比起.{0,20}(?:地铁|MRT|station)|"
         r"(?:地铁|MRT|station).{0,12}(?:不重要|不用强求|不需要|不要求)|"
         r"(?:不需要|不要求|不必).{0,12}(?:靠近|近).{0,8}(?:地铁|MRT)|"
@@ -109,7 +113,7 @@ def relative_calendar_month(clause: str, *, today=None) -> dict[str, str] | None
     """Only whole, explicitly relative months; never invent early/mid/late days."""
     import calendar
     from datetime import date
-    if approximate_date(clause):
+    if approximate_date(clause) or re.search(r"\b(?:early|mid|late)(?:\s+next)?\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\b", clause, re.IGNORECASE):
         return None
     # A specific day or alternatives are not a whole-month request.
     if re.search(r"月\s*(?:[0-9]{1,2}|[一二三四五六七八九十]+)\s*(?:日|号)|next month.{0,8}\d", clause, re.IGNORECASE) or len(re.findall(r"(?:1[0-2]|[1-9])月", clause)) > 1:
@@ -122,7 +126,12 @@ def relative_calendar_month(clause: str, *, today=None) -> dict[str, str] | None
     elif re.search(r"下个月|next month", clause, re.IGNORECASE):
         year, month = today.year + (today.month == 12), today.month % 12 + 1
     else:
-        return None
+        names = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+        found = re.search(r"\bnext\s+(" + "|".join(names) + r")\b", clause, re.IGNORECASE)
+        if not found or len(re.findall("|".join(names), clause, re.IGNORECASE)) != 1 or re.match(r"\s*\d", clause[found.end():]):
+            return None
+        month = next(i for i, name in enumerate(names, 1) if name.casefold() == found[1].casefold())
+        year = today.year + (month <= today.month)
     return {"earliest": date(year, month, 1).isoformat(),
             "latest": date(year, month, calendar.monthrange(year, month)[1]).isoformat()}
 
@@ -179,5 +188,14 @@ def bedroom_minimum_literal(text: str) -> int | None:
 
 
 def budget_target_literal(text: str):
-    match = re.search(r"(?:月租|预算|rent|budget)?\s*(?:最好|理想|目标|ideal(?:ly)?|prefer(?:ably)?|target)\s*(?:是|在|为|around|of)?\s*(?:S\$|SGD|\$)?\s*([0-9]{3,6})", text,re.IGNORECASE)
-    return (float(match.group(1)), match.group()) if match else None
+    for clause in requirement_clauses(text):
+        match = re.search(r"(?:最好|理想|目标|ideal(?:ly)?|prefer(?:ably)?|target)[^0-9，,。.;；\n]{0,32}([0-9]{1,3}(?:,[0-9]{3})+|[0-9]{3,6})(?![0-9])", clause, re.IGNORECASE)
+        if match and re.search(r"月租|租金|预算|rent|budget|S\$|SGD|\$", clause, re.IGNORECASE):
+            return float(match.group(1).replace(",", "")), match.group()
+    return None
+
+
+def is_property_query(clause: str, message: str = "") -> bool:
+    """Question cues belong to their clause, not an unrelated sentence's 'do'."""
+    return bool(re.search(r"吗|么|是否|能否|能不能|可不可以|会不会|哪些|多少|担心|worried|concerned|^\s*(?:and\s+)?(?:what|which|how|is|are|will|does|do|can|could|would)\b", clause, re.IGNORECASE)
+        or re.search(re.escape(clause.strip()) + r"\s*[?？]", message))

@@ -107,7 +107,7 @@ def room_requirement_literal(field: PreferenceField, quote: str) -> bool | None:
         PreferenceField.TWO_OCCUPANTS_REQUIRED: r"两人|双人|两个人|two people|two occupants",
     }
     if re.search(
-        r"不确定|在考虑|还没决定|是否|要不要|吗|么|maybe|unsure|not sure|whether|[?？]|^\s*(?:does|is|are)\b",
+        r"不确定|在考虑|还没决定|是否|要不要|能不能|可不可以|吗|么|maybe|unsure|not sure|whether|[?？]|^\s*(?:does|is|are|can|could)\b",
         quote,
         re.IGNORECASE,
     ):
@@ -126,8 +126,10 @@ def room_requirement_literal(field: PreferenceField, quote: str) -> bool | None:
         ):
             return True
         return None
+    if re.search(r"加分|有更好|nice.to.have|bonus", quote, re.IGNORECASE):
+        return True
     if re.search(
-        r"可.{0,2}没有|不需要|不要求|(?:暂)?不保留|不用强求|不强求|可有可无|不必|不是必须|无所谓|也行|not required|optional|don't need",
+        r"可.{0,2}没有|不需要|不要求|(?:暂)?不保留|不用强求|不强求|可有可无|不必|不是必须|无所谓|也行|not required|no longer (?:required|essential|necessary|mandatory)|not (?:a )?requirement|not mandatory|not essential|optional|don't need",
         quote,
         re.IGNORECASE,
     ):
@@ -165,7 +167,7 @@ def explicit_strength(
 ) -> tuple[PreferenceStrength | None, bool]:
     soft = bool(
         re.search(
-            r"最好|优先|尽量|希望|倾向|尽可能|加分|nice.to.have|\b(?:prefer|preferably|ideally|hope)\b|would like",
+            r"最好|优先|尽量|希望|倾向|尽可能|加分|nice.to.have|\bbonus\b|\b(?:prefer|preferably|ideally|hope)\b|would like",
             clause,
             re.IGNORECASE,
         )
@@ -763,7 +765,9 @@ def apply_preference_patch(
                     raise PreferencePatchError("rent amount disagrees with quote", path=f"patch.operations.{index}", reason="literal_value_mismatch", field=operation.field)
             if operation.field == PreferenceField.BUDGET_TARGET_MONTHLY_SGD:
                 target = budget_target_literal(clause)
-                if not target or target[0] != operation.value or operation.strength != PreferenceStrength.SOFT:
+                quoted_amounts = {float(n.replace(",", "")) for n in re.findall(r"(?<![0-9])([0-9]{1,3}(?:,[0-9]{3})+|[0-9]{3,6})(?![0-9])", operation.evidence_text)}
+                goal = re.search(r"最好|理想|目标|ideal|prefer|target|goal", clause, re.IGNORECASE)
+                if operation.strength != PreferenceStrength.SOFT or not goal or operation.value not in quoted_amounts or (target and target[0] != operation.value):
                     raise PreferencePatchError("target rent requires explicit soft target evidence", path=f"patch.operations.{index}", reason="ungrounded_budget_target", field=operation.field)
             if operation.field == PreferenceField.HOUSEHOLD_PETS and household_pet_literal(operation.evidence_text) != operation.value:
                 raise PreferencePatchError("household pets require possession evidence", path=f"patch.operations.{index}", reason="ungrounded_pet_fact", field=operation.field)

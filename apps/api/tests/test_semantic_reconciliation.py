@@ -149,3 +149,110 @@ def test_wire_and_recovery_share_reducer_for_known_workplace_not_route_precision
         user_message=text, proposed_profile=fixed.profile).state
     assert next(v.value for v in state.values if v.field == F.DESTINATION_WORKPLACE) == 'one-north'
     assert not state.pending_clarifications
+
+
+@pytest.mark.parametrize('text', ['My ideal rent is S$1450, maximum S$1750',
+    'Ideally the rent would be S$1450, maximum S$1750', '月租理想1450，最多1750'])
+def test_money_goal_is_not_bound_to_one_surface_word_order(text):
+    state, _ = apply_text(text, operations=(operation(F.BUDGET_TARGET_MONTHLY_SGD,
+        1450, text.split(',')[0].split('，')[0], 'soft'),))
+    assert next(v.value for v in state.values if v.field == F.BUDGET_TARGET_MONTHLY_SGD) == 1450
+    assert not state.pending_clarifications
+
+
+@pytest.mark.parametrize('reply', ['', ' ' * 3, 'acknowledged ' * 100])
+def test_cosmetic_reply_does_not_discard_typed_semantic_patch(reply):
+    from api.services.rental_wire import CompactRentalOutput
+    wire = CompactRentalOutput.model_validate({'base_revision':0, 'reply':reply,
+        'operations':[{'f':'budget.max_monthly_sgd','v':1800,'s':'hard','q':'最多1800'}]})
+    canonical = wire.canonical('m')
+    assert canonical.patch.operations[0].value == 1800
+    assert any(i['reason'] == 'cosmetic_reply_normalized' for i in canonical._wire_issues)
+
+
+def test_known_workplace_move_and_reference_frequency_survive_provider_failure():
+    state, _ = apply_text('我在Raffles Place工作，租独立房间，最多1800')
+    text = 'The office moved to City Hall. I go there two days per week. The rent limit and room requirement stay unchanged.'
+    state, _ = apply_text(text, state)
+    values = {v.field:v for v in state.values}
+    assert values[F.DESTINATION_WORKPLACE].value == 'City Hall'
+    assert values[F.COMMUTE_FREQUENCY].value == '2/week'
+    assert values[F.BUDGET_MAX_MONTHLY_SGD].value == 1800
+
+
+def test_workplace_entity_does_not_swallow_next_clause_preference():
+    state, _ = apply_text('I work at City Hall and prefer a 35-minute commute.')
+    assert next(v.value for v in state.values if v.field == F.DESTINATION_WORKPLACE) == 'City Hall'
+
+
+def test_explicit_english_cancellation_does_not_leave_hard_bathroom():
+    state, _ = apply_text('I need a private room in Novena, maximum S$1900. A private bathroom is required.')
+    state, _ = apply_text('A private bathroom is no longer required. Cooking must be allowed.', state,
+        operations=(operation(F.PRIVATE_BATHROOM_REQUIRED,False,'A private bathroom is no longer required.'),))
+    values = {v.field:v for v in state.values}
+    assert values[F.PRIVATE_BATHROOM_REQUIRED].value is False
+    assert values[F.COOKING_REQUIRED].value is True
+    assert not any(c.type=='private_bathroom' for c in search_request_for_preferences(state).criteria)
+    assert not state.pending_clarifications
+
+
+def test_factual_cooking_query_is_answered_without_becoming_hard_condition():
+    from test_rental_advisor_dialogues import inventory
+
+    from api.services.rental_advisor import choose_decision
+    text = '我们两人整租两房，最多4200，Tampines附近。如果广告没写能不能做饭，你能确定吗？'
+    clarify = PreferenceClarification(field=F.POLICY_COOKING, source_message_id='m',
+        evidence_text='如果广告没写能不能做饭，你能确定吗？', reason='需要核实')
+    state, _ = apply_text(text, clarifications=(clarify,))
+    assert not state.pending_clarifications
+    assert not any(v.field in {F.POLICY_COOKING,F.COOKING_REQUIRED} for v in state.values)
+    reply = choose_decision(state,text,inventory()).summary
+    assert '不能确定' in reply and '核实' in reply
+
+
+def test_soft_bonus_is_not_converted_to_hard_requirement_or_removed():
+    state, _ = apply_text('Utilities included would be a bonus, not a requirement',
+        operations=(operation(F.UTILITIES_INCLUDED_REQUIRED,False,
+            'Utilities included would be a bonus, not a requirement','soft'),))
+    pref = next(v for v in state.values if v.field==F.UTILITIES_INCLUDED_REQUIRED)
+    assert pref.value is True and pref.strength=='soft'
+    assert not state.pending_clarifications
+
+
+def test_unselected_school_is_not_a_precision_question_before_area_search():
+    from test_rental_advisor_dialogues import inventory
+
+    from api.services.rental_advisor import choose_decision
+    state,_ = apply_text('一家四口，整租三房，月租最多5000，想住在Bishan',
+        operations=(operation(F.LOCATION_AREA,'Bishan','想住在Bishan'),))
+    state=state.model_copy(update={'pending_clarifications':(PreferenceClarification(
+        field=F.DESTINATION_SCHOOL,source_message_id='m', evidence_text='学校具体哪所还没定',reason='需明确学校'),)})
+    d=choose_decision(state,'学校具体哪所还没定',inventory('primary'))
+    assert not d.questions and d.action=='preview'
+    assert F.DESTINATION_SCHOOL in d.blockers
+
+
+def test_auxiliary_do_in_another_sentence_does_not_turn_bonus_into_cost_question():
+    from api.domain.consultation_context import consultation_packet
+    assert not consultation_packet('We do not have pets. Utilities included would be a bonus, not a requirement.').information_topics
+
+
+@pytest.mark.parametrize('quote', ['Ideally, rent would be S$1450', 'My ideal rent is S$1,450'])
+def test_valid_model_target_does_not_depend_on_fallback_surface_parser(quote):
+    state, _ = apply_text(quote, operations=(operation(F.BUDGET_TARGET_MONTHLY_SGD,1450,quote,'soft'),))
+    assert next(v.value for v in state.values if v.field==F.BUDGET_TARGET_MONTHLY_SGD)==1450
+
+
+@pytest.mark.parametrize('phrase', ['Next April', 'next December'])
+def test_explicit_english_month_is_a_calendar_month(phrase):
+    from datetime import date
+
+    from api.domain.requirement_semantics import relative_calendar_month
+    value=relative_calendar_month(phrase+' is our move-in month.',today=date(2026,10,22))
+    assert value['earliest'] in ('2027-04-01','2026-12-01')
+
+
+@pytest.mark.parametrize('phrase', ['early next April', 'late next December', 'next April 15', 'next April or next June'])
+def test_coarse_or_alternate_english_date_does_not_invent_whole_month(phrase):
+    from api.domain.requirement_semantics import relative_calendar_month
+    assert relative_calendar_month(phrase) is None

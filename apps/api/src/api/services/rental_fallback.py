@@ -361,7 +361,11 @@ def evidence_only_preference_fallback(
         if workplace:
             location(PreferenceField.DESTINATION_WORKPLACE, workplace, workplace)
         frequency = frequency_literal(clause)
-        if frequency and (workplace or re.search(r"通勤|上班|工作|办公室|commut|work|office|常去|经常去", clause, re.IGNORECASE)):
+        anchored_reference = bool(re.search(r"(?:我|我们).{0,4}(?:去那里|去那边)|\b(?:I|we) go there\b", clause, re.IGNORECASE)) and (
+            any(v.field in {PreferenceField.DESTINATION_WORKPLACE, PreferenceField.DESTINATION_SCHOOL, PreferenceField.DESTINATION_FREQUENT} for v in state.values)
+            or any(op.field in _LOCATION_FIELDS - {PreferenceField.LOCATION_AREA} for op in operations)
+        )
+        if frequency and (workplace or anchored_reference or re.search(r"通勤|上班|工作|办公室|commut|work|office|常去|经常去", clause, re.IGNORECASE)):
             accept(PreferenceField.COMMUTE_FREQUENCY, normalized_frequency(frequency) or frequency, frequency, PreferenceStrength.SOFT)
         match = re.search(
             r"(?:经常去|常去|一般去|通常去|每天去|每周.{0,8}去|frequently visit\s+|often go to\s+)(.+?)(?:上班|工作|学习|读书|通勤|希望|$)",

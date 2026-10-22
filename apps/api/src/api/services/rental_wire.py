@@ -83,8 +83,14 @@ class CompactRentalOutput(BaseModel):
     @model_validator(mode="wrap")
     @classmethod
     def salvage_unknown_operation_fields(cls, data, handler):
+        cosmetic = isinstance(data, dict) and isinstance(data.get("reply"), str) and (not data["reply"].strip() or len(data["reply"]) > 240)
+        if cosmetic:
+            data = {**data, "reply": data["reply"].strip()[:240] or "已记下。"}
         try:
-            return handler(data)
+            result = handler(data)
+            if cosmetic:
+                result._transport_issues = ({"path": "reply", "reason": "cosmetic_reply_normalized"},)
+            return result
         except ValidationError as exc:
             errors = exc.errors()
             # Do not repair malformed envelopes, identities, types or bounds.
