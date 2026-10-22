@@ -1,0 +1,37 @@
+"""Read-side materiality: source uncertainty is not automatically a user question."""
+import re
+from typing import Literal
+
+from pydantic import BaseModel
+
+from api.domain.preferences import PreferenceField as F
+from api.domain.requirement_semantics import household_pet_literal, normalized_frequency
+
+
+class ClarificationAssessment(BaseModel):
+    kind: Literal["user_decision", "already_stated", "internal_normalization"]
+    ask_user: bool
+
+
+def assess_clarification(item, state):
+    # A real unresolved choice always remains a question; older values do not
+    # justify ignoring a new conflicting request.
+    if re.search(r"还没决定|不确定|没想好|not sure|undecided|haven't decided", item.evidence_text, re.IGNORECASE):
+        return ClarificationAssessment(kind="user_decision", ask_user=True)
+    if item.field == F.POLICY_PETS and (
+        household_pet_literal(item.evidence_text) not in (None, "none")
+        or any(v.field == F.HOUSEHOLD_PETS and v.value != "none" for v in state.values)
+    ):
+        return ClarificationAssessment(kind="already_stated", ask_user=False)
+    if item.field == F.COMMUTE_FREQUENCY and normalized_frequency(item.evidence_text):
+        return ClarificationAssessment(kind="already_stated", ask_user=False)
+    if re.search(r"结构|格式|校验|schema|parser|validation|format", item.reason, re.IGNORECASE):
+        return ClarificationAssessment(kind="internal_normalization", ask_user=False)
+    return ClarificationAssessment(kind="user_decision", ask_user=True)
+
+
+def actionable_search_scope(state):
+    known = {v.field for v in state.values}
+    return F.RENTAL_MODE in known and bool(known & {F.BUDGET_MAX_MONTHLY_SGD, F.BUDGET_TARGET_MONTHLY_SGD}) and bool(known & {
+        F.LOCATION_AREA, F.DESTINATION_WORKPLACE, F.DESTINATION_SCHOOL, F.DESTINATION_FREQUENT,
+    })

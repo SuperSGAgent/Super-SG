@@ -150,6 +150,8 @@ def household_pet_literal(text: str) -> str | None:
     """Only affirmed possession/bringing; never a question about a listing."""
     if tenant_has_no_pets(text):
         return "none"
+    if re.search(r"不带|不养|没养|没有猫|没有狗|not bringing|no cats|no dogs|还没决定|不确定|not sure", text, re.IGNORECASE):
+        return None
     if re.search(r"要能|想养|希望养|打算养|would like to|want to|plan to", text, re.IGNORECASE):
         return None
     if re.search(r"[?？]|是否|能否|允许|可不可以|\b(?:does|can|allowed|allow)\b", text, re.IGNORECASE):

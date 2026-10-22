@@ -141,3 +141,45 @@ def test_optional_model_strategy_cannot_cancel_explicit_preview_control():
         model_status="model",
     )
     assert d.action == "preview" and d.candidate_ids
+
+
+def test_known_pet_species_does_not_become_repeated_question_or_qualified_match():
+    from api.domain.preferences import PreferenceClarification
+    state = complete()
+    pending = PreferenceClarification(field='policy.pets', source_message_id='old',
+        evidence_text='我们带一只猫', reason='是否需要允许猫？')
+    state = state.model_copy(update={'pending_clarifications': (pending,)})
+    decision = choose_decision(state, '先按这些条件找房', inventory('primary'))
+    assert not decision.questions
+    assert decision.action == 'preview' and decision.candidate_ids
+    assert decision.blockers == ('policy.pets',)
+    assert '初步' in decision.summary and '不代表' in decision.summary
+
+
+def test_internal_format_failure_is_not_a_question_or_a_verified_recommendation():
+    from api.domain.preferences import PreferenceClarification
+    state = complete().model_copy(update={'pending_clarifications': (
+        PreferenceClarification(field='furnishing', source_message_id='old',
+            evidence_text='最好有家具', reason='结构未通过校验'),)})
+    decision = choose_decision(state, '继续找找', inventory('primary'),
+        extraction_status='rules', previous_state=PreferenceState())
+    assert decision.action == 'preview' and not decision.questions
+    assert decision.blockers == ('furnishing',)
+    assert '结构' not in decision.summary and '校验' not in decision.summary
+
+
+def test_genuine_new_pet_choice_remains_a_question():
+    from api.domain.preferences import PreferenceClarification
+    state = complete().model_copy(update={'pending_clarifications': (
+        PreferenceClarification(field='policy.pets', source_message_id='new',
+            evidence_text='带猫还是带狗还没决定', reason='尚未决定宠物'),)})
+    decision = choose_decision(state, '带猫还是带狗还没决定', inventory('primary'))
+    assert decision.action == 'ask' and decision.questions[0].field == 'policy.pets'
+    assert not decision.candidate_ids
+
+
+def test_model_cannot_indefinitely_defer_an_actionable_search_without_reason():
+    decision = choose_decision(complete(), '帮我找找房源', inventory('primary'),
+        proposal=AdvisorProposal(action='advise', advice='defer'), model_status='model')
+    assert decision.action == 'recommend' and decision.candidate_ids
+    assert 'UNJUSTIFIED_DEFERRAL_REJECTED' in decision.reason_codes

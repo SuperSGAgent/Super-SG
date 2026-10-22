@@ -11,7 +11,7 @@ from api.domain.preference_display import boolean_preference_display
 from api.domain.preferences import PreferenceField as F
 from api.domain.preferences import PreferenceState, linked_total_budgets
 
-POLICY_VERSION = "advisor-policy-v10"
+POLICY_VERSION = "advisor-policy-v11"
 Action = Literal[
     "ask", "confirm", "advise", "recommend", "preview", "no_suitable_candidates"
 ]
@@ -197,6 +197,10 @@ def consultation_options(
             )
 
     for p in state.pending_clarifications:
+        from api.domain.clarification_policy import assess_clarification
+        if not assess_clarification(p, state).ask_user:
+            blockers.append(p.field)  # Remains unqualified; never silently satisfied.
+            continue
         # The model's raw reason is not allowed to introduce listing facts.
         require(
             p.field,

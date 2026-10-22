@@ -609,6 +609,11 @@ def test_internal_failure_finishes_run_rolls_back_and_allows_idempotent_retry(
         run = session.scalar(select(RentalWorkflowRun).where(RentalWorkflowRun.task_id == task_id))
         assert run.status == "failed" and run.last_error_retryable
         assert run.lease_owner is None and run.lease_expires_at is None
+        events = list(session.scalars(select(RentalWorkflowEvent).where(RentalWorkflowEvent.run_id == run.id)))
+        if failure_stage != "generation":
+            assert sum(e.event_type == "model.completed" for e in events) == 1
+            assert sum(e.event_type == "preferences.proposed" for e in events) == 1
+        assert not any(e.event_type == "preferences.committed" for e in events)
         run_id = run.id
     retried = client.post("/api/v1/rental-chat", json=request, headers=headers)
     assert retried.status_code == 200, retried.text
