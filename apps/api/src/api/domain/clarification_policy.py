@@ -5,7 +5,11 @@ from typing import Literal
 from pydantic import BaseModel
 
 from api.domain.preferences import PreferenceField as F
-from api.domain.requirement_semantics import household_pet_literal, normalized_frequency
+from api.domain.requirement_semantics import (
+    household_pet_literal,
+    normalized_frequency,
+    workplace_literal,
+)
 
 
 class ClarificationAssessment(BaseModel):
@@ -22,6 +26,8 @@ def assess_clarification(item, state):
         household_pet_literal(item.evidence_text) not in (None, "none")
         or any(v.field == F.HOUSEHOLD_PETS and v.value != "none" for v in state.values)
     ):
+        return ClarificationAssessment(kind="already_stated", ask_user=False)
+    if item.field == F.DESTINATION_WORKPLACE and workplace_literal(item.evidence_text):
         return ClarificationAssessment(kind="already_stated", ask_user=False)
     if item.field == F.COMMUTE_FREQUENCY and normalized_frequency(item.evidence_text):
         return ClarificationAssessment(kind="already_stated", ask_user=False)

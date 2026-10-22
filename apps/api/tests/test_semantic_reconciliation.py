@@ -134,3 +134,18 @@ def test_fallback_never_constructs_update_and_question_for_same_field():
     result = evidence_only_preference_fallback(message="两房可以退一步，一房也行",
         state=PreferenceState(), client_message_id="m")
     assert not ({o.field for o in result.patch.operations} & {q.field for q in result.patch.clarifications})
+
+
+def test_wire_and_recovery_share_reducer_for_known_workplace_not_route_precision():
+    from api.services.rental_wire import CompactRentalOutput
+    text = '工作在one-north'
+    wire = CompactRentalOutput.model_validate({"base_revision": 0,
+        "operations": [{"f": 'destination.workplace', "v": 'one-north', "s": 'hard', "q": text}],
+        "clarifications": [{"f": 'destination.workplace', "q": text, "reason": '需要具体子园区以计算精确路线'}]})
+    output = wire.canonical('m')
+    fixed, _ = recover_model_preferences(output, state=PreferenceState(),
+        message=text, client_message_id='m')
+    state = apply_preference_patch(PreferenceState(), fixed.patch, client_message_id='m',
+        user_message=text, proposed_profile=fixed.profile).state
+    assert next(v.value for v in state.values if v.field == F.DESTINATION_WORKPLACE) == 'one-north'
+    assert not state.pending_clarifications

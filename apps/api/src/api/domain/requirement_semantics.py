@@ -47,6 +47,9 @@ def workplace_literal(clause: str) -> str | None:
     match = re.search(r"(?:在|去)\s*(.{1,64}?)\s*(?:上班|工作)", clause)
     if match:
         return match.group(1).strip()
+    named = re.fullmatch(r"\s*(?:我的|我们)?(?:工作|公司|办公室)(?:地点)?(?:在|是|改到|搬到)\s*(.{1,64})", clause)
+    if named:
+        return named.group(1).strip()
     match = re.search(r"\bwork(?:ing)?\s+(?:at|in)\s+([A-Za-z0-9][A-Za-z0-9 _\-]{0,63}?)(?:\s+(?:four|three|two|\d+)\s+days|\s+(?:but|although|while)\b|[.;,]|$)", clause, re.IGNORECASE)
     return match.group(1).strip() if match else None
 
