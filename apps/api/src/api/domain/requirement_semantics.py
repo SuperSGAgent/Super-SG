@@ -5,7 +5,11 @@ import re
 
 def requirement_clauses(text: str) -> list[str]:
     """Sentence/coordinate boundaries, preserving decimal numbers and quotes."""
-    return [part.strip() for part in re.split(r"[，。；;!?！？\n]|(?<!\d),|,(?!\d{3}(?:\D|$))|\.(?=\s|$)", text) if part.strip()]
+    # A standalone acceptance tail belongs to the preceding alternatives, not
+    # to an unrelated later field. Keep its original punctuation as evidence.
+    tail = r"(?!\s*(?:都可以|都行|均可|无所谓|either (?:is |would be )?(?:fine|okay|ok|works?)))"
+    boundaries = r"[。；;!?！？\n]|，" + tail + r"|(?<!\d)," + tail + r"|,(?!\d{3}(?:\D|$))" + tail + r"|\.(?=\s|$)"
+    return [part.strip() for part in re.split(boundaries, text, flags=re.IGNORECASE) if part.strip()]
 
 
 def entity_pattern(value: str) -> str:
@@ -217,3 +221,7 @@ def affirmed_residential_reference(message: str, value: str) -> bool:
             if match and not re.search(r"不想|不需要|不用|不必|不要|don't|do not|not", clause[max(0,match.start()-24):match.start()], re.IGNORECASE):
                 return True
     return False
+
+
+def is_place_location_query(text: str) -> bool:
+    return bool(re.search(r"在哪(?:里|儿)?|哪里|where.{0,80}\b(?:is|located)\b|where is|where's|where.{0,30}\?", text, re.IGNORECASE))

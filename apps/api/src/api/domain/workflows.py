@@ -167,6 +167,11 @@ class CommuteBatchToolInput(BaseModel):
     request: CommuteBatchRequest
 
 
+class PlaceInformationToolInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    query: str = Field(min_length=1, max_length=120)
+
+
 @dataclass(frozen=True)
 class ToolDefinition:
     name: str
@@ -180,6 +185,12 @@ class ToolDefinition:
 
 
 TOOL_REGISTRY: dict[str, ToolDefinition] = {
+    "places.lookup": ToolDefinition(
+        name="places.lookup", version="1",
+        allowed_phases=frozenset({WorkflowPhase.VALIDATING, WorkflowPhase.QUERYING, WorkflowPhase.COMPARING}),
+        required_permission="listing:search", execution_mode="sync",
+        parameters_model=PlaceInformationToolInput, timeout_ms=5000, max_attempts=1,
+    ),
     "preferences.apply_patch": ToolDefinition(
         name="preferences.apply_patch",
         version="1",

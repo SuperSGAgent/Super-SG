@@ -11,7 +11,7 @@ from api.domain.preference_display import boolean_preference_display
 from api.domain.preferences import PreferenceField as F
 from api.domain.preferences import PreferenceState, linked_total_budgets
 
-POLICY_VERSION = "advisor-policy-v11"
+POLICY_VERSION = "advisor-policy-v12"
 Action = Literal[
     "ask", "confirm", "advise", "recommend", "preview", "no_suitable_candidates"
 ]

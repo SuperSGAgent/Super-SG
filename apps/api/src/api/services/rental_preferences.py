@@ -306,7 +306,9 @@ class RentalPreferenceService:
             raise RentalPreferenceNotFoundError
         response = {**dict(turn.response_payload), **additions}
         if assistant_reply is not None:
-            if response.get("extraction_status") == "unparsed":
+            if response.get("extraction_status") == "unparsed" and "PLACE_INFORMATION_REQUEST" not in (response.get("advisor") or {}).get("reason_codes", ()):
+                # A sourced location answer needs no preference extraction. Keep
+                # its parse telemetry, not a misleading user-facing parse notice.
                 # The grounded advisor can describe existing needs, but must
                 # retain this turn's parse failure and repeated-failure guidance.
                 assistant_reply = f"{turn.assistant_reply} {assistant_reply}"
