@@ -771,6 +771,10 @@ def apply_preference_patch(
                     raise PreferencePatchError("target rent requires explicit soft target evidence", path=f"patch.operations.{index}", reason="ungrounded_budget_target", field=operation.field)
             if operation.field == PreferenceField.HOUSEHOLD_PETS and household_pet_literal(operation.evidence_text) != operation.value:
                 raise PreferencePatchError("household pets require possession evidence", path=f"patch.operations.{index}", reason="ungrounded_pet_fact", field=operation.field)
+            if operation.field == PreferenceField.HOUSEHOLD_OCCUPANTS and operation.strength == PreferenceStrength.SOFT:
+                raise PreferencePatchError("stated household size is capacity, not a soft preference", path=f"patch.operations.{index}.strength", reason="explicit_strength_mismatch", field=operation.field, expected_strength=PreferenceStrength.HARD, actual_strength=operation.strength)
+            if operation.field == PreferenceField.BEDROOMS_MINIMUM and previous_value is not None and previous_value.strength == PreferenceStrength.HARD and operation.value <= previous_value.value and operation.strength == PreferenceStrength.SOFT and explicit_strength(clause)[0] != PreferenceStrength.SOFT:
+                raise PreferencePatchError("lowering a floor does not waive the new floor", path=f"patch.operations.{index}.strength", reason="explicit_strength_mismatch", field=operation.field, expected_strength=PreferenceStrength.HARD, actual_strength=operation.strength)
             if operation.field == PreferenceField.BEDROOMS_MINIMUM:
                 literal_count = bedroom_minimum_literal(clause)
                 if literal_count is None or literal_count != operation.value:

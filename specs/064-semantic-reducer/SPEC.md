@@ -72,3 +72,11 @@ Actual PG tests prove capacity1 is excluded for2people, capacity2 needs no room
 permission, cooking=false is excluded and cooking=true is not blocked by a second
 unsupported synonym. Latest complete regression:1336Backend,7Contacts,155Web,
 Ruff/lint/build. These counts remain separate from live conversation evidence.
+
+A later first-submit family correction exposed an additional strength issue:
+accepting2bedrooms instead of a previous hard3does not authorize1bedroom. The
+accepted lower numeric floor remains hard unless the renter explicitly makes it
+soft. Stated household size likewise remains an actual capacity requirement.
+PG acceptance excludes1bedroom while retaining2/3; full latest regression1339
+Backend +7Contacts +155Web, Ruff/lint/build. All first attempts and successive
+repairs are retained separately; no aggregate intelligence pass rate is claimed.

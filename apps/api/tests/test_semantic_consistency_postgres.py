@@ -149,3 +149,26 @@ def test_old_closed_cooking_alias_and_canonical_boolean_share_one_physical_rule(
     rows={r.listing_id:r for r in result.listings}
     assert ids[True] in rows and ids[False] not in rows
     assert rows[ids[True]].advisor_group=='primary'
+
+
+def test_lowered_hard_bedroom_floor_excludes_one_bedroom_units(owned_case):
+    from api.domain.preferences import (
+        PreferenceOperation,
+        PreferencePatch,
+        apply_preference_patch,
+    )
+    from api.services.rental_extraction import (
+        RentalPatchModelOutput,
+        recover_model_preferences,
+    )
+    case=owned_case
+    ids={n:publish(case,request_for(case,address=f'{uuid4().hex[:9]} Bedroom Road',
+        rental_mode='whole_unit',bedrooms=n,monthly_rent_sgd='3000',description='Monthly rent per month')).listing_id for n in (1,2,3)}
+    prior=_apply_fallback(PreferenceState(),'整租三房，最多5000','first')
+    message='两房也能接受'
+    repaired,_=recover_model_preferences(RentalPatchModelOutput(reply='ok',patch=PreferencePatch(base_revision=prior.revision,operations=(
+        PreferenceOperation(op='set',field=F.BEDROOMS_MINIMUM,value=2,strength='soft',source_message_id='m',evidence_text=message),))),state=prior,message=message,client_message_id='m')
+    state=apply_preference_patch(prior,repaired.patch,client_message_id='m',user_message=message,proposed_profile=repaired.profile).state
+    with Session(case.engine) as session:
+        rows={r.listing_id for r in search_listings(session,search_request_for_preferences(state)).listings}
+    assert ids[1] not in rows and {ids[2],ids[3]} <= rows

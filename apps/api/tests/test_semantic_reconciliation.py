@@ -339,3 +339,19 @@ def test_nuanced_cooking_policy_is_not_erased_as_a_boolean_alias():
         PreferenceValue(field=F.POLICY_COOKING,value='light cooking only',strength='hard',source_message_id='old',evidence_text='light cooking only'),
         PreferenceValue(field=F.COOKING_REQUIRED,value=True,strength='hard',source_message_id='old',evidence_text='Cooking must be allowed'),))
     assert any(c.type=='policy.cooking' for c in search_request_for_preferences(state).criteria)
+
+
+def test_concession_lowers_bedroom_floor_without_authorizing_still_smaller_homes():
+    state,_=apply_text('一家四口整租三房，最多5300')
+    text='两房也能接受，预算上限改成5100'
+    state,issues=apply_text(text,state,operations=(operation(F.BEDROOMS_MINIMUM,2,'两房也能接受','soft'),))
+    pref=next(v for v in state.values if v.field==F.BEDROOMS_MINIMUM)
+    assert pref.value==2 and pref.strength=='hard'
+    assert any(i['reason']=='explicit_strength_mismatch' for i in issues)
+    assert any(c.type=='minimum_bedroom_count' and c.kind=='HARD' and c.target==2 for c in search_request_for_preferences(state).criteria)
+
+
+def test_household_size_cannot_be_softened_into_accepting_insufficient_capacity():
+    state,_=apply_text('一家四口',operations=(operation(F.HOUSEHOLD_OCCUPANTS,4,'一家四口','soft'),))
+    pref=next(v for v in state.values if v.field==F.HOUSEHOLD_OCCUPANTS)
+    assert pref.value==4 and pref.strength=='hard'
