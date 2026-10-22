@@ -487,7 +487,8 @@ def test_screenshot_api_roundtrip_replay_corrections_and_unparsed_feedback(
             assert values["location.area"]["value"] == "大巴窑"
             assert values["budget.max_monthly_sgd"]["strength"] == "soft"
             assert payload["recommendation"] is not None
-            assert "还没完全理解清楚" in payload["reply"]
+            assert "还没完全理解清楚" not in payload["reply"]
+            assert payload["extraction_status"] == "rules"
             assert "你主要想住在哪个区域" not in payload["reply"]
         if index >= 3:
             assert values["location.area"]["value"] == "宏茂桥"
@@ -519,7 +520,7 @@ def test_screenshot_api_roundtrip_replay_corrections_and_unparsed_feedback(
             .order_by(RentalPreferenceTurn.sequence)
         ).all()
         assert len(turns) == 6
-        assert "还没完全理解清楚" in turns[1].assistant_reply
+        assert "还没完全理解清楚" not in turns[1].assistant_reply
         assert turns[1].response_payload["extraction_status"] == "rules"
         assert (
             turns[-1].preference_state["values"] == turns[3].preference_state["values"]

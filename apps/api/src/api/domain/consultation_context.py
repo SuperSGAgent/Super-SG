@@ -10,12 +10,16 @@ from pydantic import BaseModel, ConfigDict
 # for these topics beyond the six-turn conversational window.
 CONTEXT_TOPIC_PATTERNS = (
     r"公园|跑步|运动场|park|running|sports field",
+    r"超市|商场|医院|学校|supermarket|mall|hospital|school",
+    r"在家办公|居家办公|work from home|work remotely",
     r"主人房|普通房|master room|common room",
     r"入住|搬入|move.?in|上旬|中旬|下旬",
     r"卫|浴室|bathroom",
     r"猫|狗|犬|pet|cat|dog|husky|golden",
     r"书房|study",
     r"噪音|吵|安静|noise|noisy|quiet",
+    r"抽烟|吸烟|smok",
+    r"夜班|白天.{0,6}睡|night shift|sleep",
     r"预算|budget|上限.{0,8}[0-9]{3}|最多.{0,8}[0-9]{3}|ceiling|cap",
     r"首选|偏好|prefer|备选|区域|地区|居住地点|area|location",
 )
@@ -47,7 +51,9 @@ def consultation_packet(message: str, history=()) -> ConsultationPacket:
         if m.get("role") == "user" and isinstance(m.get("content"), str)
     )[-12:]
     topics = []
-    if re.search(r"噪音|吵|安静|noise|noisy|quiet", message, re.IGNORECASE):
+    if re.search(r"噪音|吵|安静|noise|noisy|quiet", message, re.IGNORECASE) and re.search(
+        r"吗|么|是否|会不会|担心|[?？]|\b(?:how|is|will|does|worried|concerned)\b", message, re.IGNORECASE
+    ):
         topics.append("noise")
     if re.search(
         r"水电|费用|账单|收费|utilities|bills|fees|included|electricity|internet|water|charges|costs",
@@ -72,6 +78,8 @@ def consultation_packet(message: str, history=()) -> ConsultationPacket:
     # latest mention of each topic, including cancellation/uncertainty wording.
     for topic, pattern in (
         (r"公园|跑步|运动场|park|running|sports field", r"公园|跑步|运动场|park|running|sports field"),
+        (r"超市|商场|医院|学校|supermarket|mall|hospital|school", r"附近.{0,12}(?:超市|商场|医院|学校)|near.{0,20}(?:supermarket|mall|hospital|school)"),
+        (r"在家办公|居家办公|work from home|work remotely", r"在家办公|居家办公|work from home|work remotely"),
         (r"主人房|普通房|master room|common room", r"主人房|master room"),
         (r"入住|搬入|move.?in|上旬|中旬|下旬", r"上旬|中旬|下旬|月底|月初|mid[- ]|early next month|late next month"),
         (r"卫|浴室|bathroom", r"[一二两三四五六七八九十0-9]+\s*(?:卫|浴室)|bathrooms?"),
@@ -81,6 +89,8 @@ def consultation_packet(message: str, history=()) -> ConsultationPacket:
         ),
         (r"书房|study", r"书房|study"),
         (r"噪音|吵|安静|noise|noisy|quiet", r"噪音|吵|安静|noise|noisy|quiet"),
+        (r"抽烟|吸烟|smok", r"抽烟|吸烟|smok"),
+        (r"夜班|白天.{0,6}睡|night shift|sleep", r"夜班|白天.{0,6}睡|night shift|sleep"),
         (
             r"预算|budget|上限.{0,8}[0-9]{3}|最多.{0,8}[0-9]{3}|ceiling|cap",
             r"预算.{0,35}[0-9]+\s*(?:到|至|[-–~])\s*[0-9]+|budget.{0,25}[0-9]+\s*[-–]\s*[0-9]+",

@@ -11,7 +11,7 @@ from api.domain.preference_display import boolean_preference_display
 from api.domain.preferences import PreferenceField as F
 from api.domain.preferences import PreferenceState, linked_total_budgets
 
-POLICY_VERSION = "advisor-policy-v9"
+POLICY_VERSION = "advisor-policy-v10"
 Action = Literal[
     "ask", "confirm", "advise", "recommend", "preview", "no_suitable_candidates"
 ]
@@ -339,6 +339,10 @@ def requirement_summary(state: PreferenceState, *, message="") -> str:
         "private_room": "独享卧室",
         "shared_room": "搭房",
         "bedspace": "床位",
+        "public_transport": "公共交通",
+        "walk": "步行",
+        "drive": "开车",
+        "cycle": "骑行",
         "price": "价格",
         "commute": "通勤",
         "comfort": "居住条件",
@@ -374,6 +378,10 @@ def requirement_summary(state: PreferenceState, *, message="") -> str:
             "private_room": "private bedroom",
             "shared_room": "shared bedroom",
             "bedspace": "bedspace",
+            "public_transport": "public transport",
+            "walk": "walking",
+            "drive": "driving",
+            "cycle": "cycling",
             "any": "any",
             "price": "price",
             "commute": "commute",

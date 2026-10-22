@@ -26,6 +26,10 @@ from api.domain.requirement_semantics import (
     frequency_literal,
     frequent_travel_intent,
     non_residential_reference,
+    normalize_public_alternatives,
+    relative_calendar_month,
+    station_reference_not_requirement,
+    tenant_has_no_pets,
 )
 
 
@@ -116,7 +120,7 @@ def room_requirement_literal(field: PreferenceField, quote: str) -> bool | None:
             return True
         return None
     if re.search(
-        r"可.{0,2}没有|不需要|不要求|不必|不是必须|无所谓|也行|not required|optional|don't need",
+        r"可.{0,2}没有|不需要|不要求|(?:暂)?不保留|不用强求|不强求|可有可无|不必|不是必须|无所谓|也行|not required|optional|don't need",
         quote,
         re.IGNORECASE,
     ):
@@ -154,7 +158,7 @@ def explicit_strength(
 ) -> tuple[PreferenceStrength | None, bool]:
     soft = bool(
         re.search(
-            r"最好|优先|尽量|希望|倾向|尽可能|\b(?:prefer|preferably|ideally|hope)\b|would like",
+            r"最好|优先|尽量|希望|倾向|尽可能|加分|nice.to.have|\b(?:prefer|preferably|ideally|hope)\b|would like",
             clause,
             re.IGNORECASE,
         )
@@ -546,7 +550,7 @@ def evidence_span(quote: str, message: str) -> tuple[int, int] | None:
 
 
 _REMOVAL_MARKERS = re.compile(
-    r"(?:不要|不需要|不用|取消|删掉|移除|不再|不限|无所谓|随便|都可以|灵活|flexible|don't|do not|remove|cancel|no longer)",
+    r"(?:不要|不需要|不用|取消|删掉|移除|(?:暂)?不保留|不再|不限|无所谓|随便|都可以|灵活|flexible|don't|do not|remove|cancel|no longer)",
     re.IGNORECASE,
 )
 
@@ -731,6 +735,15 @@ def apply_preference_patch(
                     field=operation.field,
                 )
         if operation.op == "set" and not priority_only:
+            clause = requirement_clause(user_message, operation.evidence_text)
+            if operation.field == PreferenceField.TRANSIT_MRT and station_reference_not_requirement(clause):
+                raise PreferencePatchError("station is only a comparator or journey mode", path=f"patch.operations.{index}.value", reason="station_reference_not_requirement", field=operation.field)
+            if operation.field == PreferenceField.POLICY_PETS and tenant_has_no_pets(clause):
+                raise PreferencePatchError("tenant fact is not a property restriction", path=f"patch.operations.{index}.value", reason="tenant_fact_not_property_requirement", field=operation.field)
+            if operation.field == PreferenceField.MOVE_IN_DATE_RANGE:
+                expected = relative_calendar_month(clause)
+                if expected and operation.value != expected:
+                    raise PreferencePatchError("relative calendar month disagrees with Singapore clock", path=f"patch.operations.{index}.value", reason="relative_calendar_mismatch", field=operation.field)
             if operation.field == PreferenceField.LOCATION_AREA and non_residential_reference(user_message, str(operation.value)):
                 raise PreferencePatchError("destination or partial name is not a residence", path=f"patch.operations.{index}.value", reason="destination_reference_not_residence", field=operation.field)
             if operation.field == PreferenceField.MOVE_IN_DATE_RANGE and approximate_date(requirement_clause(user_message, operation.evidence_text)):
@@ -807,9 +820,8 @@ def apply_preference_patch(
                     literal = (
                         commute_minutes(clause) if is_commute else lease_literal(clause)
                     )
-                    ambiguous = AMBIGUOUS_DURATION.search(
-                        clause
-                    ) or RANGE_OR_MINIMUM.search(clause)
+                    duration_clause = normalize_public_alternatives(clause) if is_commute else clause
+                    ambiguous = AMBIGUOUS_DURATION.search(duration_clause) or RANGE_OR_MINIMUM.search(duration_clause)
                     if ambiguous or literal is None or operation.value != literal:
                         raise PreferencePatchError(
                             "duration evidence disagrees",
@@ -1015,6 +1027,8 @@ def apply_preference_patch(
             PreferenceField.COMMUTE_TIME_WINDOW: r"时段|几点|早上|上午|下午|晚上|\d{1,2}[:：]\d{2}|a\.?m\.?|p\.?m\.?|departure time|arrival time",
             PreferenceField.LEASE_TERM: r"租期|租多久|租.{0,8}(?:年|月)|住.{0,8}(?:年|月)|lease|tenancy|year",
         }
+        if clarification.field == PreferenceField.TRANSIT_MRT and station_reference_not_requirement(requirement_clause(user_message, clarification.evidence_text)):
+            raise PreferencePatchError("station reference is not a proximity ambiguity", path="patch.clarifications", reason="invalid_clarification_topic", field=clarification.field)
         topic = clarification_topics.get(clarification.field)
         if clarification.field == PreferenceField.DESTINATION_FREQUENT and not frequent_travel_intent(clarification.evidence_text):
             raise PreferencePatchError(

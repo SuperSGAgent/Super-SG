@@ -16,6 +16,9 @@ def flexible_residence(clause: str) -> bool:
 
 
 def non_residential_reference(message: str, value: str) -> bool:
+    # Generic facilities describe a home's surroundings, not a named home area.
+    if re.fullmatch(r"\s*(?:附近|有|靠近|近|在|想住|希望|周边|周围|的|near|a|an|the|around|\s)*(?:超市|商场|公园|医院|supermarket|mall|park|hospital)(?:附近|周边|周围|就好|即可|就行|会加分|nearby|\s)*[。.!！]?", value, re.IGNORECASE):
+        return True
     occurrences = list(re.finditer(entity_pattern(value), message, re.IGNORECASE))
     if not occurrences:
         # Only reject an actual partial name; do not decide novel paraphrases.
@@ -62,3 +65,55 @@ def frequent_travel_intent(text: str) -> bool:
 
 def approximate_date(clause: str) -> bool:
     return bool(re.search(r"上旬|中旬|下旬|月底|月初|mid[- ](?:nov|dec|jan|feb|mar|apr|may|jun|jul|aug|sep|oct)|early next month|late next month", clause, re.IGNORECASE))
+
+
+PUBLIC_MODES = r"(?:地铁|巴士|公交|MRT|bus|train)"
+
+
+def normalize_public_alternatives(clause: str) -> str:
+    """Bus OR train is one allowed mode family, not two journey durations."""
+    return re.sub(PUBLIC_MODES + r"\s*(?:或(?:者)?|还是|or)\s*" + PUBLIC_MODES,
+                  "公共交通", clause, flags=re.IGNORECASE)
+
+
+def station_reference_not_requirement(clause: str) -> bool:
+    """A lower-priority comparator or a trip mode does not assert proximity."""
+    return bool(re.search(
+        r"比.{0,20}(?:地铁|MRT|station).{0,8}(?:重要|优先)|比起.{0,20}(?:地铁|MRT|station)|"
+        r"(?:地铁|MRT|station).{0,12}(?:不重要|不用强求|不需要|不要求)|"
+        r"(?:不需要|不要求|不必).{0,12}(?:靠近|近).{0,8}(?:地铁|MRT)|"
+        r"(?:more important than|rather than).{0,30}(?:MRT|station|train)|"
+        r"(?:地铁|巴士|bus|train|MRT).{0,12}(?:到|去).{0,20}(?:分钟|minutes?)",
+        clause, re.IGNORECASE))
+
+
+def tenant_has_no_pets(clause: str) -> bool:
+    return bool(re.search(r"(?:我|我们)?(?:没有|没养|不养)宠物|(?:we|I) (?:have no|don't have|do not have) pets?", clause, re.IGNORECASE))
+
+
+def singapore_today():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    return datetime.now(ZoneInfo("Asia/Singapore")).date()
+
+
+def relative_calendar_month(clause: str, *, today=None) -> dict[str, str] | None:
+    """Only whole, explicitly relative months; never invent early/mid/late days."""
+    import calendar
+    from datetime import date
+    if approximate_date(clause):
+        return None
+    # A specific day or alternatives are not a whole-month request.
+    if re.search(r"月\s*(?:[0-9]{1,2}|[一二三四五六七八九十]+)\s*(?:日|号)|next month.{0,8}\d", clause, re.IGNORECASE) or len(re.findall(r"(?:1[0-2]|[1-9])月", clause)) > 1:
+        return None
+    today = today or singapore_today()
+    match = re.search(r"(明年|今年|后年)\s*(1[0-2]|[1-9])月", clause)
+    if match:
+        year = today.year + {"今年": 0, "明年": 1, "后年": 2}[match[1]]
+        month = int(match[2])
+    elif re.search(r"下个月|next month", clause, re.IGNORECASE):
+        year, month = today.year + (today.month == 12), today.month % 12 + 1
+    else:
+        return None
+    return {"earliest": date(year, month, 1).isoformat(),
+            "latest": date(year, month, calendar.monthrange(year, month)[1]).isoformat()}

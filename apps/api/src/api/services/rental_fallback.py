@@ -31,6 +31,9 @@ from api.domain.requirement_semantics import (
     flexible_residence,
     frequency_literal,
     non_residential_reference,
+    normalize_public_alternatives,
+    relative_calendar_month,
+    station_reference_not_requirement,
     workplace_literal,
 )
 from api.services.search import (
@@ -231,7 +234,7 @@ def evidence_only_preference_fallback(
     # These are requirements only, never verified distance or route facts.
     for field, marker in (
         (PreferenceField.TRANSIT_MRT, r"(?<![A-Za-z0-9])MRT(?![A-Za-z0-9])|地铁"),
-        (PreferenceField.COMMUTE_MAX_MINUTES, r"通勤|单程|\bcommut\w*\b|one.way"),
+        (PreferenceField.COMMUTE_MAX_MINUTES, r"通勤|单程|\bcommut\w*\b|one.way|(?:地铁|巴士|公交|MRT|bus|train).{0,15}(?:到|去).{0,20}(?:分钟|minutes?)"),
     ):
         clauses = [
             part.strip()
@@ -248,6 +251,8 @@ def evidence_only_preference_fallback(
         if not clauses:
             continue
         clause = clauses[0]
+        if field == PreferenceField.TRANSIT_MRT and station_reference_not_requirement(clause):
+            continue
         if re.search(r"(?:不要|别).{0,8}(?:替我|假设|猜|默认|设置)|do not.{0,8}(?:assume|invent|set)", clause, re.IGNORECASE):
             continue
         strength, conflict = explicit_strength(
@@ -269,7 +274,8 @@ def evidence_only_preference_fallback(
                     evidence_text=clause,
                 )
             )
-        elif _uncertain_clause(message, clause):
+        elif (_uncertain_clause(normalize_public_alternatives(clause), normalize_public_alternatives(clause))
+              if field == PreferenceField.COMMUTE_MAX_MINUTES else _uncertain_clause(message, clause)):
             ambiguous(field, clause)
         elif field == PreferenceField.TRANSIT_MRT:
             if re.search(r"靠近|附近|近|步行到|走到|\bnear\b|\bclose\b|walk.{0,12}(?:mrt|station)", clause, re.IGNORECASE):
@@ -285,6 +291,8 @@ def evidence_only_preference_fallback(
         else:
             limit = commute_minutes(clause)
             if limit is not None:
+                if normalize_public_alternatives(clause) != clause:
+                    accept(PreferenceField.COMMUTE_MODE, "public_transport", clause, PreferenceStrength.HARD)
                 accept(
                     field,
                     limit,
@@ -516,10 +524,14 @@ def evidence_only_preference_fallback(
                 )
             ]
         if not matches:
-            if field == PreferenceField.HOUSEHOLD_OCCUPANTS and household_counts(message) == {2}:
-                pair = re.search(r"情侣|夫妻|两口子|我们俩|\b(?:couple|two of us)\b", message, re.IGNORECASE)
-                if pair is not None:
-                    accept(field, 2, pair.group())
+            # Reuse the same people-evidence contract as model validation, not
+            # a second narrower list that silently loses explicit solo tenants.
+            if field == PreferenceField.HOUSEHOLD_OCCUPANTS:
+                counts = household_counts(message)
+                clauses = [c.strip() for c in re.split(r"[，,。；;!?！？\n]", message)
+                           if household_counts(c)]
+                if len(counts) == 1 and clauses and not _uncertain_clause(message, clauses[0]):
+                    accept(field, counts.pop(), clauses[0])
             continue
         evidence = matches[0].group()
         counts = {
@@ -592,6 +604,9 @@ def evidence_only_preference_fallback(
     acknowledgements = []
     for clause in re.split(r"[，,。；;!?！？\n]", message):
         clause = clause.strip()
+        month = relative_calendar_month(clause)
+        if month and re.search(r"入住|搬入|move.?in", clause, re.IGNORECASE):
+            accept(PreferenceField.MOVE_IN_DATE_RANGE, month, clause, PreferenceStrength.HARD)
         if approximate_date(clause) and re.search(r"改到|改成|改为|换成|instead|change", clause, re.IGNORECASE) and any(v.field == PreferenceField.MOVE_IN_DATE_RANGE for v in state.values):
             operations.append(PreferenceOperation(op="remove", field=PreferenceField.MOVE_IN_DATE_RANGE, source_message_id=client_message_id, evidence_text=clause))
         for pattern, privacy in (

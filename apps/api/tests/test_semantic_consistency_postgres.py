@@ -54,3 +54,34 @@ def test_landlord_refusal_is_screened_as_false_not_an_unknown_question(owned_cas
     with Session(case.engine) as session:
         rows={r.listing_id:r for r in search_listings(session,request).listings}
     assert absent in rows and present not in rows
+
+
+def test_relaxing_bathroom_changes_executed_search_without_relaxing_cooking(owned_case):
+    from api.domain.preferences import (
+        PreferenceOperation,
+        PreferencePatch,
+        apply_preference_patch,
+    )
+    from api.services.rental_extraction import (
+        RentalPatchModelOutput,
+        recover_model_preferences,
+    )
+    case = owned_case
+    listings = {}
+    for bathroom in (True, False, None):
+        listings[bathroom] = publish(case, request_for(case, address=f'{uuid4().hex[:9]} Example Road', rental_mode='shared', private_bathroom=bathroom, cooking_allowed=True)).listing_id
+    forbidden = publish(case, request_for(case, address=f'{uuid4().hex[:9]} Example Road', rental_mode='shared', private_bathroom=False, cooking_allowed=False)).listing_id
+    hard = _apply_fallback(PreferenceState(), '必须独卫，必须可以做饭', 'first')
+    quote = '独立卫生间不用强求了，但还是必须可以做饭'
+    output, _ = recover_model_preferences(RentalPatchModelOutput(reply='ok', patch=PreferencePatch(base_revision=hard.revision, operations=(PreferenceOperation(op='set', field=F.PRIVATE_BATHROOM_REQUIRED, value=False, strength='hard', source_message_id='next', evidence_text='独立卫生间不用强求了'),))), state=hard, message=quote, client_message_id='next')
+    relaxed = apply_preference_patch(hard, output.patch, client_message_id='next', user_message=quote, proposed_profile=output.profile).state
+    assert not relaxed.pending_clarifications
+    hard_request, relaxed_request = (search_request_for_preferences(s) for s in (hard, relaxed))
+    assert any(c.type == 'private_bathroom' for c in hard_request.criteria)
+    assert not any(c.type == 'private_bathroom' for c in relaxed_request.criteria)
+    assert any(c.type == 'cooking_allowed' and c.kind == 'HARD' for c in relaxed_request.criteria)
+    with Session(case.engine) as session:
+        old = {r.listing_id for r in search_listings(session, hard_request).listings}
+        new = {r.listing_id for r in search_listings(session, relaxed_request).listings}
+    assert listings[True] in old and listings[False] not in old
+    assert set(listings.values()) <= new and forbidden not in new
