@@ -314,7 +314,7 @@ def test_actual_browser_pet_and_quiet_followup_retains_unscreened_details():
     packet = consultation_packet(message)
     assert any("一只小狗" in detail for detail in packet.unprojected_details)
     assert any("安静" in detail for detail in packet.unprojected_details)
-    assert "noise" in packet.information_topics
+    assert "noise" not in packet.information_topics  # Quiet preference is not a factual noise question.
     assert "pet_permission" in packet.information_topics
     from api.domain.consultation_strategy import context_detail_note
 

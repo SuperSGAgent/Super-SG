@@ -33,6 +33,7 @@ from api.domain.requirement_semantics import (
     non_residential_reference,
     normalize_public_alternatives,
     relative_calendar_month,
+    requirement_clauses,
     station_reference_not_requirement,
     workplace_literal,
 )
@@ -220,7 +221,8 @@ def evidence_only_preference_fallback(
         strength, conflict = explicit_strength(
             clause, approximate=field == PreferenceField.COMMUTE_MAX_MINUTES
         )
-        if conflict or _uncertain_clause(message, evidence):
+        affirmed_workplace = field == PreferenceField.DESTINATION_WORKPLACE and workplace_literal(clause) == value
+        if conflict or (_uncertain_clause(message, evidence) and not affirmed_workplace):
             ambiguous(field, clause)
         else:
             accept(
@@ -234,11 +236,11 @@ def evidence_only_preference_fallback(
     # These are requirements only, never verified distance or route facts.
     for field, marker in (
         (PreferenceField.TRANSIT_MRT, r"(?<![A-Za-z0-9])MRT(?![A-Za-z0-9])|地铁"),
-        (PreferenceField.COMMUTE_MAX_MINUTES, r"通勤|单程|\bcommut\w*\b|one.way|(?:地铁|巴士|公交|MRT|bus|train).{0,15}(?:到|去).{0,20}(?:分钟|minutes?)"),
+        (PreferenceField.COMMUTE_MAX_MINUTES, r"通勤|单程|\bcommut\w*\b|one.way|(?:地铁|巴士|公交|MRT|bus|train).{0,15}(?:到|去).{0,20}(?:分钟|minutes?)|(?:bus|train|MRT).{0,25}(?:ride|trip|journey).{0,25}(?:minutes?|hours?)"),
     ):
         clauses = [
             part.strip()
-            for part in re.split(r"[，,。；;!?！？\n]", message)
+            for part in requirement_clauses(message)
             if re.search(marker, part, re.IGNORECASE)
         ]
         if field == PreferenceField.TRANSIT_MRT:
@@ -304,7 +306,7 @@ def evidence_only_preference_fallback(
 
     lease_clauses = [
         part.strip()
-        for part in re.split(r"[，,。；;!?！？\n]", message)
+        for part in requirement_clauses(message)
         if re.search(
             r"租期|(?:租|lease|rent).*?(?:年|月|year|month)|\b(?:year|month)s?\b.*?\blease\b",
             part,
@@ -347,7 +349,7 @@ def evidence_only_preference_fallback(
         ambiguous(PreferenceField.DESTINATION_SCHOOL, message)
 
     frequent_clauses = []
-    for clause in re.split(r"[，,。；;!?！？\n]", message):
+    for clause in requirement_clauses(message):
         workplace = workplace_literal(clause)
         if workplace:
             location(PreferenceField.DESTINATION_WORKPLACE, workplace, workplace)
@@ -421,7 +423,7 @@ def evidence_only_preference_fallback(
 
     furniture_clauses = [
         part.strip()
-        for part in re.split(r"[，,。；;!?！？\n]", message)
+        for part in requirement_clauses(message)
         if re.search(r"家具|furnish", part, re.IGNORECASE)
     ]
     if furniture_clauses:
@@ -528,7 +530,7 @@ def evidence_only_preference_fallback(
             # a second narrower list that silently loses explicit solo tenants.
             if field == PreferenceField.HOUSEHOLD_OCCUPANTS:
                 counts = household_counts(message)
-                clauses = [c.strip() for c in re.split(r"[，,。；;!?！？\n]", message)
+                clauses = [c.strip() for c in requirement_clauses(message)
                            if household_counts(c)]
                 if len(counts) == 1 and clauses and not _uncertain_clause(message, clauses[0]):
                     accept(field, counts.pop(), clauses[0])
@@ -555,7 +557,7 @@ def evidence_only_preference_fallback(
         else:
             accept(field, counts.pop(), evidence)
 
-    for clause in re.split(r"[，,。；;!?！？\n]", message):
+    for clause in requirement_clauses(message):
         types = [
             value
             for pattern, value in (
@@ -602,7 +604,7 @@ def evidence_only_preference_fallback(
             )
 
     acknowledgements = []
-    for clause in re.split(r"[，,。；;!?！？\n]", message):
+    for clause in requirement_clauses(message):
         clause = clause.strip()
         month = relative_calendar_month(clause)
         if month and re.search(r"入住|搬入|move.?in", clause, re.IGNORECASE):
@@ -687,7 +689,7 @@ def evidence_only_preference_fallback(
                 evidence_text=message[:500],
             )
         )
-    for clause in re.split(r"[，,。；;!?！？\n]", message):
+    for clause in requirement_clauses(message):
         clause = clause.strip()
         for field in (
             PreferenceField.LANDLORD_RESIDENT_ACCEPTED,
@@ -740,7 +742,7 @@ def evidence_only_preference_fallback(
         PreferenceField.LEASE_TERM: r"租期|lease",
         PreferenceField.COMMUTE_MAX_MINUTES: r"通勤|commute",
     }
-    for clause in re.split(r"[，,。；;!?！？\n]", message):
+    for clause in requirement_clauses(message):
         if _ALTERNATIVE.search(clause) or re.search(
             r"不是最重要|不确定|not.*most important", clause, re.IGNORECASE
         ):

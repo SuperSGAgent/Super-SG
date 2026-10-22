@@ -28,6 +28,7 @@ from api.domain.requirement_semantics import (
     non_residential_reference,
     normalize_public_alternatives,
     relative_calendar_month,
+    requirement_clauses,
     station_reference_not_requirement,
     tenant_has_no_pets,
 )
@@ -146,7 +147,7 @@ def requirement_clause(message: str, evidence: str) -> str:
     return next(
         (
             part.strip()
-            for part in re.split(r"[，,。；;!?！？\n]", message)
+            for part in requirement_clauses(message)
             if _normalized(evidence) in _normalized(part)
         ),
         evidence,
@@ -1029,6 +1030,11 @@ def apply_preference_patch(
         }
         if clarification.field == PreferenceField.TRANSIT_MRT and station_reference_not_requirement(requirement_clause(user_message, clarification.evidence_text)):
             raise PreferencePatchError("station reference is not a proximity ambiguity", path="patch.clarifications", reason="invalid_clarification_topic", field=clarification.field)
+        if (clarification.field == PreferenceField.LOCATION_AREA
+                and any(field in values for field in (PreferenceField.DESTINATION_WORKPLACE, PreferenceField.DESTINATION_SCHOOL, PreferenceField.DESTINATION_FREQUENT))
+                and re.search(r"(?:do not|don't) (?:need|have) to live (?:there|near)|不需要住在|不必住在", clarification.evidence_text, re.IGNORECASE)
+                and not re.search(r"不确定|没决定|not sure|undecided|whether", clarification.evidence_text, re.IGNORECASE)):
+            raise PreferencePatchError("denied residential necessity is not an unresolved destination", path="patch.clarifications", reason="unnecessary_residential_clarification", field=clarification.field)
         topic = clarification_topics.get(clarification.field)
         if clarification.field == PreferenceField.DESTINATION_FREQUENT and not frequent_travel_intent(clarification.evidence_text):
             raise PreferencePatchError(

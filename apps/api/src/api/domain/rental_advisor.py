@@ -361,6 +361,7 @@ def requirement_summary(state: PreferenceState, *, message="") -> str:
                 F.HOUSEHOLD_OCCUPANTS: "People",
                 F.BEDROOMS_MINIMUM: "Bedrooms",
                 F.COMMUTE_MAX_MINUTES: "Commute",
+                F.COMMUTE_MODE: "Transport",
                 F.LEASE_TERM: "Lease",
                 F.FURNISHING: "Furnishing",
                 F.MOVE_IN_DATE_RANGE: "Move-in",

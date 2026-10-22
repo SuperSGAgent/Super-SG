@@ -59,3 +59,21 @@ unverified rather than fabricated executable facts.
 
 No historic preferences or replies are rewritten. Policy v10 invalidates stale
 recommendations at the existing read-side version boundary; no database migration.
+
+## Cross-sentence/atomic validation acceptance
+
+The additional English first submission exposed cross-sentence negation and
+question-word leakage; both first and intermediate failed outputs remain in the
+private evidence directory. Shared sentence segmentation preserves decimal
+numbers; noise enquiries require a question in the noise clause, not 'will'
+elsewhere. An affirmed work anchor is separate from a denied need to live there.
+Pending clarification checks include accepted current-turn operations before
+validating the final atomic patch, so current-turn facts cannot leave a redundant
+blocker that makes an otherwise recovered request fail.
+
+Complete final backend suite: 1275 passed; guarded Contacts PG: 7 passed; Web155,
+Ruff/lint/production build pass. Chinese actual-Chrome two-turn correction and
+English provider development recovery retain raw replies and state/criteria.
+Final exact-head CI and serving-main verification remain delivery gates, not
+claims established by these counts. This is bounded repair, not a demonstrated
+broad intelligence improvement. Several live turns still require guarded recovery.

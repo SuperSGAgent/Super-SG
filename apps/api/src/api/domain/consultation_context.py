@@ -6,6 +6,8 @@ import re
 
 from pydantic import BaseModel, ConfigDict
 
+from api.domain.requirement_semantics import requirement_clauses
+
 # Also used by the owned PostgreSQL history reader to retain the latest report
 # for these topics beyond the six-turn conversational window.
 CONTEXT_TOPIC_PATTERNS = (
@@ -51,8 +53,11 @@ def consultation_packet(message: str, history=()) -> ConsultationPacket:
         if m.get("role") == "user" and isinstance(m.get("content"), str)
     )[-12:]
     topics = []
-    if re.search(r"噪音|吵|安静|noise|noisy|quiet", message, re.IGNORECASE) and re.search(
-        r"吗|么|是否|会不会|担心|[?？]|\b(?:how|is|will|does|worried|concerned)\b", message, re.IGNORECASE
+    if any(
+        re.search(r"噪音|吵|安静|noise|noisy|quiet", clause, re.IGNORECASE)
+        and (re.search(r"吗|么|是否|会不会|担心|worried|concerned|^\s*(?:and\s+)?(?:what|how|is|are|will|does|do|can|could|would)\b", clause, re.IGNORECASE)
+             or re.search(re.escape(clause) + r"\s*[?？]", message))
+        for clause in requirement_clauses(message)
     ):
         topics.append("noise")
     if re.search(
@@ -109,7 +114,7 @@ def consultation_packet(message: str, history=()) -> ConsultationPacket:
                 break
             clauses = [
                 c.strip()
-                for c in re.split(r"[，,。；;\n]", text)
+                for c in requirement_clauses(text)
                 if re.search(pattern, c, re.IGNORECASE)
                 and not re.search(
                     r"不再要求|取消.{0,8}要求|no longer need", c, re.IGNORECASE

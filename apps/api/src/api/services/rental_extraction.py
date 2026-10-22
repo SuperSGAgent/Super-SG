@@ -416,7 +416,10 @@ def recover_model_preferences(
     # Recheck its topic too; a date rejected as a lease is not a lease ambiguity.
     for field, item in tuple(pending.items()):
         try:
-            validate(single(clarifications=(item,)))
+            # Topic validity depends on the accepted current-turn facts too.
+            # Validating against old state alone can admit a redundant blocker
+            # and then fail the final atomic patch after those facts are applied.
+            validate(single(operations=tuple(accepted.values()), clarifications=(item,)))
         except PreferencePatchError as exc:
             pending.pop(field)
             issues.append({**exc.issue, "field": field.value})

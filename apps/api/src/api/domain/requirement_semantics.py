@@ -3,6 +3,11 @@
 import re
 
 
+def requirement_clauses(text: str) -> list[str]:
+    """Sentence/coordinate boundaries, preserving decimal numbers and quotes."""
+    return [part.strip() for part in re.split(r"[，,。；;!?！？\n]|\.(?=\s|$)", text) if part.strip()]
+
+
 def entity_pattern(value: str) -> str:
     # Hyphens belong to names. 'north' inside 'one-north' is not a region mention.
     return r"(?<![A-Za-z0-9_\-])" + re.escape(value) + r"(?![A-Za-z0-9_\-])"
@@ -23,7 +28,7 @@ def non_residential_reference(message: str, value: str) -> bool:
     if not occurrences:
         # Only reject an actual partial name; do not decide novel paraphrases.
         return value.casefold() in message.casefold()
-    relevant = [c for c in re.split(r"[，,。；;!?！？\n]", message)
+    relevant = [c for c in requirement_clauses(message)
                 if re.search(entity_pattern(value), c, re.IGNORECASE)]
     residential = r"想住|住在|租在|想在.{0,40}(?:租|住|找房)|居住区域|(?:live|living|stay|rent)\s+(?:in|near|around)|\b(?:area|neighbou?rhood)\b"
     if any(re.search(residential, c, re.IGNORECASE) and not flexible_residence(c)
@@ -42,7 +47,7 @@ def workplace_literal(clause: str) -> str | None:
     match = re.search(r"(?:在|去)\s*(.{1,64}?)\s*(?:上班|工作)", clause)
     if match:
         return match.group(1).strip()
-    match = re.search(r"\bwork(?:ing)?\s+(?:at|in)\s+([A-Za-z0-9][A-Za-z0-9 _\-]{0,63}?)(?:\s+(?:four|three|two|\d+)\s+days|[.;,]|$)", clause, re.IGNORECASE)
+    match = re.search(r"\bwork(?:ing)?\s+(?:at|in)\s+([A-Za-z0-9][A-Za-z0-9 _\-]{0,63}?)(?:\s+(?:four|three|two|\d+)\s+days|\s+(?:but|although|while)\b|[.;,]|$)", clause, re.IGNORECASE)
     return match.group(1).strip() if match else None
 
 
@@ -55,7 +60,7 @@ def frequency_literal(clause: str) -> str | None:
 def frequent_travel_intent(text: str) -> bool:
     """Affirmed visits, not an amenity wish or a negated daily-visit example."""
     pattern = r"经常去|常去|一般去|通常去|每天去|每周.{0,8}去|frequently visit|often go to|usual destination"
-    for clause in re.split(r"[，,。；;!?！？\n]", text):
+    for clause in requirement_clauses(text):
         for match in re.finditer(pattern, clause, re.IGNORECASE):
             prefix = clause[max(0, match.start() - 12):match.start()]
             if not re.search(r"不是|并非|不|没有|不要|并不|not|don't|never", prefix, re.IGNORECASE):
@@ -82,7 +87,7 @@ def station_reference_not_requirement(clause: str) -> bool:
         r"比.{0,20}(?:地铁|MRT|station).{0,8}(?:重要|优先)|比起.{0,20}(?:地铁|MRT|station)|"
         r"(?:地铁|MRT|station).{0,12}(?:不重要|不用强求|不需要|不要求)|"
         r"(?:不需要|不要求|不必).{0,12}(?:靠近|近).{0,8}(?:地铁|MRT)|"
-        r"(?:more important than|rather than).{0,30}(?:MRT|station|train)|"
+        r"(?:more important than|matters more than|rather than).{0,30}(?:MRT|station|train)|"
         r"(?:地铁|巴士|bus|train|MRT).{0,12}(?:到|去).{0,20}(?:分钟|minutes?)",
         clause, re.IGNORECASE))
 

@@ -195,3 +195,69 @@ def test_bonus_bathroom_normalizes_to_soft_preference_not_a_mandatory_boolean_co
     assert item.value is True and item.strength == 'soft'
     assert not final.pending_clarifications
     assert issues  # Normalized, not model-valid output.
+
+
+
+def test_english_sentence_negation_cannot_leak_into_another_journey_requirement():
+    text = "I work at one-north but do not need to live there. A bus or train ride of about 40 minutes is fine."
+    state = parse(text)
+    actual = values(state)
+    assert actual[F.COMMUTE_MAX_MINUTES].value == 40
+    assert actual[F.COMMUTE_MAX_MINUTES].strength == 'soft'
+    assert F.TRANSIT_MRT not in actual
+    assert not state.pending_clarifications
+
+
+def test_english_future_statement_is_not_a_noise_question_in_a_different_sentence():
+    text = "I will live alone. Quiet matters more than being near an MRT station. I would like to move in next month."
+    packet = consultation_packet(text)
+    assert not packet.information_topics
+    state = parse(text)
+    assert F.TRANSIT_MRT not in values(state)
+    assert not any(p.field == F.TRANSIT_MRT for p in state.pending_clarifications)
+    assert consultation_packet('Will that unit be quiet at night?').information_topics == ('noise',)
+
+
+def test_decimal_price_is_not_split_into_distinct_sentences():
+    from api.domain.requirement_semantics import requirement_clauses
+    assert requirement_clauses('Rent S$1600.50. I prefer quiet.') == ['Rent S$1600.50', 'I prefer quiet']
+
+
+
+def test_noise_question_marks_remain_questions_without_affecting_other_sentences():
+    assert consultation_packet('Quiet?').information_topics == ('noise',)
+    assert consultation_packet('What about road noise?').information_topics == ('noise',)
+
+
+def test_affirmed_workplace_is_independent_of_negated_residential_role():
+    from api.domain.requirement_semantics import workplace_literal
+    assert workplace_literal('I work at one-north but do not need to live there') == 'one-north'
+    assert workplace_literal("I don't work at one-north") is None
+
+
+
+def test_negated_need_to_live_at_known_workplace_is_not_a_missing_destination():
+    from api.domain.preferences import PreferenceClarification
+    state = parse('I work at one-north')
+    quote = 'I do not need to live there'
+    proposed = RentalPatchModelOutput(reply='ok', patch=PreferencePatch(base_revision=state.revision,
+        clarifications=(PreferenceClarification(field=F.LOCATION_AREA, source_message_id='m', evidence_text=quote, reason='No alternative area given'),)))
+    fixed, issues = recover_model_preferences(proposed, state=state, message=quote, client_message_id='m')
+    final = apply_preference_patch(state, fixed.patch, client_message_id='m', user_message=quote, proposed_profile=fixed.profile).state
+    assert not final.pending_clarifications
+    assert values(final)[F.DESTINATION_WORKPLACE].value == 'one-north'
+    assert any(i['reason'] == 'unnecessary_residential_clarification' for i in issues)
+
+
+
+def test_current_turn_destination_also_invalidates_redundant_residential_clarification():
+    from api.domain.preferences import PreferenceClarification
+    quote = 'I work at one-north but do not need to live there'
+    proposed = RentalPatchModelOutput(reply='ok', patch=PreferencePatch(base_revision=0,
+        operations=(PreferenceOperation(op='set', field=F.DESTINATION_WORKPLACE, value='one-north', strength='hard', source_message_id='m', evidence_text='I work at one-north'),),
+        clarifications=(PreferenceClarification(field=F.LOCATION_AREA, source_message_id='m', evidence_text='do not need to live there', reason='Missing area'),)))
+    fixed, issues = recover_model_preferences(proposed, state=PreferenceState(), message=quote, client_message_id='m')
+    final = apply_preference_patch(PreferenceState(), fixed.patch, client_message_id='m', user_message=quote, proposed_profile=fixed.profile).state
+    assert not final.pending_clarifications
+    assert values(final)[F.DESTINATION_WORKPLACE].value == 'one-north'
+    assert any(i['reason'] == 'unnecessary_residential_clarification' for i in issues)
