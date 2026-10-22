@@ -103,6 +103,7 @@ def preference_model_context(
         "同一双人总预算同时输出普通预算和双人预算时，值和strength必须一致；不同计费口径须有各自明确证据。频率 commute.frequency 使用例如3/week或1/day的标准值，evidence_text保留原话，不添加未说明的频率。"
         "入住中旬/上旬/下旬等模糊日期先保留原话待核实，不能发明具体日期边界；主人房名称保留为待核实房型诉求，不声称独享卧室就满足了主人房。"
         "clarifications仅用于用户实际提到但含义有冲突的条件，不用于补齐所有未知字段。工作目的地/通勤时限已明确时，不得用该句伪造transit.mrt歧义或强迫用户选择站点、交通方式、步行距离。"
+        "水电网包或不包都可以、with or without utilities均表示utilities_included.required=false，不是true，也不需要追问。"
         "独立卫生间、做饭、包含水电、双人入住分别用 private_bathroom.required / cooking.required / utilities_included.required / two_occupants.required 布尔值。"
         "可没有独立卫生间表示 private_bathroom.required=false，不是房屋没有卫生间，也不是禁止独卫。"
         "双人总月租上限用 budget.two_occupants_max_monthly_sgd；不从最大入住人数推断双人政策或租金。"
@@ -187,6 +188,10 @@ def recover_model_preferences(
     pending = {}
     blocked_replacements = set()
     for index, op in enumerate(output.patch.operations):
+        from api.domain.requirement_semantics import private_bedroom_not_unit_size
+        if op.field == PreferenceField.BEDROOMS_MINIMUM and private_bedroom_not_unit_size(requirement_clause(message, op.evidence_text)):
+            issues.append({'path': f'patch.operations.{index}', 'field': op.field.value, 'reason': 'private_bedroom_not_unit_size'})
+            continue
         if op.op == "set" and op.field == PreferenceField.DESTINATION_FREQUENT:
             from api.domain.requirement_semantics import affirmed_residential_reference
             if affirmed_residential_reference(message, str(op.value)):
@@ -197,6 +202,12 @@ def recover_model_preferences(
             canonical = normalized_frequency(str(op.value))
             if canonical:
                 op = op.model_copy(update={"value": canonical})
+        from api.domain.requirement_semantics import is_place_location_query
+        if op.field in {PreferenceField.DESTINATION_SCHOOL, PreferenceField.DESTINATION_WORKPLACE,
+                        PreferenceField.DESTINATION_FREQUENT, PreferenceField.LOCATION_AREA} and is_place_location_query(requirement_clause(message, op.evidence_text)):
+            issues.append({'path': f'patch.operations.{index}', 'field': op.field.value,
+                           'reason': 'place_question_not_preference'})
+            continue
         if property_question(op.field, op.evidence_text):
             issues.append({'path': f'patch.operations.{index}', 'field': op.field.value,
                            'reason': 'property_question_not_preference'})

@@ -34,9 +34,11 @@ from api.domain.requirement_semantics import (
     flexible_residence,
     frequency_literal,
     household_pet_literal,
+    is_place_location_query,
     non_residential_reference,
     normalize_public_alternatives,
     normalized_frequency,
+    private_bedroom_not_unit_size,
     relative_calendar_month,
     requirement_clauses,
     station_reference_not_requirement,
@@ -194,7 +196,8 @@ def evidence_only_preference_fallback(
 ) -> EvidenceOnlyPreferenceFallback:
     operations: list[PreferenceOperation] = []
 
-    school_matches = list(_SCHOOL.finditer(message))
+    school_matches = [m for m in _SCHOOL.finditer(message)
+                      if not is_place_location_query(requirement_clause(message, m.group()))]
     schools = {item.group(0).upper() for item in school_matches}
     school = school_matches[0] if len(schools) == 1 else None
     clarifications: list[PreferenceClarification] = []
@@ -527,6 +530,7 @@ def evidence_only_preference_fallback(
     ):
         matches = list(pattern.finditer(message))
         if field == PreferenceField.BEDROOMS_MINIMUM:
+            matches = [m for m in matches if not private_bedroom_not_unit_size(_clause(message, m.group()))]
             affirmed = [m for m in matches if not _NEGATION.search(_clause(message, m.group()))]
             if affirmed:
                 matches = affirmed
@@ -640,7 +644,7 @@ def evidence_only_preference_fallback(
             operations.append(PreferenceOperation(op="remove", field=PreferenceField.MOVE_IN_DATE_RANGE, source_message_id=client_message_id, evidence_text=clause))
         for pattern, privacy in (
             (
-                r"独享(?:一间)?卧室|独立(?:卧室|房间|普通房)|private (?:bed)?room|own bedroom",
+                r"独享(?:一间)?卧室|独立(?:卧室|房间|普通房)|(?:自己|独自|一个人)住(?:的)?(?:一间)?房间|private (?:bed)?room|own bedroom",
                 "private_room",
             ),
             (r"(?:接受|想要|要|找|租)搭房|shared bedroom", "shared_room"),

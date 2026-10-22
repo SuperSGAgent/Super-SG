@@ -126,6 +126,14 @@ def room_requirement_literal(field: PreferenceField, quote: str) -> bool | None:
         ):
             return True
         return None
+    # Both alternatives explicitly accepted is not an affirmative requirement.
+    # Keep this before positive/bonus matching; a short quoted substring must not
+    # override the complete source clause at the domain validator boundary.
+    if field == PreferenceField.UTILITIES_INCLUDED_REQUIRED and re.search(
+        r"(?:包.{0,8}(?:或|或者|还是).{0,4}不包|包不包|含不含|whether.{0,20}included|included.{0,12}or not|with or without.{0,20}(?:utilities|bills))",
+        quote, re.IGNORECASE,
+    ) and re.search(r"都可以|都行|均可|无所谓|不介意|没关系|either|fine|okay|no preference|don't mind", quote, re.IGNORECASE):
+        return False
     if re.search(r"加分|有更好|nice.to.have|bonus", quote, re.IGNORECASE):
         return True
     if re.search(
@@ -747,6 +755,14 @@ def apply_preference_patch(
                 )
         if operation.op == "set" and not priority_only:
             clause = requirement_clause(user_message, operation.evidence_text)
+            from api.domain.requirement_semantics import is_place_location_query
+            if operation.field in {PreferenceField.DESTINATION_SCHOOL, PreferenceField.DESTINATION_WORKPLACE,
+                                   PreferenceField.DESTINATION_FREQUENT, PreferenceField.LOCATION_AREA} and is_place_location_query(clause):
+                raise PreferencePatchError("place information question is not a rental criterion",
+                    path=f"patch.operations.{index}", reason="place_question_not_preference", field=operation.field)
+            from api.domain.requirement_semantics import private_bedroom_not_unit_size
+            if operation.field == PreferenceField.BEDROOMS_MINIMUM and private_bedroom_not_unit_size(clause):
+                raise PreferencePatchError("private bedroom is not whole-unit size", path=f"patch.operations.{index}", reason="private_bedroom_not_unit_size", field=operation.field)
             if operation.field == PreferenceField.TRANSIT_MRT and station_reference_not_requirement(clause):
                 raise PreferencePatchError("station is only a comparator or journey mode", path=f"patch.operations.{index}.value", reason="station_reference_not_requirement", field=operation.field)
             if operation.field == PreferenceField.POLICY_PETS and tenant_has_no_pets(clause):

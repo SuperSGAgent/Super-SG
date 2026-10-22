@@ -327,6 +327,15 @@ class RentalWorkflowService:
         )
         return tool_run
 
+    def fail_sync_tool(self, run, tool_run, *, code: str) -> None:
+        if tool_run.status != ToolRunStatus.RUNNING.value or tool_run.run_id != run.id:
+            raise WorkflowConflictError("sync tool is not running in this workflow")
+        self._finish_tool(tool_run, ToolRunStatus.FAILED)
+        tool_run.error_code = code[:160]
+        tool_run.retryable = False
+        self.append_event(run, "tool.failed", {"tool_run_id": str(tool_run.id),
+                                             "tool": tool_run.tool_name, "code": code[:160]})
+
     def succeed_sync_tool(
         self,
         run: RentalWorkflowRun,

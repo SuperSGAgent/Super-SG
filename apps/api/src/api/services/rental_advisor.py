@@ -49,6 +49,7 @@ def choose_decision(
     previous_state=None,
     extraction_status="model",
     continue_preview=False,
+    place_answer=None,
 ):
     options = consultation_options(
         state, message=message, recent_messages=recent_messages
@@ -186,10 +187,10 @@ def choose_decision(
                 model_status = "fallback"
     # Current factual enquiries deserve an answer before unrelated questionnaire
     # slots. Only closed grounded explanations are rendered, never model prose.
-    answer = information_advice(packet)
-    if answer and not options.preview_requested:
+    answer = place_answer or information_advice(packet)
+    if answer and (place_answer or not options.preview_requested):
         action, allowed, questions = "advise", (), ()
-        codes.append("PROPERTY_INFORMATION_REQUEST")
+        codes.append("PLACE_INFORMATION_REQUEST" if place_answer else "PROPERTY_INFORMATION_REQUEST")
         from api.domain.preferences import PreferenceField as F
         if needs_rental_intent(state, packet) and F.RENTAL_MODE in choices:
             action, questions = "ask", (choices[F.RENTAL_MODE],)
@@ -197,6 +198,17 @@ def choose_decision(
     if packet.unprojected_details and action == "recommend":
         action, questions = "preview" if allowed else "advise", ()
         codes.append("UNPROJECTED_REQUIREMENTS_NOT_VERIFIED")
+    from api.domain.consultation_strategy import proximity_question
+    proximity = proximity_question(state, packet)
+    if proximity and not place_answer and not options.preview_requested and action in {"preview", "recommend", "no_suitable_candidates"}:
+        # A hard named destination is not a measured proximity match. Ask once
+        # for an actionable rough goal instead of dumping unrelated cheap units.
+        already_asked = any(m.get("role") == "assistant" and proximity.question in m.get("content", "") for m in recent_messages)
+        action, allowed = ("advise" if already_asked else "ask"), ()
+        questions = () if already_asked else (proximity,)
+        if already_asked:
+            answer = proximity.reason
+        codes.append("PROXIMITY_NOT_MEASURED")
     summary = requirement_summary(state, message=message)
     summary += context_detail_note(packet)
     if previous_state is not None:
@@ -409,6 +421,37 @@ def run_advisor_turn(
             model_status = "model"
         except (LLMRuntimeError, ValueError):
             proposal, model_status = None, "fallback"
+    # A current place question must not disappear into the next profile slot.
+    from api.domain.place_information import (
+        place_information_answer,
+        place_information_query,
+        place_search_name,
+    )
+    from api.enrichment.providers import AddressProviderError, OneMapAddressProvider
+    query = place_information_query(state, message)
+    place_answer = None
+    if query is not None:
+        resolution = None
+        if query and run.tool_calls_used < run.max_tool_calls:
+            tool = workflows.authorize_tool(
+                run, tool_name="places.lookup", proposal_id="current-place-information",
+                parameters={"query": place_search_name(query)}, permissions=permissions,
+                expected_preference_revision=state.revision,
+            )
+            try:
+                resolution = OneMapAddressProvider(
+                    token=settings.ONEMAP_SEARCH_TOKEN or settings.ONEMAP_ROUTE_TOKEN,
+                    timeout_seconds=3.0,
+                ).resolve(place_search_name(query))
+            except AddressProviderError as exc:
+                workflows.fail_sync_tool(run, tool, code=exc.code)
+            else:
+                workflows.succeed_sync_tool(
+                    run, tool, result={"verified": bool(resolution.candidates),
+                                       "resolution": resolution.model_dump(mode="json")},
+                    result_preference_revision=state.revision,
+                )
+        place_answer = place_information_answer(query, resolution, message=message)
     decision = choose_decision(
         state,
         message,
@@ -418,6 +461,7 @@ def run_advisor_turn(
         model_status=model_status,
         proposal_has_inventory=proposal_has_inventory,
         previous_state=previous_state,
+        place_answer=place_answer,
         extraction_status=response.get("extraction_status", "model"),
     )
     recommendation = RecommendationService(session).build_and_store(

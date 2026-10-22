@@ -172,3 +172,14 @@ def test_lowered_hard_bedroom_floor_excludes_one_bedroom_units(owned_case):
     with Session(case.engine) as session:
         rows={r.listing_id for r in search_listings(session,search_request_for_preferences(state)).listings}
     assert ids[1] not in rows and {ids[2],ids[3]} <= rows
+
+
+def test_bill_indifference_includes_paid_and_unknown_utilities(owned_case):
+    case = owned_case
+    listings = {v:publish(case,request_for(case,address=f'{uuid4().hex[:9]} Example Road',rental_mode='shared',utilities_included=v)).listing_id for v in (True,False,None)}
+    state = _apply_fallback(PreferenceState(),'水电网包或者不包都可以','indifferent')
+    request = search_request_for_preferences(state)
+    assert not any(c.type == 'utilities_included' for c in request.criteria)
+    with Session(case.engine) as session:
+        rows = {r.listing_id for r in search_listings(session,request).listings}
+    assert set(listings.values()) <= rows
