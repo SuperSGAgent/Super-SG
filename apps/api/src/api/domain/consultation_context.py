@@ -15,7 +15,7 @@ CONTEXT_TOPIC_PATTERNS = (
     r"超市|商场|医院|学校|supermarket|mall|hospital|school",
     r"在家办公|居家办公|work from home|work remotely",
     r"主人房|普通房|master room|common room",
-    r"入住|搬入|move.?in|上旬|中旬|下旬",
+    r"入住|搬入|mov(?:e|ing).?in|上旬|中旬|下旬",
     r"卫|浴室|bathroom",
     r"猫|狗|犬|pet|cat|dog|husky|golden",
     r"书房|study",
@@ -70,7 +70,7 @@ def consultation_packet(message: str, history=()) -> ConsultationPacket:
         (r"超市|商场|医院|学校|supermarket|mall|hospital|school", r"附近.{0,12}(?:超市|商场|医院|学校)|near.{0,20}(?:supermarket|mall|hospital|school)"),
         (r"在家办公|居家办公|work from home|work remotely", r"在家办公|居家办公|work from home|work remotely"),
         (r"主人房|普通房|master room|common room", r"主人房|master room"),
-        (r"入住|搬入|move.?in|上旬|中旬|下旬", r"上旬|中旬|下旬|月底|月初|mid[- ]|early next month|late next month"),
+        (r"入住|搬入|mov(?:e|ing).?in|上旬|中旬|下旬", r"上旬|中旬|下旬|月底|月初|mid[- ]|early next month|late next month"),
         (r"卫|浴室|bathroom", r"[一二两三四五六七八九十0-9]+\s*(?:卫|浴室)|bathrooms?"),
         (
             r"猫|狗|犬|pet|cat|dog|husky|golden",

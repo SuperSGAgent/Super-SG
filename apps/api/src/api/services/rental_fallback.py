@@ -634,7 +634,7 @@ def evidence_only_preference_fallback(
     for clause in requirement_clauses(message):
         clause = clause.strip()
         month = relative_calendar_month(clause)
-        if month and re.search(r"入住|搬入|move.?in", clause, re.IGNORECASE):
+        if month and re.search(r"入住|搬入|mov(?:e|ing).?in", clause, re.IGNORECASE):
             accept(PreferenceField.MOVE_IN_DATE_RANGE, month, clause, PreferenceStrength.HARD)
         if approximate_date(clause) and re.search(r"改到|改成|改为|换成|instead|change", clause, re.IGNORECASE) and any(v.field == PreferenceField.MOVE_IN_DATE_RANGE for v in state.values):
             operations.append(PreferenceOperation(op="remove", field=PreferenceField.MOVE_IN_DATE_RANGE, source_message_id=client_message_id, evidence_text=clause))
@@ -655,7 +655,7 @@ def evidence_only_preference_fallback(
                 PreferenceField.LOCATION_AREA,
                 r"区域|地区|(?<!工作)(?<!公司)(?<!通勤)地点|\barea\b|(?<!work )\blocation\b",
             ),
-            (PreferenceField.MOVE_IN_DATE_RANGE, r"日期|入住|date|move.?in"),
+            (PreferenceField.MOVE_IN_DATE_RANGE, r"日期|入住|date|mov(?:e|ing).?in"),
             (PreferenceField.BUDGET_MAX_MONTHLY_SGD, r"预算|budget"),
             (PreferenceField.LEASE_TERM, r"租期|lease"),
             (PreferenceField.DESTINATION_WORKPLACE, r"工作地点|workplace"),

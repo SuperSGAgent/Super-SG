@@ -32,3 +32,26 @@ advisor; no new framework, default model, paid service or external communication
 Any persisted shape expansion requires an active-chain migration and downgrade
 compatibility fence for strict older typed JSON. No reset or rewrite of histories.
 Keep launch/runtime/credential details in private evidence, not tracked source.
+
+## Qualification evidence (not a general intelligence score)
+
+Each ordered stage completed full backend + isolated Contacts + Web/lint/build.
+Initial independent40first submissions passed38narrow automated checkpoints, but
+expanded manual state/filter/decision audit passed only31: optional school/MRT
+questions, factual cooking/noise inquiries, English rent goal, workplace boundary,
+calendar month, soft bonus, cancellation and a failed semantic update. These first
+results remain preserved. The40inputs subsequently became development data; a
+passing rerun must not be labelled blind validation. Further semantic changes
+were gated by the full suite again (latest1328Backend +7Contacts +155Web).
+
+Non-authoritative cosmetic reply shape/length is normalized without dropping
+otherwise typed operations, and remains trace-labelled as normalization. Questions
+are clause-scoped, including cooking permission; an advertisement's silence cannot
+establish permission. Explicit English cancellations and calendar months are
+normalized without guessing early/late dates or precise days. Optional/unselected
+school and already-stated destination scope can support provisional browsing,
+while unresolved conditions remain blockers to verified qualification.
+
+A separate frozen9scenario/12turn first-submit set and final Chrome/replay/auth/
+CI/main checks remain required. Known-case recovery is evidence of repair, not a
+claim of root-cause elimination for every future utterance or human-level quality.

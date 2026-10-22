@@ -83,9 +83,10 @@ class CompactRentalOutput(BaseModel):
     @model_validator(mode="wrap")
     @classmethod
     def salvage_unknown_operation_fields(cls, data, handler):
-        cosmetic = isinstance(data, dict) and isinstance(data.get("reply"), str) and (not data["reply"].strip() or len(data["reply"]) > 240)
+        cosmetic = isinstance(data, dict) and "reply" in data and (not isinstance(data["reply"], str) or not data["reply"].strip() or len(data["reply"]) > 240)
         if cosmetic:
-            data = {**data, "reply": data["reply"].strip()[:240] or "已记下。"}
+            safe_reply = data["reply"].strip()[:240] if isinstance(data["reply"], str) else ""
+            data = {**data, "reply": safe_reply or "已记下。"}
         try:
             result = handler(data)
             if cosmetic:

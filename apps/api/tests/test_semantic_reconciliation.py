@@ -256,3 +256,33 @@ def test_explicit_english_month_is_a_calendar_month(phrase):
 def test_coarse_or_alternate_english_date_does_not_invent_whole_month(phrase):
     from api.domain.requirement_semantics import relative_calendar_month
     assert relative_calendar_month(phrase) is None
+
+
+def test_known_workplace_does_not_require_nearby_residence_as_another_answer():
+    from test_rental_advisor_dialogues import inventory
+
+    from api.services.rental_advisor import choose_decision
+    state,_ = apply_text('我一个人租独立房间，上限1700，工作在one-north，希望45分钟内到办公室')
+    state=state.model_copy(update={'pending_clarifications':(PreferenceClarification(
+        field=F.LOCATION_AREA,source_message_id='m',evidence_text='住所不用在公司附近',reason='需确定居住范围'),)})
+    decision=choose_decision(state,'住所不用在公司附近',inventory('primary'))
+    assert not decision.questions and decision.action=='preview'
+    assert F.LOCATION_AREA in decision.blockers
+
+
+def test_moving_in_named_month_does_not_require_arbitrary_day_boundaries():
+    text='Family of three, whole two-bedroom home in Bishan, maximum S$4700, moving in next February.'
+    clarify=PreferenceClarification(field=F.MOVE_IN_DATE_RANGE,source_message_id='m',
+        evidence_text='moving in next February',reason='需要最早最晚日期')
+    state,_=apply_text(text,clarifications=(clarify,))
+    assert next(v.value for v in state.values if v.field==F.MOVE_IN_DATE_RANGE)['earliest']=='2027-02-01'
+    assert not state.pending_clarifications
+
+
+def test_untrusted_cosmetic_reply_shape_is_never_used_as_semantic_authority():
+    from api.services.rental_wire import CompactRentalOutput
+    for reply in [None, {}, [], 42]:
+        wire=CompactRentalOutput.model_validate({'base_revision':0,'reply':reply,
+            'operations':[{'f':'budget.max_monthly_sgd','v':1800,'s':'hard','q':'最多1800'}]})
+        assert wire.canonical('m').patch.operations[0].value==1800
+        assert wire.reply=='已记下。'

@@ -1093,7 +1093,7 @@ def apply_preference_patch(
         PreferenceField.LOCATION_AREA: (
             r"区域|地区|(?<!工作)(?<!公司)(?<!通勤)地点|哪里|\barea\b|(?<!work )\blocation\b|\banywhere\b"
         ),
-        PreferenceField.MOVE_IN_DATE_RANGE: r"日期|入住|时间|date|move.?in|when",
+        PreferenceField.MOVE_IN_DATE_RANGE: r"日期|入住|时间|date|mov(?:e|ing).?in|when",
         PreferenceField.BUDGET_MAX_MONTHLY_SGD: r"预算|租金|价格|budget|price|rent",
         PreferenceField.LEASE_TERM: r"租期|多久|lease|duration",
         PreferenceField.DESTINATION_WORKPLACE: r"工作|公司|单位|work|office",
