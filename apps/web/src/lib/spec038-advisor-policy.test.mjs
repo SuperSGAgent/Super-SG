@@ -90,3 +90,19 @@ test('v6 advisor snapshots are historical after explicit-preview consent policy 
  const api=load();const payload=snapshot('recommend',[]);payload.advisor.policy_version='advisor-policy-v6';
  assert.equal(api.isHistoricalSearchSession(api.searchSessionFromRecommendation(payload,[],'general')),true);
 });
+
+test('adviser route receipts require server-current flag, candidate binding and future expiry',()=>{
+ const api=load();const payload=snapshot('preview',[row('home','pending',1300)]);
+ payload.advisor.policy_version='conversation-agent-v1';
+ payload.binding.route_policy_version='conversation-route-observation-v1';
+ payload.binding.route_evidence_revisions={home:'receipt'};
+ payload.preview[0].route_evidence_id='receipt';
+ assert.equal(api.hasCurrentObservedRoutes(payload),false);
+ payload.binding.context_current=true;
+ assert.equal(api.hasCurrentObservedRoutes(payload),true);
+ assert.equal(api.isHistoricalSearchSession(api.searchSessionFromRecommendation(payload,[],'general')),false);
+ payload.binding.route_evidence_revisions.home='wrong-receipt';
+ assert.equal(api.hasCurrentObservedRoutes(payload),false);
+ payload.binding.route_evidence_revisions.home='receipt';payload.binding.expires_at='2020-01-01T00:00:00Z';
+ assert.equal(api.hasCurrentObservedRoutes(payload),false);
+});

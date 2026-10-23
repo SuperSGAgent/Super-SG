@@ -77,22 +77,25 @@ def validate_answer(answer, tools):
     # Measurement provenance, not intent classification: every numeric travel
     # clause requires its own exact current-goal or observed-route attribution.
     unit_pattern = r"(?:\d+(?:\.\d+)?|[一二两三四五六七八九十百半]+)\s*[- ]?\s*(?:分钟|分鐘|小时|小時|\b(?:minutes?|mins?|hours?|hrs?)\b)|\b(?:one|two|three|four|five|half)\s+(?:minutes?|hours?)\b"
-    route_pattern = r"通勤|车程|路程|地铁|公交|巴士|步行|骑行|开车|驾车|路线|(?:到|至).{1,30}(?:需|约)|\b(?:commut\w*|transit|journey|trip|walk\w*|driv\w*|away)\b"
+    route_pattern = r"全程|出行|行程|通勤|车程|路程|地铁|公交|巴士|步行|骑行|开车|驾车|路线|(?:到|至).{1,30}(?:需|约)|\b(?:commut\w*|transit|journey|trip|walk\w*|driv\w*|away)\b"
     # Apply only to travel assertions, not ordinary arithmetic, lease deadlines
     # or cooking advice containing time units. This does not route user intent.
-    clauses = [s.strip() for s in re.split(r"[，,；;。！？!?\n]", answer.reply) if s.strip()]
-    covered_travel = set()
+    clauses = list(re.finditer(r"[^，,；;。！？!?\n]+", answer.reply))
+    covered_spans = []
+    numeric_duration = r"(\d+(?:\.\d+)?)\s*[- ]?\s*(分钟|分鐘|小时|小時|\b(?:minutes?|mins?|hours?|hrs?)\b)"
     values = {v.field.value: v.value for v in tools.state.values}
     for ref in answer.travel_references:
-        if ref.text not in clauses:
-            raise ValueError("ANSWER.TRAVEL_REFERENCE_NOT_EXACT_CLAUSE")
+        start = answer.reply.find(ref.text)
+        if start < 0 or answer.reply.count(ref.text) != 1:
+            raise ValueError("ANSWER.TRAVEL_REFERENCE_NOT_EXACT_SPAN")
+        measured = [(float(m.group(1)) * (60 if m.group(2).lower() in
+                    {"小时", "小時", "hour", "hours", "hr", "hrs"} else 1))
+                    for m in re.finditer(numeric_duration, ref.text, re.IGNORECASE)]
+        if not measured or any(abs(n - ref.minutes) > 0.001 for n in measured):
+            raise ValueError("ANSWER.TRAVEL_REFERENCE_NUMBER_MISMATCH")
         if ref.kind == "user_goal":
             if values.get("commute.max_minutes") != ref.minutes:
                 raise ValueError("ANSWER.TRAVEL_GOAL_NOT_IN_ACCEPTED_STATE")
-            numeric_values = [float(n) for n in re.findall(r"\d+(?:\.\d+)?", ref.text)]
-            if not numeric_values or any(n not in {ref.minutes, ref.minutes / 60} for n in numeric_values):
-                raise ValueError("ANSWER.TRAVEL_REFERENCE_NUMBER_MISMATCH")
-            covered_travel.add(ref.text)
         else:
             source = tools.observations.get(ref.source or "", {})
             if not source.get("verified_route"):
@@ -107,14 +110,14 @@ def validate_answer(answer, tools):
             actual = source.get("route", {}).get("total_minutes")
             if actual is None or ref.minutes not in {round(float(actual), 1), round(float(actual))}:
                 raise ValueError("ANSWER.ROUTE_DURATION_MISMATCH")
-            numbers = [float(n) for n in re.findall(r"\d+(?:\.\d+)?", ref.text)]
-            if not numbers or any(n not in {ref.minutes, ref.minutes / 60} for n in numbers):
-                raise ValueError("ANSWER.TRAVEL_REFERENCE_NUMBER_MISMATCH")
-            covered_travel.add(ref.text)
-    duration = any(re.search(unit_pattern, sentence, re.IGNORECASE) and re.search(route_pattern, sentence, re.IGNORECASE)
-                   for sentence in clauses if sentence not in covered_travel)
-    if duration:
-        raise ValueError("ANSWER.UNSUPPORTED_TRAVEL_MEASUREMENT")
+        covered_spans.append((start, start + len(ref.text)))
+    for clause in clauses:
+        if not re.search(route_pattern, clause.group(), re.IGNORECASE):
+            continue
+        for measurement in re.finditer(unit_pattern, clause.group(), re.IGNORECASE):
+            start, end = clause.start() + measurement.start(), clause.start() + measurement.end()
+            if not any(a <= start and end <= b for a, b in covered_spans):
+                raise ValueError("ANSWER.UNSUPPORTED_TRAVEL_MEASUREMENT")
     if not set(answer.citations).issubset(tools.sources):
         raise ValueError("SOURCE_NOT_OBSERVED")
     if answer.listing_ids:
@@ -420,7 +423,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                         "draft_validation_errors": errors,
                         "response_schema": FinalAnswer.model_json_schema(),
                     }, ensure_ascii=False)}, *([{"role": "system", "content":
-                        "The draft contains a numeric travel statement without grounded attribution. Actual travel measurements need route evidence. A restatement of an accepted user goal is allowed only with travel_references kind=user_goal, exact whole clause text and matching accepted minutes. Otherwise omit unsupported numbers. Do not change preferences."}]
+                        "The draft contains a numeric travel statement without grounded attribution. Actual travel measurements need route evidence. A restatement of an accepted user goal is allowed only with travel_references kind=user_goal, exact quoted span text and matching accepted minutes. Otherwise omit unsupported numbers. Do not change preferences."}]
                         if "ANSWER.UNSUPPORTED_TRAVEL_MEASUREMENT" in errors else [])],
                     response_model=FinalAnswer, schema_name="rental_agent_answer_review",
                     temperature=0, max_output_tokens=800,

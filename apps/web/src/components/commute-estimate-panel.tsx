@@ -4,11 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { confirmCommuteDestination, estimateAdvisorCommute, getAdvisorRouteBatch, type AdvisorRouteBatch, type CommuteEstimate } from "@/lib/commute-api";
 import { disclosedRouteEvidence } from "@/lib/advisor-route-evidence";
-import type { RecommendationExperience, SearchSession } from "@/lib/search-api";
+import { hasCurrentObservedRoutes, type RecommendationExperience, type SearchSession } from "@/lib/search-api";
 import { ExplicitRoutePanel } from "@/components/advisor-route-panel";
 
 /** Server chooses the estimation scenario; a renter never has to fill a route form. */
 export function CommuteEstimatePanel({ session, onRecommendation }: { session: SearchSession; onRecommendation: (value: RecommendationExperience) => void }) {
+  const observedRoutes = hasCurrentObservedRoutes(session.recommendation);
   const taskId = session.taskId;
   const revision = session.preferenceRevision;
   const feedback = session.recommendation?.binding.feedback_revision ?? 0;
@@ -25,10 +26,10 @@ export function CommuteEstimatePanel({ session, onRecommendation }: { session: S
   const applied = useRef<string | null>(null);
   const currentContext = useRef(context);
   useEffect(() => { callback.current = onRecommendation; currentContext.current = context; }, [onRecommendation, context]);
-  const value = response?.context === context ? response.value : null;
-  const batch = batchState?.context === context ? batchState.value : null;
+  const value = !observedRoutes && response?.context === context ? response.value : null;
+  const batch = !observedRoutes && batchState?.context === context ? batchState.value : null;
   useEffect(() => {
-    if (!taskId || revision == null) return;
+    if (!taskId || revision == null || observedRoutes) return;
     let active = true;
     // Persist only an opaque request ID. Remounts do not authorize another paid batch.
     const key = `super-commute-estimate:v2:${context}:${selectedText ?? "primary"}:${attempt}`;
@@ -41,7 +42,7 @@ export function CommuteEstimatePanel({ session, onRecommendation }: { session: S
       setError(null);
     }).catch(() => { if (active) setError({ context, text: "通勤估算暂不可用，仍可查看房源；不会编造时间或放宽你的条件。" }); });
     return () => { active = false; };
-  }, [taskId, revision, feedback, context, selectedText, attempt]);
+  }, [taskId, revision, feedback, context, selectedText, attempt, observedRoutes]);
   const batchId = batch?.id;
   const batchStatus = batch?.status;
   useEffect(() => {
@@ -72,6 +73,7 @@ export function CommuteEstimatePanel({ session, onRecommendation }: { session: S
   return <section aria-label="常去地点与通勤估算" className="min-w-0 space-y-3 rounded-xl border p-4">
     <h3 className="font-semibold">到常去地点，大致多久？</h3>
     <p className="text-sm text-muted-foreground">直接在对话里说，例如“每周三次去 One-North，希望30分钟以内”。不用填写路线表单。</p>
+    {observedRoutes && <p role="status" className="text-sm">顾问已取得所选房源的参考路线，时长和出发假设见本轮回复；未查询的其他房源仍待核实。路线不代表当前可租或所有时段均满足。</p>}
     {value && <p role="status" className="break-words text-sm">{value.message}</p>}
     {value?.destination_options.map((text) => <Button key={text} variant="outline" className="h-auto max-w-full whitespace-normal" onClick={() => setSelected({ context, text })}>先比较到 {text}</Button>)}
     {value?.status === "needs_confirmation" && value.destination?.candidates.map((candidate, index) => <Button key={`${candidate.address}:${index}`} variant="outline" disabled={busy} className="h-auto max-w-full whitespace-normal text-left" onClick={() => void confirm(index)}>{candidate.address}</Button>)}
@@ -81,7 +83,7 @@ export function CommuteEstimatePanel({ session, onRecommendation }: { session: S
       <p className="mt-1 break-words text-xs text-muted-foreground">{route.legs.map((leg) => [leg.mode, leg.route_name, leg.to_name].filter(Boolean).join(" ")).join(" → ")}</p>
       <details className="mt-2 text-xs text-muted-foreground"><summary>查看估算依据</summary><p>来源：{route.provider}；参考出发：{new Date(batch!.query.travel_at).toLocaleString("zh-SG", { timeZone: "Asia/Singapore" })}（新加坡）。已向上取整到5分钟，仅供初步比较；拥堵、等待和具体出发时刻会改变结果。</p></details>
     </div>)}
-    {error?.context === context && <p role="alert" className="text-sm text-destructive">{error.text}</p>}
+    {!observedRoutes && error?.context === context && <p role="alert" className="text-sm text-destructive">{error.text}</p>}
     <details onToggle={(event) => setAdvanced(event.currentTarget.open)}><summary className="cursor-pointer text-xs text-muted-foreground">可选：按指定方式和时刻进一步比较</summary>{advanced && <div className="mt-3"><ExplicitRoutePanel session={session} onRecommendation={onRecommendation} /></div>}</details>
   </section>;
 }

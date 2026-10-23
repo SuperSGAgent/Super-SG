@@ -99,3 +99,34 @@ the final reply was valid, not an error-free first draft. Browser-submit-to-read
 record elapsed was21.8s, not pure model latency or a passed15s admission gate.
 This does not establish successful live route calculation. The original409 and
 its request are preserved; it was not re-submitted to select a successful result.
+
+### Gate3 recovered with supplied renewed credential (still local)
+
+A renewed existing OneMap route token was stored only in backend-private configuration;
+no token was committed or copied to frontend. One actual route calculation succeeded:
+provider-reported58.4min, two transfers, reference2026-10-26 08:30 SGT, current precise
+origin and explicitly confirmed One Fullerton endpoint. It is not live vacancy proof.
+
+First conversational consumption failed because the model quoted a genuine route
+span spanning punctuation/address numbers while the validator demanded an entire
+single comma-delimited clause. That first fallback and its33s-budget trace are retained.
+The provenance contract now accepts a unique exact contiguous reply span, verifies
+its actual duration quantities against a current cited observation, and independently
+rejects any uncovered numeric travel duration (including a second one in the same
+clause). Address/bus numbers are not mistaken for durations. No source/number/TTL,
+state, scope, or required rejection-review guard was removed.
+
+The Web read guard also now recognizes this explicitly server-current observation
+policy with exact candidate/cache IDs and future expiry; unknown/unbound/stale
+protocols remain historical. A valid observed route suppresses redundant automatic
+batch creation and explains its bounded scope. Backend initial binding is explicitly
+marked current only after the same source fences pass.
+
+New development first submits: reference58min/two transfers and disclosed departure,
+then live-vacancy question. Both completed without corrections (2/1 model calls),
+persisted replies displayed, exact needs retained, source-bound card current, no
+“currently available” inference. Elapsed16.553/7.438s includes browser/poll overhead,
+not pure provider time or evidence of a15s production SLA. Backend1493, Web159,
+Ruff/lint/build pass. Gate3 is locally complete; performance and independent/final
+acceptance remain mandatory. Earlier BLOCKED sections are retained chronology, not
+the current credential status. Main remains unchanged.

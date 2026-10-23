@@ -152,7 +152,7 @@ def answer(text="参考通勤约49分钟", minutes=49):
 def test_only_exact_observed_measurement_or_rounded_minute_is_accepted():
     validate_answer(answer(), observed())
     with pytest.raises(ValueError, match="DURATION_MISMATCH"):
-        validate_answer(answer(minutes=30), observed())
+        validate_answer(answer(text="参考通勤约30分钟", minutes=30), observed())
 
 
 def test_one_route_does_not_authorize_unattributed_other_route_numbers():
@@ -503,3 +503,20 @@ def test_readonly_route_batch_does_not_block_chat_but_two_chats_still_exclude(ca
         assert run.status == "running"
     with Session(case.engine) as s, pytest.raises(WorkflowInProgressError):
         begin(RentalWorkflowService(s), "second-chat")
+
+
+def test_route_reference_exact_span_may_include_address_punctuation_and_bus_number():
+    text='925座到工作地，参考通勤49分钟。'
+    a=answer().model_copy(update={'reply':text,
+        'travel_references':(answer().travel_references[0].model_copy(update={'text':text}),)})
+    validate_answer(a,observed())
+    partial=a.model_copy(update={'reply':'乘241巴士后'+text})
+    validate_answer(partial,observed())
+    with pytest.raises(ValueError,match='NOT_EXACT_SPAN'):
+        validate_answer(a.model_copy(update={'reply':'改写后的通勤约49分钟'}),observed())
+
+
+def test_partial_reference_cannot_cover_another_duration_in_same_clause():
+    a=answer().model_copy(update={'reply':'参考通勤约49分钟再步行10分钟'})
+    with pytest.raises(ValueError,match='UNSUPPORTED_TRAVEL_MEASUREMENT'):
+        validate_answer(a,observed())

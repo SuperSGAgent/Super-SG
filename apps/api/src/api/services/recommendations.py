@@ -170,6 +170,7 @@ class RecommendationService:
                 str(item.listing_id): str(item.observation_id) for item in selected
             },
             route_context_id=UUID(route_context["batch_id"]) if route_context else None,
+            context_current=True if observed_routes else None,
             route_policy_version=("advisor-route-v1" if route_context else
                 "conversation-route-observation-v1" if observed_routes else None),
             origin_geo_revisions={
