@@ -5,12 +5,12 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
-from sqlalchemy.orm import sessionmaker
-from test_rental_chat_malformed_fallback import AUDIENCE, ISSUER, KEY, USER_ID, _token
-from test_rental_chat_malformed_fallback import (
+from rental_chat_test_support import AUDIENCE, ISSUER, KEY, USER_ID, _token
+from rental_chat_test_support import (
     postgres_engine as existing_postgres_engine,
 )
+from sqlalchemy import select
+from sqlalchemy.orm import sessionmaker
 
 from api.config import settings
 from api.domain.conversation_agent import AgentStep
@@ -40,13 +40,6 @@ def agent(postgres_engine, monkeypatch):
         "RENTAL_AGENT_MAX_MODEL_CALLS": 4, "WORKFLOW_TIME_BUDGET_MS": 60000}.items():
         monkeypatch.setattr(settings, name, value)
     monkeypatch.setattr(rental_chat, "SessionFactory", factory)
-    from dataclasses import replace
-    original_resolver = rental_chat.resolve_agent_release_plan
-    def model_led_release(*args, **kwargs):
-        selected = original_resolver(*args, **kwargs)
-        return replace(selected, served=replace(selected.served,
-            policy={**selected.served.policy, "conversation_engine": "model_led"}))
-    monkeypatch.setattr(rental_chat, "resolve_agent_release_plan", model_led_release)
     actions = []
     calls = []
     last_answer = []
@@ -428,6 +421,7 @@ def test_native_tools_use_matching_tool_messages_and_atomic_current_clause_evide
     history = agent.calls[1]["messages"]
     assert [m["tool_call_id"] for m in history if m["role"] == "tool"] == ["call-0"]
     assert len(agent.calls) == 3
+    assert agent.calls[0]["tool_choice"] == "required"
 
 
 def test_read_only_search_snapshot_uses_committed_turn_revision_not_original_revision(agent):
@@ -480,3 +474,59 @@ def test_phase_diagnostics_are_recorded_once_and_replayed_without_model_calls(ag
     replay=post(agent,'NUS和NTU是同一所学校吗',message_id=mid)
     assert replay.status_code==200 and replay.json()['replayed']
     assert len(diagnostics())==1 and diagnostics()[0].payload==metrics and len(agent.calls)==count
+
+
+def test_ordinary_task_uses_one_agent_even_with_retired_switch_disabled(agent, monkeypatch):
+    monkeypatch.setattr(settings, "RENTAL_CONVERSATION_AGENT_ENABLED", False)
+    agent.actions.append({"action": "answer", "reply": "可以一起比较租金与交通。你主要去哪里工作或上学？"})
+    body = post(agent, "我刚到新加坡，想找一个单人间住，哪里租房的价格比较便宜，但还希望出行方便").json()
+    assert body["conversation_agent"]["final_answer_valid"]
+    assert "租金与交通" in body["reply"]
+    assert "未能核实" not in body["reply"]
+    assert all(c["schema_name"] != "rental_preference_patch" for c in agent.calls)
+    with agent.factory() as session:
+        from api.persistence.models import RentalWorkflowToolRun
+        assert not list(session.scalars(select(RentalWorkflowToolRun).where(RentalWorkflowToolRun.tool_name=="places.lookup", RentalWorkflowToolRun.task_id==agent.task)))
+
+
+def test_extraction_only_rollout_cannot_run_as_unmeasured_conversation(agent,monkeypatch):
+    from dataclasses import replace
+    original=rental_chat.resolve_agent_release_plan
+    def selected(*args,**kwargs):
+        return replace(original(*args,**kwargs),rollout_id=uuid4(),mode="shadow")
+    monkeypatch.setattr(rental_chat,"resolve_agent_release_plan",selected)
+    response=post(agent,"你好")
+    assert response.status_code==409
+    assert response.json()["detail"]["code"]=="ROLLOUT.CONVERSATION_MIGRATION_REQUIRED"
+    assert not agent.calls
+    with agent.factory() as s:
+        assert s.get(UserTask,agent.task).preference_revision==0
+        assert not list(s.scalars(select(RentalWorkflowRun).where(RentalWorkflowRun.task_id==agent.task)))
+
+
+def test_reserved_final_composer_can_finish_protocol_failure_without_extra_tools(agent):
+    from api.persistence.models import RentalWorkflowEvent
+    agent.actions.extend([
+        {"action":"tools","calls":[{"tool":"preferences.propose","operations":[{"f":"budget.max_monthly_sgd","v":1500,"s":"hard","q":"预算最多1500"}]}]},
+        LLMRuntimeError(LLMErrorCode.MALFORMED_RESPONSE),LLMRuntimeError(LLMErrorCode.MALFORMED_RESPONSE)])
+    response=post(agent,"预算最多1500")
+    assert response.status_code==200,response.text
+    body=response.json();assert body["conversation_agent"]["final_answer_valid"]
+    assert body["conversation_agent"]["model_calls"]==4 and body["conversation_agent"]["tool_calls"]==1
+    assert body["preference_state"]["values"][0]["value"]==1500
+    with agent.factory() as s:
+        events=list(s.scalars(select(RentalWorkflowEvent).where(RentalWorkflowEvent.run_id==body["workflow_run_id"],RentalWorkflowEvent.event_type=="agent.final_composition_recovery")))
+        assert len(events)==1 and events[0].payload["no_new_tools"]
+    packet=json.loads(agent.calls[-1]["messages"][0]["content"])
+    assert not {"action","calls","reply"} & set(packet["answer_plan"])
+
+
+def test_planner_context_carries_current_reply_language_and_fact_authority(agent):
+    agent.actions.append({"action":"answer","reply":"可以先比较租金和交通的取舍。"})
+    response=post(agent,"我刚到新加坡，想找便宜又方便的单人间")
+    assert response.status_code==200,response.text
+    packet=json.loads(agent.calls[0]["messages"][0]["content"])
+    assert packet["response_language"]=="Chinese"
+    assert packet["fact_authority"]["advertisements"]=="reported_not_currently_verified"
+    assert "successful_route" in packet["fact_authority"]["numeric_travel"]
+    assert packet["context"]["preferences"]["values"]==[]

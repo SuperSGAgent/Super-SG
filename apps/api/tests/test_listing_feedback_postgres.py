@@ -541,16 +541,14 @@ def test_normal_chat_rematch_preserves_feedback_and_queries_filtered_pool(
     from types import SimpleNamespace
 
     import jwt
+    from rental_chat_test_support import AUDIENCE, ISSUER, KEY
     from sqlalchemy.orm import sessionmaker
-    from test_rental_chat_malformed_fallback import AUDIENCE, ISSUER, KEY
 
     from api.config import settings
-    from api.domain.preferences import PreferencePatch
     from api.llm.contracts import GenerationResult, GenerationUsage
     from api.llm.releases import environment_release
     from api.persistence.models import RentalWorkflowEvent, RentalWorkflowToolRun
     from api.routes import rental_chat
-    from api.services.rental_extraction import RentalPatchModelOutput
 
     with Session(case.engine) as s, s.begin():
         experience = snapshot(case, s)
@@ -558,20 +556,13 @@ def test_normal_chat_rematch_preserves_feedback_and_queries_filtered_pool(
         ListingFeedbackService(s).apply(case.owner, case.task_id, request)
 
     class Runtime:
-        def __init__(self, _release):
-            pass
-
-        def generate_structured(self, **_kwargs):
-            return SimpleNamespace(
-                value=RentalPatchModelOutput(
-                    reply="Synthetic contract output, not live inference",
-                    patch=PreferencePatch(base_revision=1),
-                ),
-                generation=GenerationResult(
-                    content="{}", model="NOT_LIVE_PROVIDER", usage=GenerationUsage()
-                ),
-                fallback_used=False,
-            )
+        def __init__(self,_release):self.calls=0
+        def generate_structured(self,**kwargs):
+            from api.domain.conversation_agent import AgentStep
+            self.calls+=1
+            step=({'action':'tools','calls':[{'tool':'listings.search'}]} if self.calls==1 and kwargs.get('schema_name')!='rental_agent_answer_review'
+                  else {'action':'answer','reply':'已按现有需求和排除反馈重新比较，尚未确认完整匹配。'})
+            return SimpleNamespace(value=AgentStep.model_validate(step),generation=GenerationResult(content='{}',model='NOT_LIVE_PROVIDER',usage=GenerationUsage()),fallback_used=False)
 
     factory = sessionmaker(bind=case.engine, expire_on_commit=False)
     for name, value in {
@@ -642,13 +633,12 @@ def test_normal_chat_rematch_preserves_feedback_and_queries_filtered_pool(
                 RentalWorkflowToolRun.tool_name == "listings.search",
             )
         )
-        assert search.result["candidate_count"] == 10
+        assert search.result["total"] == 10  # Candidate count is not fully-qualified eligibility.
+        assert str(request.listing_id) not in {str(x["listing_id"]) for x in search.result["listings"]}
         event = s.scalar(
             select(RentalWorkflowEvent).where(
                 RentalWorkflowEvent.run_id == run.id,
-                RentalWorkflowEvent.event_type == "advisor.feedback_context",
+                RentalWorkflowEvent.event_type == "agent.started",
             )
         )
-        assert event.payload["feedback_revision"] == 1 and event.payload[
-            "excluded_listing_ids"
-        ] == [str(request.listing_id)]
+        assert event.payload["policy"].startswith("conversation-agent-")

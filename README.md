@@ -4,6 +4,7 @@ Local modular-monolith development environment for Super SG Agent.
 
 ## Current development entry points
 
+- Unified-controller migration: [SPEC069](specs/069-unified-advisor/SPEC.md), with [retirement and acceptance evidence](specs/069-unified-advisor/completion.md).
 - Active adviser architecture: [model-led consultation ADR](docs/adr/0003-model-led-consultation.md).
 - Delivered continuity changes and limitations: [SPEC-067 evidence](specs/067-advisor-continuity/completion.md).
 - Adviser consistency implementation and acceptance: [SPEC-068](specs/068-advisor-presentation-evidence/SPEC.md), with scope and release status in its [completion record](specs/068-advisor-presentation-evidence/completion.md).

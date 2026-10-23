@@ -30,9 +30,11 @@ class Settings(BaseSettings):
     WORKFLOW_WORKER_ID: str = "local-workflow-worker"
     WORKFLOW_LEASE_SECONDS: int = 45
     WORKFLOW_TIME_BUDGET_MS: int = 30_000
+    # Retired compatibility setting: never selects or disables a chat controller.
     RENTAL_CONVERSATION_AGENT_ENABLED: bool = False
     RENTAL_AGENT_NATIVE_TOOLS_ENABLED: bool = False
     RENTAL_AGENT_NATIVE_QUALIFIED_ENDPOINTS: str = ""
+    RENTAL_AGENT_DIRECT_ANSWER_QUALIFIED_ENDPOINTS: str = ""
     RENTAL_AGENT_MAX_MODEL_CALLS: int = 4
     RENTAL_AGENT_MAX_TOTAL_TOKENS: int = 40000
     ADVISOR_EXCLUDED_SOURCE_IDS: str = ""

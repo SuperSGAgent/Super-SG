@@ -286,7 +286,7 @@ class PolicyProfileInput(BaseModel):
         min_length=1
     )
     max_calls_per_turn: int = Field(default=1, ge=1, le=4)
-    conversation_engine: Literal["legacy", "model_led"] = "legacy"
+    conversation_engine: Literal["model_led"] = "model_led"
     conversation_max_calls_per_turn: int = Field(default=4, ge=1, le=6)
     conversation_review_mode: Literal["always", "on_rejection"] = "always"
     reasoning_effort: Literal["low", "medium", "high", "xhigh", "max"] | None = None

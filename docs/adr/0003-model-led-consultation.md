@@ -2,6 +2,10 @@
 
 Date: 2026-10-22. Status: accepted for SPEC-066 implementation; rollout gated.
 
+Engine-selection amendment: [SPEC069](../../specs/069-unified-advisor/SPEC.md)
+retires the legacy chat controller after explicit user authorization. Historical
+opt-in/admission results below remain evidence, not authority to bypass new gates.
+
 Supersedes ADR-0002's restriction of the model to extraction/expression for the rental
 consultation role only. Retains all data, permission, release and execution boundaries.
 

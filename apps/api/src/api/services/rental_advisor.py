@@ -1,14 +1,10 @@
-"""One bounded advisor turn; the model chooses, the service verifies and renders facts."""
+"""Recommendation projection helpers (not a conversation controller); the model chooses, the service verifies and renders facts."""
 
 from __future__ import annotations
 
 import json
 import re
-from dataclasses import asdict, replace
-from datetime import UTC, datetime
 
-from api.config import settings
-from api.domain.advisor_ranking import rank_search_result
 from api.domain.candidate_dialogue import candidate_facets, question_plan
 from api.domain.consultation_context import (
     consultation_packet,
@@ -20,21 +16,12 @@ from api.domain.consultation_strategy import (
     needs_rental_intent,
     question_choices,
 )
-from api.domain.preferences import PreferenceState
 from api.domain.rental_advisor import (
     AdvisorDecision,
     AdvisorProposal,
     consultation_options,
     requirement_summary,
 )
-from api.domain.search import ListingSearchResult
-from api.domain.workflows import WorkflowPhase
-from api.llm.contracts import LLMRuntimeError
-from api.services.recommendations import RecommendationService
-from api.services.rental_preferences import RentalPreferenceService
-from api.services.rental_search import search_request_for_preferences
-from api.services.search import search_listings
-from api.services.workflows import RentalWorkflowService
 
 
 def choose_decision(
@@ -319,184 +306,3 @@ def advisor_prompt(state, message, result, history):
         },
         ensure_ascii=False,
     )
-
-
-def run_advisor_turn(
-    *,
-    session,
-    user_id,
-    task_id,
-    run,
-    response,
-    message,
-    recent_messages,
-    release,
-    runtime_class,
-    permissions,
-    proposal=None,
-    model_calls_used=1,
-    previous_state=None,
-):
-    state = PreferenceState.model_validate(response["preference_state"])
-    options = consultation_options(
-        state, message=message, recent_messages=recent_messages
-    )
-    workflows = RentalWorkflowService(session)
-    request = search_request_for_preferences(state)
-    result = ListingSearchResult(
-        rule_set_version=request.rule_set_version, total=0, listings=()
-    )
-    if options.can_query_inventory:
-        if state.consultation.listing_feedback.revision:
-            workflows.append_event(run, "advisor.feedback_context", {
-                "feedback_revision": state.consultation.listing_feedback.revision,
-                "excluded_listing_ids": [str(v) for v in state.consultation.listing_feedback.rejected_listing_ids],
-            })
-        workflows.transition(
-            run, WorkflowPhase.QUERYING, reason="advisor_inventory_context"
-        )
-        tool = workflows.authorize_tool(
-            run,
-            tool_name="listings.search",
-            proposal_id="canonical-candidate-search",
-            parameters={"request": request.model_dump(mode="json")},
-            permissions=permissions,
-            expected_preference_revision=state.revision,
-        )
-        result = rank_search_result(state, search_listings(session, request, excluded_listing_ids=state.consultation.listing_feedback.rejected_listing_ids))
-        workflows.succeed_sync_tool(
-            run,
-            tool,
-            result={
-                "candidate_count": result.total,
-                "rule_set_version": result.rule_set_version,
-            },
-            result_preference_revision=state.revision,
-        )
-        workflows.transition(
-            run, WorkflowPhase.COMPARING, reason="advisor_context_available"
-        )
-    model_status = "model" if proposal is not None else "not_called"
-    proposal_has_inventory = False
-    # Respect the existing release's model-call budget. The initial extraction
-    # can carry an advisor proposal when only one call is allowed.
-    remaining = (run.deadline_at - datetime.now(UTC)).total_seconds()
-    if (
-        int(release.policy.get("max_calls_per_turn") or 1) > model_calls_used
-        and remaining > settings.LLM_TIMEOUT_SECONDS + 1
-        and run.tool_calls_used < run.max_tool_calls
-    ):
-        try:
-            prompt = advisor_prompt(state, message, result, recent_messages)
-            bounded_release = replace(
-                release,
-                fallback=None,
-                behavior={
-                    **release.behavior,
-                    "prompts": {
-                        **release.behavior.get("prompts", {}),
-                        "rental_intake": "Select a grounded rental advisor action. Return only the requested JSON schema.",
-                    },
-                },
-            )
-            run.tool_calls_used += 1
-            generated = runtime_class(bounded_release).generate_structured(
-                role="rental_intake",
-                messages=[
-                    {"role": "system", "content": prompt},
-                    {"role": "user", "content": message},
-                ],
-                response_model=AdvisorProposal,
-                schema_name="rental_advisor_decision",
-                temperature=0,
-            )
-            proposal = AdvisorProposal.model_validate(generated.value)
-            proposal_has_inventory = True
-            workflows.record_model_result(
-                run,
-                model=generated.generation.model,
-                fallback_used=False,
-                usage=asdict(generated.generation.usage),
-            )
-            model_status = "model"
-        except (LLMRuntimeError, ValueError):
-            proposal, model_status = None, "fallback"
-    # A current place question must not disappear into the next profile slot.
-    from api.domain.place_information import (
-        place_information_answer,
-        place_information_query,
-        place_search_name,
-    )
-    from api.enrichment.providers import AddressProviderError, OneMapAddressProvider
-    query = place_information_query(state, message)
-    place_answer = None
-    if query is not None:
-        resolution = None
-        if query and run.tool_calls_used < run.max_tool_calls:
-            tool = workflows.authorize_tool(
-                run, tool_name="places.lookup", proposal_id="current-place-information",
-                parameters={"query": place_search_name(query)}, permissions=permissions,
-                expected_preference_revision=state.revision,
-            )
-            try:
-                resolution = OneMapAddressProvider(
-                    token=settings.ONEMAP_SEARCH_TOKEN or settings.ONEMAP_ROUTE_TOKEN,
-                    timeout_seconds=3.0,
-                ).resolve(place_search_name(query))
-            except AddressProviderError as exc:
-                workflows.fail_sync_tool(run, tool, code=exc.code)
-            else:
-                workflows.succeed_sync_tool(
-                    run, tool, result={"verified": bool(resolution.candidates),
-                                       "resolution": resolution.model_dump(mode="json")},
-                    result_preference_revision=state.revision,
-                )
-        place_answer = place_information_answer(query, resolution, message=message)
-    decision = choose_decision(
-        state,
-        message,
-        result,
-        proposal=proposal,
-        recent_messages=recent_messages,
-        model_status=model_status,
-        proposal_has_inventory=proposal_has_inventory,
-        previous_state=previous_state,
-        place_answer=place_answer,
-        extraction_status=response.get("extraction_status", "model"),
-    )
-    recommendation = RecommendationService(session).build_and_store(
-        user_id=user_id,
-        task_id=task_id,
-        workflow_run_id=run.id,
-        state=state,
-        search_request=request,
-        search_result=result,
-        advisor=decision,
-    )
-    # Internal search results never bypass the selected user-facing action.
-    response = RentalPreferenceService(session).add_response_data(
-        workflow_run_id=run.id,
-        additions={
-            "advisor": decision.model_dump(mode="json"),
-            "search_result": recommendation.search_result.model_dump(mode="json"),
-            "recommendation": recommendation.json_payload(),
-            "ready": decision.action
-            in {"recommend", "preview", "no_suitable_candidates"},
-        },
-        assistant_reply=decision.summary,
-    )
-    workflows.append_event(
-        run,
-        "advisor.completed",
-        {
-            "policy_version": decision.policy_version,
-            "action": decision.action,
-            "reason_codes": list(decision.reason_codes),
-            "model_status": decision.model_status,
-            "preference_revision": state.revision,
-        },
-    )
-    workflows.transition(
-        run, WorkflowPhase.RESPONDING, reason="advisor_response_prepared"
-    )
-    return response

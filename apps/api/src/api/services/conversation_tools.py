@@ -198,10 +198,9 @@ class ConversationTools:
                                "observation_id":detail["listing"]["observation_id"]}}
         if isinstance(call, SearchHomes):
             request = search_request_for_preferences(self.state, infer_legacy_evidence=False)
-            result = rank_search_result(self.state, search_listings(session, request))
             rejected = self.state.consultation.listing_feedback.rejected_listing_ids
-            result = result.model_copy(update={"listings": tuple(r for r in result.listings
-                if r.listing_id not in rejected)})
+            result = rank_search_result(self.state, search_listings(
+                session, request, excluded_listing_ids=rejected))
             self.search_request, self.search_result = request, result
             self.search_identity = state_identity(self.state)
             if self.route_refs:

@@ -12,7 +12,7 @@ from api.domain.conversation_agent import (
     ReadHome,
     SearchHomes,
 )
-from api.domain.rental_need_changes import RentalNeedChanges
+from api.domain.rental_need_changes import RentalNeedArgumentError, RentalNeedChanges
 from api.llm.contracts import LLMErrorCode, LLMRuntimeError
 from api.llm.diagnostics import validation_issues
 
@@ -32,11 +32,6 @@ NATIVE_TOOLS = {
 }
 
 
-def conversation_enabled(release):
-    return bool(settings.RENTAL_CONVERSATION_AGENT_ENABLED
-                and release.policy.get('conversation_engine') == 'model_led')
-
-
 def native_enabled(release):
     endpoint = release.primary
     identity = endpoint.base_url.rstrip('/') + '#' + endpoint.model
@@ -46,14 +41,30 @@ def native_enabled(release):
         and (identity in qualified or (release.managed and endpoint.capabilities.get('tools'))))
 
 
-def native_tool_specs(*, final_only=False, allow_commute=False):
+def grounding_schema(model, *, sources=(), listing_ids=()):
+    """Advertise exact observed handles without weakening runtime provenance checks."""
+    schema=model.model_json_schema()
+    for field,values in (("citations",sources),("listing_ids",listing_ids)):
+        prop=schema.get("properties",{}).get(field)
+        if prop is None:
+            continue
+        allowed=sorted({str(value) for value in values})
+        if allowed:
+            prop.setdefault("items",{})["enum"]=allowed
+        else:
+            prop["maxItems"]=0
+    return schema
+
+
+def native_tool_specs(*, final_only=False, allow_commute=False, observed_sources=(), observed_listing_ids=()):
     specs = []
     for name, (_, model, description) in NATIVE_TOOLS.items():
         if name == 'check_commute' and not allow_commute:
             continue
         if final_only and name != 'respond':
             continue
-        schema = model.model_json_schema()
+        schema = (grounding_schema(model, sources=observed_sources, listing_ids=observed_listing_ids)
+                  if name=="respond" else model.model_json_schema())
         schema.get('properties', {}).pop('tool', None)
         schema['required'] = [k for k in schema.get('required', []) if k != 'tool']
         specs.append({'type': 'function', 'function': {
@@ -61,7 +72,7 @@ def native_tool_specs(*, final_only=False, allow_commute=False):
     return specs
 
 
-def native_step(generation, *, message=''):
+def native_step(generation, *, message='', preference_state=None):
     """Typed business arguments become canonical actions without language repair."""
     try:
         raw = json.loads(generation.content)
@@ -69,7 +80,9 @@ def native_step(generation, *, message=''):
             raise TypeError('native message must be an object')
         calls = raw.get('tool_calls') or []
         if not calls:
-            return AgentStep(action='answer', reply=raw['content']), raw, []
+            raise LLMRuntimeError(LLMErrorCode.MALFORMED_RESPONSE,
+                validation_issues=({'path':'native_tool_calls','reason':'typed_response_required'},),
+                generation=generation)
         parsed, ids, final = [], [], None
         for call in calls:
             function = call['function']
@@ -82,7 +95,7 @@ def native_step(generation, *, message=''):
                 if name == 'respond':
                     final = FinalAnswer.model_validate(data)
                 else:
-                    value = (RentalNeedChanges.model_validate(data).to_action(message)
+                    value = (RentalNeedChanges.model_validate(data).to_action(message,prior_state=preference_state)
                              if name == 'update_requirements'
                              else model.model_validate({**data, 'tool': tool}))
                     parsed.append(value)
@@ -99,20 +112,28 @@ def native_step(generation, *, message=''):
         normalized = {'role': 'assistant', 'content': raw.get('content') or '',
             'tool_calls': [{'id': c['id'], 'type': 'function', 'function': c['function']} for c in calls]}
         return AgentStep(action='tools', calls=parsed), normalized, ids
+    except RentalNeedArgumentError as exc:
+        raise LLMRuntimeError(LLMErrorCode.MALFORMED_RESPONSE,
+            validation_issues=({"path": exc.path,"reason":exc.code},),
+            generation=generation) from exc
     except (ValueError, KeyError, TypeError) as exc:
         raise LLMRuntimeError(LLMErrorCode.MALFORMED_RESPONSE,
             validation_issues=({'path': 'native_tool_calls', 'reason': 'invalid_typed_action'},),
             generation=generation) from exc
 
 
-def json_step(generated, *, message):
+def json_step(generated, *, message, preference_state=None):
     from api.domain.rental_need_changes import ConversationWireStep
     try:
-        return (generated.value.canonical(message) if isinstance(generated.value, ConversationWireStep)
+        return (generated.value.canonical(message,prior_state=preference_state) if isinstance(generated.value, ConversationWireStep)
                 else AgentStep.model_validate(generated.value))
     except ValidationError as exc:
         raise LLMRuntimeError(LLMErrorCode.MALFORMED_RESPONSE,
             validation_issues=validation_issues(exc, ConversationWireStep), generation=generated.generation) from exc
+    except RentalNeedArgumentError as exc:
+        raise LLMRuntimeError(LLMErrorCode.MALFORMED_RESPONSE,
+            validation_issues=({"path":exc.path,"reason":exc.code},),
+            generation=generated.generation) from exc
     except ValueError as exc:
         raise LLMRuntimeError(LLMErrorCode.MALFORMED_RESPONSE,
             validation_issues=({'path': 'calls', 'reason': 'conflicting_business_arguments'},),

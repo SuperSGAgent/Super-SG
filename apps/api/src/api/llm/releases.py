@@ -37,6 +37,11 @@ DEFAULT_POLICY = {
     "max_output_tokens": 800,
     "fallback_on": ["LLM.TIMEOUT", "LLM.RATE_LIMITED", "LLM.UPSTREAM_FAILED"],
     "data_egress_policy": "configured_endpoint",
+    "conversation_engine": "model_led",
+    "conversation_max_calls_per_turn": 4,
+    "conversation_prompt_payload_mode": "compact_schema_v1",
+    "conversation_review_mode": "always",
+    "conversation_route_tool_enabled": True,
 }
 
 
@@ -66,6 +71,15 @@ class ResolvedAgentRelease:
         return str(prompts.get(role) or defaults[role])
 
 
+def environment_conversation_policy(primary):
+    policy=dict(DEFAULT_POLICY)
+    identity=primary.base_url.rstrip('/')+'#'+primary.model
+    qualified={x.strip() for x in settings.RENTAL_AGENT_DIRECT_ANSWER_QUALIFIED_ENDPOINTS.split(',') if x.strip()}
+    if identity in qualified:
+        policy['conversation_review_mode']='on_rejection'
+    return policy
+
+
 def environment_release() -> ResolvedAgentRelease:
     key_env = settings.LLM_API_KEY_ENV.strip() or None
     primary = ModelEndpoint(
@@ -83,7 +97,7 @@ def environment_release() -> ResolvedAgentRelease:
         primary=primary,
         fallback=None,
         behavior={"version": 1, "prompts": {}},
-        policy=dict(DEFAULT_POLICY),
+        policy=environment_conversation_policy(primary),
         managed=False,
     )
 
@@ -237,24 +251,11 @@ def _resolved(release: AgentRelease) -> ResolvedAgentRelease:
 
 
 def _legacy_profile_release(profile: LLMProviderConfig) -> ResolvedAgentRelease:
-    return ResolvedAgentRelease(
-        id=None,
-        label=f"Legacy profile: {profile.name}",
-        protocol_version="agent-runtime-v1",
-        primary=_endpoint(
-            {
-                "provider_type": profile.provider_type,
-                "base_url": profile.base_url,
-                "model": profile.model,
-                "api_key_env": profile.api_key_env,
-                "capabilities": dict(profile.capabilities or {}),
-            }
-        ),
-        fallback=None,
-        behavior={"version": 1, "prompts": {}},
-        policy=dict(DEFAULT_POLICY),
-        managed=False,
-    )
+    primary=_endpoint({"provider_type":profile.provider_type,"base_url":profile.base_url,
+        "model":profile.model,"api_key_env":profile.api_key_env,"capabilities":dict(profile.capabilities or {})})
+    return ResolvedAgentRelease(id=None,label=f"Legacy model profile: {profile.name}",
+        protocol_version="agent-runtime-v1",primary=primary,fallback=None,
+        behavior={"version":1,"prompts":{}},policy=environment_conversation_policy(primary),managed=False)
 
 
 def _endpoint(snapshot: dict[str, Any]) -> ModelEndpoint:

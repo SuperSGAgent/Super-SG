@@ -114,3 +114,41 @@ def test_conflicting_business_json_is_diagnosed_not_an_unhandled_conversion_erro
     with pytest.raises(LLMRuntimeError) as error:
         json_step(generated, message='我们两个人')
     assert error.value.generation.usage.total_tokens == 20
+
+
+def test_ranking_preference_is_soft_and_independent_of_transport_concerns():
+    from api.domain.rental_need_changes import RentalNeedChanges
+    change=RentalNeedChanges(ranking_priority="price",rental_mode="shared",room_privacy="private_room",context_clause_indices=(2,))
+    action=change.to_action("想租单人间，便宜一些，但还希望出行方便")
+    values={x.f.value:x for x in action.operations}
+    assert values["priority"].v=="price" and values["priority"].s.value=="soft"
+    assert values["rental.privacy"].v=="private_room"
+    assert action.note_clauses==(2,)
+    assert not any(k in values for k in ["location.area","transit.mrt","commute.max_minutes"])
+
+
+def test_commute_selector_does_not_guess_a_hard_limit_or_change_a_saved_bound():
+    import pytest
+
+    from api.domain.rental_need_changes import (
+        RentalNeedArgumentError,
+        RentalNeedChanges,
+    )
+    default=RentalNeedChanges(commute_limit_minutes=45).to_action("希望45分钟左右")
+    assert next(o for o in default.operations if o.f.value=="commute.max_minutes").s.value=="soft"
+    strict=RentalNeedChanges(commute_limit_minutes=40,commute_is_mandatory=True).to_action("最多40分钟，不可超过")
+    assert next(o for o in strict.operations if o.f.value=="commute.max_minutes").s.value=="hard"
+    soft=RentalNeedChanges(commute_limit_minutes=45,commute_is_mandatory=False).to_action("改成45分钟左右也行")
+    assert next(o for o in soft.operations if o.f.value=="commute.max_minutes").s.value=="soft"
+    with pytest.raises(RentalNeedArgumentError):RentalNeedChanges(commute_is_mandatory=True).to_action("必须")
+
+
+def test_omitted_commute_strength_preserves_hard_bound_from_staged_state():
+    from api.domain.preferences import PreferenceState, PreferenceValue
+    from api.domain.rental_need_changes import RentalNeedChanges
+    prior=PreferenceState(values=(PreferenceValue(field="commute.max_minutes",value=40,strength="hard",source_message_id="old",evidence_text="最多40分钟"),))
+    change=RentalNeedChanges(commute_limit_minutes=40)
+    action=change.to_action("仍然最多40分钟",prior_state=prior)
+    assert action.operations[0].s.value=="hard"
+    relaxed=RentalNeedChanges(commute_limit_minutes=45,commute_is_mandatory=False).to_action("改成45分钟左右也行",prior_state=prior)
+    assert relaxed.operations[0].s.value=="soft"
