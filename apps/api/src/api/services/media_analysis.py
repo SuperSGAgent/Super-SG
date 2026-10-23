@@ -63,8 +63,11 @@ def analyze_media(
     api_key = (
         (getattr(settings, key_name, "") or os.getenv(key_name)) if key_name else ""
     )
+    from api.llm.model_policy import model_allowed
+
     if (
-        not api_key
+        not model_allowed(settings.LLM_VISION_MODEL)
+        or not api_key
         or not settings.LLM_API_BASE_URL
         or not settings.LLM_VISION_MODEL.strip()
     ):

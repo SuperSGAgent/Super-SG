@@ -166,11 +166,16 @@ def resolve_agent_release(
 def _local_membership_release(
     session: Session, *, user_id: str, task_id: uuid.UUID | None
 ) -> ResolvedAgentRelease | None:
-    """Explicit local experiment; never override durable pins or global defaults."""
+    """Explicit local personal scope; never override durable pins or global defaults."""
     from api.llm.contracts import LLMErrorCode, LLMRuntimeError
 
     authorized = {value.strip() for value in settings.CHATGPT_PLAN_TEST_TASK_IDS.split(",") if value.strip()}
-    if not settings.CHATGPT_PLAN_LOCAL_ENABLED or str(task_id) not in authorized:
+    if not settings.CHATGPT_PLAN_LOCAL_ENABLED:
+        return None
+    if settings.CHATGPT_PLAN_LOCAL_SCOPE == "owner_account":
+        if user_id != settings.CHATGPT_PLAN_TEST_USER_ID:
+            return None
+    elif str(task_id) not in authorized:
         return None
     if (
         settings.APP_ENV not in {"local", "development", "test"}
@@ -178,13 +183,15 @@ def _local_membership_release(
         or not settings.CHATGPT_PLAN_TEST_RELEASE_ID
     ):
         raise LLMRuntimeError(LLMErrorCode.NOT_CONFIGURED)
-    task = session.scalar(
-        select(UserTask).where(UserTask.id == task_id, UserTask.user_id == user_id)
-    )
-    if task is None:
-        raise LookupError("task not found")
-    if task.agent_release_id is not None or task.status != "active" or task.task_type != "find_home":
-        raise LLMRuntimeError(LLMErrorCode.CAPABILITY_UNSUPPORTED)
+    if task_id is not None:
+        task = session.scalar(
+            select(UserTask).where(UserTask.id == task_id, UserTask.user_id == user_id)
+        )
+        if task is None:
+            raise LookupError("task not found")
+        if (task.agent_release_id is not None or task.status != "active"
+                or (settings.CHATGPT_PLAN_LOCAL_SCOPE == "task_allowlist" and task.task_type != "find_home")):
+            raise LLMRuntimeError(LLMErrorCode.CAPABILITY_UNSUPPORTED)
     try:
         release_id = uuid.UUID(settings.CHATGPT_PLAN_TEST_RELEASE_ID)
     except ValueError as exc:
@@ -203,7 +210,7 @@ def _local_membership_release(
     return replace(
         resolved,
         primary=replace(resolved.primary, membership_authorized=True),
-        label=f"{resolved.label} [personal local membership test]",
+        label=f"{resolved.label} [personal local membership: {settings.CHATGPT_PLAN_LOCAL_SCOPE}]",
     )
 
 

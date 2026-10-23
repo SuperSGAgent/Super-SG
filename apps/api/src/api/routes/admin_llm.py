@@ -141,6 +141,10 @@ class LLMProfileInput(BaseModel):
 
     @model_validator(mode="after")
     def require_remote_key_reference(self) -> LLMProfileInput:
+        from api.llm.model_policy import model_allowed
+
+        if not model_allowed(self.model):
+            raise ValueError("only GPT model profiles are allowed by the active model policy")
         if self.capabilities.get("chatgpt_plan"):
             if (
                 settings.APP_ENV not in {"local", "development", "test"}
@@ -252,8 +256,12 @@ def activate_profile(
     profile = session.get(LLMProviderConfig, profile_id)
     if profile is None:
         raise HTTPException(status_code=404, detail={"code": "LLM.PROFILE_NOT_FOUND"})
+    from api.llm.model_policy import model_allowed
+
     if (profile.capabilities or {}).get("chatgpt_plan"):
         raise HTTPException(status_code=409, detail={"code": "LLM.LOCAL_TEST_ONLY"})
+    if not model_allowed(profile.model):
+        raise HTTPException(status_code=409,detail={"code":"LLM.MODEL_POLICY_FORBIDDEN"})
     if not profile.enabled:
         raise HTTPException(status_code=409, detail={"code": "LLM.PROFILE_DISABLED"})
     if profile.api_key_env and not _key_configured(profile.api_key_env):

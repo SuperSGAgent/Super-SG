@@ -54,7 +54,9 @@ def transcribe_audio(content: bytes, content_type: str) -> SpeechTranscript:
         (getattr(settings, key_name, "") or os.getenv(key_name)) if key_name else ""
     )
     api_base_url = settings.SPEECH_API_BASE_URL or settings.LLM_API_BASE_URL
-    if not api_key or not api_base_url:
+    from api.llm.model_policy import model_allowed
+
+    if not api_key or not api_base_url or not settings.SPEECH_MODEL.strip() or not model_allowed(settings.SPEECH_MODEL):
         raise SpeechProviderUnavailableError("speech provider is not configured")
 
     data_url = (

@@ -128,3 +128,11 @@ or user history has been switched. The next unseen9turn set remains unused becau
 a known development failure already vetoes admission. A suitable endpoint/release
 must prove semantic and operational acceptance before final CI/protected deployment.
 Switching to a personal member model for ordinary users is NOT an authorized workaround.
+
+
+## User-authorized GPT-only continuation
+
+User4392 explicitly removes Qwen from active use. SPEC070 supersedes the unchanged-
+default-model/single-task-scope assumption for the named local owner only. The old
+Qwen failures above remain evidence, not waived GPT acceptance. See SPEC070 for new
+GPT first-submit behavior and separately failed production latency admission.
