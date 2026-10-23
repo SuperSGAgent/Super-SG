@@ -2,6 +2,21 @@
 
 Local modular-monolith development environment for Super SG Agent.
 
+## Current development entry points
+
+- Active adviser architecture: [model-led consultation ADR](docs/adr/0003-model-led-consultation.md).
+- Delivered continuity changes and limitations: [SPEC-067 evidence](specs/067-advisor-continuity/completion.md).
+- Next optimization round, prepared but not implemented: [SPEC-068](specs/068-advisor-presentation-evidence/SPEC.md).
+- Current framework authority: [framework guide](docs/ai-development-framework.md),
+  `.ai/config.yaml` and `.ai/framework-freeze.json` (V0.3.13).
+- Local operator environment and recoverable archive: `~/projects/SUPER-SG-CURRENT.md`.
+  The preserved operator Web/API run on3300/8300; the3000/8000 commands below are
+  generic fresh-checkout examples, not instructions to replace the preserved environment.
+
+Keep historical SPECs and versioned runtime evidence as audit/reference material;
+read current configuration and the relevant completion/admission record before reuse.
+An archived local worktree or old test passing does not authorize a new release.
+
 ## Prerequisites
 
 - Node.js 24 LTS and npm
@@ -62,7 +77,7 @@ command exits non-zero below the quality gate (85 average or any failed scenario
 
 ## AI Development Framework
 
-The repository uses Lean Framework V0.3.14. Its primary lifecycle is `PLANNING → BUILDING → REVIEW → DONE`, with two Human gates: Contract Freeze and GitHub PR Review + Merge. The complete spec/plan/tasks/DAG package is frozen once before implementation. After BUILD, deterministic checks run in parallel; CI and the risk-appropriate independent review bind to one immutable candidate SHA. Human approval, merge readiness, provider accounting, and closure evidence remain non-HEAD-mutating. Normal SPECs route BUILD to Codex with Qwen as the bounded secondary provider, use Grok for normal independent review, and use Qwen for elevated-risk review. OpenClaw never merges `main`.
+The active repository configuration is Lean Framework V0.3.13. Its primary lifecycle is `PLANNING → BUILDING → REVIEW → DONE`, with contract-freeze and human-review gates. Read `.ai/config.yaml`, `.ai/models.yaml`, `.ai/providers.yaml` and the matching framework guide for actual routing and limits; do not infer active behavior from a newer unmerged framework branch or a historical runtime report. Immutable candidate checks, review evidence and protected merge requirements remain in force. The configured `main_merge: human_only` gate remains unchanged. This documentation cleanup does not change provider routing, merge authority or runtime policy.
 
 ```bash
 npm ci
