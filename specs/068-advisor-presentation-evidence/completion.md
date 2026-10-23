@@ -1,7 +1,8 @@
 # SPEC-068 evidence — partial implementation, not delivered
 
-Current checkpoint: gates1–2 complete locally; gate3 live route-success acceptance
-blocked by the expired existing OneMap credential. Gates4–5 have not started.
+Current checkpoint: gates1–3 complete locally; stage4 same-input performance controls
+and full regression complete. New independent journeys/final delivery are in progress.
+The earlier credential block was resolved by a supplied renewed token (kept private).
 
 ## Original preparation evidence
 
@@ -109,7 +110,7 @@ origin and explicitly confirmed One Fullerton endpoint. It is not live vacancy p
 
 First conversational consumption failed because the model quoted a genuine route
 span spanning punctuation/address numbers while the validator demanded an entire
-single comma-delimited clause. That first fallback and its33s-budget trace are retained.
+single comma-delimited clause. That first fallback and its31.846s browser-elapsed failure trace are retained.
 The provenance contract now accepts a unique exact contiguous reply span, verifies
 its actual duration quantities against a current cited observation, and independently
 rejects any uncovered numeric travel duration (including a second one in the same
@@ -130,3 +131,47 @@ not pure provider time or evidence of a15s production SLA. Backend1493, Web159,
 Ruff/lint/build pass. Gate3 is locally complete; performance and independent/final
 acceptance remain mandatory. Earlier BLOCKED sections are retained chronology, not
 the current credential status. Main remains unchanged.
+
+## Gate4 — measured prompt efficiency, not a latency-speedup claim
+
+Monotonic phase durations cover context/database, model generation+parse, tools
+(database/provider), answer validation and bounded review, including failed calls.
+Existing workflow start/end and provider-call latency records complement these.
+Diagnostics are stored in `agent.timings` audit events, not injected into product
+reply schemas. An initial isolated test attempt caught strict response-DTO rejection
+of extra diagnostic fields; keeping metrics exclusively in the existing event store
+fixed the contract before live controls. Replay does not produce extra measurements.
+No migration, timer-driven behavior, new infrastructure or relaxed budget/review gate.
+
+`compact_schema_v1` is immutable-release opt-in: remove generated JSON-schema display
+`title` metadata and serialization whitespace, retaining property names, descriptions,
+required/enum/type/value constraints and original user/source text. The runtime still
+uses the unmodified Pydantic response validator; it does not drop conversation facts.
+
+Two full-data databases cloned from one frozen snapshot, same authorized task/model,
+budgets and four pre-frozen inputs. Every first response retained; both4/4 completed,
+six model calls per arm, no rejected model/tool operation. Manual reply/state/query
+checks agree: hard1700→1600, soft cooking, utility indifference, shared/private intent,
+workplace not a residence filter, interruption/advice no-op. No other task/inventory
+changed. These are control/development inputs, not the independent qualification set.
+
+| Metric | Original | Compact candidate |
+|---|---:|---:|
+| Input tokens |55166|47420|
+| Output tokens |726|749|
+| Total tokens |55892|48169|
+| Model calls |6|6|
+| Median API elapsed ms |9819.067|10749.017|
+| Sample nearest-rank P95 (=max, n=4) ms |15111.393|14547.959|
+| Sum model generation+parse ms |40836|41583|
+
+Input tokens decreased14.0%, total usage13.8%; these are reported tokens, not a
+monetary saving claim for membership access. **Median latency did not improve**.
+This small serial A/B cohort does not prove causal speed improvement or a production
+SLA. Model requests account for most elapsed time in this cohort; search/database and
+validation are minor, so do not weaken safeguards to shave negligible local work.
+The15s operational rule remains unchanged and prior failed production admission is
+retained. Candidate remains non-default, staged and restricted to the already allowed
+local trial; production acceptance stays false. Final Backend1497 and Ruff passed.
+Two new bilingual independent journeys (8 scored+2 setups) frozen before first submit;
+results remain pending and may veto delivery.

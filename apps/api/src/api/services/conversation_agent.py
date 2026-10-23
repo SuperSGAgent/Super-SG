@@ -5,6 +5,7 @@ import json
 import re
 from dataclasses import replace
 from datetime import UTC, datetime
+from time import perf_counter
 from uuid import UUID
 
 from pydantic import ValidationError
@@ -37,6 +38,7 @@ from api.llm.contracts import LLMRuntimeError
 from api.llm.diagnostics import validation_issues
 from api.services.commutes import CommuteError
 from api.services.conversation_context import load_conversation_context
+from api.services.conversation_metrics import encode_payload, timed
 from api.services.conversation_tools import (
     ConversationTools,
     address_provider,
@@ -153,10 +155,15 @@ def validate_answer(answer, tools):
 def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                           user_id, task_id, message_id, message, run_id, lease_owner,
                           permissions):
+    started = perf_counter()
+    phases = []
+    compact = release.policy.get("conversation_prompt_payload_mode") == "compact_schema_v1"
+    def encode(payload):
+        return encode_payload(payload, compact=compact)
     native = native_enabled(release)
     allow_commute = release.policy.get("conversation_route_tool_enabled") is True
     wire_model = ConversationWireStep if allow_commute else LegacyConversationWireStep
-    with session_factory.begin() as session:
+    with timed(phases, "context_database"), session_factory.begin() as session:
         context = load_conversation_context(session, user_id=user_id, task_id=task_id)
         workflows, run = _owned_run(session, user_id, run_id, lease_owner)
         workflows.transition(run, WorkflowPhase.VALIDATING, reason=AGENT_POLICY_VERSION)
@@ -172,20 +179,20 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
     bounded_release = replace(release, fallback=None)
     runtime = runtime_class(bounded_release)
     from api.domain.requirement_semantics import singapore_today
-    messages = [{"role": "system", "content": json.dumps({
+    messages = [{"role": "system", "content": encode({
         "singapore_date": singapore_today().isoformat(),
         "context": context.model_dump(mode="json"),
         "current_source_clauses": list(enumerate(source_clauses(message))),
         **({} if native else {"response_schema": wire_model.model_json_schema()}),
-    }, ensure_ascii=False)}, *context.recent_dialogue, {"role": "user", "content": message}]
+    })}, *context.recent_dialogue, {"role": "user", "content": message}]
     # Context carries paired dialogue separately; avoid sending it twice.
     first_context = json.loads(messages[0]["content"])
     first_context["context"].pop("recent_dialogue", None)
     first_context["context"]["preferences"] = model_state_view(context.preferences)
-    messages[0]["content"] = json.dumps(first_context, ensure_ascii=False)
+    messages[0]["content"] = encode(first_context)
     current_message_index = len(messages) - 1
     def observation(payload, call_id=None):
-        encoded = json.dumps(payload, ensure_ascii=False)
+        encoded = encode(payload)
         messages.append({"role": "tool", "tool_call_id": call_id, "content": encoded}
                         if native and call_id else {"role": "user", "content": encoded})
 
@@ -221,24 +228,25 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             "tool_calls_remaining": max_tools - tools_used,
             "last_step_must_answer": index == planning_calls - 1,
         }
-        messages[0]["content"] = json.dumps(packet, ensure_ascii=False)
+        messages[0]["content"] = encode(packet)
         calls_used += 1
         try:
             timeout = max(0.1, min(settings.LLM_TIMEOUT_SECONDS, remaining - 0.5))
             native_message, tool_call_ids = None, []
-            if native:
-                last = index == planning_calls - 1
-                generated = runtime.generate_tools(role="rental_intake", prompt_role="rental_conversation_native",
-                    messages=messages, tools=native_tool_specs(final_only=last,allow_commute=allow_commute),
-                    tool_choice={"type": "function", "function": {"name": "respond"}} if last else "auto",
-                    max_output_tokens=800, temperature=0, timeout_seconds=timeout)
-                step, native_message, tool_call_ids = native_step(generated.generation, message=message)
-            else:
-                generated = runtime.generate_structured(role="rental_intake", prompt_role="rental_conversation",
-                    messages=messages, response_model=wire_model, schema_name="rental_agent_action",
-                    max_output_tokens=800, temperature=0, timeout_seconds=timeout)
-                step = json_step(generated, message=message)
-                native_message = {"role": "assistant", "content": generated.value.model_dump_json()}
+            with timed(phases, "model_generate_and_parse", step=index + 1):
+                if native:
+                    last = index == planning_calls - 1
+                    generated = runtime.generate_tools(role="rental_intake", prompt_role="rental_conversation_native",
+                        messages=messages, tools=native_tool_specs(final_only=last,allow_commute=allow_commute),
+                        tool_choice={"type": "function", "function": {"name": "respond"}} if last else "auto",
+                        max_output_tokens=800, temperature=0, timeout_seconds=timeout)
+                    step, native_message, tool_call_ids = native_step(generated.generation, message=message)
+                else:
+                    generated = runtime.generate_structured(role="rental_intake", prompt_role="rental_conversation",
+                        messages=messages, response_model=wire_model, schema_name="rental_agent_action",
+                        max_output_tokens=800, temperature=0, timeout_seconds=timeout)
+                    step = json_step(generated, message=message)
+                    native_message = {"role": "assistant", "content": generated.value.model_dump_json()}
             usage = generated.generation.usage
             model_name = generated.generation.model
             token_total += usage.total_tokens or len(json.dumps(messages)) // 2 + len(generated.generation.content) // 2
@@ -275,8 +283,9 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                         {"role": "assistant", "content": step.model_dump_json()})
         if step.action == "answer":
             try:
-                step = bind_execution_evidence(step, tools)
-                validate_answer(step, tools)
+                with timed(phases, "answer_validation"):
+                    step = bind_execution_evidence(step, tools)
+                    validate_answer(step, tools)
             except ValueError as exc:
                 errors.append(str(exc))
                 if calls_used < max_calls:
@@ -341,7 +350,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                 tool_id = tool.id
             try:
                 # Read-only DB session, no row locks. Provider calls use fixed endpoint.
-                with session_factory() as session:
+                with timed(phases, "tool_database_and_provider", tool=name), session_factory() as session:
                     result = tools.execute(call, session=session, provider=address_provider())
             except (PreferencePatchError, ValueError, AddressProviderError, RouteProviderError, CommuteError) as exc:
                 code = exc.code if isinstance(exc, (AddressProviderError, RouteProviderError, CommuteError)) else (
@@ -408,26 +417,27 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             calls_used += 1
             final = None
             try:
-                reviewed = runtime_class(bounded_release).generate_structured(role="rental_intake", prompt_role="rental_answer_review",
-                    messages=[{"role": "user", "content": json.dumps({
-                        "current_user_message": message,
-                        "recent_dialogue": [] if tools.context_reset else list(context.recent_dialogue[-6:]),
-                        "accepted_preferences": model_state_view(tools.state),
-                        "unverified_user_notes": [n.model_dump(mode="json") for n in tools.notes.values()
-                                                  if n.status == "unverified"],
-                        "tool_observations_data": tools.observations,
-                        # Compose from evidence, not from the planner's prose:
-                        # even a warning-labelled draft anchors invented facts.
-                        "answer_plan": answer.model_dump(mode="json", exclude={"reply", "travel_references"}),
-                        "response_language": "Chinese" if any('\u3400' <= ch <= '\u9fff' for ch in message) else "English",
-                        "draft_validation_errors": errors,
-                        "response_schema": FinalAnswer.model_json_schema(),
-                    }, ensure_ascii=False)}, *([{"role": "system", "content":
-                        "The draft contains a numeric travel statement without grounded attribution. Actual travel measurements need route evidence. A restatement of an accepted user goal is allowed only with travel_references kind=user_goal, exact quoted span text and matching accepted minutes. Otherwise omit unsupported numbers. Do not change preferences."}]
-                        if "ANSWER.UNSUPPORTED_TRAVEL_MEASUREMENT" in errors else [])],
-                    response_model=FinalAnswer, schema_name="rental_agent_answer_review",
-                    temperature=0, max_output_tokens=800,
-                    timeout_seconds=max(0.1, min(settings.LLM_TIMEOUT_SECONDS, remaining - 0.5)))
+                with timed(phases, "model_review_generate_and_parse", attempt=review_attempt + 1):
+                    reviewed = runtime_class(bounded_release).generate_structured(role="rental_intake", prompt_role="rental_answer_review",
+                        messages=[{"role": "user", "content": json.dumps({
+                            "current_user_message": message,
+                            "recent_dialogue": [] if tools.context_reset else list(context.recent_dialogue[-6:]),
+                            "accepted_preferences": model_state_view(tools.state),
+                            "unverified_user_notes": [n.model_dump(mode="json") for n in tools.notes.values()
+                                                      if n.status == "unverified"],
+                            "tool_observations_data": tools.observations,
+                            # Compose from evidence, not from the planner's prose:
+                            # even a warning-labelled draft anchors invented facts.
+                            "answer_plan": answer.model_dump(mode="json", exclude={"reply", "travel_references"}),
+                            "response_language": "Chinese" if any('\u3400' <= ch <= '\u9fff' for ch in message) else "English",
+                            "draft_validation_errors": errors,
+                            "response_schema": FinalAnswer.model_json_schema(),
+                        }, ensure_ascii=False)}, *([{"role": "system", "content":
+                            "The draft contains a numeric travel statement without grounded attribution. Actual travel measurements need route evidence. A restatement of an accepted user goal is allowed only with travel_references kind=user_goal, exact quoted span text and matching accepted minutes. Otherwise omit unsupported numbers. Do not change preferences."}]
+                            if "ANSWER.UNSUPPORTED_TRAVEL_MEASUREMENT" in errors else [])],
+                        response_model=FinalAnswer, schema_name="rental_agent_answer_review",
+                        temperature=0, max_output_tokens=800,
+                        timeout_seconds=max(0.1, min(settings.LLM_TIMEOUT_SECONDS, remaining - 0.5)))
                 # A rejected completion still consumed provider time/tokens.
                 # Account before validating its contents, not only on success.
                 usage = reviewed.generation.usage
@@ -441,8 +451,9 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                          AgentStep(action="answer", **FinalAnswer.model_validate(reviewed.value).model_dump()))
                 if final.action != "answer":
                     raise ValueError("REVIEW_CANNOT_EXECUTE_TOOLS")
-                final = bind_execution_evidence(final, tools)
-                validate_answer(final, tools)
+                with timed(phases, "answer_validation"):
+                    final = bind_execution_evidence(final, tools)
+                    validate_answer(final, tools)
                 final = final.model_copy(update={"listing_ids": final.listing_ids[:3]})
                 review_status = "unchanged" if final == answer else "revised"
                 answer = final
@@ -519,6 +530,9 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
         # Do not pass final prose through legacy extraction/advisor rendering.
         response = RentalPreferenceService(session).add_response_data(workflow_run_id=run_id,
                                                                      additions=additions)
+        workflows.append_event(run, "agent.timings", {"phases": phases,
+            "elapsed_before_final_commit_ms": round((perf_counter() - started) * 1000, 3),
+            "prompt_payload_mode": "compact_schema_v1" if compact else "original"})
         workflows.append_event(run, "agent.committed", {"policy": AGENT_POLICY_VERSION,
             "revision": response["preference_revision"], "model_calls": calls_used,
             "final_answer_valid": not fallback})
