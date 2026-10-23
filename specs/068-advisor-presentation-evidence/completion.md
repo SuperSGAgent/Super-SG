@@ -174,4 +174,54 @@ The15s operational rule remains unchanged and prior failed production admission 
 retained. Candidate remains non-default, staged and restricted to the already allowed
 local trial; production acceptance stays false. Final Backend1497 and Ruff passed.
 Two new bilingual independent journeys (8 scored+2 setups) frozen before first submit;
-results remain pending and may veto delivery.
+first results follow below; production admission remains blocked.
+
+## Independent first-submit cohort — local trial, operational admission still failed
+
+Two new bilingual journeys frozen before first execution,8 scored turns plus2
+separate resets, original authorized membership task only. Every first input and
+unedited reply retained; no resubmission to select success and no code repair based
+on this cohort.7/8 questions/actions completed correctly; the English master-room/
+studio interruption hit `LLM.TIMEOUT` and received an explicit failed-turn reply,
+not an answer. HTTP remained200; workflow reached a failed/retryable terminal with
+unchanged needs. This is **not** an8/8 dialogue pass. Subsequent budget/cooking update
+and historical detail read recovered correctly without repeating the failed input.
+
+Manual clause/reply/state/query review: family3people/2bed hard floor/4800→4500,
+cat retained as household context (not listing permission),2027-02-08..20 dates,
+three-bedroom bonus withdrawn; fee question no-op. English shared/private1person,
+Outram Park workplace not a residence filter,45min soft transit, cooking soft→hard,
+1450→1350, ensuite optional and landlord co-residence accepted. No inherited family
+bedroom/pet condition after reset. Cheapest historical ad detail read succeeded,
+“light cooking” not elevated to unrestricted full meals, vacancy/commute unknowns
+not claimed satisfied. Pet context is retained for verification, not a proven SQL
+pet-permission filter; no fully verified match was claimed.
+
+Scored13 model attempts,92669 reported tokens with timeout usage unavailable;
+setup4 calls/22957 reported tokens. Browser-submit-to-readable-record elapsed
+median14372ms/P95-nearest-rank-max23708ms (n=8), including polling overhead.
+Do not compare this metric directly to the API-only performance controls or pure
+model latency. The failed answer and long waits block production/default promotion;
+prior failed admission remains. Only the already authorized staged local trial may
+continue, with unchanged model/task/owner and explicit failed-gate metadata.
+
+Inventory/task counts and schema0047 unchanged, other21 preference-state hashes
+unchanged. This is bounded engineering/local-trial acceptance, not general adviser
+intelligence or production reliability qualification. Final exact-head CI, browser
+checks and protected data-preserving delivery are still pending below.
+
+## Final isolated acceptance
+
+Backend1497 and Contacts7 passed; Web159, Ruff, lint and production build passed on
+the final implementation. Final review did not repair/retry the independent cohort.
+Real reviewer session: profiles200, production releases403; anonymous and unrelated
+fixture401. Two actual stored images passed SHA256 and browser decode. Exact-ID
+replay retained revision53, sequence53,53 turns and14 events, with identical response.
+All43 pre-independent history IDs survived the two resets; other21 task needs and
+228 listings/516 media/22 tasks remained unchanged. Fresh page errors empty;390px
+viewport document375px (no horizontal overflow), screenshot inspected. Desktop restored.
+
+This authorizes only bounded engineering delivery to the original local staged
+single-task trial. Independent7/8 plus one upstream timeout and failed latency
+admission remain explicit; no default/production model promotion. Exact final-head
+CI, merge receipt and serving-main verification are recorded separately after delivery.

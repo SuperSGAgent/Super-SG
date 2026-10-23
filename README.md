@@ -6,7 +6,7 @@ Local modular-monolith development environment for Super SG Agent.
 
 - Active adviser architecture: [model-led consultation ADR](docs/adr/0003-model-led-consultation.md).
 - Delivered continuity changes and limitations: [SPEC-067 evidence](specs/067-advisor-continuity/completion.md).
-- Next optimization round, prepared but not implemented: [SPEC-068](specs/068-advisor-presentation-evidence/SPEC.md).
+- Adviser consistency implementation and acceptance: [SPEC-068](specs/068-advisor-presentation-evidence/SPEC.md), with scope and release status in its [completion record](specs/068-advisor-presentation-evidence/completion.md).
 - Current framework authority: [framework guide](docs/ai-development-framework.md),
   `.ai/config.yaml` and `.ai/framework-freeze.json` (V0.3.13).
 - Local operator environment and recoverable archive: `~/projects/SUPER-SG-CURRENT.md`.
