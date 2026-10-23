@@ -6,6 +6,7 @@ from pydantic import ValidationError
 from api.config import settings
 from api.domain.conversation_agent import (
     AgentStep,
+    CheckCommute,
     FinalAnswer,
     LookupPlace,
     ReadHome,
@@ -24,6 +25,8 @@ NATIVE_TOOLS = {
         'Read a current search candidate description, facts and available nearby evidence.'),
     'lookup_place': ('places.lookup', LookupPlace,
         'Look up an exact place using OneMap. Multiple building results do not choose a campus or establish travel time.'),
+    'check_commute': ('commute.check', CheckCommute,
+        'Check one observed candidate against a saved destination using existing precise geo and route services. No arbitrary coordinates. Uses validated staged needs without committing them; the existing version fence still applies. Missing endpoints or provider configuration produce no minutes; disclose the returned scenario. Numeric route clauses require a verified_measurement travel_reference with the exact source and reported minutes.'),
     'respond': (None, FinalAnswer,
         'Finish naturally. Cite only actually returned source-N IDs. Select at most3 observed listing IDs if useful. No invented prices, matches or journey minutes.'),
 }
@@ -43,9 +46,11 @@ def native_enabled(release):
         and (identity in qualified or (release.managed and endpoint.capabilities.get('tools'))))
 
 
-def native_tool_specs(*, final_only=False):
+def native_tool_specs(*, final_only=False, allow_commute=False):
     specs = []
     for name, (_, model, description) in NATIVE_TOOLS.items():
+        if name == 'check_commute' and not allow_commute:
+            continue
         if final_only and name != 'respond':
             continue
         schema = model.model_json_schema()

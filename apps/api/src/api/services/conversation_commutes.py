@@ -1,0 +1,251 @@
+"""One-candidate route observation using existing ownership, geo and budget services.
+
+No preference writes or asynchronous promises. A route belongs to the observed
+pre-commit revision; the final conversational turn can advance its linear fence.
+It is immutable historical evidence in that turn, not a future-current cache claim.
+"""
+
+from __future__ import annotations
+
+import re
+from datetime import UTC, datetime
+from uuid import NAMESPACE_URL, uuid5
+
+from api.commute.domain import CommuteBatchRequest
+from api.commute.estimates import (
+    DESTINATION_FIELDS,
+    DISCLOSURE,
+    CommuteEstimateRequest,
+    estimate_scenario,
+)
+from api.commute.providers import OneMapRouteProvider, RouteProviderError
+from api.config import settings
+from api.domain.preference_identity import state_identity
+from api.domain.preferences import PreferenceState
+from api.persistence.models import CommuteRouteCache
+from api.services.commutes import CommuteService
+from api.services.conversation_route_evidence import POLICY
+from api.services.route_budget import BudgetedRouteProvider
+
+
+class DestinationLookup:
+    """Search a literal postal index, never silently choose its building.
+
+    Compound natural-language addresses are not valid OneMap search keys. A
+    unique six-digit token can retrieve candidates, but differing raw text must
+    still be confirmed through the existing endpoint-selection UI. Conflicting
+    street/building text is not discarded as if verified.
+    """
+
+    def __init__(self, provider):
+        self.provider = provider
+
+    def resolve(self, raw_text):
+        codes = set(re.findall(r"(?<![0-9])[0-9]{6}(?![0-9])", raw_text))
+        query = next(iter(codes)) if len(codes) == 1 else raw_text
+        result = self.provider.resolve(query)
+        if query != raw_text:
+            return result.model_copy(
+                update={
+                    "query_text": raw_text,
+                    "standardized_address": None,
+                    "postal_code": None,
+                    "latitude": None,
+                    "longitude": None,
+                    "precision": "unresolved",
+                    "ambiguous": bool(result.candidates),
+                }
+            )
+        return result
+
+
+def check_candidate_commute(
+    session,
+    *,
+    user_id,
+    task_id,
+    preference_revision,
+    listing_id,
+    destination_text=None,
+    address_provider,
+    route_provider=None,
+    validated_state=None,
+    qualified_pool=None,
+    catalog_fence=None,
+):
+    service = CommuteService(session)
+    task = service._owned_task(user_id, task_id)
+    service._require_revision(task, preference_revision)
+    if task.status != "active" or task.task_type != "find_home":
+        raise ValueError("ROUTE.ACTIVE_TASK_REQUIRED")
+    state = validated_state or PreferenceState.model_validate(
+        task.preference_state or {}
+    )
+    anchors = tuple(
+        dict.fromkeys(
+            str(v.value) for v in state.values if v.field in DESTINATION_FIELDS
+        )
+    )
+    if any(c.field in DESTINATION_FIELDS for c in state.pending_clarifications):
+        return {
+            "status": "needs_destination",
+            "message": "常去地点仍有歧义，请先确认具体目的地。",
+        }
+    if not anchors:
+        return {
+            "status": "needs_destination",
+            "message": "还没有已保存的常去地点，请说明要比较哪个目的地。",
+        }
+    if destination_text and destination_text not in anchors:
+        raise ValueError("ROUTE.DESTINATION_NOT_IN_SAVED_NEEDS")
+    if len(anchors) > 1 and not destination_text:
+        return {
+            "status": "needs_primary_destination",
+            "destination_options": anchors,
+            "message": "有多个常去地点，请确认先比较哪个；其他地点不算已匹配。",
+        }
+    anchor = destination_text or anchors[0]
+    # Never geocode an area centroid or infer a property coordinate from a title.
+    if service._origin(listing_id) is None:
+        return {
+            "status": "needs_origin",
+            "destination": anchor,
+            "message": "这套房缺少已核实的楼栋/邮编坐标，不能用地区中心估算；需先核准具体房源位置。",
+        }
+    request = CommuteEstimateRequest(
+        task_id=task_id,
+        preference_revision=preference_revision,
+        feedback_revision=state.consultation.listing_feedback.revision,
+        client_request_id=uuid5(
+            NAMESPACE_URL,
+            f"conversation-route:{user_id}:{task_id}:{preference_revision}:{listing_id}:{anchor}",
+        ),
+    )
+    now = datetime.now(UTC)
+    if estimate_scenario(state, request, task_id, now=now) is None:
+        return {
+            "status": "unsupported",
+            "message": "当前指定方式/时段不受支持，不会改用另一种方式或倒推到达时间。",
+        }
+    if not settings.route_provider_ready and route_provider is None:
+        return {
+            "status": "unavailable",
+            "message": "路线服务未配置好，仍可比较房源，但不能提供经过查询的分钟数。",
+        }
+    destination = next(
+        (
+            d
+            for d in service.current_destinations(user_id=user_id, task_id=task_id)
+            if d.raw_text == anchor
+            and d.expires_at > now
+            and (d.latitude is not None or d.candidates)
+        ),
+        None,
+    )
+    if destination is None:
+        destination = service.resolve_destination(
+            user_id=user_id,
+            task_id=task_id,
+            kind="custom",
+            raw_text=anchor,
+            preference_revision=preference_revision,
+            provider=DestinationLookup(address_provider),
+        )
+    if (
+        destination.ambiguous
+        or destination.latitude is None
+        or (
+            not destination.confirmed_by_user
+            and destination.provider_version != "common-elastic-v2"
+        )
+    ):
+        # Reuse the existing user-facing destination confirmation flow. A model
+        # cannot silently select one campus from an address search result.
+        payload = {
+            "status": "needs_confirmation"
+            if destination.candidates
+            else "needs_resolution",
+            "message": (
+                "请在地点选项中确认具体建筑或校区；搜索结果不是已选择的路线终点。"
+                if destination.candidates
+                else "地点服务未返回地址候选，暂不能确定终点；这不代表用户没有提供地址。"
+            ),
+            "destination": {
+                "id": str(destination.id),
+                "raw_text": destination.raw_text,
+                "standardized_address": destination.standardized_address,
+                "candidates": list(destination.candidates or []),
+            },
+        }
+        session.commit()  # Observational destination only; no task/preference edits.
+        return payload
+    # Destination observations are independent of preference commits. Release
+    # its write fence before the route provider performs network I/O.
+    session.commit()
+    scenario = estimate_scenario(state, request, destination.id, now=now)
+    query = CommuteBatchRequest(
+        task_id=str(task_id),
+        destination_id=str(destination.id),
+        listing_ids=(str(listing_id),),
+        preference_revision=preference_revision,
+        mode=scenario.mode,
+        time_semantics=scenario.time_semantics,
+        travel_at=scenario.travel_at,
+        max_walk_distance_m=scenario.max_walk_distance_m,
+        max_transfers=scenario.max_transfers,
+        max_provider_calls=1,
+    )
+    provider = route_provider or BudgetedRouteProvider(
+        OneMapRouteProvider(settings.ONEMAP_ROUTE_TOKEN, timeout_seconds=3.0),
+        bind=session.get_bind(),
+        user_id=user_id,
+        task_id=task_id,
+    )
+    try:
+        result = service.calculate_batch(
+            user_id=user_id,
+            request=query,
+            provider=provider,
+            qualified_pool=qualified_pool,
+            catalog_fence=catalog_fence,
+        )
+    except RouteProviderError:
+        session.commit()  # Circuit/provider operational evidence only; no fake route.
+        raise
+    for row in result["results"]:
+        if row.get("cache_id") and row.get("status") == "available":
+            cache = session.get(CommuteRouteCache, row["cache_id"])
+            bindings = dict(cache.evidence.get("conversation_bound_states") or {})
+            identity = state_identity(state)
+            if identity not in bindings and len(bindings) >= 8:
+                raise ValueError("ROUTE.OBSERVATION_BINDING_LIMIT")
+            bindings[identity] = {
+                "policy": POLICY,
+                "source_revision": preference_revision,
+            }
+            cache.evidence = dict(cache.evidence) | {
+                "conversation_bound_states": bindings
+            }
+    session.commit()  # Durable provider/cache evidence, independent of final prose.
+    rows = result.get("results", [])
+    route = rows[0] if rows else None
+    return {
+        "status": "succeeded",
+        "verified_route": bool(
+            route
+            and route.get("status") == "available"
+            and not route.get("stale")
+            and route.get("total_minutes") is not None
+            and datetime.fromisoformat(route["expires_at"]) > datetime.now(UTC)
+        ),
+        "route": route,
+        "assumptions": DISCLOSURE,
+        "provider_calls": result.get("provider_calls", 0),
+        "binding": {
+            "task_id": str(task_id),
+            "preference_revision": preference_revision,
+            "listing_id": str(listing_id),
+            "destination_text": anchor,
+        },
+        "scope": "observed pre-commit context only; not owner availability or a future-current route binding",
+    }

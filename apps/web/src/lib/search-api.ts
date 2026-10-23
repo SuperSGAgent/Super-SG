@@ -84,12 +84,23 @@ export type SearchSession = {
   recommendation?: RecommendationExperience;
 };
 
+// Admit only the server-fenced observation protocol and exact candidate receipts.
+export function hasCurrentObservedRoutes(value?: RecommendationExperience): boolean {
+  if (!value) return false;
+  const b = value.binding;
+  const refs = Object.entries(b.route_evidence_revisions ?? {});
+  return b.route_policy_version === "conversation-route-observation-v1" &&
+    b.context_current === true && Boolean(b.expires_at && Date.parse(b.expires_at) > Date.now()) &&
+    refs.length > 0 && refs.every(([listing, receipt]) => recommendationCandidates(value)
+      .some((candidate) => candidate.listing.listing_id === listing && candidate.route_evidence_id === receipt));
+}
+
 // Presentation guard only: never re-screen or rewrite a historical snapshot.
 export function isHistoricalSearchSession(session: SearchSession | null): boolean {
   if (!session) return false;
   if (session.recommendation) {
     const { binding, advisor } = session.recommendation;
-    if (binding.context_current === false || (Object.keys(binding.route_evidence_revisions ?? {}).length > 0 && (!binding.route_context_id || binding.route_policy_version !== "advisor-route-v1"))) return true;
+    if (binding.context_current === false || (Object.keys(binding.route_evidence_revisions ?? {}).length > 0 && (!hasCurrentObservedRoutes(session.recommendation) && (!binding.route_context_id || binding.route_policy_version !== "advisor-route-v1")))) return true;
     if (advisor) return binding.score_version !== "advisor-ordinal-v1" || !["advisor-policy-v12", "conversation-agent-v1"].includes(advisor.policy_version) || binding.ranking_policy_version !== "advisor-ranking-v1" || (!binding.expires_at || !Number.isFinite(Date.parse(binding.expires_at)) || Date.parse(binding.expires_at) <= Date.now());
     return true; // legacy snapshots lack the current advisor policy/evidence binding
   }
@@ -219,7 +230,7 @@ export function searchSessionFromRecommendation(
     const cards = recommendationCandidates(recommendation);
     session.listings = session.listings.map((listing) => {
       const card = cards.find((candidate) => candidate.listing.listing_id === listing.id);
-      return { ...listing, advisorGroup: recommendation.advisor?.action === "preview" ? "pending" as const : listing.advisorGroup, recommendationReasons: card ? [...(card.why_suitable ? [`为什么适合：${card.why_suitable}`] : []), ...card.satisfied.map((reason) => `已满足：${reason}`), ...card.tradeoffs.map((reason) => `取舍：${reason}`), ...card.unknowns.map((reason) => `待核实：${reason}`), ...(card.next_verification ? [`下一步：${card.next_verification}`] : [])] : [] };
+      return { ...listing, advisorGroup: recommendation.advisor?.action === "preview" ? "pending" as const : listing.advisorGroup, recommendationReasons: card ? [...(card.why_suitable ? [`候选依据：${card.why_suitable}`] : []), ...card.satisfied.map((reason) => `资料对照：${reason}`), ...card.tradeoffs.map((reason) => `取舍：${reason}`), ...card.unknowns.map((reason) => `待核实：${reason}`), ...(card.next_verification ? [`下一步：${card.next_verification}`] : [])] : [] };
     });
   }
   return { ...session, recommendation };

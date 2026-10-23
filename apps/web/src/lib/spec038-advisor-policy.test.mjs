@@ -37,7 +37,7 @@ test('previews never acquire a main recommendation badge or invented monthly ren
  assert.equal(session.listings[0].advisorGroup,'pending');
  assert.equal(session.listings[0].rentVerified,false);
  assert.equal(session.listings[0].recommendationScore,undefined);
- assert.deepEqual(Array.from(session.listings[0].recommendationReasons),['已满足：有依据的原因','取舍：有依据的取舍','待核实：可执行的下一步']);
+ assert.deepEqual(Array.from(session.listings[0].recommendationReasons),['资料对照：有依据的原因','取舍：有依据的取舍','待核实：可执行的下一步']);
  assert.equal(JSON.stringify(payload),before);
 });
 test('alternatives preserve backend order and identity independently of price',()=>{
@@ -89,4 +89,20 @@ test('an old unbound reference route cannot masquerade as current verified route
 test('v6 advisor snapshots are historical after explicit-preview consent policy upgrade',()=>{
  const api=load();const payload=snapshot('recommend',[]);payload.advisor.policy_version='advisor-policy-v6';
  assert.equal(api.isHistoricalSearchSession(api.searchSessionFromRecommendation(payload,[],'general')),true);
+});
+
+test('adviser route receipts require server-current flag, candidate binding and future expiry',()=>{
+ const api=load();const payload=snapshot('preview',[row('home','pending',1300)]);
+ payload.advisor.policy_version='conversation-agent-v1';
+ payload.binding.route_policy_version='conversation-route-observation-v1';
+ payload.binding.route_evidence_revisions={home:'receipt'};
+ payload.preview[0].route_evidence_id='receipt';
+ assert.equal(api.hasCurrentObservedRoutes(payload),false);
+ payload.binding.context_current=true;
+ assert.equal(api.hasCurrentObservedRoutes(payload),true);
+ assert.equal(api.isHistoricalSearchSession(api.searchSessionFromRecommendation(payload,[],'general')),false);
+ payload.binding.route_evidence_revisions.home='wrong-receipt';
+ assert.equal(api.hasCurrentObservedRoutes(payload),false);
+ payload.binding.route_evidence_revisions.home='receipt';payload.binding.expires_at='2020-01-01T00:00:00Z';
+ assert.equal(api.hasCurrentObservedRoutes(payload),false);
 });

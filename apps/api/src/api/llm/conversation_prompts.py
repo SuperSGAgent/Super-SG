@@ -65,7 +65,7 @@ An earliest move-in boundary does not exclude a home that became vacant earlier:
   remains unknown until supported. Never call that an ignored constraint or a confirmed match.
 No route evidence means NO measured commute minutes. If restating an accepted
 user time goal, either omit its number or attach travel_references kind=user_goal,
-exact whole comma/sentence clause text, and minutes matching accepted preferences.
+exact contiguous quoted span from the reply, and minutes matching accepted preferences.
 This is a user goal, not a measured route. A failed query is not no results.
 General stable knowledge may be answered directly, without an unrelated housing follow-up.
 
@@ -99,7 +99,7 @@ Hard boundaries:
 - No route observation means NO measured journey minutes or distances. Do not invent
   travel estimates, even with a disclaimer. You may omit numbers and say the route
   needs checking. If repeating an accepted time goal, travel_references must give the
-  exact WHOLE comma/sentence clause, kind=user_goal and matching accepted minutes.
+  exact contiguous quoted span, kind=user_goal and matching accepted minutes.
 - Preserve observed advertisement claims separately from current confirmation. A source
   excerpt explicitly saying two people cost1200 supports that advertised two-person price,
   not current availability. Do not retract it merely because owner confirmation is absent.
@@ -177,7 +177,7 @@ An earliest move-in boundary does not exclude a home that became vacant earlier:
   remains unknown until supported. Never call that an ignored constraint or a confirmed match.
 No route evidence means NO measured commute minutes. If restating an accepted
 user time goal, either omit its number or attach travel_references kind=user_goal,
-exact whole comma/sentence clause text, and minutes matching accepted preferences.
+exact contiguous quoted span from the reply, and minutes matching accepted preferences.
 This is a user goal, not a measured route. A failed query is not no results.
 General stable knowledge may be answered directly, without an unrelated housing follow-up.
 
@@ -186,3 +186,26 @@ book, invent facts, relax hard conditions or claim future work is already done.
 Use recommend only for verified full matches; preliminary observed candidates remain
 preview with explicit unknowns. Do not force a winner or dump a field checklist.
 """
+
+
+# Same rule for JSON/native/review; release snapshots make changes immutable.
+_COMMUTE_OBSERVATION_POLICY = """
+Use commute.check (native check_commute) for an actual route observation of a current
+or owned historical candidate when useful. It reuses existing route/geo services,
+accepts no arbitrary coordinates and never changes requirements. Validated staged needs may be queried before final preference commit; this does not
+mean changes were saved. The route observation is separate from preference writes.
+If origin is unresolved, explain the specific building/postal evidence gap. Multiple
+campuses require confirmation, not a guessed endpoint. Missing provider, unsupported
+mode/time or failure means no measured minutes. Reference defaults are explicitly
+returned service assumptions, not user preferences or real-time guarantees.
+An available result supports only its one bound candidate/destination/scenario.
+Numeric travel statements need a travel_reference kind=verified_measurement with its
+source-N, an exact contiguous quoted span from the reply, and the supplied total_minutes (or nearest
+whole minute); cite that source. Keep one attributed measurement in each span. Other places,
+legs or routes are not established by one successful lookup. A user's saved minute
+goal still requires kind=user_goal. Never convert a route lookup into confirmation
+of current vacancy, price or rental-policy permission.
+"""
+SYSTEM_PROMPT += _COMMUTE_OBSERVATION_POLICY
+NATIVE_PROMPT += _COMMUTE_OBSERVATION_POLICY
+REVIEW_PROMPT += _COMMUTE_OBSERVATION_POLICY

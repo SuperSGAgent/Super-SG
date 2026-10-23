@@ -459,3 +459,24 @@ def test_failed_batched_update_never_searches_with_missing_new_requirements(agen
     assert 'PREFERENCES.REJECTED_UPDATE_BLOCKS_DEPENDENT_SEARCH' in body['conversation_agent']['errors']
     assert body['preference_state']['values'] == []
     assert body.get('recommendation') is None
+
+
+def test_phase_diagnostics_are_recorded_once_and_replayed_without_model_calls(agent):
+    from api.persistence.models import RentalWorkflowEvent
+    agent.actions.append({'action':'answer','reply':'NUS和NTU是两所不同的大学。'})
+    mid=str(uuid4());first=post(agent,'NUS和NTU是同一所学校吗',message_id=mid)
+    assert first.status_code==200
+    run_id=first.json()['workflow_run_id']
+    def diagnostics():
+        with agent.factory() as session:
+            return list(session.scalars(select(RentalWorkflowEvent).where(
+                RentalWorkflowEvent.run_id==run_id,RentalWorkflowEvent.event_type=='agent.timings')))
+    events=diagnostics();assert len(events)==1
+    metrics=events[0].payload
+    assert metrics['elapsed_before_final_commit_ms']>=0
+    assert {'context_database','model_generate_and_parse','answer_validation'} <= {p['phase'] for p in metrics['phases']}
+    assert all(p['duration_ms']>=0 for p in metrics['phases'])
+    count=len(agent.calls)
+    replay=post(agent,'NUS和NTU是同一所学校吗',message_id=mid)
+    assert replay.status_code==200 and replay.json()['replayed']
+    assert len(diagnostics())==1 and diagnostics()[0].payload==metrics and len(agent.calls)==count

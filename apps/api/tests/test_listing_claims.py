@@ -1,0 +1,73 @@
+from datetime import date
+
+from test_progressive_recommendations import _listing
+
+from api.domain.listing_claims import assess_listing_claims
+from api.domain.rental_candidate_evidence import CandidateEvidence
+from api.domain.screening import CriterionDecision
+from api.domain.search import CandidateEligibility
+from api.services.conversation_tools import ConversationTools
+from api.services.recommendations import RecommendationService
+
+
+def listing(*, field="availability_date", value=date(2026, 9, 13), status="HARD_PASS", monthly="verified"):
+    row = _listing(eligibility=CandidateEligibility.ELIGIBLE, rent=900)
+    decision = CriterionDecision(
+        criterion_id="preference:check", kind="HARD", type="latest_acceptable_availability_date",
+        operator="LESS_THAN_OR_EQUAL", target="2026-11-20", status=status,
+        rule_id="test", rule_set_version="m05-search-v1", listing_id=row.listing_id,
+        observation_id=row.observation_id,
+        evidence={"field":field,"normalized_value":value,"field_status":"PRESENT" if value is not None else "MISSING",
+                  "normalization_provenance_reference":"observation:"+str(row.observation_id)},
+        reason_code="CRITERION_SATISFIED" if status=="HARD_PASS" else "MISSING_VALID_EVIDENCE",
+        explanation="source comparison only",
+    )
+    return row.model_copy(update={
+        "advisor_evidence":CandidateEvidence(monthly_status=monthly),
+        "screening":row.screening.model_copy(update={"decisions":(decision,)}),
+    })
+
+
+def test_past_advertised_availability_is_never_a_current_confirmation():
+    row=listing();before=row.model_dump_json()
+    assessment=assess_listing_claims(row)
+    assert not any("入住日期" in s for s in assessment.comparisons)
+    assert any("2026-09-13" in s and "不是当前空房" in s for s in assessment.unknowns)
+    assert assessment.live_availability=="not_checked"
+    assert row.model_dump_json()==before
+    assert row.screening.decisions[0].status.value=="HARD_PASS"
+
+
+def test_missing_availability_does_not_gain_evidence_from_active_publication():
+    assessment=assess_listing_claims(listing(value=None,status="UNKNOWN"))
+    assert assessment.live_availability=="not_checked"
+    assert any("入住日期尚无" in s for s in assessment.unknowns)
+
+
+def test_reading_detail_does_not_upgrade_authority_or_live_availability():
+    row=listing()
+    for detail in (False,True):
+        card=ConversationTools.card(row,detail=detail)
+        assert card["claim_assessment"]==assess_listing_claims(row).model_dump(mode="json")
+        assert card["claim_assessment"]["live_availability"]=="not_checked"
+
+
+def test_model_observation_and_recommendation_share_the_same_unknowns():
+    row=listing();assessment=assess_listing_claims(row)
+    candidate=RecommendationService._candidate(row,None)
+    assert all(s in candidate.unknowns for s in assessment.unknowns)
+    assert not any("入住日期符合要求" in s for s in candidate.satisfied)
+    assert "广告月租 S$900" in candidate.satisfied
+
+
+def test_boolean_cooking_flag_does_not_confirm_normal_dinner_policy():
+    row=listing(field="cooking_allowed",value=True)
+    assessment=assess_listing_claims(row)
+    assert not any("做饭" in s for s in assessment.comparisons)
+    assert any("具体方式、频率和时段" in s for s in assessment.unknowns)
+
+
+def test_ambiguous_price_period_does_not_become_verified_monthly_rent():
+    assessment=assess_listing_claims(listing(monthly="unknown"))
+    assert not any("广告月租" in s for s in assessment.comparisons)
+    assert any("月租计价依据仍待核实" in s for s in assessment.unknowns)

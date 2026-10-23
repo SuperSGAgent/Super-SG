@@ -2,20 +2,22 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import re
 from datetime import UTC, datetime
 from uuid import UUID
 
 from api.domain.advisor_ranking import rank_search_result
 from api.domain.conversation_agent import (
+    CheckCommute,
     ContextNote,
     LookupPlace,
     ReadHome,
     SearchHomes,
     UpdatePreferences,
 )
+from api.domain.listing_claims import assess_listing_claims
 from api.domain.place_information import place_search_name
+from api.domain.preference_identity import state_identity
 from api.domain.preferences import (
     PreferenceField,
     PreferenceOperation,
@@ -27,15 +29,6 @@ from api.domain.requirement_semantics import entity_pattern
 from api.enrichment.providers import OneMapAddressProvider
 from api.services.rental_search import search_request_for_preferences
 from api.services.search import search_listings
-
-
-def state_identity(state):
-    return hashlib.sha256(json.dumps({"values": [
-        (v.field.value, v.value, v.strength.value, v.importance.value)
-        for v in state.values
-    ], "pending": [v.model_dump(mode="json") for v in state.pending_clarifications],
-       "feedback": state.consultation.listing_feedback.model_dump(mode="json")},
-        sort_keys=True, default=str).encode()).hexdigest()
 
 
 def model_state_view(state):
@@ -51,7 +44,8 @@ def model_state_view(state):
 class ConversationTools:
     """One request-local staging area. No preference writes before final commit."""
 
-    def __init__(self, context, *, message, message_id):
+    def __init__(self, context, *, message, message_id, user_id=None, task_id=None):
+        self.user_id, self.task_id = user_id, task_id
         self.original = context.preferences
         self.state = context.preferences
         self.message, self.message_id = message, message_id
@@ -59,6 +53,7 @@ class ConversationTools:
         self.profile = None
         self.notes = {n.id: n for n in context.notes}
         self.search_request = self.search_result = self.search_identity = None
+        self.route_refs = {}
         self.sources = {}
         self.source_listing_ids = {}
         self.observed_listing_ids = set()
@@ -78,6 +73,8 @@ class ConversationTools:
             return {"request": search_request_for_preferences(self.state, infer_legacy_evidence=False).model_dump(mode="json")}
         if isinstance(call, LookupPlace):
             return {"query": place_search_name(call.query)}
+        if isinstance(call, CheckCommute):
+            return {"listing_id": str(call.listing_id), "destination": call.destination}
         return {"listing_id": str(call.listing_id)}
 
     def proposed_patch(self, call):
@@ -165,6 +162,12 @@ class ConversationTools:
             self.patch, self.profile, self.state, self.notes = patch, profile, transition.state, notes
             if call.reset_search:
                 self.context_reset = True
+                self.route_refs.clear()
+                # Historical source records stay auditable, but a reset cannot
+                # authorize reusing a route from the preceding search epoch.
+                for observation in self.observations.values():
+                    if observation.get("verified_route"):
+                        observation["verified_route"] = False
                 self.search_request = self.search_result = self.search_identity = None
                 self.observed_listing_ids.clear()
                 self.historical_listing_ids.clear()
@@ -172,6 +175,27 @@ class ConversationTools:
                     "context_reset": call.reset_search,
                     "notes": [n.model_dump(mode="json") for n in notes.values()
                               if n.status == "unverified"]}
+        if isinstance(call, CheckCommute):
+            if self.user_id is None or self.task_id is None:
+                raise ValueError("ROUTE.OWNED_CONTEXT_REQUIRED")
+            detail = self.execute(ReadHome(tool="listings.detail",listing_id=call.listing_id),session=session,provider=provider)
+            from api.services.conversation_commutes import check_candidate_commute
+            result = check_candidate_commute(session,user_id=self.user_id,task_id=self.task_id,
+                preference_revision=self.original.revision,listing_id=call.listing_id,
+                destination_text=call.destination,address_provider=provider,
+                validated_state=self.state,
+                qualified_pool={str(call.listing_id):{"observation_id":detail["listing"]["observation_id"]}},
+                catalog_fence=self.search_result.projection.catalog_revision if self.search_result.projection else None)
+            if result.get("verified_route"):
+                self.route_refs[str(call.listing_id)] = result["route"]["cache_id"]
+                from api.commute.advisor_evaluation import apply_route_evidence
+                from api.services.conversation_route_evidence import bound_route_records
+                rows = bound_route_records(session,user_id=self.user_id,task_id=self.task_id,
+                    state=self.state,refs=self.route_refs,pending_base_revision=self.original.revision)
+                self.search_result = apply_route_evidence(self.state,self.search_result,rows,estimated=True)
+            return {**result,"preference_identity":state_identity(self.state),
+                    "listing":{"listing_id":str(call.listing_id),
+                               "observation_id":detail["listing"]["observation_id"]}}
         if isinstance(call, SearchHomes):
             request = search_request_for_preferences(self.state, infer_legacy_evidence=False)
             result = rank_search_result(self.state, search_listings(session, request))
@@ -180,6 +204,13 @@ class ConversationTools:
                 if r.listing_id not in rejected)})
             self.search_request, self.search_result = request, result
             self.search_identity = state_identity(self.state)
+            if self.route_refs:
+                from api.commute.advisor_evaluation import apply_route_evidence
+                from api.services.conversation_route_evidence import bound_route_records
+                rows = bound_route_records(session, user_id=self.user_id,
+                    task_id=self.task_id, state=self.state, refs=self.route_refs,
+                    pending_base_revision=self.original.revision)
+                self.search_result = result = apply_route_evidence(self.state, result, rows, estimated=True)
             self.observed_listing_ids = {r.listing_id for r in result.listings[:5]}
             return {"status": "succeeded", "executed_criteria": request.model_dump(mode="json"),
                     "total": result.total, "eligible": result.eligible_total,
@@ -236,6 +267,7 @@ class ConversationTools:
         if detail:
             fields |= {"description", "field_statuses"}
         value = row.model_dump(mode="json", include=fields)
+        value["claim_assessment"] = assess_listing_claims(row).model_dump(mode="json")
         value["evidence_authority"] = {
             "listing_fields": "normalized_advertisement_reports_not_owner_confirmation",
             "source_excerpt": "advertisement_claims_not_independently_verified",

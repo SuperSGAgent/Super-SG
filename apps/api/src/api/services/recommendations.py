@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from api.domain.listing_claims import FIELD_LABELS, assess_listing_claims
 from api.domain.preferences import PreferenceField, PreferenceState
 from api.domain.recommendations import (
     RecommendationBinding,
@@ -55,6 +56,7 @@ class RecommendationService:
         search_result: ListingSearchResult,
         advisor=None,
         route_context=None,
+        observed_route_ids=None,
     ) -> RecommendationExperience:
         task = self.session.scalar(
             select(UserTask).where(UserTask.id == task_id, UserTask.user_id == user_id).with_for_update()
@@ -93,9 +95,17 @@ class RecommendationService:
             if route_context
             else {}
         )
+        observed_routes = {}
+        if observed_route_ids:
+            from api.services.conversation_route_evidence import bound_route_records
+            observed_routes = bound_route_records(self.session,user_id=user_id,
+                task_id=task_id,state=state,refs=observed_route_ids)
+            selected_ids = {item.listing_id for item in selected}
+            observed_routes = {key:row for key,row in observed_routes.items() if key in selected_ids}
+            routes.update(observed_routes)
         candidates = tuple(
             self._candidate(
-                item, routes.get(item.listing_id), route_validated=bool(route_context)
+                item, routes.get(item.listing_id), route_validated=bool(route_context) or item.listing_id in observed_routes
             )
             for item in selected
         )
@@ -160,7 +170,9 @@ class RecommendationService:
                 str(item.listing_id): str(item.observation_id) for item in selected
             },
             route_context_id=UUID(route_context["batch_id"]) if route_context else None,
-            route_policy_version="advisor-route-v1" if route_context else None,
+            context_current=True if observed_routes else None,
+            route_policy_version=("advisor-route-v1" if route_context else
+                "conversation-route-observation-v1" if observed_routes else None),
             origin_geo_revisions={
                 str(listing_id): str(route.origin_geo_fact_id)
                 for listing_id, route in routes.items()
@@ -306,6 +318,14 @@ class RecommendationService:
         if experience.advisor is not None and experience.advisor.policy_version not in {POLICY_VERSION, "conversation-agent-v1"}:
             catalog_current = False
         experience = experience.model_copy(update={"binding": experience.binding.model_copy(update={"context_current": catalog_current})})
+        if experience.binding.route_policy_version == "conversation-route-observation-v1":
+            from api.services.conversation_route_evidence import bound_route_records
+            rows = bound_route_records(self.session,user_id=user_id,task_id=task_id,
+                state=PreferenceState.model_validate(task.preference_state or {}),
+                refs=experience.binding.route_evidence_revisions)
+            valid = bool(rows) and len(rows)==len(experience.binding.route_evidence_revisions)
+            experience = experience.model_copy(update={"binding":experience.binding.model_copy(
+                update={"context_current":valid and catalog_current})})
         if experience.binding.route_context_id:
             from api.persistence.models import AdvisorRouteBatch
             from api.services.advisor_routes import AdvisorRouteService
@@ -377,38 +397,9 @@ class RecommendationService:
                 unknowns.append(decision.explanation)
         satisfied = tuple(reason.explanation for reason in listing.match_reasons)
         if listing.advisor_evidence is not None:
-            names = {
-                "monthly_rent_sgd": "月租预算",
-                "bedrooms": "卧室数",
-                "max_occupants": "入住人数",
-                "furnished_status": "家具",
-                "availability_date": "入住日期",
-                "property_type": "房型",
-                "lease.term": "租期",
-                "rental.privacy": "房间隐私",
-                "commute.max_minutes": "通勤",
-                "transit.mrt": "地铁距离",
-                "price_period": "月租计价",
-                "landlord_resident": "屋主同住条件",
-                "private_bathroom": "独立卫生间",
-                "cooking_allowed": "做饭政策",
-                "utilities_included": "包含水电",
-                "two_occupants_allowed": "双人入住政策",
-                "two_occupant_rent_sgd": "双人总月租",
-                "policy.pets": "宠物要求",
-                "policy.cooking": "做饭要求",
-                "policy.visitors": "访客要求",
-                "amenities": "居住设施",
-            }
-            satisfied = tuple(
-                dict.fromkeys(
-                    ("参考通勤估算在期望范围内（非实时保证）" if d.rule_id == "advisor.route-estimate.v1" else names.get(d.evidence.field, "已核实条件") + "符合要求")
-                    for d in listing.screening.decisions
-                    if d.status.value in {"HARD_PASS", "SOFT_MATCH"}
-                )
-            )
-            if listing.monthly_rent_sgd is not None:
-                satisfied = (f"月租 S${listing.monthly_rent_sgd:g}",) + satisfied
+            names = FIELD_LABELS
+            claims = assess_listing_claims(listing)
+            satisfied = claims.comparisons
             if any(
                 r.code in {"LOCATION_MATCHED", "SOFT_LOCATION_MATCHED"}
                 for r in listing.match_reasons
@@ -430,13 +421,7 @@ class RecommendationService:
                     misses.append(
                         f"比预算参考高 S${listing.monthly_rent_sgd - Decimal(str(d.target)):g}，尚未调整你的预算。"
                     )
-            unknowns = list(
-                dict.fromkeys(
-                    names.get(d.evidence.field, "必要居住条件") + "尚无可验证依据"
-                    for d in listing.screening.decisions
-                    if d.status.value in {"UNKNOWN", "UNSUPPORTED"}
-                )
-            )
+            unknowns = list(claims.unknowns)
             if not listing.advisor_evaluation:
                 unknowns.append("下一步可打开来源核对可租状态及以上待核实信息。")
         verification = "打开来源核对当前可租状态。"
@@ -471,9 +456,9 @@ class RecommendationService:
         if listing.ranking_components:
             satisfied += (
                 (
-                    "已按你明确表达的价格优先，对同组已核实月租作比较。"
+                    "已按你明确表达的价格优先，对同组广告月租作比较。"
                     if listing.ranking_components[0].weight == 3
-                    else "已按你表达的价格偏好及当前重要度，比较同组已核实月租。"
+                    else "已按你表达的价格偏好及当前重要度，比较同组广告月租。"
                 ),
             )
         return RecommendationCandidate(
@@ -489,7 +474,7 @@ class RecommendationService:
             route_evidence_id=route.id if route else None,
             route_queried_at=route.queried_at if route else None,
             why_suitable=(
-                "已核实条件符合，没有已知硬条件冲突。"
+                "广告资料中的可比较条件相符，当前可租状态仍待核实。"
                 if listing.advisor_group == "primary"
                 else "没有已知硬条件冲突，但存在明确偏好取舍。"
                 if listing.advisor_group == "alternative"

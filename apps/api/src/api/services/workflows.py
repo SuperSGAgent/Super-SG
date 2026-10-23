@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import or_, select
+from sqlalchemy import exists, or_, select
 from sqlalchemy.orm import Session
 
 from api.domain.workflows import (
@@ -22,6 +22,7 @@ from api.domain.workflows import (
     validate_tool_proposal,
 )
 from api.persistence.models import (
+    AdvisorRouteBatch,
     RentalWorkflowEvent,
     RentalWorkflowRun,
     RentalWorkflowToolRun,
@@ -88,6 +89,15 @@ class RentalWorkflowService:
                 RentalWorkflowRun.client_message_id != client_message_id,
                 RentalWorkflowRun.status == WorkflowStatus.RUNNING.value,
                 RentalWorkflowRun.lease_expires_at > now,
+                # Only a server-owned read-only route batch may overlap chat.
+                # Names/lease-owner prefixes are not authority to bypass the
+                # conversation fence. Route results retain their own revision
+                # checks and become stale when a chat edits the requirements.
+                ~exists().where(
+                    AdvisorRouteBatch.workflow_run_id == RentalWorkflowRun.id,
+                    AdvisorRouteBatch.user_id == user_id,
+                    AdvisorRouteBatch.task_id == task_id,
+                ),
             ).limit(1))
             if other is not None:
                 raise WorkflowInProgressError(str(other.id))

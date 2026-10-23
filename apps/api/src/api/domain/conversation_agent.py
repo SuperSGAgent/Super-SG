@@ -148,7 +148,13 @@ class LookupPlace(AgentModel):
     query: str = Field(min_length=1, max_length=120)
 
 
-ToolCall = Annotated[UpdatePreferences | SearchHomes | ReadHome | LookupPlace,
+class CheckCommute(AgentModel):
+    tool: Literal["commute.check"]
+    listing_id: UUID
+    destination: str | None = Field(default=None, min_length=1, max_length=500)
+
+
+ToolCall = Annotated[UpdatePreferences | SearchHomes | ReadHome | LookupPlace | CheckCommute,
                      Field(discriminator="tool")]
 
 
@@ -166,7 +172,7 @@ def step_schema(schema):
 
 class TravelReference(AgentModel):
     text: str = Field(min_length=1, max_length=1000,
-        description="Exact whole comma/sentence clause in reply containing a numeric travel statement")
+        description="Exact contiguous quoted span in reply containing the attributed numeric travel statement")
     kind: Literal["user_goal", "verified_measurement"]
     minutes: float = Field(gt=0, le=1440)
     source: str | None = None
