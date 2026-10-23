@@ -5,7 +5,9 @@ from __future__ import annotations
 import re
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+
+from api.domain.listing_scope import SourceScope, source_scope
 
 
 class CandidateEvidence(BaseModel):
@@ -19,6 +21,9 @@ class CandidateEvidence(BaseModel):
     flexible_lease: bool = False
     references: tuple[str, ...] = ()
     observed_at: AwareDatetime | None = None
+    # Read-time diagnostic only. Existing persisted recommendation DTOs retain
+    # their old shape; screening decisions and tool results carry the audit.
+    source_scope: SourceScope = Field(default_factory=SourceScope, exclude=True)
 
 
 def months(text: str) -> tuple[int, ...]:
@@ -88,8 +93,10 @@ def inspect_candidate(
     # period alone is not independent proof for legacy portal observations.
     if isinstance(rent, dict) and rent.get("period") in {"month", "monthly", "pcm"}:
         monthly = True
-    privacy = "whole_unit" if listing_type == "whole_unit" else "unknown"
-    if listing_type != "whole_unit":
+    scope = source_scope(metadata)
+    effective_type = scope.value if scope.value in {"room", "whole_unit"} else listing_type
+    privacy = "whole_unit" if effective_type == "whole_unit" else "unknown"
+    if effective_type != "whole_unit":
         if re.search(r"床位|bed\s*space|bedspace", positive, re.IGNORECASE):
             privacy = "bedspace"
         elif re.search(
@@ -156,4 +163,5 @@ def inspect_candidate(
         lease_months=lease_values,
         flexible_lease=flexible,
         references=refs,
+        source_scope=scope,
     )

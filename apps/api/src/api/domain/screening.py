@@ -344,6 +344,7 @@ def evaluate_listing_screening(
         supported = SUPPORTED_RULES.get(criterion.type)
         if supported is None:
             unresolved = {
+                "move_in.date_range": "已保留入住窗口；房源可租起日不证明能预留到该窗口，须核实该时段的实际空房与预留安排。",
                 "transit.mrt": "MRT 要求待确认：尚无与该要求绑定的可验证距离或步行证据。",
                 "commute.max_minutes": "通勤要求待确认：尚无与该要求的目的地和出行时刻绑定的验证结果。",
                 "lease.term": "租期要求待确认：已记录你的租期，但当前房源尚无可验证的租约期限依据。",

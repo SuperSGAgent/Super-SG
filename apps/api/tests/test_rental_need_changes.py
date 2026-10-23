@@ -24,6 +24,50 @@ def test_false_is_an_explicit_cancellation_while_none_is_noop():
     action = RentalNeedChanges(private_bathroom_required=False).to_action('独卫不用强求')
     assert len(action.operations) == 1 and action.operations[0].v is False
     assert not RentalNeedChanges().to_action('NUS在哪里').operations
+    cancel = RentalNeedChanges(mrt_preference=False).to_action('不要求靠地铁')
+    assert cancel.operations[0].o == 'remove'
+    assert cancel.operations[0].f.value == 'transit.mrt'
+
+
+@pytest.mark.parametrize('window', [
+    {'latest': '2026-11-30'}, {'earliest': '2027-02-15'},
+    {'earliest': '2027-02-15', 'latest': '2027-03-02'},
+])
+def test_one_sided_dates_are_not_expanded_and_window_replaces_old_state(window):
+    from api.domain.conversation_agent import ConversationContext
+    from api.domain.preferences import PreferenceState
+    from api.services.conversation_tools import ConversationTools
+    from api.services.rental_search import search_request_for_preferences
+
+    message = '重新考虑入住窗口，原始日期以当前明确窗口为准'
+    t = ConversationTools(ConversationContext(preferences=PreferenceState()),
+                          message=message, message_id='window')
+    t.execute(RentalNeedChanges(move_in_month='2027-01').to_action(message))
+    t.execute(RentalNeedChanges(move_in_window=window).to_action(message))
+    value = next(v.value for v in t.state.values if v.field.value == 'move_in.date_range')
+    assert {k: v for k, v in value.items() if v is not None} == window
+    request = search_request_for_preferences(t.state, infer_legacy_evidence=False)
+    if 'earliest' in window:
+        actual = next(c for c in request.criteria if c.type == 'move_in.date_range')
+        assert actual.target == window
+    deadlines = [c.target for c in request.criteria if c.type == 'latest_acceptable_availability_date']
+    assert [str(d) for d in deadlines] == ([window['latest']] if 'latest' in window else [])
+
+
+@pytest.mark.parametrize('data', [
+    {'move_in_window': {'earliest': '2027-03-01', 'latest': '2027-02-01'}},
+    {'move_in_window': {}},
+    {'move_in_window': {'earliest': '2027-02-30'}},
+])
+def test_invalid_windows_do_not_become_notes_or_silent_alternate_dates(data):
+    with pytest.raises(ValidationError):
+        RentalNeedChanges.model_validate(data)
+
+
+def test_mixed_window_and_month_is_rejected_without_choosing_one():
+    with pytest.raises(ValueError, match='CHOOSE_MONTH_OR_EXACT_DATE_OR_WINDOW'):
+        RentalNeedChanges(move_in_month='2027-02', move_in_window={
+            'earliest': '2027-02-15'}).to_action('原话')
 
 
 @pytest.mark.parametrize('data', [

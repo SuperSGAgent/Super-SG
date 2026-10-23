@@ -76,6 +76,10 @@ def evaluate_task_candidates(
             ),
             ("rental.privacy", raw[document.listing_id].privacy),
         ):
+            scope = raw[document.listing_id].source_scope.value
+            if field == "rental_mode" and (scope == "conflict" or (
+                    scope in {"room", "whole_unit"} and scope != document.listing_type)):
+                value = "unknown"
             evidence[field] = ListingFactEvidence(
                 value=None if value == "unknown" else value,
                 status="missing" if value == "unknown" else "present",

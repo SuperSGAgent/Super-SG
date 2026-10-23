@@ -206,3 +206,61 @@ def test_backend_binds_real_listing_provenance_but_never_accepts_invented_source
         bind_execution_evidence(answer.model_copy(update={'citations': ('fiction',)}), t)
     # Empty selection is an advice display, not a failed business transaction.
     validate_answer(AgentStep(action='answer', reply='目前还需要核实距离。', intent='preview'), t)
+
+
+def test_historical_owned_detail_revalidates_current_conditions_once(monkeypatch):
+    from uuid import uuid4
+
+    from api.domain.conversation_agent import ReadHome
+    from api.services import conversation_tools as module
+    from api.services.enrichment import EnrichmentNotFoundError, EnrichmentService
+
+    key = uuid4()
+    t = ConversationTools(ConversationContext(preferences=PreferenceState(),
+        historical_candidate_refs=[{'listing_id': str(key), 'title': 'prior candidate'}]),
+        message='这套两个人多少钱', message_id='next')
+    calls = []
+    result = SimpleNamespace(listings=[SimpleNamespace(listing_id=key)])
+    def search(session, request):
+        calls.append(request)
+        return result
+    monkeypatch.setattr(module, 'search_listings', search)
+    monkeypatch.setattr(module, 'rank_search_result', lambda state, rows: rows)
+    # Replace the search serialization only; execute actual detail branch against
+    # a successful current search object, preserving original guard behavior.
+    original = t.execute
+    def execute(call, **kwargs):
+        from api.domain.conversation_agent import SearchHomes
+        if isinstance(call, SearchHomes):
+            search(kwargs.get('session'), module.search_request_for_preferences(t.state))
+            t.search_result = result
+            t.search_identity = module.state_identity(t.state)
+            return {'executed_criteria': {'current': True}, 'total': 1, 'eligible': 0, 'inspected_rows': 1}
+        return original(call, **kwargs)
+    monkeypatch.setattr(t, 'execute', execute)
+    monkeypatch.setattr(t, 'card', lambda row, detail=False: {'listing_id': str(row.listing_id)})
+    def no_geo(*args):
+        raise EnrichmentNotFoundError('missing')
+    monkeypatch.setattr(EnrichmentService, 'listing_payload', no_geo)
+    one = t.execute(ReadHome(tool='listings.detail', listing_id=key))
+    two = t.execute(ReadHome(tool='listings.detail', listing_id=key))
+    assert one['search_revalidation']['executed_criteria'] == {'current': True}
+    assert two['search_revalidation'] is None
+    assert len(calls) == 1
+    with pytest.raises(ValueError, match='LISTING_OUTSIDE_CURRENT_SEARCH'):
+        t.execute(ReadHome(tool='listings.detail', listing_id=uuid4()))
+
+
+def test_arbitrary_or_reset_historical_ids_cannot_trigger_reads():
+    from uuid import uuid4
+
+    from api.domain.conversation_agent import ReadHome
+
+    key = uuid4()
+    t = tools('重新开始')
+    with pytest.raises(ValueError, match='SEARCH_CURRENT_PREFERENCES_FIRST'):
+        t.execute(ReadHome(tool='listings.detail', listing_id=key))
+    t.historical_listing_ids.add(key)
+    t.execute(UpdatePreferences(tool='preferences.propose', reset_search=True))
+    with pytest.raises(ValueError, match='SEARCH_CURRENT_PREFERENCES_FIRST'):
+        t.execute(ReadHome(tool='listings.detail', listing_id=key))

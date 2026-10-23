@@ -184,7 +184,8 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             current_message_index = 1
         packet = json.loads(messages[0]["content"])
         packet["context"]["preferences"] = model_state_view(tools.state)
-        packet["context"]["notes"] = [n.model_dump(mode="json") for n in tools.notes.values()]
+        packet["context"]["notes"] = [n.model_dump(mode="json") for n in tools.notes.values()
+                                      if n.status == "unverified"]
         if tools.context_reset:
             packet["context"]["historical_candidate_refs"] = []
             packet["context_reset_this_turn"] = True
@@ -317,12 +318,25 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                     "instruction": "This update was REJECTED entirely. Correct only the rejected proposal using the original user text before searching. Do not replace a rejected update with an unrelated lookup or search using missing requirements. Never invent a numeric target from a qualitative preference. If uncertain, answer what can be answered and ask one focused question."}
                 if code == "NOTE_QUOTE_NOT_GROUNDED":
                     result["instruction"] = "The note strings were paraphrases, not exact user quotations. Use top-level note_clauses with current source-clause indexes instead of notes. Re-propose the SAME valid operations with literal note references; do not ask the user to repeat clear requirements. No changes from this proposal were staged."
+                elif isinstance(call, ReadHome):
+                    result["instruction"] = (
+                        "This detail read failed, NOT the saved requirements or an external website. "
+                        "Run listings.search using accepted current preferences, then read a returned ID "
+                        "within the remaining budget. Do not erase historical advertisement claims; "
+                        "distinguish them from current availability and owner confirmation.")
             if isinstance(call, UpdatePreferences):
                 rejected_update = result["status"] == "failed"
             with session_factory.begin() as session:
                 workflows, run = _owned_run(session, user_id, run_id, lease_owner)
                 from api.persistence.models import RentalWorkflowToolRun
                 tool = session.get(RentalWorkflowToolRun, tool_id)
+                if isinstance(call, ReadHome) and tools.search_request is not None:
+                    workflows.append_event(run, "agent.detail_search_binding", {
+                        "tool_run_id": str(tool_id), "listing_id": str(call.listing_id),
+                        "executed_criteria": tools.search_request.model_dump(mode="json"),
+                        "search_matches_staged_state": tools.search_identity == state_identity(tools.state),
+                        "detail_status": result["status"],
+                    })
                 if result["status"] == "failed":
                     workflows.fail_sync_tool(run, tool, code=result["code"])
                 else:
@@ -362,7 +376,8 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                         "current_user_message": message,
                         "recent_dialogue": [] if tools.context_reset else list(context.recent_dialogue[-6:]),
                         "accepted_preferences": model_state_view(tools.state),
-                        "unverified_user_notes": [n.model_dump(mode="json") for n in tools.notes.values()],
+                        "unverified_user_notes": [n.model_dump(mode="json") for n in tools.notes.values()
+                                                  if n.status == "unverified"],
                         "tool_observations_data": tools.observations,
                         # Compose from evidence, not from the planner's prose:
                         # even a warning-labelled draft anchors invented facts.
