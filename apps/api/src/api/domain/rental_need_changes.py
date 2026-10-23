@@ -25,6 +25,7 @@ from api.domain.preferences import (
 )
 
 FIELDS = {
+    "ranking_priority": "priority",
     "budget_ceiling_sgd": "budget.max_monthly_sgd",
     "ideal_budget_sgd": "budget.target_monthly_sgd",
     "occupants": "household.occupants",
@@ -53,7 +54,7 @@ FIELDS = {
     "move_in_date": "move_in.date_range",
     "move_in_window": "move_in.date_range",
 }
-FieldName = Literal["budget_ceiling_sgd", "ideal_budget_sgd", "occupants", "pets",
+FieldName = Literal["ranking_priority", "budget_ceiling_sgd", "ideal_budget_sgd", "occupants", "pets",
     "rental_mode", "room_privacy", "minimum_bedrooms", "residence_area", "school",
     "workplace", "frequent_destination", "visit_frequency", "commute_limit_minutes",
     "cooking_required", "private_bathroom_required", "utilities_included_required",
@@ -62,7 +63,17 @@ FieldName = Literal["budget_ceiling_sgd", "ideal_budget_sgd", "occupants", "pets
     "commute_mode", "commute_time_semantics", "commute_time_window"]
 
 
+class RentalNeedArgumentError(ValueError):
+    """Action shape/relationship error, not a semantic interpretation of text."""
+    def __init__(self, code, path):
+        super().__init__(code)
+        self.code=code
+        self.path=path
+
+
 class RentalNeedChanges(AgentModel):
+    ranking_priority: Literal["price", "comfort", "commute", "flexible"] | None = Field(default=None,
+        description="User preference for comparison/ranking, not a mandatory property filter. Other needs and convenience concerns remain preserved.")
     budget_ceiling_sgd: float | None = Field(default=None, gt=0, le=100000, strict=True,
         description="Explicit hard monthly TOTAL ceiling. Not a hypothetical market question.")
     ideal_budget_sgd: float | None = Field(default=None, gt=0, le=100000, strict=True,
@@ -83,7 +94,9 @@ class RentalNeedChanges(AgentModel):
     frequent_destination: str | None = Field(default=None, max_length=240)
     visit_frequency: str | None = Field(default=None, max_length=240)
     commute_limit_minutes: float | None = Field(default=None, gt=0, le=240, strict=True,
-        description="Only a user-stated numeric target. Never invent minutes from 'near'.")
+        description="User-stated numeric commute goal. SOFT by default; use commute_is_mandatory=true only for an explicit non-negotiable limit. Never invent minutes from near.")
+    commute_is_mandatory: bool | None = Field(default=None, strict=True,
+        description="True means a non-negotiable limit; false means a flexible goal. Omit to preserve an existing saved strength, or default a new goal to soft. Unchanged hard limits must not be relaxed.")
     commute_mode: Literal["public_transport", "walk", "drive", "cycle"] | None = Field(default=None,
         description="Only user-specified travel mode, never the walking segment to MRT. Unsupported drive/cycle remain saved but do not become transit queries.")
     commute_time_semantics: Literal["depart_at", "arrive_by"] | None = Field(default=None,
@@ -107,7 +120,7 @@ class RentalNeedChanges(AgentModel):
     move_in_window: DateRange | None = Field(default=None,
         description="Explicit desired move-in boundaries: earliest and/or latest ISO dates. Use only stated bounds; by a date means latest only, from a date means earliest only. Replaces the old window, not merge. Do not invent a month start/end for a one-sided bound.")
     soft_fields: tuple[FieldName, ...] = Field(default=(), max_length=20,
-        description="Only explicitly flexible preferences. Ceiling and occupant count cannot be soft.")
+        description="Use declared business parameter names only, never canonical database paths. Every named field MUST also have a value in this same call. Vague concerns without a value go in context_clause_indices. Ceiling and occupant count cannot be soft.")
     clear_fields: tuple[FieldName | PreferenceField, ...] = Field(default=(), max_length=20,
         description="Explicitly cancelled fields: business names or exact existing canonical field names. Other saved needs remain.")
     evidence_clauses: dict[FieldName, int] = Field(default_factory=dict,
@@ -122,7 +135,7 @@ class RentalNeedChanges(AgentModel):
     reset_context_clause: int | None = Field(default=None, ge=0, le=99,
         description="Optional exact current clause authorizing reset; required if the whole message exceeds500 characters.")
 
-    def to_action(self, message):
+    def to_action(self, message, *, prior_state=None):
         if len(message) > 500 and any(k not in self.evidence_clauses
                 for k in FIELDS if getattr(self, k) is not None):
             raise ValueError("LONG_MESSAGE_REQUIRES_FIELD_EVIDENCE_CLAUSES")
@@ -134,6 +147,10 @@ class RentalNeedChanges(AgentModel):
             reset_quote = clauses[self.reset_context_clause]
         if self.reset_search and len(reset_quote) > 500:
             raise ValueError("LONG_RESET_REQUIRES_CONTEXT_CLAUSE")
+        if self.commute_is_mandatory and self.commute_limit_minutes is None:
+            raise RentalNeedArgumentError("STRICT_COMMUTE_REQUIRES_A_VALUE", "commute_is_mandatory")
+        if self.commute_is_mandatory and "commute_limit_minutes" in self.soft_fields:
+            raise RentalNeedArgumentError("STRICT_COMMUTE_CONFLICTS_WITH_SOFT", "soft_fields")
         operations = []
         present = {k for k in FIELDS if getattr(self, k) is not None}
         clears = {FIELDS.get(str(key), str(key)) for key in self.clear_fields}
@@ -142,7 +159,7 @@ class RentalNeedChanges(AgentModel):
         if len({"move_in_month", "move_in_date", "move_in_window"} & present) > 1:
             raise ValueError("CHOOSE_MONTH_OR_EXACT_DATE_OR_WINDOW")
         if not set(self.soft_fields) <= present:
-            raise ValueError("SOFT_FIELDS_REQUIRE_A_VALUE_IN_THIS_DELTA")
+            raise RentalNeedArgumentError("SOFT_FIELDS_REQUIRE_A_VALUE_IN_THIS_DELTA", "soft_fields")
         if {"budget_ceiling_sgd", "occupants"} & set(self.soft_fields):
             raise ValueError("CEILING_AND_CAPACITY_ARE_HARD_BOUNDS")
         for key in [*FIELDS]:
@@ -164,7 +181,15 @@ class RentalNeedChanges(AgentModel):
                 value = {"earliest": value.isoformat(), "latest": value.isoformat()}
             elif key in {"move_in_window", "commute_time_window"}:
                 value = value.model_dump(mode="json", exclude_none=True)
-            strength = "soft" if key == "ideal_budget_sgd" or key in self.soft_fields else "hard"
+            strength = "soft" if key in {"ideal_budget_sgd", "ranking_priority"} or key in self.soft_fields else "hard"
+            if key == "commute_limit_minutes":
+                if self.commute_is_mandatory is not None:
+                    strength="hard" if self.commute_is_mandatory else "soft"
+                elif key in self.soft_fields:
+                    strength="soft"
+                else:
+                    saved=next((v for v in prior_state.values if v.field.value=="commute.max_minutes"),None) if prior_state is not None and not self.reset_search else None
+                    strength=saved.strength if saved is not None else "soft"
             operations.append({"f": FIELDS[key], "v": value, "s": strength, "q": quote})
         for field in sorted(clears):
             operations.append({"f": field, "o": "remove", "q": message})
@@ -187,9 +212,9 @@ class ConversationWireStep(AgentStep):
     """JSON transport exposes the SAME business contract as native functions."""
     calls: tuple[BusinessCall, ...] = Field(default=(), max_length=4)
 
-    def canonical(self, message):
+    def canonical(self, message, *, prior_state=None):
         return AgentStep(**self.model_dump(exclude={"calls"}), calls=[
-            c.to_action(message) if isinstance(c, BusinessUpdate) else c for c in self.calls])
+            c.to_action(message,prior_state=prior_state) if isinstance(c, BusinessUpdate) else c for c in self.calls])
 
 
 LegacyBusinessCall = Annotated[BusinessUpdate | SearchHomes | ReadHome | LookupPlace,

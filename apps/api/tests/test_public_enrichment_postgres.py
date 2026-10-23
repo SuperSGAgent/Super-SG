@@ -588,14 +588,14 @@ def test_preview_command_api_preserves_facts_when_model_proposal_fails(
     from dataclasses import replace
 
     from fastapi.testclient import TestClient
-    from sqlalchemy.orm import sessionmaker
-    from test_rental_chat_malformed_fallback import (
+    from rental_chat_test_support import (
         AUDIENCE,
         ISSUER,
         KEY,
         USER_ID,
         _token,
     )
+    from sqlalchemy.orm import sessionmaker
     from test_rental_constraint_fidelity import preference
 
     from api.domain.preferences import PreferenceState
@@ -635,24 +635,15 @@ def test_preview_command_api_preserves_facts_when_model_proposal_fails(
 
     class FailingRuntime:
         def __init__(self, *args):
-            pass
-
+            self.calls=0
         def generate_structured(self, **kwargs):
-            if model_fails:
-                raise LLMRuntimeError(LLMErrorCode.MALFORMED_RESPONSE)
-            from api.domain.preferences import PreferencePatch
+            from api.domain.conversation_agent import AgentStep
             from api.llm.contracts import GenerationResult, GenerationUsage
-            from api.services.rental_extraction import RentalPatchModelOutput
-
-            return SimpleNamespace(
-                value=RentalPatchModelOutput(
-                    reply="test", patch=PreferencePatch(base_revision=1)
-                ),
-                generation=GenerationResult(
-                    content="{}", model="test-control", usage=GenerationUsage()
-                ),
-                fallback_used=False,
-            )
+            if model_fails:raise LLMRuntimeError(LLMErrorCode.MALFORMED_RESPONSE)
+            self.calls+=1
+            step=({'action':'tools','calls':[{'tool':'listings.search'}]}
+                  if self.calls==1 and kwargs.get('schema_name')!='rental_agent_answer_review' else {'action':'answer','reply':'先比较初步候选，尚未确认适合。'})
+            return SimpleNamespace(value=AgentStep.model_validate(step),generation=GenerationResult(content='{}',model='test-control',usage=GenerationUsage()),fallback_used=False)
 
     monkeypatch.setattr(rental_chat, "SessionFactory", factory)
     monkeypatch.setattr(rental_chat, "AgentRuntime", FailingRuntime)
@@ -681,10 +672,11 @@ def test_preview_command_api_preserves_facts_when_model_proposal_fails(
     )
     assert response.status_code == 200, response.text
     result = response.json()
-    assert (
-        result["extraction_status"] == "control"
-        and result["advisor"]["action"] == "preview"
-    )
+    assert result["conversation_agent"]["final_answer_valid"] is (not model_fails)
+    if model_fails:
+        assert result["extraction_status"]=="unparsed" and "本轮修改尚未保存" in result["reply"]
+    else:
+        assert result["recommendation"] is not None
     assert [
         (value["field"], value["value"])
         for value in result["preference_state"]["values"]

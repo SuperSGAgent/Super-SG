@@ -5,7 +5,7 @@ import re
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from api.domain.preferences import (
     PreferenceField,
@@ -147,6 +147,14 @@ class LookupPlace(AgentModel):
     tool: Literal["places.lookup"]
     query: str = Field(min_length=1, max_length=120)
 
+    @field_validator("query")
+    @classmethod
+    def nonempty_place(cls, value):
+        value=value.strip()
+        if not value:
+            raise ValueError("place query must contain a non-whitespace name")
+        return value
+
 
 class CheckCommute(AgentModel):
     tool: Literal["commute.check"]
@@ -187,7 +195,8 @@ class AgentStep(AgentModel):
     # The read tool exposes up to 8 rows; the presentation layer displays 3.
     # A harmless oversize display selection must not abort a valid transaction.
     listing_ids: tuple[UUID, ...] = Field(default=(), max_length=8)
-    citations: tuple[str, ...] = Field(default=(), max_length=8)
+    citations: tuple[str, ...] = Field(default=(), max_length=8,
+        description="Only current observation handles such as source-1. NEVER listing UUIDs or URLs. Selected listing provenance is also bound by the server.")
     travel_references: tuple[TravelReference, ...] = Field(default=(), max_length=8)
 
     @model_validator(mode="after")
@@ -203,5 +212,6 @@ class FinalAnswer(AgentModel):
     reply: str = Field(min_length=1, max_length=4000)
     intent: Literal["ask", "advise", "preview", "recommend", "no_suitable_candidates"] = "advise"
     listing_ids: tuple[UUID, ...] = Field(default=(), max_length=8)
-    citations: tuple[str, ...] = Field(default=(), max_length=8)
+    citations: tuple[str, ...] = Field(default=(), max_length=8,
+        description="Only current observation handles such as source-1. NEVER listing UUIDs or URLs. Selected listing provenance is also bound by the server.")
     travel_references: tuple[TravelReference, ...] = Field(default=(), max_length=8)

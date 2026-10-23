@@ -114,6 +114,10 @@ class OpenAICompatibleAdapter:
         tool_choice: str | dict[str, Any] = "auto",
         reasoning_effort: str | None = None,
     ) -> GenerationResult:
+        from api.llm.model_policy import model_allowed
+
+        if not model_allowed(endpoint.model):
+            raise LLMRuntimeError(LLMErrorCode.CAPABILITY_UNSUPPORTED)
         if endpoint.capabilities.get("chatgpt_plan"):
             from api.llm.chatgpt_plan import generate_membership_response
 

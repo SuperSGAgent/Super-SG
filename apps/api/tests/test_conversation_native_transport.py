@@ -122,14 +122,48 @@ def test_note_clause_reference_retains_exact_user_words_without_fuzzy_repair():
         tools.execute(UpdatePreferences(tool='preferences.propose', note_clauses=[10]))
 
 
-def test_engine_requires_global_opt_in_and_explicit_release_policy(monkeypatch):
+def test_live_grounding_schema_separates_handles_and_listing_ids_without_mutation():
+    from uuid import UUID
+
+    from api.domain.conversation_agent import FinalAnswer
+    from api.services.conversation_transport import grounding_schema, native_tool_specs
+    key=UUID("a1cd0ad1-5d2c-4b77-b5d6-7a6ea84bdf72")
+    before=FinalAnswer.model_json_schema()
+    closed=grounding_schema(FinalAnswer)
+    assert closed["properties"]["citations"]["maxItems"]==0
+    assert closed["properties"]["listing_ids"]["maxItems"]==0
+    live=grounding_schema(FinalAnswer,sources=("source-2",),listing_ids=(key,))
+    assert live["properties"]["citations"]["items"]["enum"]==["source-2"]
+    assert live["properties"]["listing_ids"]["items"]["enum"]==[str(key)]
+    assert before==FinalAnswer.model_json_schema()
+    specs=native_tool_specs(observed_sources=("source-2",),observed_listing_ids=(key,))
+    schema=next(s["function"]["parameters"] for s in specs if s["function"]["name"]=="respond")
+    assert schema["properties"]["citations"]["items"]["enum"]==["source-2"]
+
+
+def test_native_and_json_report_cross_field_argument_error_precisely():
+    import json
     from types import SimpleNamespace
 
-    from api.config import settings
-    from api.services.conversation_transport import conversation_enabled
-    monkeypatch.setattr(settings, 'RENTAL_CONVERSATION_AGENT_ENABLED', True)
-    assert not conversation_enabled(SimpleNamespace(policy={}))
-    assert not conversation_enabled(SimpleNamespace(policy={'conversation_engine': 'legacy'}))
-    assert conversation_enabled(SimpleNamespace(policy={'conversation_engine': 'model_led'}))
-    monkeypatch.setattr(settings, 'RENTAL_CONVERSATION_AGENT_ENABLED', False)
-    assert not conversation_enabled(SimpleNamespace(policy={'conversation_engine': 'model_led'}))
+    import pytest
+
+    from api.domain.rental_need_changes import ConversationWireStep
+    from api.llm.contracts import GenerationResult, GenerationUsage, LLMRuntimeError
+    from api.services.conversation_transport import json_step, native_step
+    message="Rent a room, convenient transport preferred."
+    args={"rental_mode":"shared","soft_fields":["commute_mode"]}
+    generation=GenerationResult(content=json.dumps({"tool_calls":[{"id":"call1","function":{"name":"update_requirements","arguments":json.dumps(args)}}]}),model="fixture",usage=GenerationUsage())
+    with pytest.raises(LLMRuntimeError) as native:
+        native_step(generation,message=message)
+    assert native.value.validation_issues==({"path":"soft_fields","reason":"SOFT_FIELDS_REQUIRE_A_VALUE_IN_THIS_DELTA"},)
+    generated=SimpleNamespace(value=ConversationWireStep.model_validate({"action":"tools","calls":[{"tool":"preferences.propose",**args}]}),generation=generation)
+    with pytest.raises(LLMRuntimeError) as compatible:
+        json_step(generated,message=message)
+    assert compatible.value.validation_issues==native.value.validation_issues
+
+
+def test_native_plain_prose_cannot_bypass_the_action_contract():
+    result=GenerationResult(content=json.dumps({"role":"assistant","content":"已更新预算，正在搜索。","tool_calls":[]}),model="mock",usage=GenerationUsage())
+    with pytest.raises(LLMRuntimeError) as error:
+        native_step(result,message="预算最多1500，请开始找房")
+    assert error.value.validation_issues==({"path":"native_tool_calls","reason":"typed_response_required"},)

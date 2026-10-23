@@ -273,7 +273,9 @@ def test_membership_never_falls_back_to_paid_provider(local, monkeypatch):
     assert len(calls) == 1
 
 
-def test_only_unpinned_owned_allowlisted_task_can_select_release(local, monkeypatch):
+@pytest.mark.parametrize("scope", ["task_allowlist", "owner_account"])
+def test_only_unpinned_owned_authorized_task_can_select_release(local, monkeypatch, scope):
+    monkeypatch.setattr(settings, "CHATGPT_PLAN_LOCAL_SCOPE", scope)
     task_id, release_id = uuid4(), uuid4()
     monkeypatch.setattr(settings, "CHATGPT_PLAN_TEST_TASK_IDS", str(task_id))
     monkeypatch.setattr(settings, "CHATGPT_PLAN_TEST_USER_ID", "owner")
@@ -298,16 +300,23 @@ def test_only_unpinned_owned_allowlisted_task_can_select_release(local, monkeypa
     )
     session = SimpleNamespace(scalar=lambda query: task, get=lambda *args: item)
     monkeypatch.setattr(releases, "assert_runtime_available", lambda *args: None)
-    assert (
-        releases._local_membership_release(session, user_id="owner", task_id=uuid4())
-        is None
-    )
-    with pytest.raises(LLMRuntimeError):
-        releases._local_membership_release(session, user_id="other", task_id=task_id)
+    another=releases._local_membership_release(session,user_id="owner",task_id=uuid4())
+    if scope == "owner_account":
+        assert another is not None
+        assert releases._local_membership_release(session,user_id="other",task_id=task_id) is None
+        assert releases._local_membership_release(session,user_id="owner",task_id=None) is not None
+    else:
+        assert another is None
+        with pytest.raises(LLMRuntimeError):
+            releases._local_membership_release(session,user_id="other",task_id=task_id)
     chosen = releases._local_membership_release(
         session, user_id="owner", task_id=task_id
     )
     assert chosen.id == release_id and chosen.primary.membership_authorized
+    monkeypatch.setattr(settings,"APP_ENV","production")
+    with pytest.raises(LLMRuntimeError):
+        releases._local_membership_release(session,user_id="owner",task_id=task_id)
+    monkeypatch.setattr(settings,"APP_ENV","test")
     task.agent_release_id = uuid4()
     with pytest.raises(LLMRuntimeError):
         releases._local_membership_release(session, user_id="owner", task_id=task_id)

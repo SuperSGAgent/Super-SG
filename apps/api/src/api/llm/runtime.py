@@ -145,6 +145,9 @@ class AgentRuntime:
                 if self.release.policy.get("reasoning_effort") else {})
 
     def _authorize_role(self, role: str) -> None:
+        from api.llm.model_policy import require_allowed_models
+
+        require_allowed_models(self.release)
         allowed_roles = set(self.release.policy.get("allowed_roles") or [])
         if role not in allowed_roles:
             from api.llm.contracts import LLMErrorCode

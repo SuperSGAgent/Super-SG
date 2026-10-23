@@ -60,6 +60,10 @@ class OpenAICompatibleExtractionProvider:
     max_tokens: int
 
     def extract(self, message: str) -> ExtractionEnvelope:
+        from api.llm.model_policy import model_allowed
+
+        if not model_allowed(self.model):
+            raise ProviderConfigurationError("model disallowed by active GPT-only policy")
         schema = {
             "type": "object",
             "additionalProperties": False,

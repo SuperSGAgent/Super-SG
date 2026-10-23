@@ -15,6 +15,7 @@ class FakeResponse(io.BytesIO):
 
 
 def test_transcribe_audio_sends_multipart_and_returns_trimmed_text(monkeypatch):
+    monkeypatch.setattr(speech.settings, "SPEECH_MODEL", "fixture-asr")
     captured = {}
 
     def fake_urlopen(request, timeout):

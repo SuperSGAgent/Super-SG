@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -30,16 +32,18 @@ class Settings(BaseSettings):
     WORKFLOW_WORKER_ID: str = "local-workflow-worker"
     WORKFLOW_LEASE_SECONDS: int = 45
     WORKFLOW_TIME_BUDGET_MS: int = 30_000
+    # Retired compatibility setting: never selects or disables a chat controller.
     RENTAL_CONVERSATION_AGENT_ENABLED: bool = False
     RENTAL_AGENT_NATIVE_TOOLS_ENABLED: bool = False
     RENTAL_AGENT_NATIVE_QUALIFIED_ENDPOINTS: str = ""
+    RENTAL_AGENT_DIRECT_ANSWER_QUALIFIED_ENDPOINTS: str = ""
     RENTAL_AGENT_MAX_MODEL_CALLS: int = 4
     RENTAL_AGENT_MAX_TOTAL_TOKENS: int = 40000
     ADVISOR_EXCLUDED_SOURCE_IDS: str = ""
     CONVERSATIONAL_INTAKE_SOURCE_ID: str = ""
-    LLM_PROVIDER: str = "openai_compatible"
-    LLM_MODEL: str = "qwen-plus"
-    LLM_API_BASE_URL: str = ""
+    LLM_PROVIDER: str = "openai"
+    LLM_MODEL: str = "gpt-6.1-sol"
+    LLM_API_BASE_URL: str = "https://api.openai.com/v1"
     LLM_API_KEY_ENV: str = "OPENAI_API_KEY"
     LLM_ALLOWED_HOSTS: str = (
         "api.openai.com,api.x.ai,dashscope.aliyuncs.com,dashscope-intl.aliyuncs.com"
@@ -47,6 +51,8 @@ class Settings(BaseSettings):
     DASHSCOPE_API_KEY: str = ""
     LLM_TIMEOUT_SECONDS: float = 20.0
     LLM_MAX_OUTPUT_TOKENS: int = 800
+    LLM_MODEL_POLICY: Literal["configured", "gpt_only"] = "configured"
+    CHATGPT_PLAN_LOCAL_SCOPE: Literal["task_allowlist", "owner_account"] = "task_allowlist"
     CHATGPT_PLAN_LOCAL_ENABLED: bool = False
     CHATGPT_PLAN_CREDENTIALS_FILE: str = ""
     CHATGPT_PLAN_TEST_USER_ID: str = ""
@@ -57,10 +63,10 @@ class Settings(BaseSettings):
     MEDIA_ROOT: str = ".media/listing-uploads"
     MEDIA_MAX_BYTES: int = 50 * 1024 * 1024
     MEDIA_ANALYSIS_MAX_BYTES: int = 7 * 1024 * 1024
-    LLM_VISION_MODEL: str = "qwen-vl-max"
+    LLM_VISION_MODEL: str = ""
     SPEECH_API_BASE_URL: str = ""
     SPEECH_API_KEY_ENV: str = ""
-    SPEECH_MODEL: str = "qwen3-asr-flash"
+    SPEECH_MODEL: str = ""
     SPEECH_TIMEOUT_SECONDS: int = 30
     SPEECH_MAX_BYTES: int = 10 * 1024 * 1024
     ONEMAP_SEARCH_TOKEN: str = ""
