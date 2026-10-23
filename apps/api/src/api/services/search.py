@@ -633,7 +633,7 @@ def search_listings(
             snapshot,
         )
         if request.advisor_policy:
-            screening = evidence_screening(screening, facts[document.listing_id])
+            screening = evidence_screening(screening, facts[document.listing_id], request.rental_mode)
         screening = two_person_room_policy(
             screening, snapshot, document.listing_type, request.criteria
         )

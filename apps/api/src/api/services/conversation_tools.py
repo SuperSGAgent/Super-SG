@@ -5,6 +5,7 @@ import hashlib
 import json
 import re
 from datetime import UTC, datetime
+from uuid import UUID
 
 from api.domain.advisor_ranking import rank_search_result
 from api.domain.conversation_agent import (
@@ -63,6 +64,10 @@ class ConversationTools:
         self.observed_listing_ids = set()
         self.observations = {}
         self.context_reset = False
+        # Context was loaded through the owned task/epoch fence. Historical IDs
+        # authorize revalidation, never bypass the current search or publication.
+        self.historical_listing_ids = {UUID(r["listing_id"])
+                                       for r in context.historical_candidate_refs}
 
     def parameters(self, call):
         if isinstance(call, UpdatePreferences):
@@ -162,9 +167,11 @@ class ConversationTools:
                 self.context_reset = True
                 self.search_request = self.search_result = self.search_identity = None
                 self.observed_listing_ids.clear()
+                self.historical_listing_ids.clear()
             return {"status": "staged_not_committed", "preferences": model_state_view(self.state),
                     "context_reset": call.reset_search,
-                    "notes": [n.model_dump(mode="json") for n in notes.values()]}
+                    "notes": [n.model_dump(mode="json") for n in notes.values()
+                              if n.status == "unverified"]}
         if isinstance(call, SearchHomes):
             request = search_request_for_preferences(self.state, infer_legacy_evidence=False)
             result = rank_search_result(self.state, search_listings(session, request))
@@ -182,8 +189,15 @@ class ConversationTools:
                     "inspected_rows": min(5, len(result.listings)),
                     "limitation": "Search scope is bounded. Destinations alone do not prove proximity or commute; source reports are not independently verified."}
         if isinstance(call, ReadHome):
+            refresh = None
             if self.search_result is None or self.search_identity != state_identity(self.state):
-                raise ValueError("SEARCH_CURRENT_PREFERENCES_FIRST")
+                if call.listing_id not in self.historical_listing_ids:
+                    raise ValueError("SEARCH_CURRENT_PREFERENCES_FIRST")
+                # One allowlisted bounded read: recompute matches, then inspect.
+                # The refresh evidence is returned/persisted with this tool run.
+                refreshed = self.execute(SearchHomes(tool="listings.search"), session=session)
+                refresh = {k: refreshed[k] for k in
+                           ("executed_criteria", "total", "eligible", "inspected_rows")}
             row = next((r for r in self.search_result.listings if r.listing_id == call.listing_id), None)
             if row is None:
                 raise ValueError("LISTING_OUTSIDE_CURRENT_SEARCH")
@@ -200,6 +214,7 @@ class ConversationTools:
             except EnrichmentNotFoundError:
                 nearby = {"amenities": None, "geo_usable": False}
             return {"status": "succeeded", "listing": self.card(row, detail=True),
+                    "search_revalidation": refresh,
                     "nearby_evidence": nearby,
                     "limitation": "Amenity distances are straight-line, not travel times. Missing/stale coverage is unknown, not zero."}
         if isinstance(call, LookupPlace):
@@ -216,10 +231,18 @@ class ConversationTools:
                   "max_occupants", "rental_mode", "utilities_included", "cooking_allowed",
                   "private_bathroom", "eligibility", "missing_fields", "hard_failure_reasons",
                   "advisor_group", "source_url", "observation_id",
-                  "fact_observed_at"}
+                  "fact_observed_at", "two_occupants_allowed", "two_occupant_rent_sgd",
+                  "availability_date", "availability_text"}
         if detail:
             fields |= {"description", "field_statuses"}
         value = row.model_dump(mode="json", include=fields)
+        value["evidence_authority"] = {
+            "listing_fields": "normalized_advertisement_reports_not_owner_confirmation",
+            "source_excerpt": "advertisement_claims_not_independently_verified",
+            "live_availability": "not_checked",
+        }
+        if row.advisor_evidence:
+            value["source_scope"] = row.advisor_evidence.source_scope.model_dump(mode="json")
         if not detail and row.description:
             # Bounded source text helps the adviser detect contradictory prices
             # or room scope without another model round-trip. Still an untrusted

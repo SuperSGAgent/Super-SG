@@ -16,7 +16,7 @@ from api.domain.conversation_agent import (
     UpdatePreferences,
     source_clauses,
 )
-from api.domain.preferences import PreferenceField, RentalProfile
+from api.domain.preferences import DateRange, PreferenceField, RentalProfile
 
 FIELDS = {
     "budget_ceiling_sgd": "budget.max_monthly_sgd",
@@ -42,13 +42,14 @@ FIELDS = {
     "lease_term": "lease.term",
     "move_in_month": "move_in.date_range",
     "move_in_date": "move_in.date_range",
+    "move_in_window": "move_in.date_range",
 }
 FieldName = Literal["budget_ceiling_sgd", "ideal_budget_sgd", "occupants", "pets",
     "rental_mode", "room_privacy", "minimum_bedrooms", "residence_area", "school",
     "workplace", "frequent_destination", "visit_frequency", "commute_limit_minutes",
     "cooking_required", "private_bathroom_required", "utilities_included_required",
     "landlord_cohabitation_accepted", "furnishing", "property_type", "mrt_preference",
-    "lease_term", "move_in_month", "move_in_date"]
+    "lease_term", "move_in_month", "move_in_date", "move_in_window"]
 
 
 class RentalNeedChanges(AgentModel):
@@ -81,11 +82,14 @@ class RentalNeedChanges(AgentModel):
     landlord_cohabitation_accepted: bool | None = Field(default=None, strict=True)
     furnishing: str | None = Field(default=None, max_length=240)
     property_type: Literal["condominium", "apartment", "hdb_block", "landed", "other", "any"] | None = None
-    mrt_preference: str | None = Field(default=None, max_length=240)
+    mrt_preference: Annotated[str, Field(max_length=240)] | Literal[False] | None = Field(default=None,
+        description="Positive MRT preference text ONLY. False explicitly removes any MRT requirement (not required/either is fine); never save cancellation text as a positive filter. clear_fields also supports removal.")
     lease_term: str | None = Field(default=None, max_length=240)
     move_in_month: str | None = Field(default=None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$",
         description="YYYY-MM for a calendar month, using supplied Singapore year. Never invent an exact day.")
     move_in_date: date | None = Field(default=None, description="Exact user-stated/relative-calendar day only; otherwise month or note.")
+    move_in_window: DateRange | None = Field(default=None,
+        description="Explicit desired move-in boundaries: earliest and/or latest ISO dates. Use only stated bounds; by a date means latest only, from a date means earliest only. Replaces the old window, not merge. Do not invent a month start/end for a one-sided bound.")
     soft_fields: tuple[FieldName, ...] = Field(default=(), max_length=20,
         description="Only explicitly flexible preferences. Ceiling and occupant count cannot be soft.")
     clear_fields: tuple[FieldName | PreferenceField, ...] = Field(default=(), max_length=20,
@@ -119,8 +123,8 @@ class RentalNeedChanges(AgentModel):
         clears = {FIELDS.get(str(key), str(key)) for key in self.clear_fields}
         if {FIELDS[k] for k in present} & clears:
             raise ValueError("FIELD_CANNOT_BE_SET_AND_CLEARED")
-        if {"move_in_month", "move_in_date"} <= present:
-            raise ValueError("CHOOSE_MONTH_OR_EXACT_DATE")
+        if len({"move_in_month", "move_in_date", "move_in_window"} & present) > 1:
+            raise ValueError("CHOOSE_MONTH_OR_EXACT_DATE_OR_WINDOW")
         if not set(self.soft_fields) <= present:
             raise ValueError("SOFT_FIELDS_REQUIRE_A_VALUE_IN_THIS_DELTA")
         if {"budget_ceiling_sgd", "occupants"} & set(self.soft_fields):
@@ -133,12 +137,17 @@ class RentalNeedChanges(AgentModel):
             if index is not None and (index < 0 or index >= len(clauses)):
                 raise ValueError("CLAUSE_REFERENCE_OUT_OF_RANGE")
             quote = clauses[index] if index is not None else message
+            if key == "mrt_preference" and value is False:
+                operations.append({"f": FIELDS[key], "o": "remove", "q": quote})
+                continue
             if key == "move_in_month" and value is not None:
                 year, month = map(int, value.split('-'))
                 value = {"earliest": date(year, month, 1).isoformat(),
                          "latest": date(year, month, calendar.monthrange(year, month)[1]).isoformat()}
             elif key == "move_in_date" and value is not None:
                 value = {"earliest": value.isoformat(), "latest": value.isoformat()}
+            elif key == "move_in_window":
+                value = value.model_dump(mode="json", exclude_none=True)
             strength = "soft" if key == "ideal_budget_sgd" or key in self.soft_fields else "hard"
             operations.append({"f": FIELDS[key], "v": value, "s": strength, "q": quote})
         for field in sorted(clears):

@@ -43,7 +43,7 @@ def load_candidate_evidence(session, documents):
     return result
 
 
-def evidence_screening(screening, facts):
+def evidence_screening(screening, facts, requested_mode=None):
     decisions = []
     for old in screening.decisions:
         passed = None
@@ -140,6 +140,26 @@ def evidence_screening(screening, facts):
                 else "房源没有明确月租计价依据。",
             )
         )
+    scope = facts.source_scope
+    expected = {"shared": "room", "whole_unit": "whole_unit"}.get(requested_mode)
+    if expected and scope.value != "unknown":
+        conflict = scope.value == "conflict"
+        passed = scope.value == expected
+        decisions.append(CriterionDecision(
+            criterion_id="preference:rental_mode", kind="HARD", type="source_rental_scope",
+            operator="EVIDENCE_MATCH", target=expected,
+            status=D.UNKNOWN if conflict else D.HARD_PASS if passed else D.HARD_FAIL,
+            rule_id="advisor.source_rental_scope.v1", rule_set_version=screening.rule_set_version,
+            listing_id=screening.listing_id, observation_id=screening.observation_id,
+            evidence=ScreeningEvidence(field="rental_mode",
+                field_status=FieldStatus.AMBIGUOUS if conflict else FieldStatus.PRESENT,
+                normalized_value=None if conflict else scope.value,
+                normalization_provenance_reference=f"observation:{screening.observation_id}:source_details.category"),
+            reason_code=ReasonCode.MISSING_VALID_EVIDENCE if conflict else
+                ReasonCode.SATISFIED if passed else ReasonCode.NOT_SATISFIED,
+            explanation="来源分类互相冲突，租住对象须复核。" if conflict else
+                "来源明确分类与租住对象一致。" if passed else
+                "来源明确分类与所需整租/房间对象不符；旧库存标签不能覆盖该证据。"))
     hard = [d.status for d in decisions if d.kind.value == "HARD"]
     outcome = (
         HardOutcome.HARD_FAIL

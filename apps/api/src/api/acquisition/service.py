@@ -29,6 +29,10 @@ WHOLE_UNIT_PATTERN = re.compile(r"整套|整租|whole\s+unit|entire\s+unit", re.
 
 
 def acquisition_listing_type(payload: dict[str, object]) -> str:
+    from api.domain.listing_scope import source_scope
+    declared = source_scope(payload).value
+    if declared in {"room", "whole_unit"}:
+        return declared
     text = " ".join(
         str(payload.get(field) or "") for field in ("room_type", "title", "description")
     )

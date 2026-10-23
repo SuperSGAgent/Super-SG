@@ -139,11 +139,12 @@ def evaluate_screened_candidate(
                 )
             )
         elif pref.field == F.RENTAL_MODE:
+            scope = listing.advisor_evidence.source_scope.value if listing.advisor_evidence else "unknown"
             mode_result = (
                 "not_applicable"
                 if pref.value == "any"
                 else "unknown"
-                if listing.rental_mode is None
+                if listing.rental_mode is None or scope == "conflict"
                 else "pass"
                 if pref.value == listing.rental_mode
                 else "fail"

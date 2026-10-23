@@ -159,7 +159,10 @@ def search_request_for_preferences(state: PreferenceState, *, infer_legacy_evide
                 )
         elif item.field == PreferenceField.MOVE_IN_DATE_RANGE:
             window = DateRange.model_validate(item.value)
-            deadline = window.latest or window.earliest
+            # Renter's earliest move-in is NOT a property availability deadline.
+            # Already-vacant homes may be held until later, but this is unknown
+            # without a booking/holding agreement. Keep legacy caller semantics.
+            deadline = window.latest or (window.earliest if infer_legacy_evidence else None)
             if deadline:
                 criteria.append(
                     ScreeningCriterion(
@@ -169,6 +172,11 @@ def search_request_for_preferences(state: PreferenceState, *, infer_legacy_evide
                         target=deadline,
                     )
                 )
+            if not infer_legacy_evidence and window.earliest:
+                criteria.append(ScreeningCriterion(
+                    criterion_id="preference:move_in.date_range",
+                    kind=kind, type="move_in.date_range",
+                    target=window.model_dump(mode="json", exclude_none=True)))
         elif item.field == PreferenceField.LOCATION_AREA:
             (locations if kind == CriterionKind.HARD else soft_locations).append(
                 str(item.value)
