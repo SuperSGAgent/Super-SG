@@ -177,6 +177,12 @@ class PlaceInformationToolInput(BaseModel):
     query: str = Field(min_length=1, max_length=120)
 
 
+class ListingCommuteToolInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    listing_id: UUID
+    destination: str | None = Field(default=None, min_length=1, max_length=500)
+
+
 @dataclass(frozen=True)
 class ToolDefinition:
     name: str
@@ -190,6 +196,12 @@ class ToolDefinition:
 
 
 TOOL_REGISTRY: dict[str, ToolDefinition] = {
+    "commute.check": ToolDefinition(
+        name="commute.check", version="1",
+        allowed_phases=frozenset({WorkflowPhase.VALIDATING}),
+        required_permission="listing:search", execution_mode="sync",
+        parameters_model=ListingCommuteToolInput, timeout_ms=7000, max_attempts=1,
+    ),
     "preferences.propose": ToolDefinition(
         name="preferences.propose", version="1",
         allowed_phases=frozenset({WorkflowPhase.VALIDATING}),

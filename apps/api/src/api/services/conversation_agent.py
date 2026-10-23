@@ -9,10 +9,12 @@ from uuid import UUID
 
 from pydantic import ValidationError
 
+from api.commute.providers import RouteProviderError
 from api.config import settings
 from api.domain.conversation_agent import (
     AGENT_POLICY_VERSION,
     AgentStep,
+    CheckCommute,
     FinalAnswer,
     ReadHome,
     SearchHomes,
@@ -25,11 +27,15 @@ from api.domain.preferences import (
     PreferenceState,
 )
 from api.domain.rental_advisor import AdvisorDecision
-from api.domain.rental_need_changes import ConversationWireStep
+from api.domain.rental_need_changes import (
+    ConversationWireStep,
+    LegacyConversationWireStep,
+)
 from api.domain.workflows import WorkflowConflictError, WorkflowPhase
 from api.enrichment.providers import AddressProviderError
 from api.llm.contracts import LLMRuntimeError
 from api.llm.diagnostics import validation_issues
+from api.services.commutes import CommuteError
 from api.services.conversation_context import load_conversation_context
 from api.services.conversation_tools import (
     ConversationTools,
@@ -68,14 +74,14 @@ def bind_execution_evidence(answer, tools):
 
 
 def validate_answer(answer, tools):
-    # Measurement provenance, not intent classification. This version has no
-    # route-read tool; a plausible number must not masquerade as a measured route.
+    # Measurement provenance, not intent classification: every numeric travel
+    # clause requires its own exact current-goal or observed-route attribution.
     unit_pattern = r"(?:\d+(?:\.\d+)?|[一二两三四五六七八九十百半]+)\s*[- ]?\s*(?:分钟|分鐘|小时|小時|\b(?:minutes?|mins?|hours?|hrs?)\b)|\b(?:one|two|three|four|five|half)\s+(?:minutes?|hours?)\b"
     route_pattern = r"通勤|车程|路程|地铁|公交|巴士|步行|骑行|开车|驾车|路线|(?:到|至).{1,30}(?:需|约)|\b(?:commut\w*|transit|journey|trip|walk\w*|driv\w*|away)\b"
     # Apply only to travel assertions, not ordinary arithmetic, lease deadlines
     # or cooking advice containing time units. This does not route user intent.
     clauses = [s.strip() for s in re.split(r"[，,；;。！？!?\n]", answer.reply) if s.strip()]
-    covered_goals = set()
+    covered_travel = set()
     values = {v.field.value: v.value for v in tools.state.values}
     for ref in answer.travel_references:
         if ref.text not in clauses:
@@ -86,12 +92,28 @@ def validate_answer(answer, tools):
             numeric_values = [float(n) for n in re.findall(r"\d+(?:\.\d+)?", ref.text)]
             if not numeric_values or any(n not in {ref.minutes, ref.minutes / 60} for n in numeric_values):
                 raise ValueError("ANSWER.TRAVEL_REFERENCE_NUMBER_MISMATCH")
-            covered_goals.add(ref.text)
-        elif not tools.observations.get(ref.source or "", {}).get("verified_route"):
-            raise ValueError("ANSWER.UNSUPPORTED_TRAVEL_MEASUREMENT")
+            covered_travel.add(ref.text)
+        else:
+            source = tools.observations.get(ref.source or "", {})
+            if not source.get("verified_route"):
+                raise ValueError("ANSWER.UNSUPPORTED_TRAVEL_MEASUREMENT")
+            if source.get("preference_identity") != state_identity(tools.state):
+                raise ValueError("ANSWER.ROUTE_CONTEXT_CHANGED")
+            if ref.source not in answer.citations:
+                raise ValueError("ANSWER.ROUTE_SOURCE_NOT_CITED")
+            expires_at = source.get("route", {}).get("expires_at")
+            if not expires_at or datetime.fromisoformat(expires_at) <= datetime.now(UTC):
+                raise ValueError("ANSWER.ROUTE_OBSERVATION_EXPIRED")
+            actual = source.get("route", {}).get("total_minutes")
+            if actual is None or ref.minutes not in {round(float(actual), 1), round(float(actual))}:
+                raise ValueError("ANSWER.ROUTE_DURATION_MISMATCH")
+            numbers = [float(n) for n in re.findall(r"\d+(?:\.\d+)?", ref.text)]
+            if not numbers or any(n not in {ref.minutes, ref.minutes / 60} for n in numbers):
+                raise ValueError("ANSWER.TRAVEL_REFERENCE_NUMBER_MISMATCH")
+            covered_travel.add(ref.text)
     duration = any(re.search(unit_pattern, sentence, re.IGNORECASE) and re.search(route_pattern, sentence, re.IGNORECASE)
-                   for sentence in clauses if sentence not in covered_goals)
-    if duration and not any(o.get("verified_route") is True for o in tools.observations.values()):
+                   for sentence in clauses if sentence not in covered_travel)
+    if duration:
         raise ValueError("ANSWER.UNSUPPORTED_TRAVEL_MEASUREMENT")
     if not set(answer.citations).issubset(tools.sources):
         raise ValueError("SOURCE_NOT_OBSERVED")
@@ -129,6 +151,8 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                           user_id, task_id, message_id, message, run_id, lease_owner,
                           permissions):
     native = native_enabled(release)
+    allow_commute = release.policy.get("conversation_route_tool_enabled") is True
+    wire_model = ConversationWireStep if allow_commute else LegacyConversationWireStep
     with session_factory.begin() as session:
         context = load_conversation_context(session, user_id=user_id, task_id=task_id)
         workflows, run = _owned_run(session, user_id, run_id, lease_owner)
@@ -139,7 +163,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             "context_version": context.version, "protocol": "native_tools" if native else "typed_action_json",
             "current_user_message": message, "client_message_id": message_id,
             "max_model_calls": settings.RENTAL_AGENT_MAX_MODEL_CALLS})
-    tools = ConversationTools(context, message=message, message_id=message_id)
+    tools = ConversationTools(context, message=message, message_id=message_id, user_id=user_id, task_id=task_id)
     # Endpoint/release role authorization and configurable prompt roles stay intact.
     # Disable implicit transport fallback so every call remains in this loop's budget.
     bounded_release = replace(release, fallback=None)
@@ -149,7 +173,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
         "singapore_date": singapore_today().isoformat(),
         "context": context.model_dump(mode="json"),
         "current_source_clauses": list(enumerate(source_clauses(message))),
-        **({} if native else {"response_schema": ConversationWireStep.model_json_schema()}),
+        **({} if native else {"response_schema": wire_model.model_json_schema()}),
     }, ensure_ascii=False)}, *context.recent_dialogue, {"role": "user", "content": message}]
     # Context carries paired dialogue separately; avoid sending it twice.
     first_context = json.loads(messages[0]["content"])
@@ -202,13 +226,13 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             if native:
                 last = index == planning_calls - 1
                 generated = runtime.generate_tools(role="rental_intake", prompt_role="rental_conversation_native",
-                    messages=messages, tools=native_tool_specs(final_only=last),
+                    messages=messages, tools=native_tool_specs(final_only=last,allow_commute=allow_commute),
                     tool_choice={"type": "function", "function": {"name": "respond"}} if last else "auto",
                     max_output_tokens=800, temperature=0, timeout_seconds=timeout)
                 step, native_message, tool_call_ids = native_step(generated.generation, message=message)
             else:
                 generated = runtime.generate_structured(role="rental_intake", prompt_role="rental_conversation",
-                    messages=messages, response_model=ConversationWireStep, schema_name="rental_agent_action",
+                    messages=messages, response_model=wire_model, schema_name="rental_agent_action",
                     max_output_tokens=800, temperature=0, timeout_seconds=timeout)
                 step = json_step(generated, message=message)
                 native_message = {"role": "assistant", "content": generated.value.model_dump_json()}
@@ -275,7 +299,15 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             tools_used += 1
             source_id = f"source-{tools_used}"
             name = "preferences.propose" if isinstance(call, UpdatePreferences) else call.tool
-            if rejected_update and isinstance(call, (SearchHomes, ReadHome)):
+            if isinstance(call, CheckCommute) and not allow_commute:
+                code = "TOOL.ROUTE_NOT_ADMITTED_BY_RELEASE"
+                errors.append(code)
+                with session_factory.begin() as session:
+                    workflows, run = _owned_run(session, user_id, run_id, lease_owner)
+                    workflows.append_event(run, "agent.tool_skipped", {"tool":name,"code":code})
+                observation({"tool_error":code,"instruction":"This release has no route capability. Do not claim a query or numeric route result."},call_id)
+                continue
+            if rejected_update and isinstance(call, (SearchHomes, ReadHome, CheckCommute)):
                 code = "PREFERENCES.REJECTED_UPDATE_BLOCKS_DEPENDENT_SEARCH"
                 errors.append(code)
                 with session_factory.begin() as session:
@@ -308,8 +340,8 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                 # Read-only DB session, no row locks. Provider calls use fixed endpoint.
                 with session_factory() as session:
                     result = tools.execute(call, session=session, provider=address_provider())
-            except (PreferencePatchError, ValueError, AddressProviderError) as exc:
-                code = exc.code if isinstance(exc, AddressProviderError) else (
+            except (PreferencePatchError, ValueError, AddressProviderError, RouteProviderError, CommuteError) as exc:
+                code = exc.code if isinstance(exc, (AddressProviderError, RouteProviderError, CommuteError)) else (
                     exc.issue["reason"] if isinstance(exc, PreferencePatchError) else str(exc))
                 errors.append(code)
                 result = {"status": "failed", "code": code,
@@ -318,6 +350,8 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                     "instruction": "This update was REJECTED entirely. Correct only the rejected proposal using the original user text before searching. Do not replace a rejected update with an unrelated lookup or search using missing requirements. Never invent a numeric target from a qualitative preference. If uncertain, answer what can be answered and ask one focused question."}
                 if code == "NOTE_QUOTE_NOT_GROUNDED":
                     result["instruction"] = "The note strings were paraphrases, not exact user quotations. Use top-level note_clauses with current source-clause indexes instead of notes. Re-propose the SAME valid operations with literal note references; do not ask the user to repeat clear requirements. No changes from this proposal were staged."
+                elif isinstance(call, CheckCommute):
+                    result["instruction"] = "The route check failed. Existing requirements are unchanged. Do not fabricate minutes, endpoints or provider success; explain the specific unavailable evidence and continue what is safe."
                 elif isinstance(call, ReadHome):
                     result["instruction"] = (
                         "This detail read failed, NOT the saved requirements or an external website. "
@@ -437,7 +471,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
     fallback = answer is None
     if fallback:
         # Never commit partial edits when no usable final answer was produced.
-        tools = ConversationTools(context, message=message, message_id=message_id)
+        tools = ConversationTools(context, message=message, message_id=message_id, user_id=user_id, task_id=task_id)
         answer = AgentStep(action="answer", reply=(
             "这轮处理没有完成，已有找房条件保持不变，本轮修改尚未保存。请稍后继续，我不会把未查到的房源或路线当成事实。"
             if any('\u3400' <= ch <= '\u9fff' for ch in message) else
@@ -476,7 +510,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             experience = RecommendationService(session).build_and_store(user_id=user_id,
                 task_id=task_id, workflow_run_id=run_id,
                 state=PreferenceState.model_validate(response["preference_state"]),
-                search_request=tools.search_request, search_result=tools.search_result, advisor=decision)
+                search_request=tools.search_request, search_result=tools.search_result, advisor=decision, observed_route_ids=tools.route_refs)
             additions.update(recommendation=experience.model_dump(mode="json"),
                              search_result=tools.search_result.model_dump(mode="json"))
         # Do not pass final prose through legacy extraction/advisor rendering.

@@ -82,9 +82,13 @@ class CommuteService:
         preference_revision: int,
         provider: AddressProvider,
     ) -> CommuteDestination:
-        task = self._owned_task(user_id, task_id, lock=True)
+        task = self._owned_task(user_id, task_id)
         self._require_revision(task, preference_revision)
         resolution = provider.resolve(raw_text)
+        # Provider I/O must not hold the task write lock. Fence again before
+        # accepting the observation if another turn changed the task meanwhile.
+        task = self._owned_task(user_id, task_id, lock=True)
+        self._require_revision(task, preference_revision)
         current = self.session.scalar(
             select(CommuteDestination)
             .where(

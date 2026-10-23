@@ -50,6 +50,21 @@ def assess_listing_claims(listing) -> ListingClaimAssessment:
     for d in listing.screening.decisions:
         field = d.evidence.field
         label = FIELD_LABELS.get(field, "广告记录条件")
+        if d.rule_id in {"advisor.route-estimate.v1", "advisor.route-threshold.v1"}:
+            minutes=d.evidence.normalized_value
+            if isinstance(minutes,(int,float)):
+                label=f"参考出行场景约{minutes:g}分钟；"
+                if d.status.value in {"HARD_PASS","SOFT_MATCH"}:
+                    comparisons.append(
+                        "参考通勤估算在期望范围内（非实时保证）"
+                        if d.rule_id == "advisor.route-estimate.v1"
+                        else label+"在期望范围内，非实时或所有时段保证。"
+                    )
+                else:
+                    unknowns.append(label+"不能视为满足通勤要求；其他时段仍待核实。")
+            else:
+                unknowns.append("该出行场景没有可用路线；其他时段或方式仍待核实。")
+            continue
         if d.status.value in {"UNKNOWN", "UNSUPPORTED"}:
             unknowns.append(label + "尚无可比较的明确资料。")
         elif d.status.value in {"HARD_PASS", "SOFT_MATCH"}:
@@ -60,8 +75,6 @@ def assess_listing_claims(listing) -> ListingClaimAssessment:
                 )
             elif field in {"cooking_allowed", "policy.cooking"}:
                 unknowns.append("广告记录可做饭，但具体方式、频率和时段是否符合你的要求仍待核实。")
-            elif d.rule_id == "advisor.route-estimate.v1":
-                comparisons.append("参考通勤估算在期望范围内（非实时保证）")
             else:
                 comparisons.append("广告资料中的" + label + "与比较条件相符")
     if listing.monthly_rent_sgd is not None:

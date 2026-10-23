@@ -56,6 +56,7 @@ class RecommendationService:
         search_result: ListingSearchResult,
         advisor=None,
         route_context=None,
+        observed_route_ids=None,
     ) -> RecommendationExperience:
         task = self.session.scalar(
             select(UserTask).where(UserTask.id == task_id, UserTask.user_id == user_id).with_for_update()
@@ -94,9 +95,17 @@ class RecommendationService:
             if route_context
             else {}
         )
+        observed_routes = {}
+        if observed_route_ids:
+            from api.services.conversation_route_evidence import bound_route_records
+            observed_routes = bound_route_records(self.session,user_id=user_id,
+                task_id=task_id,state=state,refs=observed_route_ids)
+            selected_ids = {item.listing_id for item in selected}
+            observed_routes = {key:row for key,row in observed_routes.items() if key in selected_ids}
+            routes.update(observed_routes)
         candidates = tuple(
             self._candidate(
-                item, routes.get(item.listing_id), route_validated=bool(route_context)
+                item, routes.get(item.listing_id), route_validated=bool(route_context) or item.listing_id in observed_routes
             )
             for item in selected
         )
@@ -161,7 +170,8 @@ class RecommendationService:
                 str(item.listing_id): str(item.observation_id) for item in selected
             },
             route_context_id=UUID(route_context["batch_id"]) if route_context else None,
-            route_policy_version="advisor-route-v1" if route_context else None,
+            route_policy_version=("advisor-route-v1" if route_context else
+                "conversation-route-observation-v1" if observed_routes else None),
             origin_geo_revisions={
                 str(listing_id): str(route.origin_geo_fact_id)
                 for listing_id, route in routes.items()
@@ -307,6 +317,14 @@ class RecommendationService:
         if experience.advisor is not None and experience.advisor.policy_version not in {POLICY_VERSION, "conversation-agent-v1"}:
             catalog_current = False
         experience = experience.model_copy(update={"binding": experience.binding.model_copy(update={"context_current": catalog_current})})
+        if experience.binding.route_policy_version == "conversation-route-observation-v1":
+            from api.services.conversation_route_evidence import bound_route_records
+            rows = bound_route_records(self.session,user_id=user_id,task_id=task_id,
+                state=PreferenceState.model_validate(task.preference_state or {}),
+                refs=experience.binding.route_evidence_revisions)
+            valid = bool(rows) and len(rows)==len(experience.binding.route_evidence_revisions)
+            experience = experience.model_copy(update={"binding":experience.binding.model_copy(
+                update={"context_current":valid and catalog_current})})
         if experience.binding.route_context_id:
             from api.persistence.models import AdvisorRouteBatch
             from api.services.advisor_routes import AdvisorRouteService

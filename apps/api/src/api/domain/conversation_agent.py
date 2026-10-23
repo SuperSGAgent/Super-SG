@@ -148,7 +148,13 @@ class LookupPlace(AgentModel):
     query: str = Field(min_length=1, max_length=120)
 
 
-ToolCall = Annotated[UpdatePreferences | SearchHomes | ReadHome | LookupPlace,
+class CheckCommute(AgentModel):
+    tool: Literal["commute.check"]
+    listing_id: UUID
+    destination: str | None = Field(default=None, min_length=1, max_length=500)
+
+
+ToolCall = Annotated[UpdatePreferences | SearchHomes | ReadHome | LookupPlace | CheckCommute,
                      Field(discriminator="tool")]
 
 

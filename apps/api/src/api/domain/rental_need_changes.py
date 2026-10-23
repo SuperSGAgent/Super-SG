@@ -10,13 +10,19 @@ from pydantic import Field
 from api.domain.conversation_agent import (
     AgentModel,
     AgentStep,
+    CheckCommute,
     LookupPlace,
     ReadHome,
     SearchHomes,
     UpdatePreferences,
     source_clauses,
 )
-from api.domain.preferences import DateRange, PreferenceField, RentalProfile
+from api.domain.preferences import (
+    CommuteTimeWindow,
+    DateRange,
+    PreferenceField,
+    RentalProfile,
+)
 
 FIELDS = {
     "budget_ceiling_sgd": "budget.max_monthly_sgd",
@@ -32,6 +38,9 @@ FIELDS = {
     "frequent_destination": "destination.frequent",
     "visit_frequency": "commute.frequency",
     "commute_limit_minutes": "commute.max_minutes",
+    "commute_mode": "commute.mode",
+    "commute_time_semantics": "commute.time_semantics",
+    "commute_time_window": "commute.time_window",
     "cooking_required": "cooking.required",
     "private_bathroom_required": "private_bathroom.required",
     "utilities_included_required": "utilities_included.required",
@@ -49,7 +58,8 @@ FieldName = Literal["budget_ceiling_sgd", "ideal_budget_sgd", "occupants", "pets
     "workplace", "frequent_destination", "visit_frequency", "commute_limit_minutes",
     "cooking_required", "private_bathroom_required", "utilities_included_required",
     "landlord_cohabitation_accepted", "furnishing", "property_type", "mrt_preference",
-    "lease_term", "move_in_month", "move_in_date", "move_in_window"]
+    "lease_term", "move_in_month", "move_in_date", "move_in_window",
+    "commute_mode", "commute_time_semantics", "commute_time_window"]
 
 
 class RentalNeedChanges(AgentModel):
@@ -74,6 +84,12 @@ class RentalNeedChanges(AgentModel):
     visit_frequency: str | None = Field(default=None, max_length=240)
     commute_limit_minutes: float | None = Field(default=None, gt=0, le=240, strict=True,
         description="Only a user-stated numeric target. Never invent minutes from 'near'.")
+    commute_mode: Literal["public_transport", "walk", "drive", "cycle"] | None = Field(default=None,
+        description="Only user-specified travel mode, never the walking segment to MRT. Unsupported drive/cycle remain saved but do not become transit queries.")
+    commute_time_semantics: Literal["depart_at", "arrive_by"] | None = Field(default=None,
+        description="User-stated departure versus arrival. Unsupported arrival semantics must not be inverted.")
+    commute_time_window: CommuteTimeWindow | None = Field(default=None,
+        description="Only an explicitly dated, timezone-aware user time/window. Do not turn service reference dates into renter facts; undated shift timing remains a quoted concern.")
     cooking_required: bool | None = Field(default=None, strict=True)
     private_bathroom_required: bool | None = Field(default=None, strict=True,
         description="False cancels; true+soft_fields makes a bonus, true alone is mandatory.")
@@ -146,7 +162,7 @@ class RentalNeedChanges(AgentModel):
                          "latest": date(year, month, calendar.monthrange(year, month)[1]).isoformat()}
             elif key == "move_in_date" and value is not None:
                 value = {"earliest": value.isoformat(), "latest": value.isoformat()}
-            elif key == "move_in_window":
+            elif key in {"move_in_window", "commute_time_window"}:
                 value = value.model_dump(mode="json", exclude_none=True)
             strength = "soft" if key == "ideal_budget_sgd" or key in self.soft_fields else "hard"
             operations.append({"f": FIELDS[key], "v": value, "s": strength, "q": quote})
@@ -163,7 +179,7 @@ class BusinessUpdate(RentalNeedChanges):
     tool: Literal["preferences.propose"]
 
 
-BusinessCall = Annotated[BusinessUpdate | SearchHomes | ReadHome | LookupPlace,
+BusinessCall = Annotated[BusinessUpdate | SearchHomes | ReadHome | LookupPlace | CheckCommute,
                          Field(discriminator="tool")]
 
 
@@ -174,3 +190,12 @@ class ConversationWireStep(AgentStep):
     def canonical(self, message):
         return AgentStep(**self.model_dump(exclude={"calls"}), calls=[
             c.to_action(message) if isinstance(c, BusinessUpdate) else c for c in self.calls])
+
+
+LegacyBusinessCall = Annotated[BusinessUpdate | SearchHomes | ReadHome | LookupPlace,
+                               Field(discriminator="tool")]
+
+
+class LegacyConversationWireStep(ConversationWireStep):
+    """A release without route admission cannot advertise the route capability."""
+    calls: tuple[LegacyBusinessCall, ...] = Field(default=(), max_length=4)

@@ -1,4 +1,9 @@
-# Preparation evidence — not implementation completion
+# SPEC-068 evidence — partial implementation, not delivered
+
+Current checkpoint: gates1–2 complete locally; gate3 live route-success acceptance
+blocked by the expired existing OneMap credential. Gates4–5 have not started.
+
+## Original preparation evidence
 
 Prepared from the five first-submit saved browser records on main ec2d5d0.
 Only documentation changes. No production code, dependencies, migrations, release
@@ -37,3 +42,60 @@ corrected to accept the actual missing cooking evidence, not to upgrade it to sa
 
 Stages3–5 remain in progress/pending. No production/default promotion, main switch,
 model change, permission expansion, schema migration or data rewrite has occurred.
+
+## Gate 3 — implementation tested, real-provider success blocked
+
+The bounded `commute.check` action is admitted only by immutable release policy
+`conversation_route_tool_enabled=true`; ordinary/default routing and old releases
+remain unchanged. It reuses the existing precise-origin predicate, destination
+confirmation, OneMap route adapter, durable provider budget/circuit and route cache.
+Validated staged needs can be queried before final preference commit without writing
+preferences. Original preference/concurrency revisions remain intact.
+
+An adviser-only immutable observation binding additionally proves unchanged typed
+needs, ownership, catalog, origin, destination and TTL when the final conversation
+advances its revision. It does not relax the original route API's exact-revision
+cache contract. A reset invalidates request-local route authority. Changed needs,
+expired evidence or changed geo cannot support a current answer/snapshot. Numeric
+travel clauses require an exact, cited current observation; unsupported modes and
+arrival semantics are not silently replaced with transit/departure assumptions.
+
+Local gates: Backend1491, Contacts7, Web158, Ruff, lint and isolated production build
+passed. Real PostgreSQL tests cover staged/no-op/state changes, foreign ownership,
+in-flight revision change, snapshot source binding, changed geo, no precise origin,
+missing provider, failure without preference writes, endpoint ambiguity and expiry.
+The first full1485-test attempt exposed an obsolete exact presentation expectation;
+restoring the established soft-estimate label while retaining over-target unknowns
+produced the final complete pass. One targeted command referenced a nonexistent test
+filename; corrected commands, not that zero-test attempt, supply the reported results.
+
+Actual web development turns retained first results: two endpoint investigations and
+an NUS/NTU factual interruption completed without unrequested state changes. OneMap
+cannot interpret a compound natural-language address as a search key. A unique literal
+postal token now retrieves candidates, but **does not authorize selecting a building**:
+the existing UI must confirm it, so conflicting road text cannot be silently ignored.
+An unresolved empty result is retriable, not a cached permanent absence. The actual
+One Fullerton candidate was returned and explicitly selected in the UAT browser.
+
+The next real route request returned `ROUTE.PROVIDER_AUTHENTICATION_FAILED`. The
+configured route JWT expired at2026-10-23T01:03:27Z (09:03 SGT). Address lookup and
+endpoint selection are proven; **a successful live route calculation is NOT proven**.
+No fabricated route, credentials bypass, production/default admission or3300 switch
+was used. Resume this gate with a valid existing OneMap route credential, then rerun
+live route success, snapshot/card attribution and complete final regression before
+progressing to performance and independent journey gates. Owner: environment credential
+maintainer; blocked item: real-provider route-success acceptance.
+
+The first live failure-recovery attempt was blocked with409 before reaching the
+model: an existing queued read-only route batch was mistakenly included in the
+chat-turn exclusivity guard. The guard now excludes only a genuinely linked,
+owned server route batch, not client-message/lease-owner names. Actual PostgreSQL
+regression proves two chat writers still exclude one another, including a spoofed
+route-looking client-message key. The retained next development turn completed:
+route authentication failure explained, no measured minutes/assumptions invented,
+all typed values/strengths unchanged, no other task hash or inventory change.
+Its three model calls included bounded correction of a rejected source citation;
+the final reply was valid, not an error-free first draft. Browser-submit-to-readable
+record elapsed was21.8s, not pure model latency or a passed15s admission gate.
+This does not establish successful live route calculation. The original409 and
+its request are preserved; it was not re-submitted to select a successful result.

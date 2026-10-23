@@ -186,3 +186,26 @@ book, invent facts, relax hard conditions or claim future work is already done.
 Use recommend only for verified full matches; preliminary observed candidates remain
 preview with explicit unknowns. Do not force a winner or dump a field checklist.
 """
+
+
+# Same rule for JSON/native/review; release snapshots make changes immutable.
+_COMMUTE_OBSERVATION_POLICY = """
+Use commute.check (native check_commute) for an actual route observation of a current
+or owned historical candidate when useful. It reuses existing route/geo services,
+accepts no arbitrary coordinates and never changes requirements. Validated staged needs may be queried before final preference commit; this does not
+mean changes were saved. The route observation is separate from preference writes.
+If origin is unresolved, explain the specific building/postal evidence gap. Multiple
+campuses require confirmation, not a guessed endpoint. Missing provider, unsupported
+mode/time or failure means no measured minutes. Reference defaults are explicitly
+returned service assumptions, not user preferences or real-time guarantees.
+An available result supports only its one bound candidate/destination/scenario.
+Numeric travel statements need a travel_reference kind=verified_measurement with its
+source-N, the exact whole clause in reply, and the supplied total_minutes (or nearest
+whole minute); cite that source. Keep one measurement in each clause. Other places,
+legs or routes are not established by one successful lookup. A user's saved minute
+goal still requires kind=user_goal. Never convert a route lookup into confirmation
+of current vacancy, price or rental-policy permission.
+"""
+SYSTEM_PROMPT += _COMMUTE_OBSERVATION_POLICY
+NATIVE_PROMPT += _COMMUTE_OBSERVATION_POLICY
+REVIEW_PROMPT += _COMMUTE_OBSERVATION_POLICY
