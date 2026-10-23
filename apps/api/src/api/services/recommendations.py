@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from api.domain.listing_claims import FIELD_LABELS, assess_listing_claims
 from api.domain.preferences import PreferenceField, PreferenceState
 from api.domain.recommendations import (
     RecommendationBinding,
@@ -377,38 +378,9 @@ class RecommendationService:
                 unknowns.append(decision.explanation)
         satisfied = tuple(reason.explanation for reason in listing.match_reasons)
         if listing.advisor_evidence is not None:
-            names = {
-                "monthly_rent_sgd": "月租预算",
-                "bedrooms": "卧室数",
-                "max_occupants": "入住人数",
-                "furnished_status": "家具",
-                "availability_date": "入住日期",
-                "property_type": "房型",
-                "lease.term": "租期",
-                "rental.privacy": "房间隐私",
-                "commute.max_minutes": "通勤",
-                "transit.mrt": "地铁距离",
-                "price_period": "月租计价",
-                "landlord_resident": "屋主同住条件",
-                "private_bathroom": "独立卫生间",
-                "cooking_allowed": "做饭政策",
-                "utilities_included": "包含水电",
-                "two_occupants_allowed": "双人入住政策",
-                "two_occupant_rent_sgd": "双人总月租",
-                "policy.pets": "宠物要求",
-                "policy.cooking": "做饭要求",
-                "policy.visitors": "访客要求",
-                "amenities": "居住设施",
-            }
-            satisfied = tuple(
-                dict.fromkeys(
-                    ("参考通勤估算在期望范围内（非实时保证）" if d.rule_id == "advisor.route-estimate.v1" else names.get(d.evidence.field, "已核实条件") + "符合要求")
-                    for d in listing.screening.decisions
-                    if d.status.value in {"HARD_PASS", "SOFT_MATCH"}
-                )
-            )
-            if listing.monthly_rent_sgd is not None:
-                satisfied = (f"月租 S${listing.monthly_rent_sgd:g}",) + satisfied
+            names = FIELD_LABELS
+            claims = assess_listing_claims(listing)
+            satisfied = claims.comparisons
             if any(
                 r.code in {"LOCATION_MATCHED", "SOFT_LOCATION_MATCHED"}
                 for r in listing.match_reasons
@@ -430,13 +402,7 @@ class RecommendationService:
                     misses.append(
                         f"比预算参考高 S${listing.monthly_rent_sgd - Decimal(str(d.target)):g}，尚未调整你的预算。"
                     )
-            unknowns = list(
-                dict.fromkeys(
-                    names.get(d.evidence.field, "必要居住条件") + "尚无可验证依据"
-                    for d in listing.screening.decisions
-                    if d.status.value in {"UNKNOWN", "UNSUPPORTED"}
-                )
-            )
+            unknowns = list(claims.unknowns)
             if not listing.advisor_evaluation:
                 unknowns.append("下一步可打开来源核对可租状态及以上待核实信息。")
         verification = "打开来源核对当前可租状态。"
@@ -471,9 +437,9 @@ class RecommendationService:
         if listing.ranking_components:
             satisfied += (
                 (
-                    "已按你明确表达的价格优先，对同组已核实月租作比较。"
+                    "已按你明确表达的价格优先，对同组广告月租作比较。"
                     if listing.ranking_components[0].weight == 3
-                    else "已按你表达的价格偏好及当前重要度，比较同组已核实月租。"
+                    else "已按你表达的价格偏好及当前重要度，比较同组广告月租。"
                 ),
             )
         return RecommendationCandidate(
@@ -489,7 +455,7 @@ class RecommendationService:
             route_evidence_id=route.id if route else None,
             route_queried_at=route.queried_at if route else None,
             why_suitable=(
-                "已核实条件符合，没有已知硬条件冲突。"
+                "广告资料中的可比较条件相符，当前可租状态仍待核实。"
                 if listing.advisor_group == "primary"
                 else "没有已知硬条件冲突，但存在明确偏好取舍。"
                 if listing.advisor_group == "alternative"

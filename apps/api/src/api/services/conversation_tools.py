@@ -15,6 +15,7 @@ from api.domain.conversation_agent import (
     SearchHomes,
     UpdatePreferences,
 )
+from api.domain.listing_claims import assess_listing_claims
 from api.domain.place_information import place_search_name
 from api.domain.preferences import (
     PreferenceField,
@@ -236,6 +237,7 @@ class ConversationTools:
         if detail:
             fields |= {"description", "field_statuses"}
         value = row.model_dump(mode="json", include=fields)
+        value["claim_assessment"] = assess_listing_claims(row).model_dump(mode="json")
         value["evidence_authority"] = {
             "listing_fields": "normalized_advertisement_reports_not_owner_confirmation",
             "source_excerpt": "advertisement_claims_not_independently_verified",

@@ -50,3 +50,17 @@ test("task reload prefers accepted server turns and canonical preferences", () =
   assert.match(intake, /remote\.preferenceConstraints\.map/);
   assert.match(intake, /restoreRemoteTask\(remote\)/);
 });
+
+test("distinct amenity fields retain independent identity across mounted snapshot replacements", () => {
+  // The API sends cooking, utilities and owner acceptance as different fields
+  // with the same display kind. A kind/index key can retain a withdrawn DOM row.
+  assert.doesNotMatch(intake, /<div key=\{item\.kind\}/);
+  assert.match(intake, /key=\{item\.field \?\? `\$\{item\.kind\}:\$\{item\.label\}`\}/);
+});
+
+
+test("candidate presentation does not upgrade advertisement comparison to verified availability", () => {
+  const api = readFileSync(join(root, "apps/web/src/lib/search-api.ts"), "utf8");
+  assert.match(api, /资料对照：/);
+  assert.doesNotMatch(intake, /主要推荐 · 已核实硬条件/);
+});

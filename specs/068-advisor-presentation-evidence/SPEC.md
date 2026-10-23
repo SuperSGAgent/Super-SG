@@ -1,6 +1,6 @@
 # SPEC-068 — Adviser presentation and evidence consistency
 
-Status: **prepared / not implemented**. Documentation-only preparation after SPEC-067.
+Status: **implementation in progress**, authorized sequentially after the recorded baseline.
 Baseline: main `ec2d5d0`, PR #134. Preserve the modular monolith and existing typed
 context, tools, canonical reducer, PostgreSQL state, authorization and audit modules.
 No new framework, service, vendor or paid dependency is needed for this preparation.
@@ -27,7 +27,7 @@ first-submit real-web turns. This is now a development regression, not a blind s
 
 ## Scope and invariants
 
-Only prepare this plan now. During later implementation use an isolated checkout and
+Implement in the specified stage order. Use an isolated checkout and
 complete-data clone; keep3300 unchanged until the final admission gates pass.
 Keep the original one-owner/one-task membership trial, default model and ordinary
 routing unchanged. Do not rewrite inventory, erase conversation history, expand access,

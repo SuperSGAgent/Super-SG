@@ -219,7 +219,7 @@ export function searchSessionFromRecommendation(
     const cards = recommendationCandidates(recommendation);
     session.listings = session.listings.map((listing) => {
       const card = cards.find((candidate) => candidate.listing.listing_id === listing.id);
-      return { ...listing, advisorGroup: recommendation.advisor?.action === "preview" ? "pending" as const : listing.advisorGroup, recommendationReasons: card ? [...(card.why_suitable ? [`为什么适合：${card.why_suitable}`] : []), ...card.satisfied.map((reason) => `已满足：${reason}`), ...card.tradeoffs.map((reason) => `取舍：${reason}`), ...card.unknowns.map((reason) => `待核实：${reason}`), ...(card.next_verification ? [`下一步：${card.next_verification}`] : [])] : [] };
+      return { ...listing, advisorGroup: recommendation.advisor?.action === "preview" ? "pending" as const : listing.advisorGroup, recommendationReasons: card ? [...(card.why_suitable ? [`候选依据：${card.why_suitable}`] : []), ...card.satisfied.map((reason) => `资料对照：${reason}`), ...card.tradeoffs.map((reason) => `取舍：${reason}`), ...card.unknowns.map((reason) => `待核实：${reason}`), ...(card.next_verification ? [`下一步：${card.next_verification}`] : [])] : [] };
     });
   }
   return { ...session, recommendation };

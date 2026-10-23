@@ -37,7 +37,7 @@ test('previews never acquire a main recommendation badge or invented monthly ren
  assert.equal(session.listings[0].advisorGroup,'pending');
  assert.equal(session.listings[0].rentVerified,false);
  assert.equal(session.listings[0].recommendationScore,undefined);
- assert.deepEqual(Array.from(session.listings[0].recommendationReasons),['已满足：有依据的原因','取舍：有依据的取舍','待核实：可执行的下一步']);
+ assert.deepEqual(Array.from(session.listings[0].recommendationReasons),['资料对照：有依据的原因','取舍：有依据的取舍','待核实：可执行的下一步']);
  assert.equal(JSON.stringify(payload),before);
 });
 test('alternatives preserve backend order and identity independently of price',()=>{
