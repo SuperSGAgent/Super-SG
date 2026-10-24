@@ -58,3 +58,28 @@ def test_unavailable_requires_a_real_owned_tool_attempt_not_a_model_guess():
         value.validate_final(wire)
     value.record_failure("source-2", {"status": "failed", "code": "ROUTE.TIMEOUT"})
     assert value.validate_final(wire).reply == "无法重算。"
+
+
+def test_repeated_walking_sentence_binds_each_actual_occurrence_and_itinerary():
+    from api.commute.answer_validation import validate_travel_answer
+    wire = JourneyWireAnswer(outcome="route_result", segments=[
+        {"kind": "option", "text": "搭东西线，大概10分钟。", "source": "source-1", "itinerary_index": 0},
+        {"kind": "walking", "text": "步行合计约1分钟。", "source": "source-1", "itinerary_index": 0},
+        {"kind": "option", "text": "搭滨海市区线，大概20分钟。", "source": "source-1", "itinerary_index": 1},
+        {"kind": "walking", "text": "步行合计约1分钟。", "source": "source-1", "itinerary_index": 1}],
+        presentations=[{"source": "source-1", "purpose": "options"}])
+    value = adapter()
+    answer = value.validate_final(wire)
+    repeated = [r for r in answer.travel_references if r.metric == "walking"]
+    assert len(repeated) == 2 and repeated[0].reply_start != repeated[1].reply_start
+    assert all(answer.reply[r.reply_start:r.reply_end] == r.text for r in repeated)
+    # A partial/mistyped span still cannot certify either occurrence.
+    bad = answer.model_copy(update={"travel_references": tuple(
+        r.model_copy(update={"reply_end": r.reply_end - 1}) if r is repeated[1] else r
+        for r in answer.travel_references)})
+    with pytest.raises(ValueError, match="TRAVEL_REFERENCE_NOT_EXACT_SPAN"):
+        validate_travel_answer(bad, value, identity=value.identity)
+    # Dropping proof for the second identical sentence does not cover both.
+    bad = answer.model_copy(update={"travel_references": tuple(r for r in answer.travel_references if r is not repeated[1])})
+    with pytest.raises(ValueError, match="UNSUPPORTED_TRAVEL_MEASUREMENT"):
+        validate_travel_answer(bad, value, identity=value.identity)

@@ -148,7 +148,7 @@ def test_catalog_import_is_admin_scoped_not_an_agent_or_public_publish_route(cat
 
 
 def test_readonly_price_scenario_does_not_raise_accepted_buyer_budget(catalog):
-    from api.domain.secondhand import ProductSegment
+    from api.domain.secondhand import ProductBudgetSegment, ProductOfferSegment
     c = catalog
     text = "如果300能买什么？只是看看，不改预算。"
     adapter = SecondhandAdapter(state=BuyerState(category="chair", max_price_sgd=100).model_dump(), message=text, history=[])
@@ -162,9 +162,25 @@ def test_readonly_price_scenario_does_not_raise_accepted_buyer_budget(catalog):
     assert expensive["over_accepted_budget"]
     adapter.record("source-1", result)
     answer = adapter.validate_final(ProductAnswer(intent="results", segments=[
-        ProductSegment(kind="budget", discussion_price_sgd=300, evidence_quote=text),
-        ProductSegment(kind="products", source="source-1", product_ids=[expensive["product_id"]])]))
+        ProductBudgetSegment(kind="budget", discussion_price_sgd=300, evidence_quote=text),
+        ProductOfferSegment(kind="products", source="source-1", product_ids=[expensive["product_id"]])]))
     assert "不改变原预算" in answer.reply and "超出你当前保存的预算" in answer.reply
     assert adapter.state.max_price_sgd == 100
     with pytest.raises(ValueError, match="SOURCE_QUOTE"):
         adapter.parameters(call.model_copy(update={"exploratory_max_price_sgd": Decimal(500)}))
+
+
+def test_price_segments_have_no_ignored_prose_or_cross_kind_fields():
+    from pydantic import ValidationError
+
+    from api.domain.secondhand import ProductAnswer
+    accepted = ProductAnswer.model_validate({"segments": [{"kind": "budget"}]})
+    assert accepted.segments[0].discussion_price_sgd is None
+    for bad in [
+        {"kind": "budget", "text": "预算130新币"},
+        {"kind": "budget", "source": "source-1"},
+        {"kind": "text", "text": "比较", "discussion_price_sgd": 130},
+        {"kind": "budget", "discussion_price_sgd": 130},
+    ]:
+        with pytest.raises(ValidationError):
+            ProductAnswer.model_validate({"segments": [bad]})

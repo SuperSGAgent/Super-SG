@@ -160,7 +160,7 @@ class SecondhandAdapter:
         parts, selected, selected_rows = [], [], {}
         for segment in answer.segments:
             # Prices are rendered from accepted state/current source, not prose.
-            if re.search(r"(?:S\$|SGD|\$)\s*\d|\d[\d,.]*\s*(?:新币|新幣|元)", segment.text, re.IGNORECASE):
+            if segment.kind != "budget" and re.search(r"(?:S\$|SGD|\$)\s*\d|\d[\d,.]*\s*(?:新币|新幣|元)", segment.text, re.IGNORECASE):
                 raise ValueError("PRODUCT.PRICE_USE_BOUND_PRODUCT_OR_BUDGET_SEGMENT")
             if segment.kind == "text":
                 parts.append(segment.text)
@@ -189,6 +189,11 @@ class SecondhandAdapter:
         self.selected_products = selected_rows
         return SimpleNamespace(reply="\n\n".join(parts))
 
+
+    def validation_feedback(self, code):
+        if code == "PRODUCT.PRICE_USE_BOUND_PRODUCT_OR_BUDGET_SEGMENT":
+            return "Remove currency prose from text/products segments. Use a budget segment (kind only for accepted ceiling; discussion_price_sgd and evidence_quote only for hypothetical discussion). Product prices are server-rendered. Budget segments have NO text/source/product_ids fields."
+        return "Correct only the rejected field using the declared per-kind schema and observed owned source. Do not invent product IDs, change buyer needs or retry unrelated tools."
 
     def validate_commit(self, *, session, user_id):
         for key, version in sorted(self.selected_products.items(), key=lambda item: str(item[0])):

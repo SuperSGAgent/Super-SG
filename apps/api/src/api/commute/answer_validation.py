@@ -2,6 +2,7 @@
 import re
 from datetime import UTC, datetime
 
+from api.commute.answer_contracts import exact_reply_span
 from api.services.itinerary_evidence import validate_itineraries
 from api.services.route_comparison_evidence import (
     measurement_values,
@@ -22,9 +23,7 @@ def validate_travel_answer(answer, tools, *, accepted_goal=None, identity):
     covered_spans = []
     numeric_duration = r"(\d+(?:\.\d+)?)\s*[- ]?\s*(分钟|分鐘|小时|小時|\b(?:minutes?|mins?|hours?|hrs?)\b)"
     for ref in answer.travel_references:
-        start = answer.reply.find(ref.text)
-        if start < 0 or answer.reply.count(ref.text) != 1:
-            raise ValueError("ANSWER.TRAVEL_REFERENCE_NOT_EXACT_SPAN")
+        start, end = exact_reply_span(answer.reply, ref, error="ANSWER.TRAVEL_REFERENCE_NOT_EXACT_SPAN")
         measured = [(float(m.group(1)) * (60 if m.group(2).lower() in
                     {"小时", "小時", "hour", "hours", "hr", "hrs"} else 1))
                     for m in re.finditer(numeric_duration, ref.text, re.IGNORECASE)]
@@ -59,7 +58,7 @@ def validate_travel_answer(answer, tools, *, accepted_goal=None, identity):
             allowed = measurement_values(ref, source.get("route", {}))
             if not all(any(abs(number - actual) <= 0.001 for actual in allowed) for number in (ref.minutes, *measured)):
                 raise ValueError("ANSWER.ROUTE_DURATION_MISMATCH")
-        covered_spans.append((start, start + len(ref.text)))
+        covered_spans.append((start, end))
     for clause in clauses:
         if not re.search(route_pattern, clause.group(), re.IGNORECASE):
             continue

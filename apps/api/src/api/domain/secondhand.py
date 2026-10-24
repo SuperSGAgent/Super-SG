@@ -111,26 +111,32 @@ class ProductCompare(ProductCompareInput):
 ProductCall = Annotated[BuyerUpdate | ProductSearch | ProductDetail | ProductCompare, Field(discriminator="tool")]
 
 
-class ProductSegment(MarketModel):
-    kind: Literal["text", "budget", "products"]
-    text: str = Field(default="", max_length=1500,
-        description="Natural advice, not copied prices; actual offer prices are rendered by server from selected products.")
-    source: str | None = None
-    discussion_price_sgd: Decimal | None = Field(default=None, ge=0, le=10000000, decimal_places=2)
+class ProductTextSegment(MarketModel):
+    kind: Literal["text"]
+    text: str = Field(min_length=1, max_length=1500, description="Natural advice without copied currency amounts; prices come from budget or products segments.")
+
+
+class ProductBudgetSegment(MarketModel):
+    kind: Literal["budget"]
+    discussion_price_sgd: Decimal | None = Field(default=None, ge=0, le=10000000, decimal_places=2,
+        description="Only for a hypothetical price discussion; null renders the accepted buyer ceiling.")
     evidence_quote: str | None = Field(default=None, max_length=1000)
-    product_ids: tuple[UUID, ...] = Field(default=(), max_length=4)
 
     @model_validator(mode="after")
-    def evidence_shape(self):
-        if self.kind == "products" and (not self.source or not self.product_ids):
-            raise ValueError("products segment needs current source and product IDs")
-        if self.kind != "products" and (self.source or self.product_ids):
-            raise ValueError("ordinary advice cannot carry product selection")
-        if self.discussion_price_sgd is not None and (self.kind != "budget" or not self.evidence_quote):
-            raise ValueError("price discussion needs budget segment and user quote")
-        if self.kind == "text" and not self.text.strip():
-            raise ValueError("text segment must have prose")
+    def discussion_needs_quote(self):
+        if self.discussion_price_sgd is not None and not self.evidence_quote:
+            raise ValueError("price discussion needs exact user quote")
         return self
+
+
+class ProductOfferSegment(MarketModel):
+    kind: Literal["products"]
+    source: str = Field(min_length=1, max_length=80)
+    product_ids: tuple[UUID, ...] = Field(min_length=1, max_length=4)
+    text: str = Field(default="", max_length=1500, description="Optional non-price trade-off; all offer facts are server-rendered.")
+
+
+ProductSegment = Annotated[ProductTextSegment | ProductBudgetSegment | ProductOfferSegment, Field(discriminator="kind")]
 
 
 class ProductAnswer(MarketModel):

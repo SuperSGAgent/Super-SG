@@ -3,6 +3,7 @@
 import re
 from datetime import UTC, datetime
 
+from api.commute.answer_contracts import exact_reply_span
 from api.domain.preference_identity import state_identity
 
 RAIL_NAMES = {
@@ -27,9 +28,7 @@ def validate_itineraries(answer, tools, *, identity=None):
     identity = state_identity(tools.state) if identity is None else identity
     spans = []
     for ref in answer.itinerary_references:
-        start = answer.reply.find(ref.text)
-        if start < 0 or answer.reply.count(ref.text) != 1:
-            raise ValueError("ANSWER.ITINERARY_REFERENCE_NOT_EXACT_SPAN")
+        start, end = exact_reply_span(answer.reply, ref, error="ANSWER.ITINERARY_REFERENCE_NOT_EXACT_SPAN")
         source = tools.observations.get(ref.source, {})
         if source.get("journey_input") and (
             tools.journey is None or source["journey_input"] != tools.journey.model_dump(mode="json")
@@ -80,7 +79,7 @@ def validate_itineraries(answer, tools, *, identity=None):
             n = int(count) if count.isdigit() else numerals.get(count)
             if n != itinerary.get("transfers"):
                 raise ValueError("ANSWER.ITINERARY_TRANSFERS_MISMATCH")
-        spans.append((start, start + len(ref.text)))
+        spans.append((start, end))
     for claim in DIRECTIVE.finditer(answer.reply):
         if not any(a <= claim.start() and claim.end() <= b for a, b in spans):
             raise ValueError("ANSWER.UNSUPPORTED_ITINERARY_CLAIM")

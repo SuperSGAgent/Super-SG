@@ -158,7 +158,10 @@ class JourneyAdapter:
         citations = tuple(dict.fromkeys(segment.source for segment in wire.segments if segment.source))
         if not set(citations).issubset(self.sources):
             raise ValueError("SOURCE_NOT_OBSERVED")
+        cursor = 0
         for segment in wire.segments:
+            span = {"reply_start": cursor, "reply_end": cursor + len(segment.text)}
+            cursor += len(segment.text) + 1  # reply joins exact source segments with one newline
             if segment.kind == "text":
                 continue
             source = self.observations[segment.source]
@@ -170,7 +173,7 @@ class JourneyAdapter:
                 from api.commute.comparison import compare_itineraries
                 comparison = compare_itineraries(items)
                 multiple = comparison["option_count"] > 1
-                travel.append(TravelReference(text=segment.text, source=segment.source,
+                travel.append(TravelReference(text=segment.text, source=segment.source, **span,
                     kind="route_mean" if multiple else "verified_measurement", metric="total",
                     minutes=comparison["mean_minutes"], itinerary_index=None if multiple else 0))
             else:
@@ -182,9 +185,9 @@ class JourneyAdapter:
                 seconds = itinerary.get("walking_seconds" if metric == "walking" else "total_seconds")
                 if not isinstance(seconds, (int, float)) or seconds <= 0:
                     raise ValueError("ANSWER.MEASUREMENT_METRIC_NOT_RETURNED")
-                travel.append(TravelReference(text=segment.text, source=segment.source,
+                travel.append(TravelReference(text=segment.text, source=segment.source, **span,
                     kind="verified_measurement", metric=metric, minutes=seconds / 60, itinerary_index=index))
-                itineraries.append(ItineraryReference(text=segment.text, source=segment.source, itinerary_index=index))
+                itineraries.append(ItineraryReference(text=segment.text, source=segment.source, itinerary_index=index, **span))
         plans = [RoutePlan(source=p.source, purpose=p.purpose, selection_quote=p.selection_quote,
             itinerary_indices=tuple(dict.fromkeys(s.itinerary_index for s in wire.segments
                 if s.source == p.source and s.kind == "option"))) for p in wire.presentations]

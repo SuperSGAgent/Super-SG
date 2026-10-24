@@ -116,3 +116,14 @@ answer outcome; an unavailable outcome requires a recorded unsuccessful executio
 not an invented explanation, and measured results still require bound segments.
 Evaluation checks the actual tool attempts and saved state in addition to outcome
 and shape, since any model-authored outcome label can itself be wrong.
+
+A further frozen cohort retained two first-submit failures. Repeated identical
+walking sentences now receive server-derived character spans, checked against the
+exact final reply; legacy unpositioned citations still require a unique span.
+Missing, incorrect or dropped per-occurrence proof remains invalid. This was
+verified offline against the unchanged first proposal and original measured
+itineraries, without another model or provider request. Product answer segments
+are disjoint typed variants: text, accepted/hypothetical budget and observed
+products. Budget variants contain no ignored prose or product/source fields;
+actual prices remain rendered from accepted state or observed records. This
+removes contradictory protocol surfaces rather than stripping malformed JSON.
