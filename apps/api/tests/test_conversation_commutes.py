@@ -520,3 +520,104 @@ def test_partial_reference_cannot_cover_another_duration_in_same_clause():
     a=answer().model_copy(update={'reply':'参考通勤约49分钟再步行10分钟'})
     with pytest.raises(ValueError,match='UNSUPPORTED_TRAVEL_MEASUREMENT'):
         validate_answer(a,observed())
+
+
+@pytest.mark.parametrize("raw", [
+    "1 Fullerton Road, Singapore 049213",
+    "1 FULLERTON ROAD，邮编049213",
+    "THE FULLERTON, postal code 049213",
+])
+def test_compound_postal_exact_address_auto_resolves_without_user_confirmation(raw):
+    from api.enrichment.domain import AddressCandidate, AddressResolution
+    from api.services.conversation_commutes import DestinationLookup
+
+    result = AddressResolution(
+        query_text="049213", precision="postal", ambiguous=False,
+        latitude=1.29, longitude=103.85, postal_code="049213",
+        provider_version="common-elastic-v2",
+        candidates=[AddressCandidate(
+            address="1 FULLERTON ROAD", block="1", road="FULLERTON ROAD",
+            building="THE FULLERTON", postal_code="049213",
+            latitude=1.29, longitude=103.85,
+        )],
+    )
+    found = DestinationLookup(SimpleNamespace(resolve=lambda q: result)).resolve(raw)
+    assert not found.ambiguous and found.precision == "postal"
+    assert found.query_text == raw and found.latitude == 1.29
+
+
+@pytest.mark.parametrize("raw", [
+    "1 Wrong Road, Singapore 049213",
+    "NUS 049213", "near 1 FULLERTON ROAD 049213",
+    "1 Fullerton Road 049213 or 138632",
+])
+def test_compound_postal_does_not_discard_conflict_or_vague_context(raw):
+    from api.enrichment.domain import AddressCandidate, AddressResolution
+    from api.services.conversation_commutes import DestinationLookup
+
+    result = AddressResolution(
+        query_text="049213", precision="postal", ambiguous=False,
+        latitude=1.29, longitude=103.85, postal_code="049213",
+        provider_version="common-elastic-v2",
+        candidates=[AddressCandidate(address="1 FULLERTON ROAD",
+            postal_code="049213", latitude=1.29, longitude=103.85)],
+    )
+    queries = []
+    def resolve(query):
+        queries.append(query)
+        return result
+    found = DestinationLookup(SimpleNamespace(resolve=resolve)).resolve(raw)
+    if "138632" in raw:
+        assert queries == [raw]  # Multiple postcodes are not silently reduced.
+    else:
+        assert found.ambiguous and found.latitude is None
+
+
+def test_background_route_investigation_does_not_require_a_time_goal(case):
+    set_anchor(case)
+    with Session(case.engine) as s, s.begin():
+        task = s.get(UserTask, case.task_id)
+        state = PreferenceState.model_validate(task.preference_state)
+        state.values = tuple(v for v in state.values if v.field.value != "commute.max_minutes")
+        task.preference_state = state.model_dump(mode="json")
+        before = dict(task.preference_state)
+    result = check(case, route_provider=FixtureProvider())
+    assert result["verified_route"] and result["route"]["total_minutes"] == 40
+    with Session(case.engine) as s:
+        assert s.get(UserTask, case.task_id).preference_state == before
+
+
+def test_cached_compound_ambiguity_can_be_resolved_without_a_selection_panel(case):
+    from api.enrichment.domain import AddressCandidate, AddressResolution
+    from api.persistence.models import CommuteDestination
+
+    anchor = "1 Fullerton Road, Singapore 049213"
+    with Session(case.engine) as s, s.begin():
+        task = s.get(UserTask, case.task_id)
+        state = PreferenceState.model_validate(task.preference_state)
+        state.values += (preference("destination.workplace", anchor),)
+        task.preference_state = state.model_dump(mode="json")
+        before = dict(task.preference_state)
+        dest = s.get(CommuteDestination, case.destination_id)
+        dest.raw_text = anchor
+        dest.ambiguous = True
+        dest.latitude = dest.longitude = None
+        dest.candidates = [{"address": "1 FULLERTON ROAD", "latitude": 1.29, "longitude": 103.85}]
+    resolved = AddressResolution(
+        query_text="049213", precision="postal", ambiguous=False,
+        latitude=1.29, longitude=103.85, postal_code="049213",
+        provider_version="common-elastic-v2",
+        candidates=[AddressCandidate(address="1 FULLERTON ROAD", block="1",
+            road="FULLERTON ROAD", postal_code="049213", latitude=1.29, longitude=103.85)],
+    )
+    with Session(case.engine) as s:
+        result = check_candidate_commute(s, user_id=case.owner, task_id=case.task_id,
+            preference_revision=1, listing_id=case.ids[0],
+            address_provider=SimpleNamespace(resolve=lambda query: resolved),
+            route_provider=FixtureProvider())
+    assert result["verified_route"]
+    with Session(case.engine) as s:
+        assert s.get(UserTask, case.task_id).preference_state == before
+        assert not s.get(CommuteDestination, case.destination_id).is_current
+        current = next(d for d in s.query(CommuteDestination).all() if d.task_id == case.task_id and d.is_current)
+        assert not current.ambiguous and not current.confirmed_by_user

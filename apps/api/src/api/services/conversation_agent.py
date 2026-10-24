@@ -351,8 +351,13 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                 with session_factory.begin() as session:
                     workflows, run = _owned_run(session, user_id, run_id, lease_owner)
                     workflows.append_event(run, "agent.tool_rejected", {"tool": name, "code": code, "issues": issues})
+                instruction = (
+                    "The destination value is not grounded in the user text. Copy an exact current user place/address span; do not translate it, add a country or copy a geocoded canonical name. For refinement only, the exact saved SAME-field name plus one space may prefix a current literal detail. Reissue only the corrected update first. No change was staged; dependent reads were not executed. Do not claim the rejected change was saved."
+                    if str(exc) == "ENTITY_VALUE_REQUIRES_USER_LITERAL"
+                    else "Correct parameter types; no change was staged."
+                )
                 observation({"tool_error": code, "issues": issues,
-                    "instruction": "Correct parameter types; no change was staged."}, call_id)
+                    "instruction": instruction}, call_id)
                 continue
             with session_factory.begin() as session:
                 workflows, run = _owned_run(session, user_id, run_id, lease_owner)

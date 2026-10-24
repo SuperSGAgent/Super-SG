@@ -29,12 +29,11 @@ from api.services.route_budget import BudgetedRouteProvider
 
 
 class DestinationLookup:
-    """Search a literal postal index, never silently choose its building.
+    """Resolve exact endpoints without discarding conflicting address evidence.
 
-    Compound natural-language addresses are not valid OneMap search keys. A
-    unique six-digit token can retrieve candidates, but differing raw text must
-    still be confirmed through the existing endpoint-selection UI. Conflicting
-    street/building text is not discarded as if verified.
+    A postal search is useful for compound addresses. Only a unique trusted
+    postal result with an exactly agreeing address/building may be accepted;
+    arbitrary remaining prose or a different street keeps the endpoint unresolved.
     """
 
     def __init__(self, provider):
@@ -45,6 +44,36 @@ class DestinationLookup:
         query = next(iter(codes)) if len(codes) == 1 else raw_text
         result = self.provider.resolve(query)
         if query != raw_text:
+            remainder = re.sub(r"(?<![0-9])[0-9]{6}(?![0-9])", " ", raw_text)
+            remainder = re.sub(
+                r"\b(?:singapore|postal(?:\s+code)?)\b|邮编|新加坡",
+                " ", remainder, flags=re.IGNORECASE,
+            )
+            def normalize(text):
+                return " ".join(re.sub(r"[^\w]+", " ", text.casefold()).split())
+            expected = normalize(remainder)
+            candidate = result.candidates[0] if len(result.candidates) == 1 else None
+            identities = (
+                {
+                    normalize(candidate.address),
+                    normalize(f"{candidate.block or ''} {candidate.road or ''}"),
+                    normalize(candidate.building or ""),
+                }
+                if candidate else set()
+            )
+            if (
+                expected
+                and expected in identities - {"", "nil"}
+                and candidate is not None
+                and candidate.postal_code == query
+                and result.postal_code == query
+                and result.precision == "postal"
+                and not result.ambiguous
+                and result.latitude is not None
+                and result.provider == "onemap"
+                and result.provider_version == "common-elastic-v2"
+            ):
+                return result.model_copy(update={"query_text": raw_text})
             return result.model_copy(
                 update={
                     "query_text": raw_text,
@@ -142,11 +171,19 @@ def check_candidate_commute(
         ),
         None,
     )
-    if destination is None:
+    # A previously unresolved compound postal address may now be resolvable.
+    # Keep old observations in history; do not let their cached ambiguity force
+    # the renter back into the retired selection panel indefinitely.
+    retry_compound = (
+        destination is not None
+        and destination.ambiguous
+        and len(set(re.findall(r"(?<![0-9])[0-9]{6}(?![0-9])", anchor))) == 1
+    )
+    if destination is None or retry_compound:
         destination = service.resolve_destination(
             user_id=user_id,
             task_id=task_id,
-            kind="custom",
+            kind=destination.kind if destination is not None else "custom",
             raw_text=anchor,
             preference_revision=preference_revision,
             provider=DestinationLookup(address_provider),
@@ -159,14 +196,14 @@ def check_candidate_commute(
             and destination.provider_version != "common-elastic-v2"
         )
     ):
-        # Reuse the existing user-facing destination confirmation flow. A model
+        # Return evidence to the adviser, not a second UI workflow. A model
         # cannot silently select one campus from an address search result.
         payload = {
             "status": "needs_confirmation"
             if destination.candidates
             else "needs_resolution",
             "message": (
-                "请在地点选项中确认具体建筑或校区；搜索结果不是已选择的路线终点。"
+                "地点候选尚不能唯一对应用户所述终点。仅在影响比较时在聊天中自然澄清具体建筑或校区；不要求填写表单或点击地点选项，仍可继续其他找房工作。"
                 if destination.candidates
                 else "地点服务未返回地址候选，暂不能确定终点；这不代表用户没有提供地址。"
             ),
