@@ -66,3 +66,11 @@ def test_sim_locality_is_retrieval_hint_not_a_residence_filter():
     locality = default_locality(request)
     assert locality.anchor == "SIM" and "clementi" in locality.terms
     assert not request.locations
+
+
+def test_source_named_main_campus_forms_share_identity_without_overriding_other_sites():
+    for name in ("SIM金文泰主校区", "SIM金文泰校区", "SIM Clementi main campus",
+                 "Singapore Institute of Management Clementi campus", "新加坡管理学院金文泰校区"):
+        assert campus_query(name) == campus_query("SIM")
+    assert campus_query("SIM Academy") != campus_query("SIM")
+    assert campus_query("SIM unknown department") is None

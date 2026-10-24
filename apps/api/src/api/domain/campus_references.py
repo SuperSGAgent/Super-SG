@@ -37,7 +37,7 @@ CAMPUS_REFERENCES = (
     {"aliases": SMU_ALIASES, "query": SMU_QUERY, "disclosure": SMU_DISCLOSURE,
      "terms": ("bras basah", "bencoolen", "dhoby ghaut", "bugis", "武吉士", "city hall"),
      "source": "https://www.smu.edu.sg/campus-life/visiting-smu"},
-    {"aliases": frozenset(place_key(s) for s in ("SIM", "Singapore Institute of Management", "SIM Singapore Institute of Management", "新加坡管理学院", "SIM main campus", "SIM主校区")),
+    {"aliases": frozenset(place_key(s) for s in ("SIM", "Singapore Institute of Management", "SIM Singapore Institute of Management", "新加坡管理学院", "SIM main campus", "SIM主校区", "SIM金文泰主校区", "SIM金文泰校区", "SIM Clementi campus", "SIM Clementi main campus", "Singapore Institute of Management Clementi campus", "新加坡管理学院金文泰校区")),
      "query": "461 CLEMENTI ROAD SIM HEADQUARTERS SINGAPORE 599491",
      "disclosure": "未指定校区时，先按SIM金文泰主校区（461 Clementi Road）计算；具体校区可更换。",
      "terms": ("clementi", "金文泰", "dover", "杜佛", "king albert park", "bukit timah", "bukit batok", "武吉巴督"),
