@@ -168,3 +168,21 @@ def test_task_endpoints_require_authentication() -> None:
         "/api/v1/user-tasks",
         json={"task_type": "find_home", "title": "Task", "state": {}},
     ).status_code == 401
+
+
+def test_progress_requires_auth_exact_message_and_uses_noncacheable_typed_view(monkeypatch):
+    from api.domain.conversation_progress import ConversationProgress
+    from api.services import conversation_progress as progress_module
+    seen = []
+    def read(session, **kwargs):
+        seen.append(kwargs)
+        return ConversationProgress(stage="checking_travel")
+    monkeypatch.setattr(progress_module, "conversation_progress", read)
+    client = TestClient(app)
+    path = f"/api/v1/user-tasks/{TASK_ID}/conversation-progress"
+    assert client.get(path + "?client_message_id=mine").status_code == 401
+    assert client.get(path, headers=_headers()).status_code == 422
+    response = client.get(path + "?client_message_id=mine", headers=_headers())
+    assert response.json() == {"stage": "checking_travel"}
+    assert response.headers["cache-control"] == "private, no-store"
+    assert seen == [{"user_id": USER_ID, "task_id": TASK_ID, "client_message_id": "mine"}]

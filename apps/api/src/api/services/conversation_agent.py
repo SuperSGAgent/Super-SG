@@ -223,6 +223,9 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
         }
         messages[0]["content"] = encode(packet)
         calls_used += 1
+        with session_factory.begin() as session:
+            workflows, run = _owned_run(session, user_id, run_id, lease_owner)
+            workflows.append_event(run, "agent.phase", {"stage": "model", "step": calls_used})
         try:
             timeout = max(0.1, min(settings.LLM_TIMEOUT_SECONDS, remaining - 0.5))
             native_message, tool_call_ids = None, []
@@ -460,6 +463,9 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             errors.append("AGENT.REVIEW_BUDGET_EXHAUSTED")
         else:
             calls_used += 1
+            with session_factory.begin() as session:
+                workflows, run = _owned_run(session, user_id, run_id, lease_owner)
+                workflows.append_event(run, "agent.phase", {"stage": "model", "step": calls_used})
             final = None
             try:
                 from api.services.conversation_tool_view import model_observations_view
