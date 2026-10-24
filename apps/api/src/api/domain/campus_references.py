@@ -16,11 +16,6 @@ SMU_ALIASES = frozenset(place_key(s) for s in (
 SMU_QUERY = "SINGAPORE MANAGEMENT UNIVERSITY (ADMIN BLDG)"
 SMU_DISCLOSURE = "未指定教学楼时，先按SMU行政楼（81 Victoria Street）计算；具体教学楼可随时更换。"
 
-
-def default_campus(query):
-    return place_key(query) in NUS_ALIASES | SMU_ALIASES
-
-
 # Exact named-faculty aliases are resolution identities, NOT a default campus.
 # Official building: https://www.smu.edu.sg/campus-life/visiting-smu/wayfinding/school-of-accountancy
 # Administrative offices may relocate; this identifies the teaching building only.
@@ -32,14 +27,48 @@ EXPLICIT_CAMPUS_QUERIES = {
 }
 
 
+
+# Source-linked institution defaults are data, not intent-routing branches.
+# Explicitly named campuses/buildings always resolve before broad defaults.
+CAMPUS_REFERENCES = (
+    {"aliases": NUS_ALIASES, "query": NUS_QUERY, "disclosure": NUS_DISCLOSURE,
+     "terms": ("clementi", "金文泰", "buona vista", "west coast", "queenstown", "女皇镇", "commonwealth", "dover", "pasir panjang", "one-north", "kent ridge"),
+     "source": "https://nus.edu.sg/"},
+    {"aliases": SMU_ALIASES, "query": SMU_QUERY, "disclosure": SMU_DISCLOSURE,
+     "terms": ("bras basah", "bencoolen", "dhoby ghaut", "bugis", "武吉士", "city hall"),
+     "source": "https://www.smu.edu.sg/campus-life/visiting-smu"},
+    {"aliases": frozenset(place_key(s) for s in ("SIM", "Singapore Institute of Management", "SIM Singapore Institute of Management", "新加坡管理学院", "SIM main campus", "SIM主校区")),
+     "query": "461 CLEMENTI ROAD SIM HEADQUARTERS SINGAPORE 599491",
+     "disclosure": "未指定校区时，先按SIM金文泰主校区（461 Clementi Road）计算；具体校区可更换。",
+     "terms": ("clementi", "金文泰", "dover", "杜佛", "king albert park", "bukit timah", "bukit batok", "武吉巴督"),
+     "source": "https://www.sim.edu.sg/contact-us"},
+)
+EXPLICIT_CAMPUS_QUERIES.update({place_key(alias): "41 NAMLY AVENUE SIM MANAGEMENT HOUSE SINGAPORE 267616"
+                               for alias in ("SIM Academy", "SIM Namly", "SIM Namly Avenue", "SIM南利校区")})
+
+
+def campus_reference(query):
+    key = place_key(query)
+    return next((r for r in CAMPUS_REFERENCES if key in r["aliases"]), None)
+
+
+def default_campus(query):
+    return campus_reference(query) is not None
+
+
 def campus_query(query):
     key = place_key(query)
-    if key in SMU_ALIASES:
-        return SMU_QUERY
-    if key in NUS_ALIASES:
-        return NUS_QUERY
-    return EXPLICIT_CAMPUS_QUERIES.get(key)
+    if key in EXPLICIT_CAMPUS_QUERIES:
+        return EXPLICIT_CAMPUS_QUERIES[key]
+    reference = campus_reference(query)
+    return reference["query"] if reference else None
 
 
 def campus_disclosure(query):
-    return SMU_DISCLOSURE if place_key(query) in SMU_ALIASES else NUS_DISCLOSURE
+    reference = campus_reference(query)
+    return reference["disclosure"] if reference else "采用明确指定的校区或建筑，不替换成主校区。"
+
+
+def campus_search_terms(query):
+    reference = campus_reference(query)
+    return reference["terms"] if reference else ()

@@ -1,0 +1,929 @@
+{
+  "source": "https://data.gov.sg/datasets/d_d312a5b127e1ae74299b8ae664cedd4e/view",
+  "licence": "Singapore Open Data Licence",
+  "coverage": "June 2017 published names; not a current operating-network inventory. Every endpoint still requires provider resolution.",
+  "retrieved_at": "2026-10-24",
+  "source_sha256": "c62656b9f4e1d5672aeb7ba477d6f57116c8b3b6ef7d8357e333a94eb586e78d",
+  "stations": [
+    {
+      "name": "Jurong East",
+      "chinese": "裕廊东",
+      "code": "NS1"
+    },
+    {
+      "name": "Bukit Batok",
+      "chinese": "武吉巴督",
+      "code": "NS2"
+    },
+    {
+      "name": "Bukit Gombak",
+      "chinese": "武吉甘柏",
+      "code": "NS3"
+    },
+    {
+      "name": "Choa Chu Kang",
+      "chinese": "蔡厝港",
+      "code": "NS4"
+    },
+    {
+      "name": "Yew Tee",
+      "chinese": "油池",
+      "code": "NS5"
+    },
+    {
+      "name": "Kranji",
+      "chinese": "克兰芝",
+      "code": "NS7"
+    },
+    {
+      "name": "Marsiling",
+      "chinese": "马西岭",
+      "code": "NS8"
+    },
+    {
+      "name": "Woodlands",
+      "chinese": "兀兰",
+      "code": "NS9"
+    },
+    {
+      "name": "Admiralty",
+      "chinese": "海军部",
+      "code": "NS10"
+    },
+    {
+      "name": "Sembawang",
+      "chinese": "三巴旺",
+      "code": "NS11"
+    },
+    {
+      "name": "Yishun",
+      "chinese": "义顺",
+      "code": "NS13"
+    },
+    {
+      "name": "Khatib",
+      "chinese": "卡迪",
+      "code": "NS14"
+    },
+    {
+      "name": "Yio Chu Kang",
+      "chinese": "杨厝港",
+      "code": "NS15"
+    },
+    {
+      "name": "Ang Mo Kio",
+      "chinese": "宏茂桥",
+      "code": "NS16"
+    },
+    {
+      "name": "Bishan",
+      "chinese": "碧山",
+      "code": "NS17"
+    },
+    {
+      "name": "Braddell",
+      "chinese": "布莱德",
+      "code": "NS18"
+    },
+    {
+      "name": "Toa Payoh",
+      "chinese": "大巴窑",
+      "code": "NS19"
+    },
+    {
+      "name": "Novena",
+      "chinese": "诺维娜",
+      "code": "NS20"
+    },
+    {
+      "name": "Newton",
+      "chinese": "纽顿",
+      "code": "NS21"
+    },
+    {
+      "name": "Orchard",
+      "chinese": "乌节",
+      "code": "NS22"
+    },
+    {
+      "name": "Somerset",
+      "chinese": "索美塞",
+      "code": "NS23"
+    },
+    {
+      "name": "Dhoby Ghaut",
+      "chinese": "多美歌",
+      "code": "NS24"
+    },
+    {
+      "name": "City Hall",
+      "chinese": "政府大厦",
+      "code": "NS25"
+    },
+    {
+      "name": "Raffles Place",
+      "chinese": "莱佛士坊",
+      "code": "NS26"
+    },
+    {
+      "name": "Marina Bay",
+      "chinese": "滨海湾",
+      "code": "NS27"
+    },
+    {
+      "name": "Marina South Pier",
+      "chinese": "滨海南码头",
+      "code": "NS28"
+    },
+    {
+      "name": "Pasir Ris",
+      "chinese": "巴西立",
+      "code": "EW1"
+    },
+    {
+      "name": "Tampines",
+      "chinese": "淡滨尼",
+      "code": "EW2"
+    },
+    {
+      "name": "Simei",
+      "chinese": "四美",
+      "code": "EW3"
+    },
+    {
+      "name": "Tanah Merah",
+      "chinese": "丹那美拉",
+      "code": "EW4"
+    },
+    {
+      "name": "Bedok",
+      "chinese": "勿洛",
+      "code": "EW5"
+    },
+    {
+      "name": "Kembangan",
+      "chinese": "景万岸",
+      "code": "EW6"
+    },
+    {
+      "name": "Eunos",
+      "chinese": "友诺士",
+      "code": "EW7"
+    },
+    {
+      "name": "Paya Lebar",
+      "chinese": "巴耶利峇",
+      "code": "EW8"
+    },
+    {
+      "name": "Aljunied",
+      "chinese": "阿裕尼",
+      "code": "EW9"
+    },
+    {
+      "name": "Kallang",
+      "chinese": "加冷",
+      "code": "EW10"
+    },
+    {
+      "name": "Lavender",
+      "chinese": "劳明达",
+      "code": "EW11"
+    },
+    {
+      "name": "Bugis",
+      "chinese": "武吉士",
+      "code": "EW12"
+    },
+    {
+      "name": "City Hall",
+      "chinese": "政府大厦",
+      "code": "EW13"
+    },
+    {
+      "name": "Raffles Place",
+      "chinese": "莱佛士坊",
+      "code": "EW14"
+    },
+    {
+      "name": "Tanjong Pagar",
+      "chinese": "丹戎巴葛",
+      "code": "EW15"
+    },
+    {
+      "name": "Outram Park",
+      "chinese": "欧南园",
+      "code": "EW16"
+    },
+    {
+      "name": "Tiong Bahru",
+      "chinese": "中峇鲁",
+      "code": "EW17"
+    },
+    {
+      "name": "Redhill",
+      "chinese": "红山",
+      "code": "EW18"
+    },
+    {
+      "name": "Queenstown",
+      "chinese": "女皇镇",
+      "code": "EW19"
+    },
+    {
+      "name": "Commonwealth",
+      "chinese": "联邦",
+      "code": "EW20"
+    },
+    {
+      "name": "Buona Vista",
+      "chinese": "波那维斯达",
+      "code": "EW21"
+    },
+    {
+      "name": "Dover",
+      "chinese": "杜弗",
+      "code": "EW22"
+    },
+    {
+      "name": "Clementi",
+      "chinese": "金文泰",
+      "code": "EW23"
+    },
+    {
+      "name": "Jurong East",
+      "chinese": "裕廊东",
+      "code": "EW24"
+    },
+    {
+      "name": "Chinese Garden",
+      "chinese": "裕华园",
+      "code": "EW25"
+    },
+    {
+      "name": "Lakeside",
+      "chinese": "湖畔",
+      "code": "EW26"
+    },
+    {
+      "name": "Boon Lay",
+      "chinese": "文礼",
+      "code": "EW27"
+    },
+    {
+      "name": "Pioneer",
+      "chinese": "先驱",
+      "code": "EW28"
+    },
+    {
+      "name": "Joo Koon",
+      "chinese": "裕群",
+      "code": "EW29"
+    },
+    {
+      "name": "Gul Circle",
+      "chinese": "卡尔圈 站",
+      "code": "EW30"
+    },
+    {
+      "name": "Tuas Crescent",
+      "chinese": "大士弯站",
+      "code": "EW31"
+    },
+    {
+      "name": "Tuas West Road",
+      "chinese": "大 士 西 路站",
+      "code": "EW32"
+    },
+    {
+      "name": "Tuas Link",
+      "chinese": "大士连路站",
+      "code": "EW33"
+    },
+    {
+      "name": "Expo",
+      "chinese": "博览",
+      "code": "CG1"
+    },
+    {
+      "name": "Changi Airport",
+      "chinese": "樟宜机场",
+      "code": "CG2"
+    },
+    {
+      "name": "HarbourFront",
+      "chinese": "港湾",
+      "code": "NE1"
+    },
+    {
+      "name": "Outram Park",
+      "chinese": "欧南园",
+      "code": "NE3"
+    },
+    {
+      "name": "Chinatown",
+      "chinese": "牛车水",
+      "code": "NE4"
+    },
+    {
+      "name": "Clarke Quay",
+      "chinese": "克拉码头",
+      "code": "NE5"
+    },
+    {
+      "name": "Dhoby Ghaut",
+      "chinese": "多美歌",
+      "code": "NE6"
+    },
+    {
+      "name": "Little India",
+      "chinese": "小印度",
+      "code": "NE7"
+    },
+    {
+      "name": "Farrer Park",
+      "chinese": "花拉公园",
+      "code": "NE8"
+    },
+    {
+      "name": "Boon Keng",
+      "chinese": "文庆",
+      "code": "NE9"
+    },
+    {
+      "name": "Potong Pasir",
+      "chinese": "波东巴西",
+      "code": "NE10"
+    },
+    {
+      "name": "Woodleigh",
+      "chinese": "兀里",
+      "code": "NE11"
+    },
+    {
+      "name": "Serangoon",
+      "chinese": "实龙岗",
+      "code": "NE12"
+    },
+    {
+      "name": "Kovan",
+      "chinese": "高文",
+      "code": "NE13"
+    },
+    {
+      "name": "Hougang",
+      "chinese": "后港",
+      "code": "NE14"
+    },
+    {
+      "name": "Buangkok",
+      "chinese": "万国",
+      "code": "NE15"
+    },
+    {
+      "name": "Sengkang",
+      "chinese": "盛港",
+      "code": "NE16"
+    },
+    {
+      "name": "Punggol",
+      "chinese": "榜鹅",
+      "code": "NE17"
+    },
+    {
+      "name": "Dhoby Ghaut",
+      "chinese": "多美歌",
+      "code": "CC1"
+    },
+    {
+      "name": "Bras Basah",
+      "chinese": "百胜",
+      "code": "CC2"
+    },
+    {
+      "name": "Esplanade",
+      "chinese": "滨海中心",
+      "code": "CC3"
+    },
+    {
+      "name": "Promenade",
+      "chinese": "宝门廊",
+      "code": "CC4"
+    },
+    {
+      "name": "Nicoll Highway",
+      "chinese": "尼诰大道",
+      "code": "CC5"
+    },
+    {
+      "name": "Stadium",
+      "chinese": "体育场",
+      "code": "CC6"
+    },
+    {
+      "name": "Mountbatten",
+      "chinese": "蒙巴登",
+      "code": "CC7"
+    },
+    {
+      "name": "Dakota",
+      "chinese": "达科达",
+      "code": "CC8"
+    },
+    {
+      "name": "Paya Lebar",
+      "chinese": "巴耶利峇",
+      "code": "CC9"
+    },
+    {
+      "name": "MacPherson",
+      "chinese": "麦波申",
+      "code": "CC10"
+    },
+    {
+      "name": "Tai Seng",
+      "chinese": "大成",
+      "code": "CC11"
+    },
+    {
+      "name": "Bartley",
+      "chinese": "巴特礼",
+      "code": "CC12"
+    },
+    {
+      "name": "Serangoon",
+      "chinese": "实龙岗",
+      "code": "CC13"
+    },
+    {
+      "name": "Lorong Chuan",
+      "chinese": "罗弄泉",
+      "code": "CC14"
+    },
+    {
+      "name": "Bishan",
+      "chinese": "碧山",
+      "code": "CC15"
+    },
+    {
+      "name": "Marymount",
+      "chinese": "玛丽蒙",
+      "code": "CC16"
+    },
+    {
+      "name": "Caldecott",
+      "chinese": "加利谷",
+      "code": "CC17"
+    },
+    {
+      "name": "Botanic Gardens",
+      "chinese": "植物园",
+      "code": "CC19"
+    },
+    {
+      "name": "Farrer Road",
+      "chinese": "花拉路",
+      "code": "CC20"
+    },
+    {
+      "name": "Holland Village",
+      "chinese": "荷兰村",
+      "code": "CC21"
+    },
+    {
+      "name": "Buona Vista",
+      "chinese": "波那维斯达",
+      "code": "CC22"
+    },
+    {
+      "name": "one-north",
+      "chinese": "纬壹",
+      "code": "CC23"
+    },
+    {
+      "name": "Kent Ridge",
+      "chinese": "肯特岗",
+      "code": "CC24"
+    },
+    {
+      "name": "Haw Par Villa",
+      "chinese": "虎豹别墅",
+      "code": "CC25"
+    },
+    {
+      "name": "Pasir Panjang",
+      "chinese": "巴西班让",
+      "code": "CC26"
+    },
+    {
+      "name": "Labrador Park",
+      "chinese": "拉柏多公园",
+      "code": "CC27"
+    },
+    {
+      "name": "Telok Blangah",
+      "chinese": "直落布兰雅",
+      "code": "CC28"
+    },
+    {
+      "name": "HarbourFront",
+      "chinese": "港湾",
+      "code": "CC29"
+    },
+    {
+      "name": "Bayfront",
+      "chinese": "海湾舫",
+      "code": "CE1"
+    },
+    {
+      "name": "Marina Bay",
+      "chinese": "滨海湾",
+      "code": "CE2"
+    },
+    {
+      "name": "Bukit Panjang",
+      "chinese": "武吉班让",
+      "code": "DT1"
+    },
+    {
+      "name": "Cashew",
+      "chinese": "凯秀",
+      "code": "DT2"
+    },
+    {
+      "name": "Hillview",
+      "chinese": "山景",
+      "code": "DT3"
+    },
+    {
+      "name": "Beauty World",
+      "chinese": "美世界",
+      "code": "DT5"
+    },
+    {
+      "name": "King Albert Park",
+      "chinese": "阿尔柏王园",
+      "code": "DT6"
+    },
+    {
+      "name": "Sixth Avenue",
+      "chinese": "第六道",
+      "code": "DT7"
+    },
+    {
+      "name": "Tan Kah Kee",
+      "chinese": "陈嘉庚",
+      "code": "DT8"
+    },
+    {
+      "name": "Botanic Gardens",
+      "chinese": "植物园",
+      "code": "DT9"
+    },
+    {
+      "name": "Stevens",
+      "chinese": "史蒂芬",
+      "code": "DT10"
+    },
+    {
+      "name": "Newton",
+      "chinese": "纽顿",
+      "code": "DT11"
+    },
+    {
+      "name": "Little India",
+      "chinese": "小印度",
+      "code": "DT12"
+    },
+    {
+      "name": "Rochor",
+      "chinese": "梧槽",
+      "code": "DT13"
+    },
+    {
+      "name": "Bugis",
+      "chinese": "武吉士",
+      "code": "DT14"
+    },
+    {
+      "name": "Promenade",
+      "chinese": "宝门廊",
+      "code": "DT15"
+    },
+    {
+      "name": "Bayfront",
+      "chinese": "海湾舫",
+      "code": "DT16"
+    },
+    {
+      "name": "Downtown",
+      "chinese": "市中心",
+      "code": "DT17"
+    },
+    {
+      "name": "Telok Ayer",
+      "chinese": "直落亚逸",
+      "code": "DT18"
+    },
+    {
+      "name": "Chinatown",
+      "chinese": "牛车水",
+      "code": "DT19"
+    },
+    {
+      "name": "Fort Canning",
+      "chinese": "福康宁",
+      "code": "DT20"
+    },
+    {
+      "name": "Bencoolen",
+      "chinese": "明古连",
+      "code": "DT21"
+    },
+    {
+      "name": "Jalan Besar",
+      "chinese": "惹兰勿刹",
+      "code": "DT22"
+    },
+    {
+      "name": "Bendemeer",
+      "chinese": "明地迷亚",
+      "code": "DT23"
+    },
+    {
+      "name": "Geylang Bahru",
+      "chinese": "芽笼峇鲁",
+      "code": "DT24"
+    },
+    {
+      "name": "Mattar",
+      "chinese": "玛达",
+      "code": "DT25"
+    },
+    {
+      "name": "MacPherson",
+      "chinese": "麦波申",
+      "code": "DT26"
+    },
+    {
+      "name": "Ubi",
+      "chinese": "乌美",
+      "code": "DT27"
+    },
+    {
+      "name": "Kaki Bukit",
+      "chinese": "加基武吉",
+      "code": "DT28"
+    },
+    {
+      "name": "Bedok North",
+      "chinese": "勿洛北",
+      "code": "DT29"
+    },
+    {
+      "name": "Bedok Reservoir",
+      "chinese": "勿洛蓄水池",
+      "code": "DT30"
+    },
+    {
+      "name": "Tampines West",
+      "chinese": "淡滨尼西",
+      "code": "DT31"
+    },
+    {
+      "name": "Tampines",
+      "chinese": "淡滨尼",
+      "code": "DT32"
+    },
+    {
+      "name": "Tampines East",
+      "chinese": "淡滨尼东",
+      "code": "DT33"
+    },
+    {
+      "name": "Upper Changi",
+      "chinese": "樟宜上段",
+      "code": "DT34"
+    },
+    {
+      "name": "Expo",
+      "chinese": "博览",
+      "code": "DT35"
+    },
+    {
+      "name": "Choa Chu Kang",
+      "chinese": "蔡厝港",
+      "code": "BP1"
+    },
+    {
+      "name": "South View",
+      "chinese": "南山",
+      "code": "BP2"
+    },
+    {
+      "name": "Keat Hong",
+      "chinese": "吉丰",
+      "code": "BP3"
+    },
+    {
+      "name": "Teck Whye",
+      "chinese": "德惠",
+      "code": "BP4"
+    },
+    {
+      "name": "Phoenix",
+      "chinese": "凤凰",
+      "code": "BP5"
+    },
+    {
+      "name": "Bukit Panjang",
+      "chinese": "武吉班让",
+      "code": "BP6"
+    },
+    {
+      "name": "Petir",
+      "chinese": "柏提",
+      "code": "BP7"
+    },
+    {
+      "name": "Pending",
+      "chinese": "秉定",
+      "code": "BP8"
+    },
+    {
+      "name": "Bangkit",
+      "chinese": "万吉",
+      "code": "BP9"
+    },
+    {
+      "name": "Fajar",
+      "chinese": "法嘉",
+      "code": "BP10"
+    },
+    {
+      "name": "Segar",
+      "chinese": "实加",
+      "code": "BP11"
+    },
+    {
+      "name": "Jelapang",
+      "chinese": "泽拉邦",
+      "code": "BP12"
+    },
+    {
+      "name": "Senja",
+      "chinese": "信佳",
+      "code": "BP13"
+    },
+    {
+      "name": "Ten Mile Junction",
+      "chinese": "十里广场",
+      "code": "BP14"
+    },
+    {
+      "name": "Sengkang",
+      "chinese": "盛港",
+      "code": "STC"
+    },
+    {
+      "name": "Compassvale",
+      "chinese": "康埔桦",
+      "code": "SE1"
+    },
+    {
+      "name": "Rumbia",
+      "chinese": "棕美",
+      "code": "SE2"
+    },
+    {
+      "name": "Bakau",
+      "chinese": "码高",
+      "code": "SE3"
+    },
+    {
+      "name": "Kangkar",
+      "chinese": "港脚",
+      "code": "SE4"
+    },
+    {
+      "name": "Ranggung",
+      "chinese": "兰岗",
+      "code": "SE5"
+    },
+    {
+      "name": "Cheng Lim",
+      "chinese": "振林",
+      "code": "SW1"
+    },
+    {
+      "name": "Farmway",
+      "chinese": "农道",
+      "code": "SW2"
+    },
+    {
+      "name": "Kupang",
+      "chinese": "古邦",
+      "code": "SW3"
+    },
+    {
+      "name": "Thanggam",
+      "chinese": "丹甘",
+      "code": "SW4"
+    },
+    {
+      "name": "Fernvale",
+      "chinese": "芬微",
+      "code": "SW5"
+    },
+    {
+      "name": "Layar",
+      "chinese": "拉雅",
+      "code": "SW6"
+    },
+    {
+      "name": "Tongkang",
+      "chinese": "同港",
+      "code": "SW7"
+    },
+    {
+      "name": "Renjong",
+      "chinese": "仁宗",
+      "code": "SW8"
+    },
+    {
+      "name": "Punggol",
+      "chinese": "榜鹅",
+      "code": "PTC"
+    },
+    {
+      "name": "Cove",
+      "chinese": "海湾",
+      "code": "PE1"
+    },
+    {
+      "name": "Meridian",
+      "chinese": "丽园",
+      "code": "PE2"
+    },
+    {
+      "name": "Coral Edge",
+      "chinese": "珊瑚",
+      "code": "PE3"
+    },
+    {
+      "name": "Riviera",
+      "chinese": "里维拉",
+      "code": "PE4"
+    },
+    {
+      "name": "Kadaloor",
+      "chinese": "卡达鲁",
+      "code": "PE5"
+    },
+    {
+      "name": "Oasis",
+      "chinese": "绿洲",
+      "code": "PE6"
+    },
+    {
+      "name": "Damai",
+      "chinese": "达迈",
+      "code": "PE7"
+    },
+    {
+      "name": "Sam Kee",
+      "chinese": "三记",
+      "code": "PW1"
+    },
+    {
+      "name": "Teck Lee",
+      "chinese": "德利",
+      "code": "PW2"
+    },
+    {
+      "name": "Punggol Point",
+      "chinese": "榜鹅坊",
+      "code": "PW3"
+    },
+    {
+      "name": "Samudera",
+      "chinese": "山姆",
+      "code": "PW4"
+    },
+    {
+      "name": "Nibong",
+      "chinese": "尼蒙",
+      "code": "PW5"
+    },
+    {
+      "name": "Sumang",
+      "chinese": "苏芒",
+      "code": "PW6"
+    },
+    {
+      "name": "Soo Teck",
+      "chinese": "树德",
+      "code": "PW7"
+    }
+  ]
+}

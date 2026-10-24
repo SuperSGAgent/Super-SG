@@ -146,24 +146,8 @@ def reference_candidate_commute(
     lookup = DestinationReferenceLookup(address_provider, max_candidate_attempts=1)
     from api.services.conversation_commutes import DestinationLookup
 
-    point = points[0]
     try:
-        # A source-only postal label is a reference to that postal point, not
-        # authorization to overwrite a property's canonical address.
-        import re
-
-        postal_only = re.fullmatch(
-            r"\s*(?:(?:邮编|postal(?:\s+code)?|singapore)\s*[:：]?\s*)?(\d{6})\s*",
-            point.query,
-            re.IGNORECASE,
-        )
-        origin_query = point.query
-        if point.basis == "advertised_station":
-            from api.domain.location_catalog import station_reference
-            station = station_reference(point.label)
-            if station is not None:
-                origin_query = station.query
-        origin = lookup.resolve(postal_only.group(1) if postal_only else origin_query)
+        point, origin, origin_attempts = resolve_origin_reference(points, lookup)
         destination = DestinationLookup(lookup).resolve(anchor)
     except AddressProviderError as exc:
         return {
@@ -179,6 +163,9 @@ def reference_candidate_commute(
             "message": "现有标注还不能对应可查询的公共参考点，暂不编造时间；可继续比较其他房源条件。",
             "origin_reference": point.label,
             "destination": anchor,
+            "unresolved_endpoints": [name for name, result in (("origin", origin), ("destination", destination))
+                                     if not StationReferenceLookup._trusted(result)],
+            "origin_attempts": origin_attempts,
         }
     # No task/property lock is held across network I/O. Check every source again afterwards.
     session.rollback()
@@ -268,3 +255,41 @@ def reference_candidate_commute(
         "provider_calls": 1,
         "instruction": "可以解释真实参考线路、换乘、工具总分钟数；必须明确这是参考点之间行程，未知接驳未计入。不能说已核实房源门到门通勤或因此宣称全部条件满足。",
     }
+
+
+def resolve_origin_reference(points, lookup, *, max_attempts=2):
+    """Try at most two source-linked alternatives, never invent a closest stop.
+
+    A malformed first advertised address must not hide an explicit station in
+    another native/source field. Each result remains bound to its exact span.
+    """
+    import re
+
+    attempts = []
+    last_error = None
+    last = None
+    for point in points[:min(2, max(1, max_attempts))]:
+        postal = re.fullmatch(
+            r"\s*(?:(?:邮编|postal(?:\s+code)?|singapore)\s*[:：]?\s*)?(\d{6})\s*",
+            point.query, re.IGNORECASE,
+        )
+        query = postal.group(1) if postal else point.query
+        if point.basis == "advertised_station":
+            from api.domain.location_catalog import station_reference
+            station = station_reference(point.label)
+            if station:
+                query = station.query
+        try:
+            result = lookup.resolve(query)
+        except AddressProviderError as exc:
+            attempts.append({"query": query, "source_field": point.source_field, "status": exc.code})
+            last_error = exc
+            continue
+        attempts.append({"query": query, "source_field": point.source_field,
+                         "status": "resolved" if StationReferenceLookup._trusted(result) else "unresolved"})
+        last = (point, result)
+        if StationReferenceLookup._trusted(result):
+            return point, result, attempts
+    if last:
+        return *last, attempts
+    raise last_error

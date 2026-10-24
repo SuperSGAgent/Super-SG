@@ -78,9 +78,15 @@ def bind_execution_evidence(answer, tools):
     """Backend owns provenance links, not the model's ability to copy source IDs."""
     if not set(answer.citations).issubset(tools.sources):
         raise ValueError("SOURCE_NOT_OBSERVED")
+    route_sources = tuple(dict.fromkeys(
+        ref.source for ref in (*answer.travel_references, *answer.itinerary_references, *answer.route_plans)
+        if ref.source is not None
+    ))
+    if not set(route_sources).issubset(tools.sources):
+        raise ValueError("SOURCE_NOT_OBSERVED")
     selected = set(answer.listing_ids)
     actual = [source for source, ids in tools.source_listing_ids.items() if ids & selected]
-    return answer.model_copy(update={"citations": tuple(dict.fromkeys((*answer.citations, *actual)))})
+    return answer.model_copy(update={"citations": tuple(dict.fromkeys((*answer.citations, *route_sources, *actual)))})
 
 
 def validate_answer(answer, tools):

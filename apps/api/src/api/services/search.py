@@ -606,13 +606,11 @@ def search_listings(
     # destinations must retain candidates outside their labels/default radius.
     if default_private_rooms:
         documents = [d for d in documents if provisional_private_candidate(facts[d.listing_id])]
-    from api.domain.campus_references import default_campus
+    from api.domain.campus_references import campus_search_terms
     anchor_terms = tuple(
         term
         for anchor in request.destination_anchors
-        for resolved in (resolve_search_locations(("NUS" if default_campus(anchor) else anchor,)),)
-        if resolved.status == "resolved"
-        for term in resolved.search_terms
+        for term in (campus_search_terms(anchor) or resolve_search_locations((anchor,)).search_terms)
     )
     all_candidates: list[_RankedCandidate] = []
     evaluated_failures: dict[str, int] = {}

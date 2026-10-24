@@ -305,3 +305,20 @@ def test_refinement_cannot_invent_parent_detail_cross_field_or_restore_reset(fie
             reset_quote="重新找房" if reset else None,operations=[
                 {"f":field,"v":value,"s":"hard","q":current.message}]))
     assert current.state.model_dump(mode="json")==before
+
+
+def test_backend_binds_named_route_handles_without_waiving_route_validation():
+    from api.services.conversation_agent import bind_execution_evidence
+    t = tools()
+    t.sources["source-1"] = {"tool": "journey.plan"}
+    answer = AgentStep(action="answer", reply="参考约42分钟", travel_references=[{
+        "text": "参考约42分钟", "kind": "verified_measurement", "minutes": 42,
+        "metric": "total", "source": "source-1", "itinerary_index": 0}])
+    bound = bind_execution_evidence(answer, t)
+    assert bound.citations == ("source-1",)
+    # A known handle alone is not successful route evidence.
+    with pytest.raises(ValueError, match="UNSUPPORTED_TRAVEL_MEASUREMENT"):
+        validate_answer(bound, t)
+    t.sources.clear()
+    with pytest.raises(ValueError, match="SOURCE_NOT_OBSERVED"):
+        bind_execution_evidence(answer, t)
