@@ -217,3 +217,12 @@ def test_user_may_choose_a_slower_actual_route_without_forcing_rank_winner():
     validate_answer(a,t)
     with pytest.raises(ValueError,match="SELECTION_EVIDENCE_REQUIRED"):
         validate_answer(a.model_copy(update={"route_plans":(plan.model_copy(update={"selection_quote":"编造的确认"}),)}),t)
+
+
+def test_user_goal_cannot_be_relabelled_as_walking_or_an_actual_itinerary():
+    t=source()
+    for extra in ({"metric":"walking"},{"itinerary_index":0}):
+        a=AgentStep(action="answer",reply="通勤目标30分钟",travel_references=[
+            {"text":"通勤目标30分钟","kind":"user_goal","minutes":30,**extra}])
+        with pytest.raises(ValueError,match="GOAL_IS_TOTAL_NOT_AN_ITINERARY"):
+            validate_answer(a,t)

@@ -105,6 +105,8 @@ def validate_answer(answer, tools):
         if not measured or any(abs(n - ref.minutes) > 0.001 for n in measured):
             raise ValueError("ANSWER.TRAVEL_REFERENCE_NUMBER_MISMATCH")
         if ref.kind == "user_goal":
+            if ref.metric != "total" or ref.itinerary_index is not None:
+                raise ValueError("ANSWER.TRAVEL_GOAL_IS_TOTAL_NOT_AN_ITINERARY")
             if values.get("commute.max_minutes") != ref.minutes:
                 raise ValueError("ANSWER.TRAVEL_GOAL_NOT_IN_ACCEPTED_STATE")
         else:

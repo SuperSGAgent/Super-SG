@@ -32,12 +32,12 @@ private workflow/cache JSON evidence is backward-readable by previous code.
 
 ## Local gates
 
-- Final complete Backend: 1,591 passed; Contacts PostgreSQL: 7 passed.
+- Final complete Backend: 1,592 passed; Contacts PostgreSQL: 7 passed.
 - Web: 159 passed; Ruff, ESLint, isolated production build passed.
 - Framework and qualification suites passed.
 - Tests include odd/even/skewed/single/duplicate/tied plans, independent priorities,
   slower user choice, median versus actual path duration, walking-index binding,
-  source/state/expiry rejection, cache reuse/all-plan persistence, estimated
+  user-goal versus walking-metric separation, source/state/expiry rejection, cache reuse/all-plan persistence, estimated
   hard-limit UNKNOWN and soft matching based on the representative median.
 - Initial full regression failed two old 5-minute-padding wording assertions;
   these now assert the actual observed single duration and unchanged hard/soft
