@@ -78,6 +78,20 @@ def bind_execution_evidence(answer, tools):
     ))
     if not set(route_sources).issubset(tools.sources):
         raise ValueError("SOURCE_NOT_OBSERVED")
+    # Aggregate observations unambiguously imply estimate presentation only.
+    # Numeric/context/expiry validators still recompute and reject false claims.
+    from api.commute.answer_contracts import RoutePlan
+    plans = list(answer.route_plans)
+    planned = {p.source for p in plans}
+    for ref in answer.travel_references:
+        if (ref.source and ref.source not in planned and ref.kind in {"route_mean", "route_median"}
+                and ref.metric == "total" and ref.itinerary_index is None
+                and tools.observations.get(ref.source, {}).get("route", {}).get("comparison", {}).get("option_count", 0) > 1):
+            plans.append(RoutePlan(source=ref.source, purpose="estimate"))
+            planned.add(ref.source)
+    if len(plans) > 3:
+        raise ValueError("ANSWER.TOO_MANY_ROUTE_PLANS")
+    answer = answer.model_copy(update={"route_plans": tuple(plans)})
     selected = set(answer.listing_ids)
     actual = [source for source, ids in tools.source_listing_ids.items() if ids & selected]
     return answer.model_copy(update={"citations": tuple(dict.fromkeys((*answer.citations, *route_sources, *actual)))})
@@ -457,7 +471,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                             "accepted_preferences": model_state_view(tools.state),
                             "unverified_user_notes": [n.model_dump(mode="json") for n in tools.notes.values()
                                                       if n.status == "unverified"],
-                            "tool_observations_data": model_observations_view(tools.observations) if compact else tools.observations,
+                            "tool_observations_data": model_observations_view(tools.observations, selected_ids=answer.listing_ids if selection_closure_used else None) if compact else tools.observations,
                             # Compose from evidence, not from the planner's prose:
                             # even a warning-labelled draft anchors invented facts.
                             "answer_plan": answer.model_dump(mode="json", exclude={"action", "calls", "reply", "travel_references", "itinerary_references"}),

@@ -1,6 +1,7 @@
 """Owned, bounded point-to-point travel independent of housing inventory."""
 
 import re
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -92,6 +93,18 @@ def resolve_journey_endpoint(provider: AddressProvider, query: str):
     return result
 
 
+def resolve_endpoint_pair(origin_provider, destination_provider, origin_query, destination_query):
+    """Only provider I/O runs concurrently; callers never pass SQL sessions.
+
+    Independent wrappers keep diagnostic counters local. Executor settlement is
+    bounded by the existing provider timeouts, including an error on either side.
+    """
+    with ThreadPoolExecutor(max_workers=2, thread_name_prefix="journey-endpoints") as pool:
+        origin = pool.submit(resolve_journey_endpoint, origin_provider, origin_query)
+        destination = pool.submit(resolve_journey_endpoint, destination_provider, destination_query)
+        return origin.result(), destination.result()
+
+
 def plan_journey(
     session: Session,
     *,
@@ -142,10 +155,16 @@ def plan_journey(
     # Release the read transaction before bounded external lookups.
     session.rollback()
     try:
-        origin = resolve_journey_endpoint(address_provider, journey.origin.query)
-        destination = resolve_journey_endpoint(
-            address_provider, journey.destination.query
-        )
+        if isinstance(address_provider, CachedAddressProvider):
+            # Cache wrappers own separate short-lived sessions/counters; the
+            # conversation transaction is already released above.
+            destination_provider = CachedAddressProvider(address_provider.provider,
+                bind=session.get_bind(), user_id=user_id)
+            origin, destination = resolve_endpoint_pair(address_provider, destination_provider,
+                journey.origin.query, journey.destination.query)
+        else:
+            origin = resolve_journey_endpoint(address_provider, journey.origin.query)
+            destination = resolve_journey_endpoint(address_provider, journey.destination.query)
     except AddressProviderError as exc:
         return base | {
             "status": "unavailable",

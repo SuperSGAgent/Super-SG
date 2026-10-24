@@ -39,3 +39,24 @@ physical route calls1→0 with identical itineraries and unchanged business stat
 This is not an end-to-end model speed claim. Final full recovery gate1705 passed;
 a previous full run had four queue/scheduling failures, affected files then passed
 19/19 and the complete suite passed unchanged. Cause is not established.
+
+Stage4 retained changes compact only the model read view: identical per-card
+instructions move to shared authority; an exact offer quote can reference a span
+inside its retained excerpt. Unique/conflicting restrictions, all planning cards,
+paging and full persisted evidence remain. Only an already-frozen selection may
+narrow review cards; the existing final subset fence still rejects substitution.
+Aggregate measurement references can deterministically bind estimate metadata;
+all actual numbers, context, source and expiry are still independently validated.
+An artifact-only citation does not itself assert a route or require a route plan.
+Independent owned address lookups use two bounded workers with separate cache
+wrappers/sessions and the original provider timeout and post-lookup state fence.
+
+A preliminary top-two route-prefetch experiment was rejected. Its first rental
+reply took19.813s but chose less relevant leads and wrongly described a current
+route as expired. The four initial outcomes/patch/immutable clone-only profile are
+retained; the policy field, controller branch and helper were removed, and this
+candidate must NOT be installed. Correctness/relevance takes precedence over fewer
+model turns. Retained non-prefetch development replay completed4/4, with rental
+37.456s, journey15.190s, empty market11.744s, rental update9.866s. The original first
+rental failed and the fourth has different preceding state, so neither is a valid
+successful speedup pair. These small samples do not demonstrate an end-to-end SLA.
