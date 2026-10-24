@@ -189,6 +189,11 @@ def run_capability_conversation(*, session_factory, runtime_class, principal, ta
                 run.resulting_preference_revision = request.base_revision
                 workflows.fail_run(run, code="AGENT.CONVERSATION_INCOMPLETE", retryable=True)
                 return response
+            if hasattr(adapter, "validate_commit"):
+                try:
+                    adapter.validate_commit(session=session, user_id=user_id)
+                except ValueError as exc:
+                    raise CapabilityConflict(str(exc)) from exc
             current = adapter.state.model_dump(mode="json")
             if state is None:
                 state = CapabilityTaskState(task_id=task_id, module=module.name, version=1, revision=0, payload=payload)

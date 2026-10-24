@@ -1,6 +1,6 @@
 import { authorizedUserFetch } from "@/lib/auth-client";
 
-export type UserTaskType = "find_home" | "list_property" | "journey";
+export type UserTaskType = "find_home" | "list_property" | "journey" | "secondhand";
 export type UserTaskStatus = "active" | "completed" | "archived";
 export type TaskConversationMessage = { id: string; sequence: number; role: "user" | "assistant"; content: string };
 

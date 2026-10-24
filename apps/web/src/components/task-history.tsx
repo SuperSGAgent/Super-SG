@@ -33,8 +33,9 @@ export function TaskHistory() {
   if (!auth.loading && auth.isGuest) return <Card><CardHeader><CardTitle>Sign in to keep your task history</CardTitle><CardDescription>Guest conversations are temporary on this device. Use “Guest · Sign in” above to create an account and carry your current task into your saved history.</CardDescription></CardHeader><CardContent><Button onClick={() => router.push("/rentals")}><Bot />Continue as Guest</Button></CardContent></Card>;
 
   function resume(task: UserTask) {
-    if (task.taskType === "journey") {
-      router.push(`/travel?task=${encodeURIComponent(task.id)}`);
+    if (task.taskType === "journey" || task.taskType === "secondhand") {
+      const path = task.taskType === "journey" ? "/travel" : "/secondhand";
+      router.push(`${path}?task=${encodeURIComponent(task.id)}`);
       return;
     }
     activateUserTask(task);

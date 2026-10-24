@@ -137,7 +137,7 @@ class UserTaskService:
         return state
 
     def _to_item(self, task: UserTask) -> UserTaskItem:
-        if task.task_type == "journey":
+        if task.task_type not in {"find_home", "list_property"}:
             return self._to_capability_item(task)
         turns = self.session.scalars(
             select(RentalPreferenceTurn)

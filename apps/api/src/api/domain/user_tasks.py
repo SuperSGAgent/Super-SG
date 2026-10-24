@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-TaskType = Literal["find_home", "list_property", "journey"]
+TaskType = Literal["find_home", "list_property", "journey", "secondhand"]
 TaskStatus = Literal["active", "completed", "archived"]
 
 
