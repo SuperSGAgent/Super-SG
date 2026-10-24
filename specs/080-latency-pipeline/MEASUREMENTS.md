@@ -60,3 +60,27 @@ model turns. Retained non-prefetch development replay completed4/4, with rental
 37.456s, journey15.190s, empty market11.744s, rental update9.866s. The original first
 rental failed and the fourth has different preceding state, so neither is a valid
 successful speedup pair. These small samples do not demonstrate an end-to-end SLA.
+
+Final frozen independent cohort:6/6 completed and manually audited; one journey
+needed evidence correction. Rental SIM/private/budget1550→1450, independent
+Queenstown→SMU trip, and empty private desk90 catalog/hypothetical120 discussion
+kept their own state. Replay produced no model/tool/state duplication; foreign
+turns and progress reads were denied before execution. One-second read-only stage
+observation was enabled, so these are service-plus-observer measurements, not pure
+inference. Full durations11.019–27.285s, P50=19.284s, nearest-rank P95=27.285s, n=6
+mixed business turns. First advanced public stage5.042–7.112s; initial preparation
+is not counted as meaningful provider progress. This small cohort establishes no
+causal full-response improvement or production latency/cost admission.
+
+Progress uses exact owned task/message IDs, active/retention checks, no-store
+responses and only fixed execution enums. Owner/task changes abort polling; read
+failures do not resend messages. Final answers appear only after validated atomic
+commit. This is stage display, NOT streaming unvalidated LLM text or early cards.
+Final local gates:Backend1715, Contacts7, Web162, API Ruff including migrations,
+Web ESLint and isolated production TypeScript/build. Browser fresh snapshot still
+reports unrelated pending bulk publication confirmations; no UI acceptance claimed.
+
+Remaining bottleneck is model generation/round trips and occasional correction.
+Do not install the rejected prefetch profile or advertise an end-to-end speed SLA.
+Keep only the tested original immutable owner GPT profile, production admission
+false, existing3300/8300, source data/history and unrelated permissions unchanged.
