@@ -1431,3 +1431,13 @@ class SecondhandProduct(TimestampMixin, Base):
     source_quote: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(Text, nullable=False, default="active")
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+
+
+class ListingEvidenceProjection(Base):
+    """Rebuildable source-bound parse artifact; never a new property fact."""
+    __tablename__ = "listing_evidence_projections"
+    observation_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("listing_observations.id", ondelete="CASCADE"), primary_key=True)
+    parser_version: Mapped[str] = mapped_column(Text, nullable=False)
+    input_sha256: Mapped[str] = mapped_column(CHAR(64), nullable=False)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

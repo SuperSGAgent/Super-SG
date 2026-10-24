@@ -4,11 +4,9 @@ from __future__ import annotations
 
 from decimal import Decimal
 
-from sqlalchemy import select
-
 from api.domain.advertised_offers import unique_offer_price
 from api.domain.normalization import FieldStatus
-from api.domain.rental_candidate_evidence import inspect_candidate, months
+from api.domain.rental_candidate_evidence import months
 from api.domain.screening import (
     CriterionDecision,
     CriterionKind,
@@ -19,7 +17,6 @@ from api.domain.screening import (
     SoftSummary,
 )
 from api.domain.screening import DecisionStatus as D
-from api.persistence.models import ListingObservation
 
 
 def advertised_snapshot(snapshot, facts, listing_type):
@@ -65,23 +62,11 @@ def advertised_snapshot(snapshot, facts, listing_type):
 def load_candidate_evidence(session, documents):
     if not documents:
         return {}
-    rows = session.scalars(
-        select(ListingObservation).where(
-            ListingObservation.id.in_([d.observation_id for d in documents])
-        )
-    ).all()
-    observations = {r.id: r for r in rows}
-    result = {}
-    for doc in documents:
-        row = observations.get(doc.observation_id)
-        result[doc.listing_id] = inspect_candidate(
-            title=doc.title,
-            description=doc.description,
-            listing_type=doc.listing_type,
-            metadata=(row.normalization_metadata or {}) if row else {},
-            lease_term=row.lease_term if row else None,
-        ).model_copy(update={"observed_at": row.observed_at if row else None})
-    return result
+    from api.domain.rental_candidate_evidence import CandidateEvidence
+    from api.services.evidence_projection import load_bundles
+    return {key: CandidateEvidence.model_validate(bundle["facts"])
+            for key, bundle in load_bundles(session, documents).items()}
+
 
 
 def evidence_screening(screening, facts, requested_mode=None):

@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 
 from api.domain.location_catalog import AREA_CATALOG, station_reference
 
@@ -12,6 +13,21 @@ class ReferencePoint:
     label: str
     basis: str
     source_field: str
+
+
+@lru_cache(maxsize=1)
+def station_patterns():
+    """Same literal/boundary rules, compiled once for this immutable catalog."""
+    patterns = []
+    for area in AREA_CATALOG:
+        if not area.station_name:
+            continue
+        for alias in (*area.aliases, area.station_name):
+            latin = bool(re.fullmatch(r"[A-Za-z -]+", alias))
+            boundary = r"(?<![A-Za-z])" if latin else ""
+            suffix = r"\s*(?:MRT(?:\s+Station)?|地铁站|地鐵站|站)"
+            patterns.append((re.compile(boundary + re.escape(alias) + suffix, re.IGNORECASE), area))
+    return tuple(patterns)
 
 
 def origin_reference_points(
@@ -58,18 +74,11 @@ def origin_reference_points(
         if not isinstance(text, str):
             continue
         matches = []
-        for area in AREA_CATALOG:
-            if not area.station_name:
-                continue
-            for alias in (*area.aliases, area.station_name):
-                latin = bool(re.fullmatch(r"[A-Za-z -]+", alias))
-                boundary = r"(?<![A-Za-z])" if latin else ""
-                suffix = r"\s*(?:MRT(?:\s+Station)?|地铁站|地鐵站|站)"
-                for match in re.finditer(boundary + re.escape(alias) + suffix, text, re.IGNORECASE):
-                    # Negated proximity is not usable origin evidence.
-                    if re.search(r"不近|不靠近|远离|not near|far from", text[max(0, match.start()-12):match.start()], re.IGNORECASE):
-                        continue
-                    matches.append((match.start(), match.group(), area))
+        for pattern, area in station_patterns():
+            for match in pattern.finditer(text):
+                if re.search(r"不近|不靠近|远离|not near|far from", text[max(0, match.start()-12):match.start()], re.IGNORECASE):
+                    continue
+                matches.append((match.start(), match.group(), area))
         for _, span, area in sorted(matches, key=lambda m: m[0]):
             ref = station_reference(area.aliases[0])
             if ref.query not in seen:

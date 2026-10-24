@@ -21,7 +21,7 @@ from api.commute.providers import OneMapRouteProvider, RouteProvider
 from api.config import settings
 from api.domain.campus_references import campus_disclosure, default_campus
 from api.domain.preferences import PreferenceState
-from api.domain.reference_points import origin_reference_points
+from api.domain.reference_points import ReferencePoint, origin_reference_points
 from api.enrichment.providers import (
     AddressProvider,
     AddressProviderError,
@@ -29,6 +29,7 @@ from api.enrichment.providers import (
 )
 from api.persistence.models import ListingObservation, ListingSearchDocument
 from api.services.commutes import CommuteService, PreferenceRevisionStaleError
+from api.services.evidence_projection import load_bundles
 from api.services.location_references import (
     DestinationReferenceLookup,
     StationReferenceLookup,
@@ -107,11 +108,14 @@ def reference_candidate_commute(
         observation_id=observation_id,
         catalog=catalog,
     )
-    observation = session.get(ListingObservation, observation_id)
-    points = origin_reference_points(
-        doc.address, observation.normalization_metadata or {},
-        title=doc.title, description=doc.description
-    )
+    bundle = load_bundles(session, [doc]).get(doc.listing_id, {})
+    cached_points = bundle.get("origin_points")
+    if cached_points is None:
+        observation = session.get(ListingObservation, observation_id)
+        points = origin_reference_points(doc.address, observation.normalization_metadata or {},
+            title=doc.title, description=doc.description)
+    else:
+        points = tuple(ReferencePoint(**p) for p in cached_points)
     if not points:
         return {
             "status": "needs_origin",

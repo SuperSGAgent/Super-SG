@@ -60,6 +60,9 @@ class ListingRepository:
         listing.available_from = latest.available_from
         listing.status = latest.status
         listing.source_url = latest.listing_url
+        from api.services.evidence_projection import precompute
+        self.session.flush()
+        precompute(self.session, listing.id)
         return observation
 
     def delete(self, listing_id: uuid.UUID) -> None:
