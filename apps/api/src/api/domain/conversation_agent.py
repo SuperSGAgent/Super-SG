@@ -7,6 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from api.domain.journeys import JourneyState, PlanJourney
 from api.domain.preferences import (
     PreferenceField,
     PreferenceImportance,
@@ -52,6 +53,7 @@ class ConversationContext(AgentModel):
     epoch_start_turn: int = Field(default=0, ge=0)
     recent_dialogue: tuple[dict[str, str], ...] = Field(default=(), max_length=24)
     notes: tuple[ContextNote, ...] = Field(default=(), max_length=30)
+    journey: JourneyState | None = None
     historical_candidate_refs: tuple[dict[str, str], ...] = Field(default=(), max_length=5)
 
 
@@ -162,7 +164,7 @@ class CheckCommute(AgentModel):
     destination: str | None = Field(default=None, min_length=1, max_length=500)
 
 
-ToolCall = Annotated[UpdatePreferences | SearchHomes | ReadHome | LookupPlace | CheckCommute,
+ToolCall = Annotated[UpdatePreferences | SearchHomes | ReadHome | LookupPlace | CheckCommute | PlanJourney,
                      Field(discriminator="tool")]
 
 
@@ -176,6 +178,13 @@ def step_schema(schema):
         {"properties": {"action": {"const": "answer"}, "calls": {"maxItems": 0},
                         "reply": {"minLength": 1}}, "required": ["action", "reply"]},
     ]
+
+
+class ItineraryReference(AgentModel):
+    text: str = Field(min_length=1, max_length=2000, description="Exact unique reply span explaining a real observed itinerary, with returned line/stop names.")
+    source: str = Field(min_length=1, max_length=80)
+    itinerary_index: int = Field(default=0, ge=0, le=2)
+    leg_indices: tuple[int, ...] = Field(default=(), max_length=30, description="Zero-based actual provider leg indexes; omit to reference the full itinerary.")
 
 
 class TravelReference(AgentModel):
@@ -198,6 +207,7 @@ class AgentStep(AgentModel):
     citations: tuple[str, ...] = Field(default=(), max_length=8,
         description="Only current observation handles such as source-1. NEVER listing UUIDs or URLs. Selected listing provenance is also bound by the server.")
     travel_references: tuple[TravelReference, ...] = Field(default=(), max_length=8)
+    itinerary_references: tuple[ItineraryReference, ...] = Field(default=(), max_length=8)
 
     @model_validator(mode="after")
     def action_contract(self):
@@ -215,3 +225,4 @@ class FinalAnswer(AgentModel):
     citations: tuple[str, ...] = Field(default=(), max_length=8,
         description="Only current observation handles such as source-1. NEVER listing UUIDs or URLs. Selected listing provenance is also bound by the server.")
     travel_references: tuple[TravelReference, ...] = Field(default=(), max_length=8)
+    itinerary_references: tuple[ItineraryReference, ...] = Field(default=(), max_length=8)
