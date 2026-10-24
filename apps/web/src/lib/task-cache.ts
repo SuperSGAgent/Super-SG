@@ -62,7 +62,7 @@ export function activateUserTask(task: Pick<UserTask, "id" | "revision" | "taskT
   saveWorkspaceMode(task.taskType);
 }
 
-export function loadWorkspaceMode(): UserTaskType | null {
+export function loadWorkspaceMode(): "find_home" | "list_property" | null {
   const value = window.localStorage.getItem(WORKSPACE_MODE_KEY);
   return value === "find_home" || value === "list_property" ? value : null;
 }

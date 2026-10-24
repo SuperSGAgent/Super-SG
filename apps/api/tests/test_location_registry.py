@@ -24,6 +24,9 @@ def test_institution_defaults_are_separate_from_explicit_campuses_and_area_hints
 def test_bilingual_station_names_and_codes_not_limited_to_old_area_whitelist():
     for raw in ("阿裕尼地铁站", "Aljunied MRT", "EW9"):
         assert station_reference(raw).query == "ALJUNIED MRT STATION"
+    assert station_reference("海军部MRT").query == "ADMIRALTY MRT STATION"
+    assert station_reference("JurongEastMRT").query == "JURONG EAST MRT STATION"
+    assert campus_query("SMU行政楼") == campus_query("SMU")
     assert station_reference("Kaki Bukit MRT").query == "KAKI BUKIT MRT STATION"
     assert station_reference("123 Aljunied Road 123456") is None
     # An explicit station absent from the old dataset is only a provider query,

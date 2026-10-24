@@ -4,6 +4,7 @@ No task table, rental schema, marketplace concept or semantic repair lives here.
 The caller owns durable lease/events and atomic final state submission.
 """
 
+import json
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -46,14 +47,26 @@ def run_model_loop(*, runtime, module, adapter, budget, record_event):
     repair shares the exact original call/time/token budget. No model fallback.
     """
     messages = adapter.messages()
+    if not messages or messages[0]["role"] != "system":
+        messages.insert(0, {"role": "system", "content": "You are Super."})
+    system_context = messages[0]["content"]
     outcome = LoopResult()
     while budget.allow_model():
         last = budget.model_calls == budget.max_model_calls - 1
         budget.model_calls += 1
+        response_model = adapter.final_model if last else adapter.step_model
+        messages[0]["content"] = system_context + "\n" + json.dumps({
+            "protocol_instruction": "Return ONLY JSON matching response_schema. Tools action contains typed calls only; answer uses this module's declared content fields and no tool calls. The last step uses the final-only schema (which may omit action/calls). Never add undeclared reply/reference fields. Never expose protocol fields to the user.",
+            "response_schema": response_model.model_json_schema(),
+            "valid_citation_handles": list(getattr(adapter, "sources", {})),
+            "execution_budget": {"last_step_must_answer": last,
+                "model_calls_remaining": budget.max_model_calls - budget.model_calls,
+                "tool_calls_remaining": budget.max_tool_calls - budget.tool_calls},
+        }, ensure_ascii=False, separators=(",", ":"))
         try:
             generated = runtime.generate_structured(
                 role=module.model_role, prompt_role=module.prompt_role,
-                messages=messages, response_model=adapter.final_model if last else adapter.step_model,
+                messages=messages, response_model=response_model,
                 schema_name="capability_final" if last else "capability_action",
                 temperature=0, max_output_tokens=800,
                 timeout_seconds=max(0.1, budget.remaining_seconds() - 0.5))
@@ -69,19 +82,28 @@ def run_model_loop(*, runtime, module, adapter, budget, record_event):
             if exc.generation:
                 budget.total_tokens += exc.generation.usage.total_tokens or 0
             outcome.errors.append(exc.code.value)
-            record_event("agent.model_failed", {"code": exc.code.value})
+            record_event("agent.model_failed", {"code": exc.code.value,
+                                                "issues": list(exc.validation_issues),
+                                                "unverified_completion": exc.generation.content if exc.generation else None})
+            if exc.code.value == "LLM.MALFORMED_RESPONSE":
+                messages.append({"role": "user", "content": adapter.observation({
+                    "protocol_error": exc.code.value, "issues": list(exc.validation_issues),
+                    "instruction": "Correct the declared schema; nothing executed or committed."})})
+                continue
             break
         messages.append({"role": "assistant", "content": step.model_dump_json()})
         if getattr(step, "action", "answer") == "answer":
             try:
-                adapter.validate_final(step)
+                validated = adapter.validate_final(step)
             except ValueError as exc:
                 outcome.errors.append(str(exc))
                 record_event("agent.answer_rejected", {"code": str(exc)})
                 messages.append({"role": "user", "content": adapter.observation({
-                    "answer_rejected": str(exc), "instruction": "Correct only from observed evidence; no business state has committed."})})
+                    "answer_rejected": str(exc), "instruction": (
+                        adapter.validation_feedback(str(exc)) if hasattr(adapter, "validation_feedback")
+                        else "Correct only from observed evidence; no business state has committed.")})})
                 continue
-            outcome.answer = step
+            outcome.answer = validated if validated is not None else step
             return outcome
         for call in step.calls:
             if not budget.allow_tool():

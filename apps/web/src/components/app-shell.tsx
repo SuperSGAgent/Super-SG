@@ -12,6 +12,7 @@ import { AdminBoundary } from "@/components/admin/admin-boundary";
 const navigation = [
   { label: "Super concierge", href: "/rentals", icon: Bot },
   { label: "Browse listings", href: "/rentals/browse", icon: Search },
+  { label: "出行助手", href: "/travel", icon: Waypoints },
   { label: "Task history", href: "/tasks", icon: ClipboardList },
   { label: "Saved", href: "/saved", icon: Heart },
 ] as const;

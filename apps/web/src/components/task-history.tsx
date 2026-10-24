@@ -33,6 +33,10 @@ export function TaskHistory() {
   if (!auth.loading && auth.isGuest) return <Card><CardHeader><CardTitle>Sign in to keep your task history</CardTitle><CardDescription>Guest conversations are temporary on this device. Use “Guest · Sign in” above to create an account and carry your current task into your saved history.</CardDescription></CardHeader><CardContent><Button onClick={() => router.push("/rentals")}><Bot />Continue as Guest</Button></CardContent></Card>;
 
   function resume(task: UserTask) {
+    if (task.taskType === "journey") {
+      router.push(`/travel?task=${encodeURIComponent(task.id)}`);
+      return;
+    }
     activateUserTask(task);
     router.push(task.taskType === "find_home" ? "/rentals" : "/rentals/list-property");
   }
@@ -42,7 +46,7 @@ export function TaskHistory() {
     const unauthorized = error instanceof UserTaskApiError && error.isUnauthorized;
     return <Card><CardHeader><CardTitle>{unauthorized ? "Sign in to view task history" : "Task history could not load"}</CardTitle><CardDescription>{error.message}</CardDescription></CardHeader><CardContent><Button variant="outline" onClick={() => void load()}>Try again</Button></CardContent></Card>;
   }
-  if (!tasks?.length) return <Card><CardHeader><CardTitle>No rental tasks yet</CardTitle><CardDescription>Start a conversation with Super. Your messages, confirmed requirements and progress will appear here.</CardDescription></CardHeader><CardContent><Button onClick={() => router.push("/rentals")}><Bot />Talk to Super</Button></CardContent></Card>;
+  if (!tasks?.length) return <Card><CardHeader><CardTitle>No tasks yet</CardTitle><CardDescription>Start a conversation with Super. Your messages, confirmed requirements and progress will appear here.</CardDescription></CardHeader><CardContent><Button onClick={() => router.push("/rentals")}><Bot />Talk to Super</Button></CardContent></Card>;
 
   return <div className="grid gap-4">{tasks.map((task) => {
     const Icon = task.taskType === "find_home" ? Home : Upload;

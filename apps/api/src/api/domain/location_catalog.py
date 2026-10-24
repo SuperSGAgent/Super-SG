@@ -264,7 +264,7 @@ def station_reference(text: str) -> StationReference | None:
     key = place_key(text)
     for a in AREA_CATALOG:
         if a.station_name and any(
-            key == place_key(alias + suffix)
+            key.replace(" ", "") == place_key(alias + suffix).replace(" ", "")
             for alias in (*a.aliases, a.station_name)
             for suffix in (" MRT", " MRT STATION", "地铁站", "地铁", "地鐵站", "地鐵", "站")
         ):

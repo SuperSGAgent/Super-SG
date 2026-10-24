@@ -7,6 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from api.commute.answer_contracts import ItineraryReference, RoutePlan, TravelReference
 from api.domain.commute_selection import CommuteSelection
 from api.domain.journeys import JourneyState, PlanJourney
 from api.domain.preferences import (
@@ -187,31 +188,6 @@ def step_schema(schema):
     ]
 
 
-class ItineraryReference(AgentModel):
-    text: str = Field(min_length=1, max_length=2000, description="Exact unique reply span explaining a real observed itinerary, with returned line/stop names.")
-    source: str = Field(min_length=1, max_length=80)
-    itinerary_index: int = Field(default=0, ge=0, le=2)
-    leg_indices: tuple[int, ...] = Field(default=(), max_length=30, description="Zero-based actual provider leg indexes; omit to reference the full itinerary.")
-
-
-class TravelReference(AgentModel):
-    text: str = Field(min_length=1, max_length=1000,
-        description="Exact contiguous quoted span in reply containing the attributed numeric travel statement")
-    kind: Literal["user_goal", "verified_measurement", "route_median", "route_mean"]
-    metric: Literal["total", "walking"] = "total"
-    itinerary_index: int | None = Field(default=None, ge=0, le=2)
-    minutes: float = Field(gt=0, le=1440)
-    source: str | None = None
-
-
-class RoutePlan(AgentModel):
-    source: str = Field(min_length=1, max_length=80)
-    purpose: Literal["estimate", "options", "fastest", "fewest_transfers", "least_walking", "selected"]
-    itinerary_indices: tuple[int, ...] = Field(default=(), max_length=3)
-    selection_quote: str | None = Field(default=None, min_length=1, max_length=500,
-        description="For selected purpose: exact current user quote choosing an actual previously described route. Do not force the fastest route against the user's choice.")
-
-
 class AgentStep(AgentModel):
     model_config = ConfigDict(extra="forbid", json_schema_extra=step_schema)
     action: Literal["tools", "answer"]
@@ -245,3 +221,5 @@ class FinalAnswer(AgentModel):
     travel_references: tuple[TravelReference, ...] = Field(default=(), max_length=8)
     itinerary_references: tuple[ItineraryReference, ...] = Field(default=(), max_length=8)
     route_plans: tuple[RoutePlan, ...] = Field(default=(), max_length=3)
+
+__all__ = ["ItineraryReference", "RoutePlan", "TravelReference"]

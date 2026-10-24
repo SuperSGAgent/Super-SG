@@ -53,7 +53,8 @@ def measurement_values(ref, route):
     return values
 
 
-def validate_route_plans(answer, tools):
+def validate_route_plans(answer, tools, *, identity=None):
+    identity = state_identity(tools.state) if identity is None else identity
     plans = {plan.source: plan for plan in answer.route_plans}
     if len(plans) != len(answer.route_plans):
         raise ValueError("ANSWER.DUPLICATE_ROUTE_PLAN")
@@ -74,7 +75,7 @@ def validate_route_plans(answer, tools):
             source.get("verified_route") or source.get("measured_reference_route")
         ):
             raise ValueError("ANSWER.ROUTE_PLAN_NOT_OBSERVED_OR_CITED")
-        if source.get("preference_identity") != state_identity(tools.state):
+        if source.get("context_identity", source.get("preference_identity")) != identity:
             raise ValueError("ANSWER.ROUTE_CONTEXT_CHANGED")
         if source.get("journey_input") and (
             tools.journey is None

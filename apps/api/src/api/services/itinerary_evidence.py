@@ -23,7 +23,8 @@ DIRECTIVE = re.compile(
 )
 
 
-def validate_itineraries(answer, tools):
+def validate_itineraries(answer, tools, *, identity=None):
+    identity = state_identity(tools.state) if identity is None else identity
     spans = []
     for ref in answer.itinerary_references:
         start = answer.reply.find(ref.text)
@@ -40,7 +41,7 @@ def validate_itineraries(answer, tools):
             or ref.source not in answer.citations
         ):
             raise ValueError("ANSWER.ITINERARY_ROUTE_NOT_OBSERVED_OR_CITED")
-        if source.get("preference_identity") != state_identity(tools.state):
+        if source.get("context_identity", source.get("preference_identity")) != identity:
             raise ValueError("ANSWER.ITINERARY_CONTEXT_CHANGED")
         if not route.get("expires_at") or datetime.fromisoformat(
             route["expires_at"]

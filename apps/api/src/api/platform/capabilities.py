@@ -23,6 +23,7 @@ class CapabilityModule:
     prompt_role: str
     model_role: str
     version: str = "1"
+    adapter_factory: Callable[..., Any] | None = None
 
 
 class CapabilityRegistry:

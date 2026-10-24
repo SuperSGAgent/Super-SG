@@ -43,6 +43,8 @@ CAMPUS_REFERENCES = (
      "terms": ("clementi", "金文泰", "dover", "杜佛", "king albert park", "bukit timah", "bukit batok", "武吉巴督"),
      "source": "https://www.sim.edu.sg/contact-us"},
 )
+EXPLICIT_CAMPUS_QUERIES.update({place_key(alias): SMU_QUERY
+                               for alias in ("SMU行政楼", "SMU行政大楼", "SMU admin building", "SMU administration building")})
 EXPLICIT_CAMPUS_QUERIES.update({place_key(alias): "41 NAMLY AVENUE SIM MANAGEMENT HOUSE SINGAPORE 267616"
                                for alias in ("SIM Academy", "SIM Namly", "SIM Namly Avenue", "SIM南利校区")})
 

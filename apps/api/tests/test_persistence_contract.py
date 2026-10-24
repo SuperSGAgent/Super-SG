@@ -46,6 +46,8 @@ def test_distinct_domain_and_runtime_configuration_tables_exist() -> None:
         "service_heartbeats",
         "guest_account_claims",
         "user_tasks",
+        "capability_task_states",
+        "capability_turns",
         "renter_preference_memories",
         "listing_feedback_events",
         "rental_preference_turns",

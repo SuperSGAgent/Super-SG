@@ -31,7 +31,7 @@ class AgentRuntime:
 
     def _messages(self, role, messages):
         policy = self.release.prompt(role)
-        if role not in {"rental_conversation", "rental_conversation_native", "rental_answer_review"}:
+        if role not in {"rental_conversation", "rental_conversation_native", "rental_answer_review", "capability_conversation"}:
             return [{"role": "system", "content": policy}, *messages]
         # A single leading policy/context message is portable across chat
         # templates. Never interleave system messages with native tool replies.
