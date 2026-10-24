@@ -293,6 +293,7 @@ class PolicyProfileInput(BaseModel):
     allowed_roles: list[Literal["intent", "rental_intake", "owner_intake", "conversation"]] = Field(
         min_length=1
     )
+    capability_structured_output: Literal["json_object", "json_schema_v1"] = "json_object"
     enabled_capabilities: list[Literal["journey", "secondhand"]] = Field(default_factory=list, max_length=2)
     max_calls_per_turn: int = Field(default=1, ge=1, le=4)
     conversation_engine: Literal["model_led"] = "model_led"

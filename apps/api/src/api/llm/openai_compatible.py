@@ -37,12 +37,16 @@ class OpenAICompatibleAdapter:
     ) -> tuple[BaseModel, GenerationResult]:
         capabilities = endpoint.capabilities
         if capabilities.get("json_schema"):
+            schema = response_model.model_json_schema()
+            if capabilities.get("strict_schema_normalization"):
+                from api.llm.structured_schema import strict_schema
+                schema = strict_schema(schema)
             response_format: dict[str, Any] = {
                 "type": "json_schema",
                 "json_schema": {
                     "name": schema_name,
                     "strict": True,
-                    "schema": response_model.model_json_schema(),
+                    "schema": schema,
                 },
             }
         elif capabilities.get("json_object", True):

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from pydantic import BaseModel
@@ -28,6 +28,13 @@ class AgentRuntime:
     def __init__(self, release: ResolvedAgentRelease):
         self.release = release
         self.adapter = OpenAICompatibleAdapter()
+
+    def response_schema(self, role, response_model):
+        schema = response_model.model_json_schema()
+        if role == "conversation" and self.release.policy.get("capability_structured_output") == "json_schema_v1":
+            from api.llm.structured_schema import strict_schema
+            return strict_schema(schema)
+        return schema
 
     def _messages(self, role, messages):
         policy = self.release.prompt(role)
@@ -67,9 +74,13 @@ class AgentRuntime:
         limit = self._output_limit(max_output_tokens)
         options = self._options()
         prepared = self._messages(prompt_role or role, messages)
+        endpoint = self.release.primary
+        if role == "conversation" and self.release.policy.get("capability_structured_output") == "json_schema_v1":
+            endpoint = replace(endpoint, capabilities={**endpoint.capabilities,
+                "json_schema": True, "strict_schema_normalization": True})
         try:
             value, result = self.adapter.generate_structured(
-                self.release.primary,
+                endpoint,
                 messages=prepared,
                 response_model=response_model,
                 schema_name=schema_name,

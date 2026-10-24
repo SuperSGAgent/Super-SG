@@ -44,11 +44,11 @@ export function activateLLMProfile(id: string): Promise<LLMProfile> { return req
 export function listBehaviorProfiles(): Promise<VersionedProfile[]> { return request("/behaviors"); }
 export function createBehaviorProfile(name: string, additionalInstructions = ""): Promise<VersionedProfile> { return request("/behaviors", { method: "POST", body: JSON.stringify({ name, prompts: {}, language: "user_language", tone: "professional_concise", knowledge_version: "rental-domain-v1", additional_instructions: additionalInstructions }) }); }
 export function listPolicyProfiles(): Promise<VersionedProfile[]> { return request("/policies"); }
-export function createPolicyProfile(name: string, options: { maxOutputTokens?: number; dataEgressPolicy?: "configured_endpoint" | "local_only"; capabilities?: Array<"journey" | "secondhand"> } = {}): Promise<VersionedProfile> {
+export function createPolicyProfile(name: string, options: { maxOutputTokens?: number; dataEgressPolicy?: "configured_endpoint" | "local_only"; capabilities?: Array<"journey" | "secondhand">; structuredOutput?: "json_object" | "json_schema_v1" } = {}): Promise<VersionedProfile> {
   const capabilities = options.capabilities ?? [];
   return request("/policies", { method: "POST", body: JSON.stringify({ name,
     allowed_roles: ["intent", "rental_intake", "owner_intake", ...(capabilities.length ? ["conversation"] : [])],
-    enabled_capabilities: capabilities, max_calls_per_turn: 1,
+    enabled_capabilities: capabilities, capability_structured_output: options.structuredOutput ?? "json_object", max_calls_per_turn: 1,
     max_output_tokens: options.maxOutputTokens ?? 800,
     fallback_on: ["LLM.TIMEOUT", "LLM.RATE_LIMITED", "LLM.UPSTREAM_FAILED"],
     data_egress_policy: options.dataEgressPolicy ?? "configured_endpoint" }) });

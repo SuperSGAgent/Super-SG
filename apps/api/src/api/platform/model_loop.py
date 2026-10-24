@@ -57,7 +57,8 @@ def run_model_loop(*, runtime, module, adapter, budget, record_event):
         response_model = adapter.final_model if last else adapter.step_model
         messages[0]["content"] = system_context + "\n" + json.dumps({
             "protocol_instruction": "Return ONLY JSON matching response_schema. Tools action contains typed calls only; answer uses this module's declared content fields and no tool calls. The last step uses the final-only schema (which may omit action/calls). Never add undeclared reply/reference fields. Never expose protocol fields to the user.",
-            "response_schema": response_model.model_json_schema(),
+            "response_schema": (runtime.response_schema(module.model_role, response_model)
+                                if hasattr(runtime, "response_schema") else response_model.model_json_schema()),
             "valid_citation_handles": list(getattr(adapter, "sources", {})),
             "execution_budget": {"last_step_must_answer": last,
                 "model_calls_remaining": budget.max_model_calls - budget.model_calls,

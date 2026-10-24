@@ -75,3 +75,28 @@ latency/cost admission. Test products exist only in the isolated cloned inventor
 No public scraping, seller contact, purchase, payment or external publication is
 implemented or authorized. Browser acceptance is reported separately from internal
 service/model/provider tests and filesystem media checks.
+
+## Qualified strict transport for new capabilities
+
+The first final cross-business cohort completed8/9 turns. The failed comparison
+returned concatenated action/answer JSON, then exhausted its original deadline
+while repairing; state isolation held. Preserve that first result, not a chosen
+successful rerun. A separately labelled development counterfactual reproduced the
+same input, accepted state, history, inventory, model and budget on a fresh owned
+task and completed without correction after changing the independent-role
+transport.
+
+The existing named-owner GPT endpoint was live-probed with both a minimal schema
+and the actual typed product-action schema. Only an immutable policy explicitly
+setting `capability_structured_output=json_schema_v1` enables this for role
+`conversation`. Rental roles retain their qualified transport; credentials,
+provider identities, account scope and budgets are untouched. Schema normalization
+closes objects, requires fields, and converts only provably disjoint literal-tag
+unions. Application Pydantic and business/source validators still run. There is no
+JSON substring salvage or silent unsupported-provider downgrade. Admin policy
+creation exposes this as an explicit choice, defaulting to the legacy JSON mode.
+
+Implementation reference: [OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs).
+Provider documentation does not prove account access; actual endpoint probes and
+full business journeys are recorded separately. Strict shape adherence is not a
+claim of factual correctness, successful tools or production operational admission.

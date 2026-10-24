@@ -106,6 +106,7 @@ def run_capability_conversation(*, session_factory, runtime_class, principal, ta
         workflows.transition(started.run, WorkflowPhase.VALIDATING, reason=module.name + ":" + module.version)
         workflows.append_event(started.run, "agent.started", {"module": module.name,
             "module_version": module.version, "current_user_message": request.message,
+            "structured_output": release.policy.get("capability_structured_output", "json_object"),
             "client_message_id": request.client_message_id})
         configured_calls = max(1, min(settings.RENTAL_AGENT_MAX_MODEL_CALLS, 6))
         admitted_calls = int(release.policy.get("conversation_max_calls_per_turn") or
