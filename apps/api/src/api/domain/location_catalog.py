@@ -1,0 +1,239 @@
+"""Shared place identifiers, not a user-intent keyword router or coordinate map.
+
+Only exact registered area aliases authorize a provisional station reference.
+Longer building/postal strings never become an area default by substring matching.
+All coordinates must still come from the provider, never this catalog.
+"""
+
+import re
+import unicodedata
+from dataclasses import dataclass
+
+
+def place_key(text: str) -> str:
+    return " ".join(
+        re.sub(r"[^\w]+", " ", unicodedata.normalize("NFKC", text).casefold()).split()
+    )
+
+
+@dataclass(frozen=True)
+class AreaDefinition:
+    key: str
+    aliases: tuple[str, ...]
+    search_terms: tuple[str, ...]
+    station_name: str | None = None
+    search_aliases: tuple[str, ...] = ()
+
+
+AREA_CATALOG = (
+    AreaDefinition(
+        "toa_payoh", ("toa payoh", "大巴窑"), ("Toa Payoh", "大巴窑"), "TOA PAYOH"
+    ),
+    AreaDefinition(
+        "ang_mo_kio", ("ang mo kio", "宏茂桥"), ("ang mo kio", "宏茂桥"), "ANG MO KIO"
+    ),
+    AreaDefinition(
+        "paya_lebar",
+        ("paya lebar", "巴耶利峇"),
+        ("paya lebar", "巴耶利峇", "eunos", "geylang"),
+        "PAYA LEBAR",
+    ),
+    AreaDefinition(
+        "lavender",
+        ("lavender", "劳明达"),
+        ("Lavender", "Penhas"),
+        "LAVENDER",
+        ("18 penhas", "penhas"),
+    ),
+    AreaDefinition(
+        "clementi", ("clementi", "金文泰"), ("clementi", "金文泰"), "CLEMENTI"
+    ),
+    AreaDefinition(
+        "buona_vista",
+        ("buona vista", "波那维斯达"),
+        ("buona vista", "波那维斯达"),
+        "BUONA VISTA",
+    ),
+    AreaDefinition("west_coast", ("west coast", "西海岸"), ("west coast", "西海岸")),
+    AreaDefinition(
+        "orchard",
+        ("orchard", "乌节"),
+        ("orchard", "乌节", "tanglin", "river valley"),
+        "ORCHARD",
+    ),
+    AreaDefinition(
+        "nus_zone",
+        ("nus", "national university of singapore", "新加坡国立大学"),
+        ("clementi", "金文泰", "buona vista", "west coast", "西海岸"),
+    ),
+    AreaDefinition(
+        "cbd",
+        ("cbd", "central business district", "中央商务区"),
+        ("raffles place", "tanjong pagar", "boat quay", "marina"),
+        "RAFFLES PLACE",
+    ),
+    AreaDefinition(
+        "jurong_east",
+        ("jurong east", "裕廊东", "裕廊東"),
+        ("jurong east", "裕廊东", "裕廊東", "chinese garden", "裕华园", "yuhua"),
+        "JURONG EAST",
+    ),
+    AreaDefinition(
+        "international_business_park",
+        ("international business park", "国际商业园"),
+        (
+            "international business park",
+            "jurong east",
+            "裕廊东",
+            "chinese garden",
+            "裕华园",
+        ),
+        "JURONG EAST",
+    ),
+    AreaDefinition(
+        "chinatown",
+        ("chinatown", "牛车水", "牛車水"),
+        (
+            "chinatown",
+            "牛车水",
+            "牛車水",
+            "outram park",
+            "欧南园",
+            "tanjong pagar",
+            "丹戎巴葛",
+        ),
+        "CHINATOWN",
+    ),
+    AreaDefinition(
+        "jurong_west",
+        ("jurong west", "裕廊西"),
+        ("jurong west", "裕廊西", "boon lay", "文礼", "lakeside", "湖畔"),
+        "BOON LAY",
+    ),
+    AreaDefinition(
+        "tampines", ("tampines", "淡滨尼"), ("tampines", "淡滨尼"), "TAMPINES"
+    ),
+    AreaDefinition(
+        "woodlands", ("woodlands", "兀兰"), ("woodlands", "兀兰"), "WOODLANDS"
+    ),
+    AreaDefinition(
+        "admiralty", ("admiralty", "海军部"), ("admiralty", "海军部"), "ADMIRALTY"
+    ),
+    AreaDefinition(
+        "sembawang", ("sembawang", "三巴旺"), ("sembawang", "三巴旺"), "SEMBAWANG"
+    ),
+    AreaDefinition("hougang", ("hougang", "后港"), ("hougang", "后港"), "HOUGANG"),
+    AreaDefinition(
+        "queenstown", ("queenstown", "女皇镇"), ("queenstown", "女皇镇"), "QUEENSTOWN"
+    ),
+    AreaDefinition(
+        "tiong_bahru",
+        ("tiong bahru", "中峇鲁"),
+        ("tiong bahru", "中峇鲁"),
+        "TIONG BAHRU",
+    ),
+    AreaDefinition("bugis", ("bugis", "武吉士"), ("bugis", "武吉士"), "BUGIS"),
+    AreaDefinition("bedok", ("bedok", "勿洛"), ("bedok", "勿洛"), "BEDOK"),
+    AreaDefinition(
+        "pasir_ris", ("pasir ris", "巴西立"), ("pasir ris", "巴西立"), "PASIR RIS"
+    ),
+    AreaDefinition("simei", ("simei", "四美"), ("simei", "四美"), "SIMEI"),
+    AreaDefinition(
+        "bukit_batok",
+        ("bukit batok", "武吉巴督"),
+        ("bukit batok", "武吉巴督"),
+        "BUKIT BATOK",
+    ),
+    AreaDefinition(
+        "bukit_gombak",
+        ("bukit gombak", "武吉甘柏"),
+        ("bukit gombak", "武吉甘柏"),
+        "BUKIT GOMBAK",
+    ),
+    AreaDefinition(
+        "little_india",
+        ("little india", "小印度"),
+        ("little india", "小印度"),
+        "LITTLE INDIA",
+    ),
+    AreaDefinition(
+        "serangoon", ("serangoon", "实龙岗"), ("serangoon", "实龙岗"), "SERANGOON"
+    ),
+    AreaDefinition("bishan", ("bishan", "碧山"), ("bishan", "碧山"), "BISHAN"),
+    AreaDefinition(
+        "one_north",
+        ("one-north", "one north", "纬壹", "纬壹科技城"),
+        ("one-north", "one north", "纬壹", "buona vista", "波那维斯达"),
+        "ONE-NORTH",
+    ),
+    AreaDefinition(
+        "boon_lay",
+        ("boon lay", "文礼"),
+        ("boon lay", "文礼", "jurong west", "裕廊西"),
+        "BOON LAY",
+    ),
+    AreaDefinition("lakeside", ("lakeside", "湖畔"), ("lakeside", "湖畔"), "LAKESIDE"),
+    AreaDefinition(
+        "chinese_garden",
+        ("chinese garden", "裕华园"),
+        ("chinese garden", "裕华园", "jurong east", "裕廊东"),
+        "CHINESE GARDEN",
+    ),
+    AreaDefinition(
+        "raffles_place",
+        ("raffles place", "莱佛士坊"),
+        ("raffles place", "莱佛士坊"),
+        "RAFFLES PLACE",
+    ),
+    AreaDefinition(
+        "tanjong_pagar",
+        ("tanjong pagar", "丹戎巴葛"),
+        ("tanjong pagar", "丹戎巴葛", "chinatown", "牛车水"),
+        "TANJONG PAGAR",
+    ),
+    AreaDefinition(
+        "outram_park",
+        ("outram park", "欧南园"),
+        ("outram park", "欧南园", "chinatown", "牛车水"),
+        "OUTRAM PARK",
+    ),
+)
+
+
+def registered_area(text: str) -> AreaDefinition | None:
+    key = place_key(text)
+    return next(
+        (a for a in AREA_CATALOG if key in {place_key(v) for v in a.aliases}), None
+    )
+
+
+@dataclass(frozen=True)
+class StationReference:
+    area: AreaDefinition
+    assumed: bool
+
+    @property
+    def query(self) -> str:
+        return f"{self.area.station_name} MRT STATION"
+
+    def disclosure(self) -> str:
+        return (
+            f"默认以{self.area.station_name.title()} MRT作为区域参考点，不代表具体公司或住宅门口；明确地址优先。"
+            if self.assumed
+            else f"参考终点是用户指定的{self.area.station_name.title()} MRT站。"
+        )
+
+
+def station_reference(text: str) -> StationReference | None:
+    area = registered_area(text)
+    if area and area.station_name:
+        return StationReference(area, True)
+    key = place_key(text)
+    for a in AREA_CATALOG:
+        if a.station_name and any(
+            key == place_key(alias + suffix)
+            for alias in (*a.aliases, a.station_name)
+            for suffix in (" MRT", " MRT STATION", "地铁站", "地铁")
+        ):
+            return StationReference(a, False)
+    return None

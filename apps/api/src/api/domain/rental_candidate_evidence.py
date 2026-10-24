@@ -8,6 +8,7 @@ from typing import Literal
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from api.domain.listing_scope import SourceScope, source_scope
+from api.domain.room_offer import multiple_source_addresses, privacy_evidence
 
 
 class CandidateEvidence(BaseModel):
@@ -16,6 +17,8 @@ class CandidateEvidence(BaseModel):
     privacy: Literal[
         "private_room", "shared_room", "bedspace", "whole_unit", "unknown"
     ] = "unknown"
+    privacy_conflict: bool = Field(default=False, exclude=True)
+    multiple_addresses: bool = Field(default=False, exclude=True)
     short_only: bool = False
     lease_months: tuple[int, ...] = ()
     flexible_lease: bool = False
@@ -95,22 +98,7 @@ def inspect_candidate(
         monthly = True
     scope = source_scope(metadata)
     effective_type = scope.value if scope.value in {"room", "whole_unit"} else listing_type
-    privacy = "whole_unit" if effective_type == "whole_unit" else "unknown"
-    if effective_type != "whole_unit":
-        if re.search(r"床位|bed\s*space|bedspace", positive, re.IGNORECASE):
-            privacy = "bedspace"
-        elif re.search(
-            r"搭房|共用卧室|同住一间|shared bedroom|sharing (?:a )?room",
-            positive,
-            re.IGNORECASE,
-        ):
-            privacy = "shared_room"
-        elif re.search(
-            r"独立(?:卧室|房间|普通房)|独享|普通房|主人房|private (?:bed)?room|common room|master (?:bed)?room",
-            positive,
-            re.IGNORECASE,
-        ):
-            privacy = "private_room"
+    privacy, privacy_conflict = privacy_evidence(positive, metadata, effective_type)
     flexible = bool(
         re.search(
             r"长短租均可|长短租都可|不限长短租|long.{0,8}short.{0,8}(?:welcome|available)|flexible lease",
@@ -154,11 +142,13 @@ def inspect_candidate(
     )
     return CandidateEvidence(
         monthly_status="conflict"
-        if short_price
+        if short_price or multiple_source_addresses(text)
         else "verified"
         if monthly
         else "unknown",
         privacy=privacy,
+        privacy_conflict=privacy_conflict,
+        multiple_addresses=multiple_source_addresses(text),
         short_only=short_only,
         lease_months=lease_values,
         flexible_lease=flexible,

@@ -16,6 +16,7 @@ class SourceScope(BaseModel):
 
 LABELS = {
     "room": "room", "common room": "room", "master room": "room",
+    "床位出租": "room", "床位租房": "room", "搭房": "room",
     "单间租房": "room", "单间出租": "room", "普通房": "room", "主人房": "room",
     "whole_unit": "whole_unit", "whole unit": "whole_unit",
     "整套租房": "whole_unit", "整套出租": "whole_unit", "整租": "whole_unit",

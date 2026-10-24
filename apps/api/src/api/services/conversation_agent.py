@@ -101,7 +101,8 @@ def validate_answer(answer, tools):
                 raise ValueError("ANSWER.TRAVEL_GOAL_NOT_IN_ACCEPTED_STATE")
         else:
             source = tools.observations.get(ref.source or "", {})
-            if not source.get("verified_route"):
+            reference_only = source.get("measured_reference_route") is True
+            if not source.get("verified_route") and not reference_only:
                 raise ValueError("ANSWER.UNSUPPORTED_TRAVEL_MEASUREMENT")
             if source.get("preference_identity") != state_identity(tools.state):
                 raise ValueError("ANSWER.ROUTE_CONTEXT_CHANGED")
@@ -110,8 +111,19 @@ def validate_answer(answer, tools):
             expires_at = source.get("route", {}).get("expires_at")
             if not expires_at or datetime.fromisoformat(expires_at) <= datetime.now(UTC):
                 raise ValueError("ANSWER.ROUTE_OBSERVATION_EXPIRED")
+            if reference_only and (
+                source.get("measurement_scope") != "reference_endpoints_not_property_doorstep"
+                or not re.search(r"参考|估算|站点间|站间|站到站|\b(?:reference|estimat\w*|station-to-station)\b", ref.text, re.IGNORECASE)
+            ):
+                raise ValueError("ANSWER.REFERENCE_ROUTE_SCOPE_REQUIRED")
             actual = source.get("route", {}).get("total_minutes")
-            if actual is None or ref.minutes not in {round(float(actual), 1), round(float(actual))}:
+            allowed = {round(float(actual), 1), round(float(actual))} if actual is not None else set()
+            if reference_only:
+                for itinerary in source.get("route", {}).get("itineraries", []):
+                    total = itinerary.get("total_seconds")
+                    if isinstance(total, (int, float)) and total > 0:
+                        allowed.update({round(total / 60, 1), round(total / 60)})
+            if ref.minutes not in allowed:
                 raise ValueError("ANSWER.ROUTE_DURATION_MISMATCH")
         covered_spans.append((start, start + len(ref.text)))
     for clause in clauses:
