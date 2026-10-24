@@ -84,3 +84,14 @@ Remaining bottleneck is model generation/round trips and occasional correction.
 Do not install the rejected prefetch profile or advertise an end-to-end speed SLA.
 Keep only the tested original immutable owner GPT profile, production admission
 false, existing3300/8300, source data/history and unrelated permissions unchanged.
+
+Post-deploy acceptance did NOT pass on the first rental response: it called two
+successful still-current observations expired. The original three main submits
+are retained without rewriting. Their structured validation success is not a
+behavioral success. UTC expiry fell on the prior calendar day while model context
+provided only Singapore's date; this read-view ambiguity is corrected by full
+Singapore current time, a server-calculated read-time freshness status and a
+Singapore-offset expiry representing the SAME instant. Raw persisted expiry,
+cache TTL and validators remain unchanged. Boundary tests cover local midnight,
+real expiration, missing/naive timestamps and source immutability. No new keyword
+repair, fresh TTL, fabricated itinerary or disabled validator is introduced.

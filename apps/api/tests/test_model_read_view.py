@@ -39,3 +39,28 @@ def test_review_only_compacts_cards_after_selection_is_frozen():
     assert view["review_scope"]["unselected_cards_omitted"] == 10
     assert view["next_offset"] == 12
     assert raw == saved
+
+
+def test_route_read_view_handles_singapore_midnight_without_renewing_measurement():
+    from datetime import datetime
+
+    from api.services.conversation_tool_view import model_tool_view
+    raw = {"route": {"expires_at": "2026-10-24T17:36:14+00:00", "itineraries": []}}
+    original = deepcopy(raw)
+    # Sunday01:25 locally is Saturday17:25 UTC; expiry is still11minutes away.
+    now = datetime.fromisoformat("2026-10-25T01:25:00+08:00")
+    route = model_tool_view(raw, now=now)["route"]
+    assert route["freshness_at_read"] == "current"
+    assert route["remaining_validity_seconds"] == 674
+    assert route["expires_at"] == "2026-10-25T01:36:14+08:00"
+    assert datetime.fromisoformat(route["expires_at"]) == datetime.fromisoformat(raw["route"]["expires_at"])
+    later = model_tool_view(raw, now=datetime.fromisoformat("2026-10-25T01:37:00+08:00"))["route"]
+    assert later["freshness_at_read"] == "expired" and later["remaining_validity_seconds"] == 0
+    assert raw == original
+
+
+def test_naive_or_missing_expiry_never_becomes_current():
+    from api.services.conversation_tool_view import model_tool_view
+    for expiry in (None, "bad", "2026-10-25T12:00:00"):
+        route = model_tool_view({"route": {"expires_at": expiry}})["route"]
+        assert route["freshness_at_read"] == "unavailable"
