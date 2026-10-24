@@ -530,3 +530,59 @@ def test_planner_context_carries_current_reply_language_and_fact_authority(agent
     assert packet["fact_authority"]["advertisements"]=="reported_not_currently_verified"
     assert "successful_route" in packet["fact_authority"]["numeric_travel"]
     assert packet["context"]["preferences"]["values"]==[]
+
+
+def test_selected_commute_closure_uses_reserved_author_and_replay_is_idempotent(agent, monkeypatch):
+    from dataclasses import replace
+
+    from test_advisor_ranking import inventory
+    from test_progressive_recommendations import _listing
+    from test_rental_constraint_fidelity import preference
+
+    from api.domain.conversation_agent import SearchHomes
+    from api.domain.preference_identity import state_identity
+    from api.domain.search import ListingSearchRequest
+    from api.services import conversation_commutes
+    from api.services.conversation_tools import ConversationTools
+
+    original_resolver = rental_chat.resolve_agent_release_plan
+    def resolver(*a, **kw):
+        selected = original_resolver(*a, **kw)
+        return replace(selected, served=replace(selected.served, policy={**selected.served.policy,
+            "conversation_route_tool_enabled": True, "conversation_review_mode": "on_rejection"}))
+    monkeypatch.setattr(rental_chat, "resolve_agent_release_plan", resolver)
+    with agent.factory.begin() as session:
+        task = session.get(UserTask, agent.task)
+        task.preference_state = PreferenceState(values=(preference("destination.school", "NUS"),)).model_dump(mode="json")
+    rows = tuple(_listing(eligibility="needs_confirmation", rent=1200+i) for i in range(3))
+    selected_ids = (rows[2].listing_id, rows[0].listing_id)
+    original_execute = ConversationTools.execute
+    def execute(self, call, **kwargs):
+        if isinstance(call, SearchHomes):
+            self.search_request = ListingSearchRequest(destination_anchors=("NUS",))
+            self.search_result = inventory(*rows)
+            self.search_identity = state_identity(self.state)
+            self.observed_listing_ids.update(r.listing_id for r in rows)
+            return {"status": "succeeded", "listings": [self.card(r) for r in rows]}
+        return original_execute(self, call, **kwargs)
+    monkeypatch.setattr(ConversationTools, "execute", execute)
+    attempted = []
+    def check(*a, **kwargs):
+        attempted.append(kwargs["listing_id"])
+        return {"status": "needs_origin", "reason": "missing_source_reference"}
+    monkeypatch.setattr(conversation_commutes, "check_candidate_commute", check)
+    agent.actions.extend([
+        {"action": "tools", "calls": [{"tool": "listings.search"}]},
+        {"action": "answer", "reply": "两条待核实广告线索，缺少起点，尚无可用通勤。", "intent": "preview", "listing_ids": list(selected_ids)},
+    ])
+    mid = uuid4().hex
+    first = post(agent, "请比较去NUS的这两套线索", message_id=mid)
+    assert first.status_code == 200, first.text
+    body = first.json()
+    assert body["conversation_agent"]["final_answer_valid"]
+    assert body["conversation_agent"]["model_calls"] == 3
+    assert attempted == list(selected_ids)
+    assert all(v == "unavailable:missing_source_reference" for v in body["conversation_agent"]["selected_commute_coverage"].values())
+    replay = post(agent, "请比较去NUS的这两套线索", message_id=mid)
+    assert replay.status_code == 200 and replay.json()["replayed"]
+    assert attempted == list(selected_ids)

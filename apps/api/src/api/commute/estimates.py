@@ -64,6 +64,26 @@ def reference_departure(now: datetime) -> datetime:
     ).replace(hour=8, minute=30)
 
 
+def recurring_departure(schedule, now):
+    """Choose a future sample date for the user's routine, not a saved user date."""
+    local = now.astimezone(ZoneInfo(schedule["timezone"]))
+    hour, minute = map(int, schedule["local_time"].split(":"))
+    for offset in range(8):
+        day = local.date() + timedelta(days=offset)
+        candidate = datetime.combine(day, datetime.min.time(), local.tzinfo).replace(hour=hour, minute=minute)
+        if day.isoweekday() in schedule["weekdays"] and candidate > local:
+            return candidate
+    raise ValueError("ROUTE.INVALID_RECURRING_SCHEDULE")
+
+
+def scenario_disclosure(state, scenario):
+    values = {v.field: v.value for v in state.values}
+    return (f"参考估算；方式为{scenario.mode.value}，本次按{scenario.travel_at.isoformat()}出发查询。"
+            + ("查询日期是根据固定周计划选择的样本日，不是租客指定日期。" if F.COMMUTE_RECURRING_SCHEDULE in values else
+               "未提供时段，采用下一个工作日08:30的服务假设。" if F.COMMUTE_TIME_WINDOW not in values else "采用用户指定的时刻。")
+            + "不是实时保证；只估算所示参考端点，不保证住宅门口通勤或当前可租。")
+
+
 def estimate_scenario(
     state: PreferenceState,
     request: CommuteEstimateRequest,
@@ -73,14 +93,13 @@ def estimate_scenario(
 ) -> AdvisorRouteRequest | None:
     values = {v.field: v.value for v in state.values}
     mode = values.get(F.COMMUTE_MODE, "public_transport")
-    if (
-        mode not in {"public_transport", "walk"}
-        or values.get(F.COMMUTE_TIME_SEMANTICS, "depart_at") != "depart_at"
-    ):
+    from api.commute.capabilities import route_capabilities
+    if not route_capabilities(state)["requested_scenario_supported"]:
         return None
     window = values.get(F.COMMUTE_TIME_WINDOW)
+    recurring = values.get(F.COMMUTE_RECURRING_SCHEDULE)
     travel_at = (
-        datetime.fromisoformat(window["start"]) if window else reference_departure(now)
+        datetime.fromisoformat(window["start"]) if window else recurring_departure(recurring, now) if recurring else reference_departure(now)
     )
     # Ranges need a multi-scenario comparison, not a fabricated one-point proof.
     if window and window.get("end"):
@@ -94,6 +113,6 @@ def estimate_scenario(
         max_walk_distance_m=2000,
         max_transfers=3,
         estimate_basis="explicit"
-        if window and F.COMMUTE_MODE in values
+        if (window or recurring) and F.COMMUTE_MODE in values
         else "reference_weekday",
     )

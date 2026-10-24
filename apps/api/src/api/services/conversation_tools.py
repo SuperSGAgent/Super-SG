@@ -92,6 +92,7 @@ class ConversationTools:
         self.observations = {}
         self.context_reset = False
         self.comparison_providers = None
+        self.comparison_seconds_budget = 25.0
         # Context was loaded through the owned task/epoch fence. Historical IDs
         # authorize revalidation, never bypass the current search or publication.
         self.historical_listing_ids = {UUID(r["listing_id"])
@@ -129,7 +130,7 @@ class ConversationTools:
             return {"patch": patch.model_dump(mode="json"), "proposed_profile":
                     call.profile.value if call.profile else None}
         if isinstance(call, CompareCommutes):
-            return {"offset": call.offset, "limit": call.limit}
+            return {"offset": call.offset, "limit": call.limit, "listing_ids": [str(i) for i in call.listing_ids]}
         if isinstance(call, SearchHomes):
             return {"offset": call.offset, "request": search_request_for_preferences(self.state, infer_legacy_evidence=False).model_dump(mode="json")}
         if isinstance(call, LookupPlace):
@@ -271,11 +272,24 @@ class ConversationTools:
                 result = check_candidate_commute(session, user_id=self.user_id, task_id=self.task_id,
                     preference_revision=self.original.revision, listing_id=row.listing_id,
                     address_provider=addresses, route_provider=routes, validated_state=self.state,
-                    qualified_pool=pool, catalog_fence=self.search_result.projection.catalog_revision)
+                    qualified_pool=pool, catalog_fence=self.search_result.projection.catalog_revision if self.search_result.projection else None)
                 return {**result, "listing": self.card(row), "preference_identity": state_identity(self.state)}
-            result = compare_candidates(self.search_result.listings, check, offset=call.offset, limit=call.limit,
+            candidates = self.search_result.listings
+            if call.listing_ids:
+                by_id = {r.listing_id: r for r in candidates}
+                if not set(call.listing_ids).issubset(self.observed_listing_ids):
+                    raise ValueError("ROUTE.SELECTION_NOT_SHOWN_TO_MODEL")
+                if not set(call.listing_ids).issubset(by_id):
+                    raise ValueError("ROUTE.SELECTION_NOT_CURRENT_SEARCH")
+                candidates = tuple(by_id[i] for i in call.listing_ids)
+            result = compare_candidates(candidates, check, offset=call.offset, limit=call.limit,
+                seconds=self.comparison_seconds_budget,
                 goal=next((v.value for v in self.state.values if v.field == PreferenceField.COMMUTE_MAX_MINUTES), None))
             result["listings"] = [r["listing"] for r in result["route_observations"]]
+            result["selection_scope"] = "explicit_observed_ids" if call.listing_ids else "ranked_pool_batch"
+            result["selected_ids"] = [str(i) for i in call.listing_ids]
+            from api.commute.capabilities import route_capabilities
+            result["route_capabilities"] = route_capabilities(self.state, admitted=self.allow_commute)
             if refreshed is not None:
                 result["refreshed_search"] = {k: refreshed[k] for k in
                     ("executed_criteria", "total", "locality_coverage", "comparison_candidates")}
@@ -345,10 +359,15 @@ class ConversationTools:
             locality_diagnostics["retrieved_pages"] = page_count
             locality_diagnostics["retrieved_unique_candidates"] = len({r.listing_id for r in candidates})
             automatic = {}
-            if self.allow_commute and background_routes and call.offset == 0 and result.listings and len(request.destination_anchors) == 1:
-                automatic = self.execute(CompareCommutes(tool="commute.compare"), session=session, provider=provider)
-                automatic["commute_next_offset"] = automatic.pop("next_offset")
+            # Choose useful compatible observed leads BEFORE paying for routes.
+            # The model submits their IDs explicitly; ranked-pool batches remain
+            # available for exploration, never mistaken for the final selection.
+            if self.allow_commute and background_routes and result.listings and request.destination_anchors:
+                automatic = {"commute_next_offset": 0,
+                    "commute_instruction": "Select useful compatible observed listing IDs, then call commute.compare with listing_ids before displaying them. Search has NOT queried routes. Other inventory is not unsuitable merely because it remains unmeasured."}
+            from api.commute.capabilities import route_capabilities
             return {**automatic, "status": "succeeded", "executed_criteria": request.model_dump(mode="json"),
+                    "route_capabilities": route_capabilities(self.state, admitted=self.allow_commute),
                     "retrieval_reference": locality.disclosure() if locality else None,
                     "locality_coverage": locality_diagnostics,
                     "offer_assumption": ("尚未明确房型，先比较独享房间及待核实房间线索，不将搭房/床位报价当作独享房间；这是可修改的比较默认值，不是已确认需求。" if offer_default else None),
@@ -423,7 +442,9 @@ class ConversationTools:
             value["offer_price_basis"] = {"privacy": row.advisor_evidence.privacy,
                 "monthly_status": row.advisor_evidence.monthly_status,
                 "multiple_addresses": row.advisor_evidence.multiple_addresses,
-                "privacy_conflict": row.advisor_evidence.privacy_conflict}
+                "privacy_conflict": row.advisor_evidence.privacy_conflict,
+                "source_offers": [o.model_dump(mode="json") for o in row.advisor_evidence.advertised_offers],
+                "instruction": "A source number without explicit monthly period/party basis is only an unqualified advertised amount; do NOT label it monthly rent or compare it as a party total. Source offers are advertised, not current owner confirmation."}
         if not detail and row.description:
             # Bounded source text helps the adviser detect contradictory prices
             # or room scope without another model round-trip. Still an untrusted

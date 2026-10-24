@@ -11,6 +11,7 @@ from api.commute.estimates import (
     CommuteEstimateResponse,
     EstimateDestination,
     estimate_scenario,
+    scenario_disclosure,
 )
 from api.config import settings
 from api.domain.preferences import PreferenceField as F
@@ -155,12 +156,12 @@ class CommuteEstimateService:
         # Auditable assumption metadata is not forwarded to the route provider DTO.
         batch.query = dict(batch.query) | {
             "estimate_destination_text": text,
-            "estimate_disclosure": DISCLOSURE,
+            "estimate_disclosure": scenario_disclosure(state, scenario),
         }
         self.session.flush()
         return CommuteEstimateResponse(
             status="queued",
-            message=DISCLOSURE,
+            message=scenario_disclosure(state, scenario),
             destination=view,
             batch=service.progress(batch),
         )

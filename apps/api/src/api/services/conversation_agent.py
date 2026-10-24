@@ -103,7 +103,7 @@ def validate_answer(answer, tools):
         measured = [(float(m.group(1)) * (60 if m.group(2).lower() in
                     {"小时", "小時", "hour", "hours", "hr", "hrs"} else 1))
                     for m in re.finditer(numeric_duration, ref.text, re.IGNORECASE)]
-        if not measured or any(abs(n - ref.minutes) > 0.001 for n in measured):
+        if not measured or (ref.kind == "user_goal" and any(abs(n - ref.minutes) > 0.001 for n in measured)):
             raise ValueError("ANSWER.TRAVEL_REFERENCE_NUMBER_MISMATCH")
         if ref.kind == "user_goal":
             if ref.metric != "total" or ref.itinerary_index is not None:
@@ -132,7 +132,7 @@ def validate_answer(answer, tools):
             ):
                 raise ValueError("ANSWER.REFERENCE_ROUTE_SCOPE_REQUIRED")
             allowed = measurement_values(ref, source.get("route", {}))
-            if ref.minutes not in allowed:
+            if not all(any(abs(number - actual) <= 0.001 for actual in allowed) for number in (ref.minutes, *measured)):
                 raise ValueError("ANSWER.ROUTE_DURATION_MISMATCH")
         covered_spans.append((start, start + len(ref.text)))
     for clause in clauses:
@@ -202,6 +202,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
     # Disable implicit transport fallback so every call remains in this loop's budget.
     bounded_release = replace(release, fallback=None)
     runtime = runtime_class(bounded_release)
+    from api.commute.capabilities import route_capabilities
     from api.domain.requirement_semantics import singapore_today
     messages = [{"role": "system", "content": encode({
         "singapore_date": singapore_today().isoformat(),
@@ -229,6 +230,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
     errors = []
     rejected_update = False
     answer_requires_review = False
+    selection_closure_used = False
     configured = max(1, min(settings.RENTAL_AGENT_MAX_MODEL_CALLS, 6))
     max_calls = min(configured, int(release.policy.get("conversation_max_calls_per_turn")
         or (release.policy.get("max_calls_per_turn", 1) if release.managed else configured)))
@@ -245,6 +247,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             current_message_index = 1
         packet = json.loads(messages[0]["content"])
         packet["context"]["preferences"] = model_state_view(tools.state)
+        packet["route_capabilities"] = route_capabilities(tools.state, admitted=allow_commute)
         packet["context"]["journey"] = tools.journey.model_dump(mode="json") if tools.journey else None
         packet["context"]["notes"] = [n.model_dump(mode="json") for n in tools.notes.values()
                                       if n.status == "unverified"]
@@ -252,7 +255,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             packet["context"]["historical_candidate_refs"] = []
             packet["context_reset_this_turn"] = True
         if not native:
-            packet["response_schema"]=grounding_schema(wire_model,
+            packet["response_schema"]=grounding_schema(FinalAnswer if index == planning_calls - 1 else wire_model,
                 sources=tools.sources, listing_ids=tools.observed_listing_ids)
         packet["valid_citation_handles"]=list(tools.sources)
         packet["execution_budget"] = {
@@ -275,10 +278,11 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                         max_output_tokens=800, temperature=0, timeout_seconds=timeout)
                     step, native_message, tool_call_ids = native_step(generated.generation, message=message,preference_state=tools.state)
                 else:
-                    generated = runtime.generate_structured(role="rental_intake", prompt_role="rental_conversation",
-                        messages=messages, response_model=wire_model, schema_name="rental_agent_action",
+                    generated = runtime.generate_structured(role="rental_intake", prompt_role="rental_answer_review" if index == planning_calls - 1 else "rental_conversation",
+                        messages=messages, response_model=FinalAnswer if index == planning_calls - 1 else wire_model, schema_name="rental_agent_action",
                         max_output_tokens=800, temperature=0, timeout_seconds=timeout)
-                    step = json_step(generated, message=message,preference_state=tools.state)
+                    step = (AgentStep(action="answer", **generated.value.model_dump()) if isinstance(generated.value, FinalAnswer)
+                            else json_step(generated, message=message,preference_state=tools.state))
                     native_message = {"role": "assistant", "content": generated.value.model_dump_json()}
             usage = generated.generation.usage
             model_name = generated.generation.model
@@ -315,6 +319,23 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             continue
         messages.append(native_message if native_message is not None else
                         {"role": "assistant", "content": step.model_dump_json()})
+        selection_closure = False
+        if step.action == "answer" and calls_used < max_calls and tools_used < max_tools and (deadline - datetime.now(UTC)).total_seconds() >= 15:
+            from api.services.selection_commutes import selected_comparison_call
+            closure_call = selected_comparison_call(step, tools)
+            if closure_call is not None:
+                # Use the existing reserved final-author call after measuring the
+                # MODEL'S chosen leads. Never add calls/time/provider budget or
+                # silently substitute a different ranked batch.
+                answer, answer_requires_review = step, True
+                step = AgentStep(action="tools", calls=(closure_call,))
+                selection_closure = selection_closure_used = True
+                with session_factory.begin() as session:
+                    workflows, run = _owned_run(session, user_id, run_id, lease_owner)
+                    workflows.append_event(run, "agent.selected_commute_closure", {
+                        "selected_ids": [str(i) for i in closure_call.listing_ids],
+                        "uses_existing_tool_and_model_budget": True,
+                    })
         if step.action == "answer":
             try:
                 with timed(phases, "answer_validation"):
@@ -333,11 +354,11 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                 continue
             answer = step
             break
-        if index == planning_calls - 1:
+        if index == planning_calls - 1 and not selection_closure:
             errors.append("AGENT.ANSWER_BUDGET_EXHAUSTED")
             break
         for call_index, call in enumerate(step.calls):
-            call_id = tool_call_ids[call_index] if native else None
+            call_id = tool_call_ids[call_index] if native and not selection_closure else None
             if tools_used >= max_tools or (deadline - datetime.now(UTC)).total_seconds() < 0.5:
                 errors.append("AGENT.TOOL_BUDGET_EXHAUSTED")
                 observation({"tool_error": "AGENT.TOOL_BUDGET_EXHAUSTED"}, call_id)
@@ -390,6 +411,11 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             try:
                 # Read-only DB session, no row locks. Provider calls use fixed endpoint.
                 with timed(phases, "tool_database_and_provider", tool=name), session_factory() as session:
+                    if isinstance(call, CompareCommutes):
+                        # Leave the existing final-author reserve intact. A short
+                        # batch returns explicit unchecked IDs, not extra time.
+                        tools.comparison_seconds_budget = max(0, min(25,
+                            (deadline - datetime.now(UTC)).total_seconds() - 8))
                     result = tools.execute(call, session=session, provider=address_provider())
             except (PreferencePatchError, ValueError, AddressProviderError, RouteProviderError, CommuteError) as exc:
                 code = exc.code if isinstance(exc, (AddressProviderError, RouteProviderError, CommuteError)) else (
@@ -446,6 +472,8 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             model_result = model_tool_view(result) if compact else result
             observation({"tool_result_data": {"source_id": source_id, "tool": name, **model_result}}, call_id)
             tools.observations[source_id] = {"tool": name, **result}
+        if selection_closure:
+            break  # compose once from the chosen candidates' actual observations
     if (answer is None and tools.sources and not rejected_update and calls_used < max_calls
         and not any(e.startswith("LLM.") and e!="LLM.MALFORMED_RESPONSE" for e in errors)):
         # The reserved final author can compose from already accepted observations.
@@ -476,6 +504,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             calls_used += 1
             final = None
             try:
+                from api.services.conversation_tool_view import model_observations_view
                 with timed(phases, "model_review_generate_and_parse", attempt=review_attempt + 1):
                     reviewed = runtime_class(bounded_release).generate_structured(role="rental_intake", prompt_role="rental_answer_review",
                         messages=[{"role": "user", "content": encode({
@@ -484,7 +513,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                             "accepted_preferences": model_state_view(tools.state),
                             "unverified_user_notes": [n.model_dump(mode="json") for n in tools.notes.values()
                                                       if n.status == "unverified"],
-                            "tool_observations_data": tools.observations,
+                            "tool_observations_data": model_observations_view(tools.observations) if compact else tools.observations,
                             # Compose from evidence, not from the planner's prose:
                             # even a warning-labelled draft anchors invented facts.
                             "answer_plan": answer.model_dump(mode="json", exclude={"action", "calls", "reply", "travel_references", "itinerary_references"}),
@@ -512,6 +541,8 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                 if final.action != "answer":
                     raise ValueError("REVIEW_CANNOT_EXECUTE_TOOLS")
                 with timed(phases, "answer_validation"):
+                    if selection_closure_used and not set(final.listing_ids).issubset(answer.listing_ids):
+                        raise ValueError("ANSWER.REVIEW_CANNOT_REPLACE_MEASURED_SELECTION")
                     final = bind_execution_evidence(final, tools)
                     validate_answer(final, tools)
                 final = final.model_copy(update={"listing_ids": final.listing_ids[:3]})
@@ -554,6 +585,12 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             "I could not complete this turn. Your existing requirements are unchanged and this turn's edits were not saved. Unverified homes or routes will not be treated as facts."))
     with session_factory.begin() as session:
         workflows, run = _owned_run(session, user_id, run_id, lease_owner)
+        from api.services.selection_commutes import (
+            disclose_unchecked_selection,
+            selected_commute_coverage,
+        )
+        answer = answer.model_copy(update={"listing_ids": answer.listing_ids[:3]})
+        answer = disclose_unchecked_selection(answer, tools)
         response = RentalPreferenceService(session).commit(user_id=user_id, task_id=task_id,
             client_message_id=message_id, base_revision=prepared.state.revision,
             message=message, digest=prepared.request_hash, patch=tools.patch,
@@ -578,6 +615,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             "review_status": review_status,
             "dialogue_intent": answer.intent, "presentation_action": presentation,
             "context_epoch_start_turn": response["turn_sequence"] if tools.context_reset else context.epoch_start_turn,
+            "selected_commute_coverage": selected_commute_coverage(answer, tools),
         }}
         if tools.search_result is not None and tools.search_identity == state_identity(tools.state):
             # An empty displayed shortlist still carries the owned search context.

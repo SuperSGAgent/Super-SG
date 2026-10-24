@@ -137,7 +137,8 @@ def test_model_and_commute_pagination_are_different_contracts(inventory, monkeyp
     with Session(inventory) as session:
         result = t.execute(SearchHomes(tool="listings.search"), session=session, explicit_selection=True)
         assert result["next_offset"] == 12
-        assert result["commute_next_offset"] == 4
+        assert result["commute_next_offset"] == 0
+        assert "route_observations" not in result
 
 
 def test_compact_view_preserves_numeric_indices_and_full_persisted_evidence():
@@ -158,3 +159,95 @@ def test_compact_view_preserves_numeric_indices_and_full_persisted_evidence():
     assert child["route"]["itineraries"][0]["total_seconds"] == 1680
     assert child["route"]["itineraries"][0]["legs"][0]["route_name"] == "95"
     assert len(view["listings"][0]["source_excerpt"]) == 650
+
+
+def test_explicit_selection_routes_only_observed_ids_not_arbitrary_first_four(inventory, monkeypatch):
+    from api.services import conversation_commutes
+    t = ConversationTools(ConversationContext(preferences=PreferenceState()), message="比较这两套", message_id="selected", allow_commute=True)
+    attempted = []
+    def check(*a, **kw):
+        attempted.append(kw["listing_id"])
+        return {"status": "needs_reference"}
+    monkeypatch.setattr(conversation_commutes, "check_candidate_commute", check)
+    with Session(inventory) as session:
+        t.execute(SearchHomes(tool="listings.search"), session=session, explicit_selection=True)
+        selected = tuple(t.search_result.listings[i].listing_id for i in (8, 10))
+        result = t.execute(CompareCommutes(tool="commute.compare", listing_ids=selected), session=session)
+        assert attempted == list(selected)
+        assert result["coverage"]["attempted_ids"] == [str(i) for i in selected]
+        assert result["selection_scope"] == "explicit_observed_ids"
+        assert result["coverage"]["candidate_total"] == 2
+        assert result["coverage"]["complete"]
+        with pytest.raises(ValueError, match="NOT_SHOWN"):
+            t.execute(CompareCommutes(tool="commute.compare", listing_ids=(t.search_result.listings[25].listing_id,)), session=session)
+        assert attempted == list(selected)
+    with pytest.raises(ValueError):
+        CompareCommutes(tool="commute.compare", listing_ids=selected, offset=1)
+
+
+def test_final_selection_ledger_is_per_id_and_current_identity_only():
+    from api.domain.conversation_agent import AgentStep
+    from api.domain.preference_identity import state_identity
+    from api.domain.search import ListingSearchRequest
+    from api.services.selection_commutes import (
+        disclose_unchecked_selection,
+        selected_commute_coverage,
+    )
+    t = ConversationTools(ConversationContext(preferences=PreferenceState()), message="比较这些", message_id="ledger", allow_commute=True)
+    t.search_request = ListingSearchRequest(destination_anchors=("NUS",))
+    selected = tuple(uuid4() for _ in range(3))
+    answer = AgentStep(action="answer", reply="以下是广告线索。", listing_ids=selected)
+    t.observations = {
+        "source-1": {"tool": "commute.check", "listing": {"listing_id": str(selected[0])}, "measured_reference_route": True, "preference_identity": state_identity(t.state)},
+        "source-2": {"tool": "commute.check", "listing": {"listing_id": str(selected[1])}, "status": "unavailable", "reason": "timeout", "preference_identity": state_identity(t.state)},
+        "source-3": {"tool": "commute.check", "listing": {"listing_id": str(selected[2])}, "verified_route": True, "preference_identity": "old-context"},
+    }
+    assert list(selected_commute_coverage(answer, t).values()) == ["measured_reference_route", "unavailable:timeout", "unchecked"]
+    assert "候选3的通勤本轮尚未计算" in disclose_unchecked_selection(answer, t).reply
+
+
+def test_model_comparison_parameters_pass_the_real_workflow_registry_contract():
+    from api.domain.workflows import TOOL_REGISTRY
+    t = ConversationTools(ConversationContext(preferences=PreferenceState()), message="比较", message_id="registry")
+    selected = tuple(uuid4() for _ in range(2))
+    call = CompareCommutes(tool="commute.compare", listing_ids=selected)
+    approved = TOOL_REGISTRY[call.tool].parameters_model.model_validate(t.parameters(call))
+    assert approved.listing_ids == selected
+    with pytest.raises(ValueError):
+        TOOL_REGISTRY[call.tool].parameters_model.model_validate(t.parameters(call) | {"arbitrary": True})
+
+
+def test_closure_uses_only_the_models_current_unchecked_selection(inventory):
+    from api.domain.conversation_agent import AgentStep
+    from api.domain.preference_identity import state_identity
+    from api.domain.search import ListingSearchRequest
+    from api.services.selection_commutes import selected_comparison_call
+    t = ConversationTools(ConversationContext(preferences=PreferenceState()), message="比较通勤", message_id="closure", allow_commute=True)
+    with Session(inventory) as session:
+        t.execute(SearchHomes(tool="listings.search"), session=session, explicit_selection=True)
+    t.search_request = ListingSearchRequest(destination_anchors=("NUS",))
+    selected = tuple(t.search_result.listings[i].listing_id for i in (7, 9))
+    answer = AgentStep(action="answer", reply="广告线索", listing_ids=selected)
+    call = selected_comparison_call(answer, t)
+    assert call.listing_ids == selected
+    t.observations = {"source": {"tool": "commute.check", "listing": {"listing_id": str(selected[0])}, "status": "unavailable", "preference_identity": state_identity(t.state)}}
+    assert selected_comparison_call(answer, t).listing_ids == selected[1:]
+    bad = answer.model_copy(update={"listing_ids": (uuid4(),)})
+    assert selected_comparison_call(bad, t) is None
+    t.allow_commute = False
+    assert selected_comparison_call(answer, t) is None
+
+
+def test_review_compaction_retains_one_full_child_and_does_not_mutate_raw_evidence():
+    from copy import deepcopy
+
+    from api.services.conversation_tool_view import model_observations_view
+    child = {"source_id": "source-2-route-1", "listing": {"listing_id": "id", "title": "source"}, "status": "succeeded", "route": {"itineraries": [{"total_seconds": 1800, "legs": [{"route_name": "95", "start_time": "original", "from_name": "A", "to_name": "B"}]}]}}
+    observations = {"source-2": {"route_observations": [child]}, "source-2-route-1": child}
+    original = deepcopy(observations)
+    view = model_observations_view(observations)
+    assert observations == original
+    assert "route" not in view["source-2"]["route_observations"][0]
+    assert view["source-2-route-1"]["route"]["itineraries"][0]["total_seconds"] == 1800
+    assert view["source-2-route-1"]["route"]["itineraries"][0]["legs"][0]["route_name"] == "95"
+    assert "start_time" not in view["source-2-route-1"]["route"]["itineraries"][0]["legs"][0]

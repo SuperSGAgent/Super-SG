@@ -8,7 +8,14 @@ from enum import StrEnum
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictInt,
+    model_validator,
+)
 
 from api.domain.furnishing import furnishing_literal, normalize_furnishing
 from api.domain.rental_language import (
@@ -47,6 +54,7 @@ class PreferenceField(StrEnum):
     BUDGET_TARGET_MONTHLY_SGD = "budget.target_monthly_sgd"
     HOUSEHOLD_PETS = "household.pets"
     BEDROOMS_MINIMUM = "bedrooms.minimum"
+    BEDROOMS_PREFERRED = "bedrooms.preferred"
     LOCATION_AREA = "location.area"
     COMMUTE_MAX_MINUTES = "commute.max_minutes"
     MOVE_IN_DATE_RANGE = "move_in.date_range"
@@ -76,6 +84,7 @@ class PreferenceField(StrEnum):
     COMMUTE_MODE = "commute.mode"
     COMMUTE_TIME_SEMANTICS = "commute.time_semantics"
     COMMUTE_TIME_WINDOW = "commute.time_window"
+    COMMUTE_RECURRING_SCHEDULE = "commute.recurring_schedule"
 
 
 class PreferenceStrength(StrEnum):
@@ -156,6 +165,20 @@ class CommuteTimeWindow(PreferenceModel):
     def ordered(self):
         if self.end is not None and self.end < self.start:
             raise ValueError("commute window end precedes start")
+        return self
+
+
+class CommuteRecurringSchedule(PreferenceModel):
+    # ISO weekday numbers, no date invented from an undated user routine.
+    weekdays: tuple[StrictInt, ...] = Field(min_length=1, max_length=7)
+    local_time: str = Field(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
+    timezone: Literal["Asia/Singapore"] = "Asia/Singapore"
+
+    @model_validator(mode="after")
+    def valid_days(self):
+        if any(type(day) is not int or not 1 <= day <= 7 for day in self.weekdays) or len(set(self.weekdays)) != len(self.weekdays):
+            raise ValueError("recurring weekdays must be unique ISO weekdays")
+        self.weekdays = tuple(sorted(self.weekdays))
         return self
 
 
@@ -240,6 +263,7 @@ def validate_preference_value(field: PreferenceField, value: Any) -> Any:
         return round(float(value), 2)
     if field in {
         PreferenceField.BEDROOMS_MINIMUM,
+        PreferenceField.BEDROOMS_PREFERRED,
         PreferenceField.HOUSEHOLD_OCCUPANTS,
     }:
         if isinstance(value, bool) or not isinstance(value, int):
@@ -306,6 +330,8 @@ def validate_preference_value(field: PreferenceField, value: Any) -> Any:
         return value
     if field == PreferenceField.COMMUTE_TIME_WINDOW:
         return CommuteTimeWindow.model_validate(value).model_dump(mode="json")
+    if field == PreferenceField.COMMUTE_RECURRING_SCHEDULE:
+        return CommuteRecurringSchedule.model_validate(value).model_dump(mode="json")
     if field == PreferenceField.MEDIA_REQUIRED or field in ROOM_BOOLEAN_FIELDS:
         if not isinstance(value, bool):
             raise ValueError("media requirement must be boolean")
@@ -338,6 +364,8 @@ class PreferenceValue(PreferenceModel):
     @model_validator(mode="after")
     def validate_value(self) -> PreferenceValue:
         self.value = validate_preference_value(self.field, self.value)
+        if self.field == PreferenceField.BEDROOMS_PREFERRED and self.strength != PreferenceStrength.SOFT:
+            raise ValueError("preferred bedroom count is a bonus, not a hard minimum")
         return self
 
 
@@ -413,7 +441,7 @@ def preference_value_schema(field: PreferenceField) -> dict[str, Any]:
         PreferenceField.TWO_OCCUPANT_BUDGET,
     }:
         return {"type": "number", "exclusiveMinimum": 0, "maximum": 100_000}
-    if field in {PreferenceField.BEDROOMS_MINIMUM, PreferenceField.HOUSEHOLD_OCCUPANTS}:
+    if field in {PreferenceField.BEDROOMS_MINIMUM, PreferenceField.BEDROOMS_PREFERRED, PreferenceField.HOUSEHOLD_OCCUPANTS}:
         return {"type": "integer", "minimum": 1, "maximum": 20}
     if field == PreferenceField.COMMUTE_MAX_MINUTES:
         return {"type": "number", "minimum": 1, "maximum": 240}
@@ -421,6 +449,8 @@ def preference_value_schema(field: PreferenceField) -> dict[str, Any]:
         return DateRange.model_json_schema()
     if field == PreferenceField.COMMUTE_TIME_WINDOW:
         return CommuteTimeWindow.model_json_schema()
+    if field == PreferenceField.COMMUTE_RECURRING_SCHEDULE:
+        return CommuteRecurringSchedule.model_json_schema()
     enums = {
         PreferenceField.RENTAL_MODE: ["whole_unit", "shared", "any"],
         PreferenceField.RENTAL_PRIVACY: [

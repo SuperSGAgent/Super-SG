@@ -18,6 +18,7 @@ from api.domain.conversation_agent import (
     source_clauses,
 )
 from api.domain.preferences import (
+    CommuteRecurringSchedule,
     CommuteTimeWindow,
     DateRange,
     PreferenceField,
@@ -33,6 +34,7 @@ FIELDS = {
     "rental_mode": "rental_mode",
     "room_privacy": "rental.privacy",
     "minimum_bedrooms": "bedrooms.minimum",
+    "preferred_bedrooms": "bedrooms.preferred",
     "residence_area": "location.area",
     "school": "destination.school",
     "workplace": "destination.workplace",
@@ -42,6 +44,7 @@ FIELDS = {
     "commute_mode": "commute.mode",
     "commute_time_semantics": "commute.time_semantics",
     "commute_time_window": "commute.time_window",
+    "commute_recurring_schedule": "commute.recurring_schedule",
     "cooking_required": "cooking.required",
     "private_bathroom_required": "private_bathroom.required",
     "utilities_included_required": "utilities_included.required",
@@ -55,12 +58,12 @@ FIELDS = {
     "move_in_window": "move_in.date_range",
 }
 FieldName = Literal["ranking_priority", "budget_ceiling_sgd", "ideal_budget_sgd", "occupants", "pets",
-    "rental_mode", "room_privacy", "minimum_bedrooms", "residence_area", "school",
+    "rental_mode", "room_privacy", "minimum_bedrooms", "preferred_bedrooms", "residence_area", "school",
     "workplace", "frequent_destination", "visit_frequency", "commute_limit_minutes",
     "cooking_required", "private_bathroom_required", "utilities_included_required",
     "landlord_cohabitation_accepted", "furnishing", "property_type", "mrt_preference",
     "lease_term", "move_in_month", "move_in_date", "move_in_window",
-    "commute_mode", "commute_time_semantics", "commute_time_window"]
+    "commute_mode", "commute_time_semantics", "commute_time_window", "commute_recurring_schedule"]
 
 
 class RentalNeedArgumentError(ValueError):
@@ -87,6 +90,8 @@ class RentalNeedChanges(AgentModel):
         description="ONLY for shared rental mode. Do not set for whole units or from a negated bedspace.")
     minimum_bedrooms: int | None = Field(default=None, ge=1, le=20, strict=True,
         description="Whole-unit bedroom floor, not an exclusive single room.")
+    preferred_bedrooms: int | None = Field(default=None, ge=1, le=20, strict=True,
+        description="Whole-unit bedroom bonus, always soft. Preserve the separate minimum_bedrooms hard floor. Clear independently when withdrawn.")
     residence_area: str | None = Field(default=None, max_length=240,
         description="Only explicitly chosen home area, NOT school/workplace or a factual question.")
     school: str | None = Field(default=None, max_length=240, description="Chosen school, not a factual question. Copy the current literal place. For a street/postal address copy the WHOLE contiguous address including postal code/label/punctuation; do not prepend the old school. For a campus-only refinement the exact saved SAME-field name plus a space may prefix the current literal detail. No inferred country, translation or canonical address.")
@@ -102,7 +107,9 @@ class RentalNeedChanges(AgentModel):
     commute_time_semantics: Literal["depart_at", "arrive_by"] | None = Field(default=None,
         description="User-stated departure versus arrival. Unsupported arrival semantics must not be inverted.")
     commute_time_window: CommuteTimeWindow | None = Field(default=None,
-        description="Only an explicitly dated, timezone-aware user time/window. Do not turn service reference dates into renter facts; undated shift timing remains a quoted concern.")
+        description="Only an explicitly dated, timezone-aware user time/window. Do not turn service dates into renter facts; use commute_recurring_schedule for an undated weekly routine.")
+    commute_recurring_schedule: CommuteRecurringSchedule | None = Field(default=None,
+        description="Undated recurring local routine: ISO weekdays 1=Monday...7=Sunday, HH:MM, Asia/Singapore. Combine with commute_time_semantics. No fabricated renter calendar date. Only explicit user timing; service dates remain assumptions.")
     cooking_required: bool | None = Field(default=None, strict=True)
     private_bathroom_required: bool | None = Field(default=None, strict=True,
         description="False cancels; true+soft_fields makes a bonus, true alone is mandatory.")
@@ -154,6 +161,15 @@ class RentalNeedChanges(AgentModel):
         operations = []
         present = {k for k in FIELDS if getattr(self, k) is not None}
         clears = {FIELDS.get(str(key), str(key)) for key in self.clear_fields}
+        times = {"commute_time_window", "commute_recurring_schedule"} & present
+        if len(times) > 1:
+            raise ValueError("CHOOSE_DATED_WINDOW_OR_RECURRING_SCHEDULE")
+        if times:
+            # One user timing representation replaces the other, never silently
+            # leaves a stale dated window overriding a newly stated weekly routine.
+            other = "commute.time_window" if "commute_recurring_schedule" in times else "commute.recurring_schedule"
+            if prior_state and any(v.field.value == other for v in prior_state.values):
+                clears.add(other)
         if {FIELDS[k] for k in present} & clears:
             raise ValueError("FIELD_CANNOT_BE_SET_AND_CLEARED")
         if len({"move_in_month", "move_in_date", "move_in_window"} & present) > 1:
@@ -179,9 +195,9 @@ class RentalNeedChanges(AgentModel):
                          "latest": date(year, month, calendar.monthrange(year, month)[1]).isoformat()}
             elif key == "move_in_date" and value is not None:
                 value = {"earliest": value.isoformat(), "latest": value.isoformat()}
-            elif key in {"move_in_window", "commute_time_window"}:
+            elif key in {"move_in_window", "commute_time_window", "commute_recurring_schedule"}:
                 value = value.model_dump(mode="json", exclude_none=True)
-            strength = "soft" if key in {"ideal_budget_sgd", "ranking_priority"} or key in self.soft_fields else "hard"
+            strength = "soft" if key in {"ideal_budget_sgd", "ranking_priority", "preferred_bedrooms"} or key in self.soft_fields else "hard"
             if key == "commute_limit_minutes":
                 if self.commute_is_mandatory is not None:
                     strength="hard" if self.commute_is_mandatory else "soft"

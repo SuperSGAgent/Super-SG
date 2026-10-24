@@ -474,6 +474,7 @@ _LABELS = {
     PreferenceField.BUDGET_TARGET_MONTHLY_SGD: ("budget", "理想月租"),
     PreferenceField.HOUSEHOLD_PETS: ("pets", "随住宠物"),
     PreferenceField.BEDROOMS_MINIMUM: ("bedrooms", "最少卧室"),
+    PreferenceField.BEDROOMS_PREFERRED: ("bedrooms", "加分卧室数"),
     PreferenceField.LOCATION_AREA: ("area", "目标区域"),
     PreferenceField.COMMUTE_MAX_MINUTES: ("commute", "最长通勤"),
     PreferenceField.MOVE_IN_DATE_RANGE: ("moveIn", "入住时间"),
@@ -503,6 +504,7 @@ _LABELS = {
     PreferenceField.COMMUTE_MODE: ("commute", "交通方式"),
     PreferenceField.COMMUTE_TIME_SEMANTICS: ("commute", "出发或到达"),
     PreferenceField.COMMUTE_TIME_WINDOW: ("commute", "通勤时间范围"),
+    PreferenceField.COMMUTE_RECURRING_SCHEDULE: ("commute", "固定通勤时刻"),
 }
 
 
@@ -525,6 +527,7 @@ def project_constraints(state: PreferenceState) -> list[dict[str, Any]]:
             value = f"约 S${item.value:g} / 月（理想目标，非硬上限）"
         elif item.field in {
             PreferenceField.BEDROOMS_MINIMUM,
+            PreferenceField.BEDROOMS_PREFERRED,
             PreferenceField.HOUSEHOLD_OCCUPANTS,
         }:
             numeric = item.value
@@ -590,6 +593,9 @@ def project_constraints(state: PreferenceState) -> list[dict[str, Any]]:
                     ZoneInfo("Asia/Singapore")
                 ).strftime("%m-%d %H:%M")
             value += "（新加坡时间）"
+        elif item.field == PreferenceField.COMMUTE_RECURRING_SCHEDULE:
+            days = "、".join("一二三四五六日"[day - 1] for day in item.value["weekdays"])
+            value = f"每周{days} {item.value['local_time']}（新加坡时间）"
         elif item.field == PreferenceField.TWO_OCCUPANT_BUDGET:
             numeric = item.value
             value = f"S${item.value:g} / 双人每月"

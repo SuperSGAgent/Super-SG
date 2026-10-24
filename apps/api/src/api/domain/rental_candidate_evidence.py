@@ -7,6 +7,7 @@ from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
+from api.domain.advertised_offers import AdvertisedOffer, advertised_offers
 from api.domain.listing_scope import SourceScope, source_scope
 from api.domain.room_offer import multiple_source_addresses, privacy_evidence
 
@@ -27,6 +28,7 @@ class CandidateEvidence(BaseModel):
     # Read-time diagnostic only. Existing persisted recommendation DTOs retain
     # their old shape; screening decisions and tool results carry the audit.
     source_scope: SourceScope = Field(default_factory=SourceScope, exclude=True)
+    advertised_offers: tuple[AdvertisedOffer, ...] = Field(default=(), exclude=True)
 
 
 def months(text: str) -> tuple[int, ...]:
@@ -80,7 +82,7 @@ def inspect_candidate(
     )
     monthly = bool(
         re.search(
-            r"月租|每月|/月|monthly|per month|/mo\b|\bpcm\b",
+            r"月租|每月|一个月|/月|monthly|per month|/mo\b|\bpcm\b",
             positive + " " + price,
             re.IGNORECASE,
         )
@@ -96,6 +98,8 @@ def inspect_candidate(
     # period alone is not independent proof for legacy portal observations.
     if isinstance(rent, dict) and rent.get("period") in {"month", "monthly", "pcm"}:
         monthly = True
+    offers = advertised_offers(text, multiple_addresses=multiple_source_addresses(text))
+    monthly = monthly or any(o.monthly_total is not None for o in offers)
     scope = source_scope(metadata)
     effective_type = scope.value if scope.value in {"room", "whole_unit"} else listing_type
     privacy, privacy_conflict = privacy_evidence(positive, metadata, effective_type)
@@ -154,4 +158,5 @@ def inspect_candidate(
         flexible_lease=flexible,
         references=refs,
         source_scope=scope,
+        advertised_offers=offers,
     )

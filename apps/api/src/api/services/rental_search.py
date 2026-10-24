@@ -101,10 +101,10 @@ def search_request_for_preferences(state: PreferenceState, *, infer_legacy_evide
                         target=True,
                     )
                 )
-        elif item.field == PreferenceField.BEDROOMS_MINIMUM:
+        elif item.field in {PreferenceField.BEDROOMS_MINIMUM, PreferenceField.BEDROOMS_PREFERRED}:
             criteria.append(
                 ScreeningCriterion(
-                    criterion_id="preference:bedrooms",
+                    criterion_id="preference:bedrooms" if item.field == PreferenceField.BEDROOMS_MINIMUM else "preference:bedrooms.preferred",
                     kind=kind,
                     type=CriterionType.MIN_BEDROOMS,
                     target=item.value,
