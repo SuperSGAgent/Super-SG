@@ -94,7 +94,7 @@ def validate_route_plans(answer, tools, *, identity=None):
         raise ValueError("ANSWER.DUPLICATE_ROUTE_PLAN")
     required = {
         source
-        for source in answer.citations
+        for source in {r.source for r in (*answer.travel_references, *answer.itinerary_references) if r.source}
         if tools.observations.get(source, {})
         .get("route", {})
         .get("comparison", {})

@@ -29,7 +29,10 @@ class RecordingSession:
         return observations[-1] if observations else None
 
 
-def test_listing_intake_keeps_identity_separate_and_caches_first_observation() -> None:
+def test_listing_intake_keeps_identity_separate_and_caches_first_observation(monkeypatch) -> None:
+    from api.services import evidence_projection
+    projected = []
+    monkeypatch.setattr(evidence_projection, "precompute", lambda session, listing_id: projected.append(listing_id))
     session = RecordingSession()
     source_id = uuid4()
     observation_data = ObservationCreate(
@@ -49,6 +52,7 @@ def test_listing_intake_keeps_identity_separate_and_caches_first_observation() -
         item for item in session.added if isinstance(item, ListingObservation)
     ]
     assert isinstance(listing, Listing)
+    assert projected == [listing.id]
     assert listing.unit_id is None
     assert listing.asking_rent == Decimal("4500.00")
     assert listing.status == "active"

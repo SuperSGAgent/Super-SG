@@ -33,8 +33,12 @@ class BudgetedRouteProvider:
         user_id: str,
         task_id: UUID,
         item_id: UUID | None = None,
+        cache_enabled: bool = False,
     ):
         self.provider = provider
+        self.cache_enabled = cache_enabled
+        self.provider_calls = 0
+        self.last_cache_hit = False
         self.name, self.version = provider.name, provider.version
         self.bind, self.user_id, self.task_id, self.item_id = (
             bind,
@@ -44,6 +48,28 @@ class BudgetedRouteProvider:
         )
 
     def calculate(self, query):
+        if not settings.ROUTE_PROVIDER_ENABLED or (hasattr(self.provider,"token") and not self.provider.token):
+            raise RouteProviderConfigurationError
+        if not self.cache_enabled:
+            self.provider_calls += 1
+            return self._calculate_uncached(query)
+        import hashlib
+
+        from api.commute.domain import RouteResult
+        from api.services.provider_cache import OwnedResultCache, ProviderCacheBusy
+        auth = hashlib.sha256(getattr(self.provider,"token","").encode()).hexdigest()
+        cache = OwnedResultCache(self.bind,self.user_id,"route:"+self.name+":"+self.version+":"+auth)
+        try:
+            return cache.get(query.model_dump(mode="json"),lambda:self._calculate_uncached(query),model=RouteResult,
+                ttl_seconds=900,usable=lambda r,now:r.status=="available" and bool(r.itineraries)
+                and now-timedelta(minutes=15)<r.queried_at<=now+timedelta(seconds=30))
+        except ProviderCacheBusy:
+            raise RouteConcurrencyError("cache_in_flight") from None
+        finally:
+            self.provider_calls += cache.provider_calls
+            self.last_cache_hit = cache.last_hit
+
+    def _calculate_uncached(self, query):
         if not settings.ROUTE_PROVIDER_ENABLED or (
             hasattr(self.provider, "token") and not self.provider.token
         ):

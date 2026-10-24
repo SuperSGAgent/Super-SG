@@ -12,7 +12,7 @@ from sqlalchemy import select
 from api.domain.campus_references import campus_search_terms
 from api.domain.location_catalog import place_key, station_reference
 from api.enrichment.geo_evidence import precise_geo_predicate
-from api.persistence.models import Listing, ListingObservation, PropertyGeoFact, Unit
+from api.persistence.models import Listing, PropertyGeoFact, Unit
 
 
 @dataclass(frozen=True)
@@ -52,29 +52,12 @@ def default_locality(request):
 
 
 def candidate_location_texts(session, documents):
-    ids = [d.observation_id for d in documents]
-    rows = (
-        session.scalars(
-            select(ListingObservation).where(ListingObservation.id.in_(ids))
-        ).all()
-        if ids
-        else []
-    )
-    evidence = {}
-    for row in rows:
-        metadata = row.normalization_metadata or {}
-        source = metadata.get("source_details") or {}
-        raw = metadata.get("source_evidence") or {}
-        # Native address/MRT labels, not arbitrary descriptions mentioning places.
-        evidence[row.id] = tuple(
-            str(v)
-            for v in (source.get("mrt"), raw.get("address"))
-            if isinstance(v, str) and v.strip()
-        )
-    return {
-        d.listing_id: (d.address or "", *evidence.get(d.observation_id, ()))
-        for d in documents
-    }
+    bundles = session.info.get("evidence_projection_readview", {})
+    if not all(d.listing_id in bundles for d in documents):
+        from api.services.evidence_projection import load_bundles
+        bundles = load_bundles(session, documents)
+    return {d.listing_id: tuple(bundles[d.listing_id]["location_texts"])
+            if d.listing_id in bundles else (d.address or "",) for d in documents}
 
 
 def precise_locations(session, documents):

@@ -1,8 +1,10 @@
 """Prompt transport metadata and monotonic diagnostics, never semantic repair."""
-from contextlib import contextmanager
 from copy import deepcopy
 from json import dumps
-from time import perf_counter
+
+from api.platform.metrics import timed
+
+__all__ = ["encode_payload", "prompt_schema", "timed"]
 
 
 def prompt_schema(schema):
@@ -31,13 +33,3 @@ def encode_payload(payload, *, compact=False):
     if isinstance(payload, dict) and isinstance(payload.get("response_schema"), dict):
         value = {**payload, "response_schema": prompt_schema(payload["response_schema"])}
     return dumps(value, ensure_ascii=False, separators=(",", ":"))
-
-
-@contextmanager
-def timed(phases, phase, **metadata):
-    """Includes failed operations; timings never authorize skipping a guard."""
-    start = perf_counter()
-    try:
-        yield
-    finally:
-        phases.append({"phase": phase, "duration_ms": round((perf_counter() - start) * 1000, 3), **metadata})

@@ -21,6 +21,8 @@ def test_distinct_domain_and_runtime_configuration_tables_exist() -> None:
         "listing_media",
         "owner_listing_submissions",
         "listing_search_documents",
+        "listing_evidence_projections",
+        "owned_provider_results",
         "geo_provider_snapshots",
         "place_provider_records",
         "place_snapshot_features",

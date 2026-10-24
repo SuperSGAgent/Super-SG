@@ -8,6 +8,8 @@ from api.enrichment.providers import AddressProviderError
 class MemoProvider:
     def __init__(self, provider, method):
         self.provider, self.method, self.cache = provider, method, {}
+        self.provider_calls = 0
+        self.last_cache_hit = False
         self.name = getattr(provider, "name", None)
         self.version = getattr(provider, "version", None)
 
@@ -18,8 +20,12 @@ class MemoProvider:
 
     def calculate(self, query):
         key = query.model_dump_json()
+        self.last_cache_hit = key in self.cache
         if key not in self.cache:
+            before = getattr(self.provider,"provider_calls",0)
             self.cache[key] = self.provider.calculate(query)
+            self.provider_calls += getattr(self.provider,"provider_calls",before+1) - before
+            self.last_cache_hit = getattr(self.provider,"last_cache_hit",False)
         return self.cache[key]
 
 

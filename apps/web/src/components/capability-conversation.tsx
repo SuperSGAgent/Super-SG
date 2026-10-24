@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useConversationProgress, type PendingConversation } from "@/hooks/use-conversation-progress";
 import { useAuth } from "@/components/auth-provider";
 import { authorizedUserFetch } from "@/lib/auth-client";
 import { createUserTask, getUserTask, listUserTasks, type UserTask, type UserTaskType, type TaskConversationMessage } from "@/lib/user-task-api";
@@ -15,6 +16,8 @@ export function CapabilityConversation({ taskType, title, welcome }: {
   const [messages, setMessages] = useState<TaskConversationMessage[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [pendingConversation, setPendingConversation] = useState<PendingConversation | null>(null);
+  const progressLabel = useConversationProgress(pendingConversation, auth.session?.user.id);
   const [error, setError] = useState<string | null>(null);
   const owner = useRef(auth.session?.user.id);
   useEffect(() => { owner.current = auth.session?.user.id; }, [auth.session?.user.id]);
@@ -58,9 +61,11 @@ export function CapabilityConversation({ taskType, title, welcome }: {
       const selected = task ?? await createUserTask(taskType, title, {});
       if (currentOwner !== owner.current) return;
       setTask(selected);
+      const clientMessageId = crypto.randomUUID();
+      setPendingConversation({ taskId: selected.id, messageId: clientMessageId });
       const response = await authorizedUserFetch(`/api/v1/conversations/${encodeURIComponent(selected.id)}/turns`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message, client_message_id: crypto.randomUUID(), base_revision: selected.capabilityRevision }),
+        body: JSON.stringify({ message, client_message_id: clientMessageId, base_revision: selected.capabilityRevision }),
       });
       if (!response.ok) throw new Error(response.status === 409 ? "会话已更新或该功能尚未启用，请刷新重试。" : "本次未能完成，请稍后重试；原有条件保留。");
       const result = await response.json() as { reply: string; final_answer_valid: boolean };
@@ -76,7 +81,7 @@ export function CapabilityConversation({ taskType, title, welcome }: {
       window.history.replaceState(null, "", `${window.location.pathname}?task=${encodeURIComponent(selected.id)}`);
     } catch (cause) {
       if (currentOwner === owner.current) setError(cause instanceof Error ? cause.message : "本次未能完成，请稍后重试。");
-    } finally { if (currentOwner === owner.current) setBusy(false); }
+    } finally { if (currentOwner === owner.current) { setBusy(false); setPendingConversation(null); } }
   }
 
   if (auth.loading) return <p>正在加载…</p>;
@@ -96,6 +101,7 @@ export function CapabilityConversation({ taskType, title, welcome }: {
       {messages.length === 0 && <p className="rounded-xl bg-muted p-4">{welcome}</p>}
       {messages.map((message) => <article key={message.id} className={`whitespace-pre-wrap rounded-xl p-4 ${message.role === "user" ? "bg-primary/10" : "bg-muted"}`}><span className="mb-1 block text-xs text-muted-foreground">{message.role === "user" ? "你" : "Super"}</span>{message.content}</article>)}
     </div>
+    {busy && <p role="status" className="text-sm text-muted-foreground">{progressLabel}</p>}
     {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
     <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-2">
       <label htmlFor="capability-message" className="sr-only">消息</label>

@@ -1,6 +1,7 @@
 """Owned, bounded point-to-point travel independent of housing inventory."""
 
 import re
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -92,6 +93,18 @@ def resolve_journey_endpoint(provider: AddressProvider, query: str):
     return result
 
 
+def resolve_endpoint_pair(origin_provider, destination_provider, origin_query, destination_query):
+    """Only provider I/O runs concurrently; callers never pass SQL sessions.
+
+    Independent wrappers keep diagnostic counters local. Executor settlement is
+    bounded by the existing provider timeouts, including an error on either side.
+    """
+    with ThreadPoolExecutor(max_workers=2, thread_name_prefix="journey-endpoints") as pool:
+        origin = pool.submit(resolve_journey_endpoint, origin_provider, origin_query)
+        destination = pool.submit(resolve_journey_endpoint, destination_provider, destination_query)
+        return origin.result(), destination.result()
+
+
 def plan_journey(
     session: Session,
     *,
@@ -136,13 +149,22 @@ def plan_journey(
         address_provider = OneMapAddressProvider(
             token=address_provider.token, timeout_seconds=0.8
         )
+    from api.services.provider_cache import CachedAddressProvider
+    if isinstance(address_provider, OneMapAddressProvider):
+        address_provider = CachedAddressProvider(address_provider, bind=session.get_bind(), user_id=user_id)
     # Release the read transaction before bounded external lookups.
     session.rollback()
     try:
-        origin = resolve_journey_endpoint(address_provider, journey.origin.query)
-        destination = resolve_journey_endpoint(
-            address_provider, journey.destination.query
-        )
+        if isinstance(address_provider, CachedAddressProvider):
+            # Cache wrappers own separate short-lived sessions/counters; the
+            # conversation transaction is already released above.
+            destination_provider = CachedAddressProvider(address_provider.provider,
+                bind=session.get_bind(), user_id=user_id)
+            origin, destination = resolve_endpoint_pair(address_provider, destination_provider,
+                journey.origin.query, journey.destination.query)
+        else:
+            origin = resolve_journey_endpoint(address_provider, journey.origin.query)
+            destination = resolve_journey_endpoint(address_provider, journey.destination.query)
     except AddressProviderError as exc:
         return base | {
             "status": "unavailable",
@@ -201,8 +223,11 @@ def plan_journey(
         bind=session.get_bind(),
         user_id=user_id,
         task_id=task_id,
+        cache_enabled=True,
     )
+    calls_before = getattr(provider,"provider_calls",0)
     result = provider.calculate(query)
+    physical_calls = getattr(provider,"provider_calls",calls_before+1) - calls_before
     check_fence(session, user_id, task_id, preference_revision)
     if result.status != "available" or not result.itineraries:
         return base | {
@@ -212,6 +237,8 @@ def plan_journey(
         }
     return base | {
         "status": "succeeded",
+        "provider_calls": physical_calls,
+        "provider_cache_hit": getattr(provider,"last_cache_hit",False),
         "verified_route": False,
         "measured_reference_route": True,
         "measurement_scope": "reference_endpoints_not_property_doorstep",
@@ -229,7 +256,7 @@ def plan_journey(
             "itineraries": [i.model_dump(mode="json") for i in result.itineraries],
             "travel_at": departure.isoformat(),
             "mode": journey.mode,
-            "expires_at": (datetime.now(UTC) + timedelta(minutes=15)).isoformat(),
+            "expires_at": (result.queried_at + timedelta(minutes=15)).isoformat(),
             "provider": result.provider,
             "provider_version": result.provider_version,
         },

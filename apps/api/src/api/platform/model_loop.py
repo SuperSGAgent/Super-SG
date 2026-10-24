@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from api.llm.contracts import LLMRuntimeError
+from api.platform.metrics import timed
 
 
 @dataclass
@@ -38,6 +39,7 @@ class LoopResult:
     answer: Any = None
     errors: list[str] = field(default_factory=list)
     model: str | None = None
+    phases: list[dict] = field(default_factory=list)
 
 
 def run_model_loop(*, runtime, module, adapter, budget, record_event):
@@ -65,12 +67,14 @@ def run_model_loop(*, runtime, module, adapter, budget, record_event):
                 "tool_calls_remaining": budget.max_tool_calls - budget.tool_calls},
         }, ensure_ascii=False, separators=(",", ":"))
         try:
-            generated = runtime.generate_structured(
-                role=module.model_role, prompt_role=module.prompt_role,
-                messages=messages, response_model=response_model,
-                schema_name="capability_final" if last else "capability_action",
-                temperature=0, max_output_tokens=800,
-                timeout_seconds=max(0.1, budget.remaining_seconds() - 0.5))
+            record_event("agent.phase", {"stage": "model", "step": budget.model_calls})
+            with timed(outcome.phases, "model_generate_and_parse", step=budget.model_calls):
+                generated = runtime.generate_structured(
+                    role=module.model_role, prompt_role=module.prompt_role,
+                    messages=messages, response_model=response_model,
+                    schema_name="capability_final" if last else "capability_action",
+                    temperature=0, max_output_tokens=800,
+                    timeout_seconds=max(0.1, budget.remaining_seconds() - 0.5))
             outcome.model = generated.generation.model
             usage = generated.generation.usage
             budget.total_tokens += usage.total_tokens or sum(len(str(m)) for m in messages) // 2
@@ -95,7 +99,8 @@ def run_model_loop(*, runtime, module, adapter, budget, record_event):
         messages.append({"role": "assistant", "content": step.model_dump_json()})
         if getattr(step, "action", "answer") == "answer":
             try:
-                validated = adapter.validate_final(step)
+                with timed(outcome.phases, "answer_validation"):
+                    validated = adapter.validate_final(step)
             except ValueError as exc:
                 outcome.errors.append(str(exc))
                 record_event("agent.answer_rejected", {"code": str(exc)})
@@ -115,7 +120,9 @@ def run_model_loop(*, runtime, module, adapter, budget, record_event):
             budget.tool_calls += 1
             # The module's typed registry, durable authorization and source IDs
             # are enforced inside invoke; a refused call also consumes budget.
-            observation = adapter.invoke(call, budget.tool_calls)
+            record_event("agent.phase", {"stage": "tool", "tool": call.tool})
+            with timed(outcome.phases, "tool_database_and_provider", tool=call.tool):
+                observation = adapter.invoke(call, budget.tool_calls)
             messages.append({"role": "user", "content": adapter.observation(observation)})
     if not outcome.errors:
         outcome.errors.append("AGENT.BUDGET_EXHAUSTED")

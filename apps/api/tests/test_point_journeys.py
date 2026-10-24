@@ -427,3 +427,15 @@ def test_composite_endpoint_does_not_discard_conflicting_address_spans(query):
     result = resolve_journey_endpoint(SimpleNamespace(resolve=resolve), query)
     assert result.ambiguous and result.latitude is None
     assert calls == ["609931" if "609931" in query else query]
+
+
+def test_reused_measurement_expiry_binds_original_provider_time_not_new_reply_time(case):
+    from datetime import UTC, datetime, timedelta
+    stamp = datetime.now(UTC) - timedelta(minutes=2)
+    class FixedMeasurement(FixtureProvider):
+        def calculate(self, query):
+            return super().calculate(query).model_copy(update={"queried_at": stamp})
+    first = run(case, provider=FixedMeasurement())
+    second = run(case, provider=FixedMeasurement())
+    expected = (stamp + timedelta(minutes=15)).isoformat()
+    assert first["route"]["expires_at"] == second["route"]["expires_at"] == expected

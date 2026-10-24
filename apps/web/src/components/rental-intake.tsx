@@ -1,5 +1,7 @@
 "use client";
 
+import { useAuth } from "@/components/auth-provider";
+import { useConversationProgress, type PendingConversation } from "@/hooks/use-conversation-progress";
 import { SelectionAdvicePanel } from "@/components/selection-advice";
 import { rentalValueLabel } from "@/lib/search-api";
 
@@ -40,6 +42,9 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
   const [input, setInput] = useState("");
   const [constraints, setConstraints] = useState<Constraint[]>([]);
   const [sending, setSending] = useState(false);
+  const [pendingConversation, setPendingConversation] = useState<PendingConversation | null>(null);
+  const progressOwner = useAuth().session?.user.id;
+  const progressLabel = useConversationProgress(pendingConversation, progressOwner);
   const [feedbackBusy, setFeedbackBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searchSession, setSearchSession] = useState<SearchSession | null>(null);
@@ -170,6 +175,7 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
     try {
       const currentTask = taskRef.current;
       if (!currentTask) throw new Error("Unable to create the rental task. Please try again.");
+      setPendingConversation({ taskId: currentTask.id, messageId: clientMessageId });
       const response = await getRentalChatReply(text, currentTask.id, clientMessageId, currentTask.preferenceRevision);
       const incoming = response.constraints.map((item, index) => ({ ...item, id: index + 1 }));
       // The API response is the complete current snapshot. Replacing it is
@@ -195,9 +201,11 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
         } catch { /* Keep the original chat error. */ }
       }
       setError(cause instanceof Error ? cause.message : "暂时无法连接租房顾问。");
+      setPendingConversation(null);
       setSending(false);
       return;
     }
+    setPendingConversation(null);
     setSending(false);
   }
 
@@ -246,7 +254,7 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
               <div className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-6 ${message.role === "user" ? "rounded-br-md bg-primary text-primary-foreground" : "rounded-bl-md bg-muted"}`}>{message.text}</div>
               {message.role === "user" && <div className="mt-1 flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary"><UserRound className="size-4" /></div>}
             </div>)}
-            {sending && <div className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />正在理解需求并核对可用信息…</div>}
+            {sending && <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />{progressLabel}</div>}
             {searchSession && (!searchSession.recommendation?.advisor || searchSession.listings.length > 0 || historical) && <div className="space-y-3" aria-label="聊天推荐房源">
               {historical && <div role="status" className="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800"><p>历史推荐 · 请重新匹配。以下结果未按当前规则验证，不能视为当前确认匹配。</p><Button type="button" variant="outline" size="sm" disabled={sending || feedbackBusy} onClick={() => sendMessage(undefined, "请按当前需求重新匹配并推荐房源")}>按当前需求重新匹配</Button></div>}
               {!historical && searchSession.recommendation && <p className="text-sm">{searchSession.recommendation.advisor ? `主要推荐 ${searchSession.recommendation.confirmed_matches.length} · 备选 ${searchSession.recommendation.alternatives?.length ?? 0} · 待核实 ${searchSession.recommendation.needs_confirmation.length} · 初步浏览 ${searchSession.recommendation.preview?.length ?? 0}` : `确认匹配 ${searchSession.recommendation.confirmed_matches.length} · 待确认 ${searchSession.recommendation.needs_confirmation.length}`}</p>}

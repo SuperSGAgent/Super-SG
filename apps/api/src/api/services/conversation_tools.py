@@ -260,10 +260,14 @@ class ConversationTools:
             from api.services.commute_comparison import MemoProvider, compare_candidates
             from api.services.route_budget import BudgetedRouteProvider
             if self.comparison_providers is None:
-                self.comparison_providers = (MemoProvider(provider or OneMapAddressProvider(token=settings.ONEMAP_SEARCH_TOKEN or settings.ONEMAP_ROUTE_TOKEN, timeout_seconds=0.8), "resolve"),
+                from api.services.provider_cache import CachedAddressProvider
+                base_addresses = provider or OneMapAddressProvider(token=settings.ONEMAP_SEARCH_TOKEN or settings.ONEMAP_ROUTE_TOKEN, timeout_seconds=0.8)
+                if isinstance(base_addresses,OneMapAddressProvider):
+                    base_addresses = CachedAddressProvider(base_addresses,bind=session.get_bind(),user_id=self.user_id)
+                self.comparison_providers = (MemoProvider(base_addresses, "resolve"),
                     MemoProvider(BudgetedRouteProvider(
                         OneMapRouteProvider(settings.ONEMAP_ROUTE_TOKEN, timeout_seconds=3),
-                        bind=session.get_bind(), user_id=self.user_id, task_id=self.task_id), "calculate"))
+                        bind=session.get_bind(), user_id=self.user_id, task_id=self.task_id, cache_enabled=True), "calculate"))
             addresses, routes = self.comparison_providers
             from api.services.conversation_commutes import check_candidate_commute
             pool = {str(r.listing_id): {"observation_id": str(r.observation_id)} for r in self.search_result.listings}

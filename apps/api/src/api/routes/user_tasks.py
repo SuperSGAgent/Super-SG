@@ -2,10 +2,11 @@ from collections.abc import Iterator
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from api.domain.conversation_progress import ConversationProgress
 from api.domain.user_tasks import (
     TaskStatus,
     TaskType,
@@ -122,3 +123,23 @@ def update_user_task(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail={"code": "USER_TASK.UPDATE_FAILED"},
         )
+
+
+@router.get("/{task_id}/conversation-progress", response_model=ConversationProgress)
+def get_conversation_progress(
+    task_id: UUID,
+    response: Response,
+    principal: Annotated[AuthenticatedPrincipal, Depends(verify_access_token)],
+    session: Annotated[Session, Depends(user_task_session)],
+    client_message_id: Annotated[str, Query(min_length=1, max_length=128)],
+):
+    from api.services.conversation_progress import conversation_progress
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        result = conversation_progress(session, user_id=principal.subject,
+            task_id=task_id, client_message_id=client_message_id)
+        session.rollback()
+        return result
+    except UserTaskNotFoundError:
+        session.rollback()
+        raise HTTPException(status_code=404, detail={"code": "USER_TASK.NOT_FOUND"}) from None

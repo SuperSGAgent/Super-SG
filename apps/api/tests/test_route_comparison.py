@@ -239,3 +239,29 @@ def test_provider_exact_metadata_and_rounded_prose_bind_to_the_same_observation(
         validate_answer(estimate(1822 / 60, "通勤参考中位数约31分钟"), t)
     with pytest.raises(ValueError):
         validate_answer(estimate(31, "通勤参考中位数约30分钟"), t)
+
+
+def test_cited_route_artifact_without_travel_claim_needs_no_presentation_plan():
+    # A selected listing can inherit a route provenance citation even when prose
+    # only discusses its advertising restrictions, not route measurements.
+    answer = AgentStep(action="answer", reply="这条广告仍需核实入住限制。", citations=["source-1"])
+    validate_answer(answer, source())
+    measured = estimate().model_copy(update={"route_plans": ()})
+    with pytest.raises(ValueError, match="PRESENTATION_PLAN_REQUIRED"):
+        validate_answer(measured, source())
+
+
+def test_server_binds_only_unambiguous_aggregate_presentation_not_wrong_numbers():
+    from api.services.conversation_agent import bind_execution_evidence
+    t = source()
+    t.sources = {"source-1"}
+    t.source_listing_ids = {}
+    for minutes in (50, 999):
+        raw = estimate(minutes).model_copy(update={"route_plans": ()})
+        bound = bind_execution_evidence(raw, t)
+        assert bound.route_plans[0].purpose == "estimate"
+        if minutes == 50:
+            validate_answer(bound, t)
+        else:
+            with pytest.raises(ValueError):
+                validate_answer(bound, t)

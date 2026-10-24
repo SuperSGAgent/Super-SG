@@ -21,7 +21,7 @@ from api.commute.providers import OneMapRouteProvider, RouteProvider
 from api.config import settings
 from api.domain.campus_references import campus_disclosure, default_campus
 from api.domain.preferences import PreferenceState
-from api.domain.reference_points import origin_reference_points
+from api.domain.reference_points import ReferencePoint, origin_reference_points
 from api.enrichment.providers import (
     AddressProvider,
     AddressProviderError,
@@ -29,6 +29,7 @@ from api.enrichment.providers import (
 )
 from api.persistence.models import ListingObservation, ListingSearchDocument
 from api.services.commutes import CommuteService, PreferenceRevisionStaleError
+from api.services.evidence_projection import load_bundles
 from api.services.location_references import (
     DestinationReferenceLookup,
     StationReferenceLookup,
@@ -107,11 +108,14 @@ def reference_candidate_commute(
         observation_id=observation_id,
         catalog=catalog,
     )
-    observation = session.get(ListingObservation, observation_id)
-    points = origin_reference_points(
-        doc.address, observation.normalization_metadata or {},
-        title=doc.title, description=doc.description
-    )
+    bundle = load_bundles(session, [doc]).get(doc.listing_id, {})
+    cached_points = bundle.get("origin_points")
+    if cached_points is None:
+        observation = session.get(ListingObservation, observation_id)
+        points = origin_reference_points(doc.address, observation.normalization_metadata or {},
+            title=doc.title, description=doc.description)
+    else:
+        points = tuple(ReferencePoint(**p) for p in cached_points)
     if not points:
         return {
             "status": "needs_origin",
@@ -143,6 +147,9 @@ def reference_candidate_commute(
         address_provider = OneMapAddressProvider(
             token=address_provider.token, timeout_seconds=0.8
         )
+    from api.services.provider_cache import CachedAddressProvider
+    if isinstance(address_provider, OneMapAddressProvider):
+        address_provider = CachedAddressProvider(address_provider, bind=session.get_bind(), user_id=user_id)
     lookup = DestinationReferenceLookup(address_provider, max_candidate_attempts=1)
     from api.services.conversation_commutes import DestinationLookup
 
@@ -194,8 +201,11 @@ def reference_candidate_commute(
         bind=session.get_bind(),
         user_id=user_id,
         task_id=task_id,
+        cache_enabled=True,
     )
+    calls_before = getattr(provider,"provider_calls",0)
     result = provider.calculate(query)
+    physical_calls = getattr(provider,"provider_calls",calls_before+1) - calls_before
     _fence(
         session,
         user_id=user_id,
@@ -238,7 +248,7 @@ def reference_candidate_commute(
             "status": "available",
             "comparison": compare_itineraries([i.model_dump(mode="json") for i in result.itineraries]),
             "total_minutes": first.total_seconds / 60,
-            "expires_at": (now + timedelta(minutes=15)).isoformat(),
+            "expires_at": (result.queried_at + timedelta(minutes=15)).isoformat(),
             "travel_at": query.travel_at.isoformat(),
             "mode": query.mode.value,
             "itineraries": [r.model_dump(mode="json") for r in result.itineraries],
@@ -252,7 +262,8 @@ def reference_candidate_commute(
             "preference_revision": preference_revision,
             "catalog_revision": catalog,
         },
-        "provider_calls": 1,
+        "provider_calls": physical_calls,
+        "provider_cache_hit": getattr(provider,"last_cache_hit",False),
         "instruction": "可以解释真实参考线路、换乘、工具总分钟数；必须明确这是参考点之间行程，未知接驳未计入。不能说已核实房源门到门通勤或因此宣称全部条件满足。",
     }
 
