@@ -38,7 +38,13 @@ def resolve_journey_endpoint(provider: AddressProvider, query: str):
     never choose among different buildings/campuses on the user's behalf.
     """
     lookup = StationReferenceLookup(provider, max_candidate_attempts=1)
-    result = DestinationLookup(lookup).resolve(query)
+    # A Chinese possessive connector between Latin address components is not
+    # part of a street/building name. Keep the complete user report unchanged;
+    # normalize only this search separator, never drop address identifiers.
+    lookup_query = re.sub(r"(?<=[A-Za-z0-9])\s*的\s*(?=[A-Za-z0-9])", " ", query)
+    result = DestinationLookup(lookup).resolve(lookup_query)
+    if lookup_query != query:
+        result = result.model_copy(update={"query_text": query})
     if lookup._trusted(result) or station_reference(query) is not None:
         return result
     # A postcode may identify several platforms of the SAME registered MRT
@@ -62,7 +68,17 @@ def resolve_journey_endpoint(provider: AddressProvider, query: str):
             place_key(c.address),
             place_key(f"{c.block or ''} {c.road or ''}"),
         }
-        if place_key(query) in keys - {"", "nil"}:
+        if c.building and c.block and c.road:
+            # User-provided building + street can precede/follow one another.
+            # Match complete normalized spans, never a building substring that
+            # could discard a conflicting block, road or postal identifier.
+            street = f"{c.block} {c.road}"
+            for address in (f"{c.building} {street}", f"{street} {c.building}"):
+                keys.add(place_key(address))
+                if c.postal_code:
+                    keys.add(place_key(f"{address} {c.postal_code}"))
+                    keys.add(place_key(f"{address} SINGAPORE {c.postal_code}"))
+        if place_key(lookup_query) in keys - {"", "nil"}:
             precise = provider.resolve(c.address)
             if lookup._trusted(precise) and place_key(
                 precise.standardized_address or ""
