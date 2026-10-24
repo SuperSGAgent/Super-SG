@@ -51,6 +51,8 @@ def independent(postgres_engine, monkeypatch):
 
         def generate_structured(self, **kw):
             action = actions.pop(0)
+            if "outcome" in kw["response_model"].model_fields:
+                action = {"outcome": "advice", **action}
             if "segments" in kw["response_model"].model_fields and "reply" in action:
                 action = {**action, "segments": [{"kind": "text", "text": action["reply"]}]}
                 action.pop("reply")

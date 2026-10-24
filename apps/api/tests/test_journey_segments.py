@@ -22,7 +22,7 @@ def adapter():
 
 
 def test_server_attaches_time_source_and_exact_spans_from_two_options():
-    wire = JourneyWireAnswer(segments=[
+    wire = JourneyWireAnswer(outcome="route_result", segments=[
         {"kind": "option", "text": "① 搭东西线，大概10分钟。", "source": "source-1", "itinerary_index": 0},
         {"kind": "option", "text": "② 搭滨海市区线，大概20分钟。", "source": "source-1", "itinerary_index": 1}],
         presentations=[{"source": "source-1", "purpose": "options"}])
@@ -37,7 +37,7 @@ def test_server_attaches_time_source_and_exact_spans_from_two_options():
 
 
 def test_mean_is_computed_from_provider_not_model_metadata():
-    wire = JourneyWireAnswer(segments=[{"kind": "summary", "text": "车程大概15分钟。", "source": "source-1"}],
+    wire = JourneyWireAnswer(outcome="route_result", segments=[{"kind": "summary", "text": "车程大概15分钟。", "source": "source-1"}],
                              presentations=[{"source": "source-1", "purpose": "estimate"}])
     answer = adapter().validate_final(wire)
     assert answer.travel_references[0].minutes == 15 and answer.travel_references[0].kind == "route_mean"
@@ -48,4 +48,13 @@ def test_mean_is_computed_from_provider_not_model_metadata():
 
 def test_plain_prose_cannot_smuggle_unobserved_minutes():
     with pytest.raises(ValueError, match="UNSUPPORTED_TRAVEL_MEASUREMENT"):
-        adapter().validate_final(JourneyWireAnswer(segments=[{"kind": "text", "text": "车程大概10分钟。"}]))
+        adapter().validate_final(JourneyWireAnswer(outcome="advice", segments=[{"kind": "text", "text": "车程大概10分钟。"}]))
+
+
+def test_unavailable_requires_a_real_owned_tool_attempt_not_a_model_guess():
+    value = adapter()
+    wire = JourneyWireAnswer(outcome="unavailable", segments=[{"kind": "text", "text": "无法重算。"}])
+    with pytest.raises(ValueError, match="ACTUAL_TOOL_ATTEMPT"):
+        value.validate_final(wire)
+    value.record_failure("source-2", {"status": "failed", "code": "ROUTE.TIMEOUT"})
+    assert value.validate_final(wire).reply == "无法重算。"

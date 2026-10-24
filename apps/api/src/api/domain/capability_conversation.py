@@ -54,6 +54,7 @@ class JourneyPresentation(BaseModel):
 
 class JourneyWireAnswer(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    outcome: Literal["advice", "route_result", "needs_endpoint", "unavailable"]
     segments: tuple[JourneySegment, ...] = Field(min_length=1, max_length=8)
     presentations: tuple[JourneyPresentation, ...] = Field(default=(), max_length=3)
 

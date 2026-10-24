@@ -153,8 +153,11 @@ def run_capability_conversation(*, session_factory, runtime_class, principal, ta
                 with session_factory.begin() as session:
                     workflows, run = owned_run(session)
                     workflows.fail_sync_tool(run, session.get(RentalWorkflowToolRun, tool_id), code=getattr(exc, "code", str(exc)))
-                return {"source_id": source, "status": "failed", "code": getattr(exc, "code", str(exc)),
-                        "instruction": "No successful source; do not invent a result."}
+                failure = {"source_id": source, "status": "failed", "code": getattr(exc, "code", str(exc)),
+                           "instruction": "No successful source; do not invent a result."}
+                if hasattr(adapter, "record_failure"):
+                    adapter.record_failure(source, failure)
+                return failure
             with session_factory.begin() as session:
                 workflows, run = owned_run(session)
                 capability_fence(session, user_id, task_id, request.base_revision, module)
@@ -207,6 +210,7 @@ def run_capability_conversation(*, session_factory, runtime_class, principal, ta
             task.last_activity_at = datetime.now(UTC)
             response = {"reply": outcome.answer.reply, "module": module.name, "revision": state.revision,
                         "state": current, "final_answer_valid": True, "errors": outcome.errors,
+                        "dialogue_outcome": getattr(adapter, "outcome", None),
                         "model": outcome.model, "model_calls": budget.model_calls,
                         "tool_calls": budget.tool_calls, "total_tokens": budget.total_tokens,
                         "workflow_run_id": str(run_id), "replayed": False}

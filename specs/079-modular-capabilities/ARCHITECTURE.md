@@ -100,3 +100,19 @@ Implementation reference: [OpenAI Structured Outputs](https://developers.openai.
 Provider documentation does not prove account access; actual endpoint probes and
 full business journeys are recorded separately. Strict shape adherence is not a
 claim of factual correctness, successful tools or production operational admission.
+
+## Completion is not merely a schema-valid answer
+
+A subsequent strict-output cross-business cohort exposed two behavioral gaps:
+identical station queries held in two listing ledgers required duplicate numeric
+citations, and an independent journey claimed inability without a tool attempt.
+Both original first-submit records remain failed evaluation evidence.
+
+Shared reference proof is allowed only when current task/revision/context,
+public endpoints, provider/version, departure and complete itineraries agree.
+Both listing/source identities remain intact; different endpoints, stale results
+or doorstep evidence cannot share this proof. Independent journeys declare an
+answer outcome; an unavailable outcome requires a recorded unsuccessful execution,
+not an invented explanation, and measured results still require bound segments.
+Evaluation checks the actual tool attempts and saved state in addition to outcome
+and shape, since any model-authored outcome label can itself be wrong.
