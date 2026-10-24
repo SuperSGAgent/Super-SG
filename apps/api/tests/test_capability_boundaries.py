@@ -80,3 +80,18 @@ def test_common_loop_refuses_unobserved_answer_and_repairs_with_same_budget():
     assert result.answer.reply == "No observed items"
     assert result.errors == ["UNOBSERVED_ITEM"]
     assert budget.model_calls == 2 and budget.total_tokens == 20 and budget.tool_calls == 0
+
+
+def test_admin_policy_can_explicitly_admit_modules_without_changing_legacy_defaults():
+    from pydantic import ValidationError
+
+    from api.routes.admin_llm import BehaviorProfileInput, PolicyProfileInput
+    legacy = PolicyProfileInput(name="legacy", allowed_roles=["intent", "rental_intake"])
+    assert legacy.enabled_capabilities == []
+    admitted = PolicyProfileInput(name="modular", allowed_roles=["conversation"], enabled_capabilities=["journey", "secondhand"])
+    assert admitted.enabled_capabilities == ["journey", "secondhand"]
+    assert BehaviorProfileInput(name="modular", prompts={"capability_conversation": "registered tools only"})
+    with pytest.raises(ValidationError):
+        PolicyProfileInput(name="bad", allowed_roles=["intent"], enabled_capabilities=["journey"])
+    with pytest.raises(ValidationError):
+        PolicyProfileInput(name="bad", allowed_roles=["conversation"], enabled_capabilities=["arbitrary_plugin"])

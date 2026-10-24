@@ -40,6 +40,9 @@ def downgrade():
     for table in ("capability_task_states", "capability_turns"):
         if op.get_bind().scalar(sa.text(f"SELECT EXISTS (SELECT 1 FROM {table})")):
             raise RuntimeError("Cannot downgrade persisted capability contexts/history")
+    for table in ("llm_policy_profiles", "llm_behavior_profiles", "agent_releases"):
+        if op.get_bind().scalar(sa.text(f"SELECT EXISTS(SELECT 1 FROM {table} t WHERE to_jsonb(t)::text LIKE '%\"enabled_capabilities\"%' OR to_jsonb(t)::text LIKE '%\"capability_conversation\"%')")):
+            raise RuntimeError("Cannot downgrade persisted capability policy/prompt JSON")
     if op.get_bind().scalar(sa.text("SELECT EXISTS (SELECT 1 FROM user_tasks WHERE task_type='journey')")):
         raise RuntimeError("Cannot downgrade independent journey tasks")
     op.drop_table("capability_turns")

@@ -52,6 +52,7 @@ export function AgentReleaseControl() {
   const [policyId, setPolicyId] = useState("");
   const [behaviorName, setBehaviorName] = useState("Rental behavior");
   const [behaviorInstructions, setBehaviorInstructions] = useState("");
+  const [policyCapabilities, setPolicyCapabilities] = useState<Array<"journey" | "secondhand">>([]);
   const [policyName, setPolicyName] = useState("Bounded rental tools");
   const [policyMaxOutputTokens, setPolicyMaxOutputTokens] = useState("800");
   const [transitionReason, setTransitionReason] = useState("");
@@ -98,7 +99,8 @@ export function AgentReleaseControl() {
       <Card><CardHeader><CardTitle>Create policy version</CardTitle></CardHeader><CardContent className="grid gap-3">
         <label className="text-sm">Name<input className="mt-1 w-full rounded border px-3 py-2" value={policyName} onChange={(event) => setPolicyName(event.target.value)} /></label>
         <label className="text-sm">Maximum output tokens<input type="number" min="1" max="32000" className="mt-1 w-full rounded border px-3 py-2" value={policyMaxOutputTokens} onChange={(event) => setPolicyMaxOutputTokens(event.target.value)} /></label>
-        <Button disabled={pending || !policyName.trim() || Number(policyMaxOutputTokens) < 1} onClick={() => void act(() => createPolicyProfile(policyName.trim(), { maxOutputTokens: Number(policyMaxOutputTokens) }))}>Create policy version</Button>
+        <fieldset className="space-y-2 text-sm"><legend>额外业务能力（默认关闭；不改变模型凭据授权）</legend>{([['journey', '独立出行'], ['secondhand', '私有二手商品查询']] as const).map(([id, label]) => <label key={id} className="flex items-center gap-2"><input type="checkbox" checked={policyCapabilities.includes(id)} onChange={(event) => setPolicyCapabilities((values) => event.target.checked ? [...values, id] : values.filter((value) => value !== id))} />{label}</label>)}</fieldset>
+        <Button disabled={pending || !policyName.trim() || Number(policyMaxOutputTokens) < 1} onClick={() => void act(() => createPolicyProfile(policyName.trim(), { maxOutputTokens: Number(policyMaxOutputTokens), capabilities: policyCapabilities }))}>Create policy version</Button>
       </CardContent></Card>
     </div>
 
