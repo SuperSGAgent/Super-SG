@@ -26,9 +26,11 @@ from api.domain.preferences import (
     apply_preference_patch,
 )
 from api.domain.requirement_semantics import entity_pattern
+from api.domain.room_offer import private_room_default
 from api.enrichment.providers import OneMapAddressProvider
 from api.services.rental_search import search_request_for_preferences
 from api.services.search import search_listings
+from api.services.search_locality import resolve_owned_locality
 
 
 def model_state_view(state):
@@ -146,7 +148,7 @@ class ConversationTools:
                                 acknowledgements=tuple(acknowledgements.values()))
         return patch, call.profile or (RentalProfile.GENERAL if call.reset_search else self.profile)
 
-    def execute(self, call, *, session=None, provider=None):
+    def execute(self, call, *, session=None, provider=None, explicit_selection=False):
         if isinstance(call, UpdatePreferences):
             patch, profile = self.proposed_patch(call)
             transition = apply_preference_patch(self.original, patch,
@@ -225,8 +227,19 @@ class ConversationTools:
         if isinstance(call, SearchHomes):
             request = search_request_for_preferences(self.state, infer_legacy_evidence=False)
             rejected = self.state.consultation.listing_feedback.rejected_listing_ids
+            place_provider = provider or address_provider()
+            if isinstance(place_provider, OneMapAddressProvider):
+                # At most three bounded lookups must fit the existing 5s search-tool budget.
+                place_provider = OneMapAddressProvider(token=place_provider.token,
+                    timeout_seconds=min(place_provider.timeout_seconds, 1.2))
+            locality = resolve_owned_locality(session, request, user_id=self.user_id,
+                task_id=self.task_id, preference_revision=self.original.revision,
+                provider=place_provider)
+            offer_default = not explicit_selection and private_room_default(self.state)
+            locality_diagnostics = {}
             result = rank_search_result(self.state, search_listings(
-                session, request, excluded_listing_ids=rejected))
+                session, request, excluded_listing_ids=rejected, locality=locality,
+                locality_diagnostics=locality_diagnostics, default_private_rooms=offer_default))
             self.search_request, self.search_result = request, result
             self.search_identity = state_identity(self.state)
             if self.route_refs:
@@ -238,6 +251,9 @@ class ConversationTools:
                 self.search_result = result = apply_route_evidence(self.state, result, rows, estimated=True)
             self.observed_listing_ids = {r.listing_id for r in result.listings[:5]}
             return {"status": "succeeded", "executed_criteria": request.model_dump(mode="json"),
+                    "retrieval_reference": locality.disclosure() if locality else None,
+                    "locality_coverage": locality_diagnostics,
+                    "offer_assumption": ("尚未明确房型，先比较独享房间及待核实房间线索，不将搭房/床位报价当作独享房间；这是可修改的比较默认值，不是已确认需求。" if offer_default else None),
                     "total": result.total, "eligible": result.eligible_total,
                     "unknown_dimensions": result.unavailable_dimensions,
                     "failure_summary": [s.model_dump(mode="json") for s in result.hard_failure_summary],
@@ -251,7 +267,7 @@ class ConversationTools:
                     raise ValueError("SEARCH_CURRENT_PREFERENCES_FIRST")
                 # One allowlisted bounded read: recompute matches, then inspect.
                 # The refresh evidence is returned/persisted with this tool run.
-                refreshed = self.execute(SearchHomes(tool="listings.search"), session=session)
+                refreshed = self.execute(SearchHomes(tool="listings.search"), session=session, explicit_selection=True)
                 refresh = {k: refreshed[k] for k in
                            ("executed_criteria", "total", "eligible", "inspected_rows")}
             row = next((r for r in self.search_result.listings if r.listing_id == call.listing_id), None)
@@ -292,6 +308,8 @@ class ConversationTools:
         if detail:
             fields |= {"description", "field_statuses"}
         value = row.model_dump(mode="json", include=fields)
+        value["locality_evidence"] = [reason.model_dump(mode="json") for reason in row.match_reasons
+            if reason.code in {"DESTINATION_COARSE_HINT", "DESTINATION_PRECISE_NEARBY"}]
         value["claim_assessment"] = assess_listing_claims(row).model_dump(mode="json")
         value["evidence_authority"] = {
             "listing_fields": "normalized_advertisement_reports_not_owner_confirmation",
@@ -300,6 +318,10 @@ class ConversationTools:
         }
         if row.advisor_evidence:
             value["source_scope"] = row.advisor_evidence.source_scope.model_dump(mode="json")
+            value["offer_price_basis"] = {"privacy": row.advisor_evidence.privacy,
+                "monthly_status": row.advisor_evidence.monthly_status,
+                "multiple_addresses": row.advisor_evidence.multiple_addresses,
+                "privacy_conflict": row.advisor_evidence.privacy_conflict}
         if not detail and row.description:
             # Bounded source text helps the adviser detect contradictory prices
             # or room scope without another model round-trip. Still an untrusted

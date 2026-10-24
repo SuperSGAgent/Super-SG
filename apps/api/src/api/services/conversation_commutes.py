@@ -20,11 +20,13 @@ from api.commute.estimates import (
 )
 from api.commute.providers import OneMapRouteProvider, RouteProviderError
 from api.config import settings
+from api.domain.location_catalog import station_reference
 from api.domain.preference_identity import state_identity
 from api.domain.preferences import PreferenceState
 from api.persistence.models import CommuteRouteCache
 from api.services.commutes import CommuteService
 from api.services.conversation_route_evidence import POLICY
+from api.services.location_references import REFERENCE_POLICY, StationReferenceLookup
 from api.services.route_budget import BudgetedRouteProvider
 
 
@@ -179,14 +181,16 @@ def check_candidate_commute(
         and destination.ambiguous
         and len(set(re.findall(r"(?<![0-9])[0-9]{6}(?![0-9])", anchor))) == 1
     )
-    if destination is None or retry_compound:
+    reference = station_reference(anchor)
+    retry_station = destination is not None and destination.ambiguous and reference is not None
+    if destination is None or retry_compound or retry_station:
         destination = service.resolve_destination(
             user_id=user_id,
             task_id=task_id,
             kind=destination.kind if destination is not None else "custom",
             raw_text=anchor,
             preference_revision=preference_revision,
-            provider=DestinationLookup(address_provider),
+            provider=DestinationLookup(StationReferenceLookup(address_provider)),
         )
     if (
         destination.ambiguous
@@ -261,7 +265,13 @@ def check_candidate_commute(
                 "source_revision": preference_revision,
             }
             cache.evidence = dict(cache.evidence) | {
-                "conversation_bound_states": bindings
+                "conversation_bound_states": bindings,
+                "destination_reference": {
+                    "policy": REFERENCE_POLICY,
+                    "assumed": bool(reference and reference.assumed and not destination.confirmed_by_user),
+                    "address": destination.standardized_address,
+                    "disclosure": reference.disclosure() if reference else None,
+                },
             }
     session.commit()  # Durable provider/cache evidence, independent of final prose.
     rows = result.get("results", [])
@@ -277,6 +287,12 @@ def check_candidate_commute(
         ),
         "route": route,
         "assumptions": DISCLOSURE,
+        "destination_reference": {
+            "policy": REFERENCE_POLICY,
+            "assumed": bool(reference and reference.assumed and not destination.confirmed_by_user),
+            "address": destination.standardized_address,
+            "disclosure": reference.disclosure() if reference else None,
+        },
         "provider_calls": result.get("provider_calls", 0),
         "binding": {
             "task_id": str(task_id),

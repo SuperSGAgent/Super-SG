@@ -14,7 +14,9 @@ from sqlalchemy import Select, and_, func, or_, select, text
 from sqlalchemy.orm import Session
 
 from api.config import settings
+from api.domain.location_catalog import AREA_CATALOG
 from api.domain.normalization import FieldStatus
+from api.domain.room_offer import provisional_private_candidate
 from api.domain.screening import (
     SUPPORTED_RULES,
     CriterionKind,
@@ -55,6 +57,13 @@ from api.services.rental_candidate_evidence import (
     two_person_room_policy,
     verified_advisor_monthly_price,
 )
+from api.services.search_locality import (
+    candidate_location_texts,
+    default_locality,
+    locality_match,
+    precise_locations,
+    text_matches,
+)
 
 PROJECTION_VERSION = "m05-v1"
 CORE_FACT_FIELDS = (
@@ -77,49 +86,6 @@ class SearchCursorStaleError(SearchCursorError):
     pass
 
 
-@dataclass(frozen=True)
-class _AreaDefinition:
-    key: str
-    aliases: tuple[str, ...]
-    search_terms: tuple[str, ...]
-
-
-AREA_CATALOG = (
-    _AreaDefinition("toa_payoh", ("toa payoh", "大巴窑"), ("Toa Payoh", "大巴窑")),
-    _AreaDefinition("ang_mo_kio", ("ang mo kio", "宏茂桥"), ("ang mo kio", "宏茂桥")),
-    _AreaDefinition(
-        "paya_lebar",
-        ("paya lebar", "巴耶利峇"),
-        ("paya lebar", "巴耶利峇", "eunos", "geylang"),
-    ),
-    _AreaDefinition(
-        "lavender",
-        ("lavender", "18 penhas", "penhas", "劳明达"),
-        ("Lavender", "Penhas"),
-    ),
-    _AreaDefinition("clementi", ("clementi", "金文泰"), ("clementi", "金文泰")),
-    _AreaDefinition(
-        "buona_vista",
-        ("buona vista", "波那维斯达"),
-        ("buona vista", "波那维斯达"),
-    ),
-    _AreaDefinition("west_coast", ("west coast", "西海岸"), ("west coast", "西海岸")),
-    _AreaDefinition(
-        "orchard",
-        ("orchard", "乌节"),
-        ("orchard", "乌节", "tanglin", "river valley"),
-    ),
-    _AreaDefinition(
-        "nus_zone",
-        ("nus", "national university of singapore", "新加坡国立大学"),
-        ("clementi", "金文泰", "buona vista", "west coast", "西海岸"),
-    ),
-    _AreaDefinition(
-        "cbd",
-        ("cbd", "central business district", "中央商务区"),
-        ("raffles place", "tanjong pagar", "boat quay", "marina"),
-    ),
-)
 AMBIGUOUS_LOCATION_TERMS = {
     "central",
     "中部",
@@ -165,7 +131,7 @@ def resolve_search_locations(values: tuple[str, ...]) -> SearchLocationResolutio
         matches = [
             area
             for area in AREA_CATALOG
-            if any(alias in normalized for alias in area.aliases)
+            if any(alias in normalized for alias in (*area.aliases, *area.search_aliases))
         ]
         keys = tuple(dict.fromkeys(area.key for area in matches))
         if len(keys) > 1:
@@ -283,7 +249,7 @@ def _base_statement(
         statement = statement.where(ListingSearchDocument.has_media.is_(True))
     if resolution.status == "ambiguous":
         return statement.where(False)
-    if resolution.search_terms:
+    if resolution.search_terms and not request.advisor_policy:
         predicates = []
         for term in resolution.search_terms:
             escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
@@ -534,7 +500,7 @@ def _media_for(
 
 
 def search_listings(
-    session: Session, request: ListingSearchRequest, *, excluded_listing_ids: tuple[UUID, ...] = ()
+    session: Session, request: ListingSearchRequest, *, excluded_listing_ids: tuple[UUID, ...] = (), locality=None, locality_diagnostics=None, default_private_rooms=False
 ) -> ListingSearchResult:
     projection = _projection_metadata(session)
     resolution = resolve_search_locations(request.locations)
@@ -549,7 +515,12 @@ def search_listings(
             for term in item.search_terms
         )
     )
+    locality = locality or (default_locality(request) if request.advisor_policy else None)
     fingerprint = _request_fingerprint(request)
+    if default_private_rooms:
+        fingerprint += ":provisional-private-room-v1"
+    if locality is not None:
+        fingerprint = hashlib.sha256((fingerprint + repr(locality)).encode()).hexdigest()
     if excluded_listing_ids:
         fingerprint = hashlib.sha256((fingerprint + ":" + ",".join(sorted(str(v) for v in excluded_listing_ids))).encode()).hexdigest()
     offset = _decode_cursor(
@@ -612,6 +583,26 @@ def search_listings(
     facts = (
         load_candidate_evidence(session, documents) if request.advisor_policy else {}
     )
+    location_texts = candidate_location_texts(session, documents) if request.advisor_policy else {}
+    geo_points = precise_locations(session, documents) if locality is not None else {}
+    if request.advisor_policy and resolution.search_terms:
+        documents = [d for d in documents if text_matches(resolution.search_terms, location_texts[d.listing_id])
+                     or (locality is not None and locality_match(locality, location_texts[d.listing_id], geo_points.get(d.listing_id)) is not None)]
+    local_matches = {d.listing_id: locality_match(locality, location_texts[d.listing_id], geo_points.get(d.listing_id))
+                     for d in documents} if locality is not None else {}
+    if locality_diagnostics is not None:
+        locality_diagnostics.update({
+            "published_candidates_after_non_location_requirements": len(documents),
+            "current_precise_geo": sum(d.listing_id in geo_points for d in documents),
+            "without_precise_geo": len(documents) - sum(d.listing_id in geo_points for d in documents),
+            "linked_local_candidates": sum(v is not None for v in local_matches.values()),
+            "precise_nearby_candidates": sum(v is not None and v[0] == "DESTINATION_PRECISE_NEARBY" for v in local_matches.values()),
+            "scope_is_complete_market": False,
+        })
+    if locality is not None and not request.locations:
+        documents = [d for d in documents if local_matches.get(d.listing_id) is not None]
+    if default_private_rooms:
+        documents = [d for d in documents if provisional_private_candidate(facts[d.listing_id])]
     anchor_terms = tuple(
         term
         for anchor in request.destination_anchors
@@ -632,6 +623,12 @@ def search_listings(
             ),
             snapshot,
         )
+        if request.advisor_policy and (facts[document.listing_id].privacy_conflict or facts[document.listing_id].multiple_addresses) and any(
+            c.type == "rental.privacy" and c.target == "private_room" and c.kind == CriterionKind.HARD for c in request.criteria
+        ):
+            # A contradictory room/bed advertisement is not a comparable private-room quote.
+            # Keep its original observation; do not fabricate a screening pass or corrected price.
+            continue
         if request.advisor_policy:
             screening = evidence_screening(screening, facts[document.listing_id], request.rental_mode)
         screening = two_person_room_policy(
@@ -672,7 +669,7 @@ def search_listings(
             for item in screening.decisions
             if item.status in {DecisionStatus.HARD_PASS, DecisionStatus.SOFT_MATCH}
         ]
-        if resolution.status in {"resolved", "text_address"}:
+        if resolution.status in {"resolved", "text_address"} and (not request.advisor_policy or text_matches(resolution.search_terms, location_texts[document.listing_id])):
             match_reasons.append(
                 SearchReason(
                     code="LOCATION_MATCHED",
@@ -708,18 +705,12 @@ def search_listings(
                         explanation="地址未证实符合首选区域，作为区域备选。",
                     )
                 )
-        if any(
-            _normalized_text(term) in _normalized_text(document.address or "")
-            for term in anchor_terms
-        ):
-            # Retrieval tie hint only; never add LOCATION_MATCHED or route proof.
-            match_reasons.append(
-                SearchReason(
-                    code="DESTINATION_COARSE_HINT",
-                    field="address",
-                    explanation="目的地周边的粗略区域线索；实际距离和通勤尚未验证。",
-                )
-            )
+        local = local_matches.get(document.listing_id)
+        if local:
+            match_reasons.append(SearchReason(code=local[0], field="address", explanation=local[1]))
+        elif any(_normalized_text(term) in _normalized_text(document.address or "") for term in anchor_terms):
+            match_reasons.append(SearchReason(code="DESTINATION_COARSE_HINT", field="address",
+                explanation="目的地区域线索；实际距离和通勤尚未核实。"))
         all_candidates.append(
             _RankedCandidate(
                 document=document,

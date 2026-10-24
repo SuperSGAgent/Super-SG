@@ -39,7 +39,8 @@ def apply_route_evidence(state, result, routes, *, estimated=False):
             if hard
             else (DecisionStatus.SOFT_MATCH if passed else DecisionStatus.SOFT_MISS)
         )
-        if estimated and hard:
+        reference_only = bool((getattr(route, "evidence", None) or {}).get("destination_reference", {}).get("assumed"))
+        if reference_only or (estimated and hard):
             # One assumed departure is not proof of an all-scenarios hard limit.
             status = DecisionStatus.UNKNOWN
         decision = CriterionDecision(
@@ -61,8 +62,11 @@ def apply_route_evidence(state, result, routes, *, estimated=False):
                 field_status=FieldStatus.PRESENT,
                 normalization_provenance_reference=f"private-route:{route.id}",
             ),
-            reason_code=ReasonCode.SATISFIED if passed else ReasonCode.NOT_SATISFIED,
+            reason_code=(ReasonCode.MISSING_VALID_EVIDENCE if status == DecisionStatus.UNKNOWN
+                         else ReasonCode.SATISFIED if passed else ReasonCode.NOT_SATISFIED),
             explanation=(
+                "路线仅到区域默认MRT参考点，实际公司或学校门口通勤尚未核实。"
+                if reference_only else
                 f"参考出行场景约{max(5, ((route.total_seconds + 299) // 300) * 5):g}分钟；{'估算在' if passed else '估算超出'}期望上限，不代表每次出行或硬条件已核实。"
                 if estimated and route.total_seconds is not None
                 else
@@ -109,7 +113,7 @@ def apply_route_evidence(state, result, routes, *, estimated=False):
                     "missing_fields": tuple(
                         field
                         for field in listing.missing_fields
-                        if (estimated and hard) or field not in {"commute", F.COMMUTE_MAX_MINUTES.value}
+                        if reference_only or (estimated and hard) or field not in {"commute", F.COMMUTE_MAX_MINUTES.value}
                     ),
                 }
             )
