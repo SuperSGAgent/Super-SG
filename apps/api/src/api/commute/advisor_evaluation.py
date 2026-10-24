@@ -1,5 +1,6 @@
 """Pure route fact overlay. Only current, caller-fenced evidence enters here."""
 
+from api.commute.comparison import cache_itineraries, compare_itineraries
 from api.domain.advisor_ranking import rank_search_result
 from api.domain.normalization import FieldStatus
 from api.domain.preferences import PreferenceField as F
@@ -29,10 +30,10 @@ def apply_route_evidence(state, result, routes, *, estimated=False):
         ):
             listings.append(listing)
             continue
-        passed = (
-            route.status == "available"
-            and route.total_seconds <= float(preference.value) * 60
-        )
+        comparison = compare_itineraries(cache_itineraries(route)) if estimated else None
+        estimate_minutes = comparison["median_minutes"] if comparison else None
+        duration = estimate_minutes * 60 if estimate_minutes is not None else route.total_seconds
+        passed = route.status == "available" and duration <= float(preference.value) * 60
         hard = preference.strength.value == "hard"
         status = (
             (DecisionStatus.HARD_PASS if passed else DecisionStatus.HARD_FAIL)
@@ -56,7 +57,7 @@ def apply_route_evidence(state, result, routes, *, estimated=False):
             observation_id=listing.observation_id,
             evidence=ScreeningEvidence(
                 field=F.COMMUTE_MAX_MINUTES.value,
-                normalized_value=route.total_seconds / 60
+                normalized_value=duration / 60
                 if route.total_seconds is not None
                 else "no_route",
                 field_status=FieldStatus.PRESENT,
@@ -67,7 +68,7 @@ def apply_route_evidence(state, result, routes, *, estimated=False):
             explanation=(
                 "路线仅到区域默认MRT参考点，实际公司或学校门口通勤尚未核实。"
                 if reference_only else
-                f"参考出行场景约{max(5, ((route.total_seconds + 299) // 300) * 5):g}分钟；{'估算在' if passed else '估算超出'}期望上限，不代表每次出行或硬条件已核实。"
+                f"本次{comparison['option_count']}个可用方案的{'中位数' if comparison['option_count'] > 1 else '单方案参考'}约{duration / 60:.1f}分钟；{'估算在' if passed else '估算超出'}期望上限，不代表每次出行或硬条件已核实。"
                 if estimated and route.total_seconds is not None
                 else
                 f"按明确出发时刻和交通方式查询，通勤{route.total_seconds / 60:.1f}分钟；{'符合' if passed else '超出'}期望上限。"

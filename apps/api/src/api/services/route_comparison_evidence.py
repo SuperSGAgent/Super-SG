@@ -1,0 +1,118 @@
+"""Recompute statistics and selection from one current observed query."""
+
+import re
+from datetime import UTC, datetime
+
+from api.commute.comparison import compare_itineraries
+from api.domain.preference_identity import state_identity
+
+
+def rounded(value):
+    return {round(value, 1), round(value)}
+
+
+def measurement_values(ref, route):
+    items = route.get("itineraries", [])
+    if ref.kind == "route_median":
+        comparison = compare_itineraries(items)
+        if comparison["option_count"] < 2:
+            raise ValueError("ANSWER.MEDIAN_NEEDS_MULTIPLE_OPTIONS")
+        if ref.metric != "total" or ref.itinerary_index is not None:
+            raise ValueError("ANSWER.MEDIAN_IS_NOT_AN_ITINERARY")
+        if not re.search(r"中位数|中位數|\bmedian\b", ref.text, re.IGNORECASE):
+            raise ValueError("ANSWER.MEDIAN_LABEL_REQUIRED")
+        return rounded(comparison["median_minutes"])
+    if ref.itinerary_index is not None:
+        if ref.itinerary_index >= len(items):
+            raise ValueError("ANSWER.MEASUREMENT_ITINERARY_NOT_RETURNED")
+        item = items[ref.itinerary_index]
+        seconds = item.get(
+            "walking_seconds" if ref.metric == "walking" else "total_seconds"
+        )
+        if not isinstance(seconds, (int, float)):
+            raise ValueError("ANSWER.MEASUREMENT_METRIC_NOT_RETURNED")
+        return rounded(seconds / 60)
+    if ref.metric != "total" or route.get("comparison"):
+        raise ValueError("ANSWER.MEASUREMENT_ITINERARY_INDEX_REQUIRED")
+    # Pre-comparison observations remain readable; no additional fake plans.
+    values = set()
+    if route.get("total_minutes") is not None:
+        values.update(rounded(float(route["total_minutes"])))
+    for item in items:
+        if item.get("total_seconds", 0) > 0:
+            values.update(rounded(item["total_seconds"] / 60))
+    return values
+
+
+def validate_route_plans(answer, tools):
+    plans = {plan.source: plan for plan in answer.route_plans}
+    if len(plans) != len(answer.route_plans):
+        raise ValueError("ANSWER.DUPLICATE_ROUTE_PLAN")
+    required = {
+        source
+        for source in answer.citations
+        if tools.observations.get(source, {})
+        .get("route", {})
+        .get("comparison", {})
+        .get("option_count", 0)
+    }
+    if not required.issubset(plans):
+        raise ValueError("ANSWER.ROUTE_PRESENTATION_PLAN_REQUIRED")
+    for source_id, plan in plans.items():
+        source = tools.observations.get(source_id, {})
+        route = source.get("route", {})
+        if source_id not in answer.citations or not (
+            source.get("verified_route") or source.get("measured_reference_route")
+        ):
+            raise ValueError("ANSWER.ROUTE_PLAN_NOT_OBSERVED_OR_CITED")
+        if source.get("preference_identity") != state_identity(tools.state):
+            raise ValueError("ANSWER.ROUTE_CONTEXT_CHANGED")
+        if source.get("journey_input") and (
+            tools.journey is None
+            or source["journey_input"] != tools.journey.model_dump(mode="json")
+        ):
+            raise ValueError("ANSWER.ROUTE_JOURNEY_CHANGED")
+        if not route.get("expires_at") or datetime.fromisoformat(
+            route["expires_at"]
+        ) <= datetime.now(UTC):
+            raise ValueError("ANSWER.ROUTE_OBSERVATION_EXPIRED")
+        comparison = compare_itineraries(route.get("itineraries", []))
+        indices = plan.itinerary_indices
+        valid = {o["itinerary_index"] for o in comparison["options"]}
+        if (
+            not valid
+            or len(set(indices)) != len(indices)
+            or not set(indices).issubset(valid)
+        ):
+            raise ValueError("ANSWER.ROUTE_SELECTION_NOT_RETURNED")
+        if plan.purpose == "options":
+            if len(indices) < min(2, len(valid)):
+                raise ValueError("ANSWER.MULTIPLE_ROUTE_OPTIONS_REQUIRED")
+        elif plan.purpose == "selected":
+            if len(indices) != 1 or not plan.selection_quote or plan.selection_quote not in tools.message:
+                raise ValueError("ANSWER.USER_ROUTE_SELECTION_EVIDENCE_REQUIRED")
+        elif plan.purpose != "estimate" and indices != (
+            comparison["rankings"][plan.purpose][0],
+        ):
+            raise ValueError("ANSWER.ROUTE_PRIORITY_MISMATCH")
+        for index in indices:
+            if not any(
+                r.source == source_id and r.itinerary_index == index
+                for r in answer.itinerary_references
+            ):
+                raise ValueError("ANSWER.SELECTED_ROUTE_DESCRIPTION_REQUIRED")
+            if not any(
+                r.source == source_id
+                and r.kind == "verified_measurement"
+                and r.metric == "total"
+                and r.itinerary_index == index
+                for r in answer.travel_references
+            ):
+                raise ValueError("ANSWER.SELECTED_ROUTE_DURATION_REQUIRED")
+        if plan.purpose == "estimate":
+            needed_kind = "route_median" if len(valid) > 1 else "verified_measurement"
+            if not any(
+                r.source == source_id and r.kind == needed_kind and r.metric == "total"
+                for r in answer.travel_references
+            ):
+                raise ValueError("ANSWER.ESTIMATE_MEDIAN_OR_SINGLE_EVIDENCE_REQUIRED")

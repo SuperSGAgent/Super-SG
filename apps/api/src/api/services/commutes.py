@@ -399,6 +399,7 @@ class CommuteService:
                     legs=[item.model_dump(mode="json") for item in itinerary.legs],
                     evidence={
                         **route.evidence,
+                        "itineraries": [i.model_dump(mode="json") for i in route.itineraries],
                         "queried_at": route.queried_at.isoformat(),
                         "catalog_revision": catalog_revision,
                         "observation_id": str(observation_id),

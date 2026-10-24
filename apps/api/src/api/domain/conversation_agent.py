@@ -190,9 +190,19 @@ class ItineraryReference(AgentModel):
 class TravelReference(AgentModel):
     text: str = Field(min_length=1, max_length=1000,
         description="Exact contiguous quoted span in reply containing the attributed numeric travel statement")
-    kind: Literal["user_goal", "verified_measurement"]
+    kind: Literal["user_goal", "verified_measurement", "route_median"]
+    metric: Literal["total", "walking"] = "total"
+    itinerary_index: int | None = Field(default=None, ge=0, le=2)
     minutes: float = Field(gt=0, le=1440)
     source: str | None = None
+
+
+class RoutePlan(AgentModel):
+    source: str = Field(min_length=1, max_length=80)
+    purpose: Literal["estimate", "options", "fastest", "fewest_transfers", "least_walking", "selected"]
+    itinerary_indices: tuple[int, ...] = Field(default=(), max_length=3)
+    selection_quote: str | None = Field(default=None, min_length=1, max_length=500,
+        description="For selected purpose: exact current user quote choosing an actual previously described route. Do not force the fastest route against the user's choice.")
 
 
 class AgentStep(AgentModel):
@@ -208,6 +218,7 @@ class AgentStep(AgentModel):
         description="Only current observation handles such as source-1. NEVER listing UUIDs or URLs. Selected listing provenance is also bound by the server.")
     travel_references: tuple[TravelReference, ...] = Field(default=(), max_length=8)
     itinerary_references: tuple[ItineraryReference, ...] = Field(default=(), max_length=8)
+    route_plans: tuple[RoutePlan, ...] = Field(default=(), max_length=3)
 
     @model_validator(mode="after")
     def action_contract(self):
@@ -226,3 +237,4 @@ class FinalAnswer(AgentModel):
         description="Only current observation handles such as source-1. NEVER listing UUIDs or URLs. Selected listing provenance is also bound by the server.")
     travel_references: tuple[TravelReference, ...] = Field(default=(), max_length=8)
     itinerary_references: tuple[ItineraryReference, ...] = Field(default=(), max_length=8)
+    route_plans: tuple[RoutePlan, ...] = Field(default=(), max_length=3)

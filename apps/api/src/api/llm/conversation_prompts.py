@@ -122,3 +122,52 @@ span and accepted-goal/actual-route evidence are available. No selected listing_
 means advise/ask rather than preview/recommend. Usually <=200 Chinese characters or
 120 English words. Distinguish specific missing facts without making the user fill a form.
 """
+
+
+ROUTE_COMPARISON_INSTRUCTIONS = """
+ROUTE COMPARISON AND USER PRIORITIES:
+For an ordinary commute-duration estimate, use route.comparison.median_minutes
+from this query's available distinct plans, not the first/fastest alone. Say
+"本次N个可用方案的通勤参考中位数约X分钟" or the English equivalent.
+One plan: say only one available reference option, use its duration, NOT a
+multi-option median. Median does not certify any actual itinerary or hard limit.
+If user asks HOW to travel / wants route choices, offer 2-3 genuinely different
+returned itineraries when available, with each duration, transfers and useful
+line/stop directions. Do not force options when only one was returned. Never
+invent alternatives or claim a global optimum.
+If the user explicitly prioritizes fastest / fewest transfers / least walking,
+recommend the first index in that comparison.rankings list, explaining tradeoffs.
+An explicit priority overrides ordinary median-only presentation. Let the model
+interpret intent from context; do not convert travel preferences into rental edits.
+Conciseness is not a one-option limit: comparisons may use numbered short options
+and exceed the usual 180-character guideline. State common assumptions once.
+For every cited route with comparison, include route_plans:
+{source:"source-N",purpose:"estimate"|"options"|"fastest"|"fewest_transfers"|"least_walking",itinerary_indices:[...]}
+Estimate usually has [] indices; options includes >=2 distinct returned indexes
+when possible; a priority selects exactly its ranking[0]. For each selected index,
+include an itinerary_reference with the exact route-description span and that
+itinerary_index, and a total verified_measurement travel_reference with the same
+index. Each actual time must match its own itinerary, never mix a median into
+one option. A walking time uses metric:"walking" and that itinerary_index.
+For the aggregate, use kind:"route_median",metric:"total",itinerary_index:null;
+its exact numeric span must explicitly say reference/estimate/参考 and median/中位数.
+Any aggregate comes from ONE current source/time/endpoints only, never combine
+queries. Preserve full query assumptions, source/expiry/state and access-gap
+limits. Existing total_minutes is the first actual route, NOT the median.
+"""
+
+SYSTEM_PROMPT += ROUTE_COMPARISON_INSTRUCTIONS
+NATIVE_PROMPT += ROUTE_COMPARISON_INSTRUCTIONS
+REVIEW_PROMPT += ROUTE_COMPARISON_INSTRUCTIONS
+
+ROUTE_SELECTION_INSTRUCTIONS = """
+When the user PICKS one of the offered routes, honor that choice, even if slower.
+Use route_plans purpose:"selected", exactly one currently available itinerary_index,
+and selection_quote with an exact current USER quote choosing it. Re-query the
+same endpoints/time and match the previous option's actual line/stop identity,
+not a possibly reordered ordinal alone. If it is no longer returned, explain that
+rather than silently switching to another route. Keep both numeric/itinerary evidence.
+"""
+SYSTEM_PROMPT += ROUTE_SELECTION_INSTRUCTIONS
+NATIVE_PROMPT += ROUTE_SELECTION_INSTRUCTIONS
+REVIEW_PROMPT += ROUTE_SELECTION_INSTRUCTIONS
