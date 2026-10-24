@@ -30,10 +30,12 @@ Same-message replay leaves revisions/events/tools unchanged; foreign owner recei
 with no changes. These are full-inventory-clone internal bounded-owner service checks,
 not real browser/HTTP password-session qualification.
 
-Final local gates: Backend1602, Contacts7, Web159, Ruff, ESLint and isolated production
+Final local gates: Backend1603, Contacts7, Web159, Ruff, ESLint and isolated production
 build passed. Targeted contracts cover60-row pagination, late relevant lead ranking,
 separate offsets, bounded/partial batches, scenario memoization and model-view
-nonmutation. Final-head CI/merge/deployment receipts are tracked in PR143 and private
+nonmutation. A late PostgreSQL compatibility check also verifies that an old
+ambiguous NUS destination is re-resolved through the new campus default rather
+than remaining stuck; all original observations and user requirements are retained. Final-head CI/merge/deployment receipts are tracked in PR143 and private
 release evidence; source qualification alone does not establish serving deployment.
 
 ## Remaining limits / delivery boundary
