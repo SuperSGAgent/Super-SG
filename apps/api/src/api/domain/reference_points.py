@@ -3,7 +3,7 @@
 import re
 from dataclasses import dataclass
 
-from api.domain.location_catalog import station_reference
+from api.domain.location_catalog import AREA_CATALOG, station_reference
 
 
 @dataclass(frozen=True)
@@ -15,7 +15,7 @@ class ReferencePoint:
 
 
 def origin_reference_points(
-    address: str | None, metadata: dict
+    address: str | None, metadata: dict, *, title: str | None = None, description: str | None = None
 ) -> tuple[ReferencePoint, ...]:
     details = metadata.get("source_details") or {}
     evidence = metadata.get("source_evidence") or {}
@@ -51,5 +51,28 @@ def origin_reference_points(
                         field,
                     )
                 )
+                seen.add(ref.query)
+    # Source prose is not itself an address. Admit only bounded explicit station
+    # spans, not schools, roads, arbitrary neighbourhood substrings or contacts.
+    for text, field in ((title, "title"), (description, "description")):
+        if not isinstance(text, str):
+            continue
+        matches = []
+        for area in AREA_CATALOG:
+            if not area.station_name:
+                continue
+            for alias in (*area.aliases, area.station_name):
+                latin = bool(re.fullmatch(r"[A-Za-z -]+", alias))
+                boundary = r"(?<![A-Za-z])" if latin else ""
+                suffix = r"\s*(?:MRT(?:\s+Station)?|地铁站|地鐵站|站)"
+                for match in re.finditer(boundary + re.escape(alias) + suffix, text, re.IGNORECASE):
+                    # Negated proximity is not usable origin evidence.
+                    if re.search(r"不近|不靠近|远离|not near|far from", text[max(0, match.start()-12):match.start()], re.IGNORECASE):
+                        continue
+                    matches.append((match.start(), match.group(), area))
+        for _, span, area in sorted(matches, key=lambda m: m[0]):
+            ref = station_reference(area.aliases[0])
+            if ref.query not in seen:
+                points.append(ReferencePoint(span, area.station_name.title() + " MRT", "advertised_station", field))
                 seen.add(ref.query)
     return tuple(points)

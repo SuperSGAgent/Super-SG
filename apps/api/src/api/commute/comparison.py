@@ -1,7 +1,7 @@
 """Bounded statistics/rankings, never a synthetic route or provider prediction."""
 
 import json
-from statistics import median
+from statistics import mean, median
 
 
 def compare_itineraries(itineraries):
@@ -34,6 +34,7 @@ def compare_itineraries(itineraries):
             "option_count": 0,
             "options": [],
             "median_minutes": None,
+            "mean_minutes": None,
             "rankings": {},
         }
     rankings = {
@@ -65,6 +66,7 @@ def compare_itineraries(itineraries):
         "option_count": len(options),
         "options": options,
         "median_minutes": median(o["total_minutes"] for o in options),
+        "mean_minutes": mean(o["total_minutes"] for o in options),
         "min_minutes": min(o["total_minutes"] for o in options),
         "max_minutes": max(o["total_minutes"] for o in options),
         "rankings": rankings,

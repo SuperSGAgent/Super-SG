@@ -86,7 +86,7 @@ def test_reference_cannot_bypass_expiry_citation_or_state_binding():
         validate_answer(answer(), t)
 
 
-def source_reference(case):
+def source_reference(case, prose_field=None):
     # Append a real immutable observation, never mutate prior source evidence.
     with Session(case.engine) as s, s.begin():
         from api.services.search import rebuild_search_projection
@@ -105,8 +105,11 @@ def source_reference(case):
         new = ListingObservation(
             **fields,
             observed_at=datetime.now(UTC),
-            normalization_metadata={"source_details": {"mrt": "Jurong East"}},
+            normalization_metadata={} if prose_field else {"source_details": {"mrt": "Jurong East"}},
         )
+        if prose_field:
+            new.address = None
+            setattr(new, prose_field, "花拉公园地铁站普通房，近SMU")
         s.add(new)
         s.flush()
         rebuild_search_projection(s)
@@ -281,4 +284,23 @@ def test_pg_reference_provider_failure_preserves_state_and_no_fabricated_cache(c
     before = snapshot(case)
     with pytest.raises(RouteProviderError):
         run(case, Failing())
+    assert before == snapshot(case)
+
+
+@pytest.mark.parametrize("field", ["title", "description"])
+def test_pg_title_or_description_station_reaches_actual_route_without_geo_writes(case, field):
+    set_anchor(case)
+    source_reference(case, field)
+    before = snapshot(case)
+    provider = FixtureProvider()
+    queries = []
+    lookup = address_provider()
+    def resolve(query):
+        queries.append(query)
+        return lookup.resolve(query)
+    result = run(case, provider, SimpleNamespace(resolve=resolve))
+    assert result["status"] == "succeeded" and provider.calls == 1
+    assert result["origin_reference"]["query"] == "花拉公园地铁站"
+    assert result["origin_reference"]["source_field"] == field
+    assert queries[0] == "FARRER PARK MRT STATION"
     assert before == snapshot(case)

@@ -15,6 +15,13 @@ def rounded(value):
 
 def measurement_values(ref, route):
     items = route.get("itineraries", [])
+    if ref.kind == "route_mean":
+        comparison = compare_itineraries(items)
+        if comparison["option_count"] < 2:
+            raise ValueError("ANSWER.MEAN_NEEDS_MULTIPLE_OPTIONS")
+        if ref.metric != "total" or ref.itinerary_index is not None:
+            raise ValueError("ANSWER.MEAN_IS_NOT_AN_ITINERARY")
+        return rounded(comparison["mean_minutes"])
     if ref.kind == "route_median":
         comparison = compare_itineraries(items)
         if comparison["option_count"] < 2:
@@ -112,9 +119,9 @@ def validate_route_plans(answer, tools):
             ):
                 raise ValueError("ANSWER.SELECTED_ROUTE_DURATION_REQUIRED")
         if plan.purpose == "estimate":
-            needed_kind = "route_median" if len(valid) > 1 else "verified_measurement"
+            needed_kinds = {"route_mean", "route_median"} if len(valid) > 1 else {"verified_measurement"}
             if not any(
-                r.source == source_id and r.kind == needed_kind and r.metric == "total"
+                r.source == source_id and r.kind in needed_kinds and r.metric == "total"
                 for r in answer.travel_references
             ):
                 raise ValueError("ANSWER.ESTIMATE_MEDIAN_OR_SINGLE_EVIDENCE_REQUIRED")

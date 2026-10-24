@@ -19,7 +19,7 @@ from api.commute.estimates import (
 )
 from api.commute.providers import OneMapRouteProvider, RouteProvider
 from api.config import settings
-from api.domain.campus_references import NUS_DISCLOSURE, default_campus
+from api.domain.campus_references import campus_disclosure, default_campus
 from api.domain.preferences import PreferenceState
 from api.domain.reference_points import origin_reference_points
 from api.enrichment.providers import (
@@ -109,7 +109,8 @@ def reference_candidate_commute(
     )
     observation = session.get(ListingObservation, observation_id)
     points = origin_reference_points(
-        doc.address, observation.normalization_metadata or {}
+        doc.address, observation.normalization_metadata or {},
+        title=doc.title, description=doc.description
     )
     if not points:
         return {
@@ -156,7 +157,13 @@ def reference_candidate_commute(
             point.query,
             re.IGNORECASE,
         )
-        origin = lookup.resolve(postal_only.group(1) if postal_only else point.query)
+        origin_query = point.query
+        if point.basis == "advertised_station":
+            from api.domain.location_catalog import station_reference
+            station = station_reference(point.label)
+            if station is not None:
+                origin_query = station.query
+        origin = lookup.resolve(postal_only.group(1) if postal_only else origin_query)
         destination = DestinationLookup(lookup).resolve(anchor)
     except AddressProviderError as exc:
         return {
@@ -239,7 +246,7 @@ def reference_candidate_commute(
             "参考终点到实际公司/学校门口未核实",
         ],
         "assumptions": scenario_disclosure(state, scenario),
-        "destination_assumption": (NUS_DISCLOSURE if default_campus(anchor) else None),
+        "destination_assumption": (campus_disclosure(anchor) if default_campus(anchor) else None),
         "route": {
             "status": "available",
             "comparison": compare_itineraries([i.model_dump(mode="json") for i in result.itineraries]),

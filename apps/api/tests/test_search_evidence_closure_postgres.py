@@ -52,3 +52,16 @@ def test_new_json_blocks_downgrade_to_old_strict_readers(engine, marker):
                 migration.downgrade()
         finally:
             transaction.rollback()
+
+
+def test_mean_route_json_blocks_downgrade_to_old_reader(engine):
+    migration = ScriptDirectory(str(Path(__file__).parents[1] / "alembic")).get_revision("20261024_0049").module
+    with engine.connect() as connection:
+        transaction = connection.begin()
+        try:
+            connection.execute(text("INSERT INTO user_tasks (id,user_id,task_type,status,title,state,revision,preference_state,preference_revision,conversation_turn_sequence) VALUES (:id,'fixture','find_home','active','SPEC078 fixture','{}',1,CAST(:payload AS jsonb),0,0)"),
+                {"id": uuid4(), "payload": '{"kind":"route_mean"}'})
+            with Operations.context(MigrationContext.configure(connection)), pytest.raises(RuntimeError, match="SPEC078"):
+                migration.downgrade()
+        finally:
+            transaction.rollback()

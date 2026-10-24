@@ -81,7 +81,8 @@ class StationReferenceLookup:
 class DestinationReferenceLookup(StationReferenceLookup):
     """Only route endpoints use the reversible campus assumption, not place facts."""
     def resolve(self, raw_text):
-        from api.domain.campus_references import NUS_QUERY, default_campus
-        if default_campus(raw_text):
-            return self.provider.resolve(NUS_QUERY).model_copy(update={"query_text": raw_text})
+        from api.domain.campus_references import campus_query
+        registered_query = campus_query(raw_text)
+        if registered_query is not None:
+            return self.provider.resolve(registered_query).model_copy(update={"query_text": raw_text})
         return super().resolve(raw_text)
