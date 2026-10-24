@@ -4,6 +4,7 @@ import hashlib
 import json
 from dataclasses import replace
 from datetime import UTC, datetime
+from time import perf_counter
 from uuid import uuid4
 
 from sqlalchemy import select, true
@@ -61,6 +62,7 @@ def capability_fence(session, user_id, task_id, revision, module, *, lock=False)
 def run_capability_conversation(*, session_factory, runtime_class, principal, task_id, request, module,
                                 address_provider=None, route_provider=None):
     """Only a valid final answer atomically commits staged domain state/history."""
+    started_at = perf_counter()
     user_id = principal.subject
     digest = hashlib.sha256(json.dumps(request.model_dump(mode="json"), sort_keys=True).encode()).hexdigest()
     lease_owner = "capability:" + uuid4().hex
@@ -176,6 +178,10 @@ def run_capability_conversation(*, session_factory, runtime_class, principal, ta
         with session_factory.begin() as session:
             workflows, run = owned_run(session)
             task, state = capability_fence(session, user_id, task_id, request.base_revision, module, lock=True)
+            workflows.append_event(run, "agent.timings", {"phases": outcome.phases,
+                "module": module.name, "model_calls": budget.model_calls,
+                "tool_calls": budget.tool_calls, "total_tokens": budget.total_tokens,
+                "elapsed_before_final_commit_ms": round((perf_counter() - started_at) * 1000, 3)})
             if outcome.answer is None:
                 # Keep the failed dialogue report, NOT staged business state.
                 # A later refinement can reuse literal endpoints from history.
