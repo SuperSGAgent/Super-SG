@@ -622,3 +622,25 @@ def test_cached_compound_ambiguity_can_be_resolved_without_a_selection_panel(cas
         assert not s.get(CommuteDestination, case.destination_id).is_current
         current = next(d for d in s.query(CommuteDestination).all() if d.task_id == case.task_id and d.is_current)
         assert not current.ambiguous and not current.confirmed_by_user
+
+
+def test_actual_pg_cache_retains_all_itineraries_and_reuses_comparison(case):
+    from api.persistence.models import CommuteRouteCache
+    set_anchor(case)
+    class Multiple(FixtureProvider):
+        def calculate(self, query):
+            result = super().calculate(query)
+            first = result.itineraries[0]
+            return result.model_copy(update={"itineraries": tuple(
+                first.model_copy(update={"total_seconds": n}) for n in (2400, 2700, 3000)
+            )})
+    provider = Multiple()
+    result = check(case, route_provider=provider)
+    assert result["route"]["comparison"]["median_minutes"] == 45
+    assert result["route"]["total_minutes"] == 40
+    with Session(case.engine) as session:
+        cache = session.get(CommuteRouteCache, result["route"]["cache_id"])
+        assert len(cache.evidence["itineraries"]) == 3
+        assert cache.total_seconds == 2400
+    again = check(case, route_provider=provider)
+    assert again["route"]["comparison"]["median_minutes"] == 45 and provider.calls == 1

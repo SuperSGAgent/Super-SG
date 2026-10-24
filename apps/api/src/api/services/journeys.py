@@ -6,6 +6,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from api.commute.comparison import compare_itineraries
 from api.commute.domain import Coordinate, RouteQuery
 from api.commute.estimates import reference_departure
 from api.commute.providers import OneMapRouteProvider, RouteProvider
@@ -217,6 +218,7 @@ def plan_journey(
         + "这是地图参考点之间行程，不是实时保证或房源门到门硬条件确认。",
         "route": {
             "status": "available",
+            "comparison": compare_itineraries([i.model_dump(mode="json") for i in result.itineraries]),
             "total_minutes": result.itineraries[0].total_seconds / 60,
             "itineraries": [i.model_dump(mode="json") for i in result.itineraries],
             "travel_at": departure.isoformat(),

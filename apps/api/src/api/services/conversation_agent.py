@@ -56,6 +56,10 @@ from api.services.conversation_transport import (
 from api.services.itinerary_evidence import validate_itineraries
 from api.services.recommendations import RecommendationService
 from api.services.rental_preferences import RentalPreferenceService
+from api.services.route_comparison_evidence import (
+    measurement_values,
+    validate_route_plans,
+)
 from api.services.workflows import RentalWorkflowService
 
 
@@ -80,6 +84,7 @@ def bind_execution_evidence(answer, tools):
 
 def validate_answer(answer, tools):
     validate_itineraries(answer, tools)
+    validate_route_plans(answer, tools)
     # Measurement provenance, not intent classification: every numeric travel
     # clause requires its own exact current-goal or observed-route attribution.
     unit_pattern = r"(?:\d+(?:\.\d+)?|[一二两三四五六七八九十百半]+)\s*[- ]?\s*(?:分钟|分鐘|小时|小時|\b(?:minutes?|mins?|hours?|hrs?)\b)|\b(?:one|two|three|four|five|half)\s+(?:minutes?|hours?)\b"
@@ -123,13 +128,7 @@ def validate_answer(answer, tools):
                 or not re.search(r"参考|估算|站点间|站间|站到站|\b(?:reference|estimat\w*|station-to-station)\b", ref.text, re.IGNORECASE)
             ):
                 raise ValueError("ANSWER.REFERENCE_ROUTE_SCOPE_REQUIRED")
-            actual = source.get("route", {}).get("total_minutes")
-            allowed = {round(float(actual), 1), round(float(actual))} if actual is not None else set()
-            if reference_only:
-                for itinerary in source.get("route", {}).get("itineraries", []):
-                    total = itinerary.get("total_seconds")
-                    if isinstance(total, (int, float)) and total > 0:
-                        allowed.update({round(total / 60, 1), round(total / 60)})
+            allowed = measurement_values(ref, source.get("route", {}))
             if ref.minutes not in allowed:
                 raise ValueError("ANSWER.ROUTE_DURATION_MISMATCH")
         covered_spans.append((start, start + len(ref.text)))
@@ -579,6 +578,11 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
         # Do not pass final prose through legacy extraction/advisor rendering.
         response = RentalPreferenceService(session).add_response_data(workflow_run_id=run_id,
                                                                      additions=additions)
+        if answer.route_plans and not fallback:
+            workflows.append_event(run, "agent.route_presentation", {
+                "policy": "route-comparison-v1",
+                "plans": [plan.model_dump(mode="json") for plan in answer.route_plans],
+            })
         workflows.append_event(run, "agent.timings", {"phases": phases,
             "elapsed_before_final_commit_ms": round((perf_counter() - started) * 1000, 3),
             "prompt_payload_mode": "compact_schema_v1" if compact else "original"})

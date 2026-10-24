@@ -10,6 +10,7 @@ from uuid import NAMESPACE_URL, UUID, uuid5
 
 from sqlalchemy.orm import Session
 
+from api.commute.comparison import compare_itineraries
 from api.commute.domain import Coordinate, RouteQuery
 from api.commute.estimates import DISCLOSURE, CommuteEstimateRequest, estimate_scenario
 from api.commute.providers import OneMapRouteProvider, RouteProvider
@@ -232,6 +233,7 @@ def reference_candidate_commute(
         "assumptions": DISCLOSURE,
         "route": {
             "status": "available",
+            "comparison": compare_itineraries([i.model_dump(mode="json") for i in result.itineraries]),
             "total_minutes": first.total_seconds / 60,
             "expires_at": (now + timedelta(minutes=15)).isoformat(),
             "travel_at": query.travel_at.isoformat(),

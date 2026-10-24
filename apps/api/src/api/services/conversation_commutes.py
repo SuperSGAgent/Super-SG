@@ -278,6 +278,10 @@ def check_candidate_commute(
     session.commit()  # Durable provider/cache evidence, independent of final prose.
     rows = result.get("results", [])
     route = rows[0] if rows else None
+    if route and route.get("cache_id"):
+        from api.commute.comparison import attach_comparison, cache_itineraries
+        cache = session.get(CommuteRouteCache, route["cache_id"])
+        route = attach_comparison({**route, "itineraries": cache_itineraries(cache)})
     return {
         "status": "succeeded",
         "verified_route": bool(

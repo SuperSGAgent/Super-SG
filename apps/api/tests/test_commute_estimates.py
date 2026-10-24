@@ -99,7 +99,8 @@ def test_assumed_scenario_never_certifies_hard_commute_limit(strength):
         if d.criterion_id == "preference:commute.max_minutes"
     )
     assert decision.status.value == ("UNKNOWN" if strength == "hard" else "SOFT_MATCH")
-    assert "约15分钟" in decision.explanation
+    assert "单方案参考" in decision.explanation
+    assert decision.evidence.normalized_value == pytest.approx(601 / 60)
 
 
 def test_estimate_owned_revision_fenced_and_idempotent_without_requiring_form(case):  # noqa: F811
@@ -252,3 +253,19 @@ def test_rich_ambiguous_provider_candidates_require_only_place_confirmation(case
             )
         )
         assert not result.batch
+
+
+@pytest.mark.parametrize("strength,expected", [("hard", "UNKNOWN"), ("soft", "SOFT_MISS")])
+def test_estimated_comparison_uses_median_without_promoting_hard_limit(strength, expected):
+    state = PreferenceState(revision=1, values=(preference("commute.max_minutes", 30, strength),))
+    row = _listing(rent=1300, eligibility="needs_confirmation")
+    route = SimpleNamespace(id=uuid4(), status="available", total_seconds=1200,
+        evidence={"itineraries": [
+            {"total_seconds": n, "walking_seconds": 300, "transfers": 1, "legs": []}
+            for n in (1200, 2400, 3600)]})
+    result = apply_route_evidence(state, inventory(row), {row.listing_id: route}, estimated=True)
+    decision = next(d for d in result.listings[0].screening.decisions if d.criterion_id == "preference:commute.max_minutes")
+    assert decision.status.value == expected
+    assert decision.evidence.normalized_value == 40
+    assert "3个可用方案" in decision.explanation and "中位数" in decision.explanation
+    assert route.total_seconds == 1200
