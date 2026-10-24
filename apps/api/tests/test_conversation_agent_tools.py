@@ -264,3 +264,44 @@ def test_arbitrary_or_reset_historical_ids_cannot_trigger_reads():
     t.execute(UpdatePreferences(tool='preferences.propose', reset_search=True))
     with pytest.raises(ValueError, match='SEARCH_CURRENT_PREFERENCES_FIRST'):
         t.execute(ReadHome(tool='listings.detail', listing_id=key))
+
+
+def test_cross_turn_destination_refinement_uses_same_field_and_current_literal():
+    initial = tools("我在NUS上学，预算最多1400")
+    initial.execute(UpdatePreferences(tool="preferences.propose", operations=[
+        {"f":"destination.school","v":"NUS","s":"hard","q":"我在NUS上学"},
+        {"f":"budget.max_monthly_sgd","v":1400,"s":"hard","q":"预算最多1400"},
+    ]))
+    current = ConversationTools(ConversationContext(preferences=initial.state),
+        message="平时去Kent Ridge校区，不是Bukit Timah", message_id="campus-2")
+    result = current.execute(UpdatePreferences(tool="preferences.propose", operations=[
+        {"f":"destination.school","v":"NUS Kent Ridge校区","s":"hard","q":current.message},
+    ]))
+    assert result["status"] == "staged_not_committed"
+    assert {v.field.value:v.value for v in current.state.values} == {
+        "destination.school":"NUS Kent Ridge校区", "budget.max_monthly_sgd":1400,
+    }
+    assert {v.field.value:v.value for v in initial.state.values}["destination.school"] == "NUS"
+    school = next(v for v in current.state.values if v.field.value == "destination.school")
+    assert school.source_message_id == "campus-2" and school.evidence_text == current.message
+
+
+@pytest.mark.parametrize("field,value,reset", [
+    ("destination.school","NTU Kent Ridge校区",False),
+    ("destination.workplace","NUS Kent Ridge校区",False),
+    ("location.area","NUS Kent Ridge校区",False),
+    ("destination.school","NUS invented building Kent Ridge校区",False),
+    ("destination.school","NUS Kent Ridge校区",True),
+])
+def test_refinement_cannot_invent_parent_detail_cross_field_or_restore_reset(field,value,reset):
+    initial=tools("我在NUS上学")
+    initial.execute(UpdatePreferences(tool="preferences.propose",operations=[
+        {"f":"destination.school","v":"NUS","s":"hard","q":initial.message}]))
+    current=ConversationTools(ConversationContext(preferences=initial.state),
+        message="重新找房，去Kent Ridge校区",message_id="refine-boundary")
+    before=current.state.model_dump(mode="json")
+    with pytest.raises(ValueError,match="ENTITY_VALUE_REQUIRES_USER_LITERAL"):
+        current.execute(UpdatePreferences(tool="preferences.propose",reset_search=reset,
+            reset_quote="重新找房" if reset else None,operations=[
+                {"f":field,"v":value,"s":"hard","q":current.message}]))
+    assert current.state.model_dump(mode="json")==before

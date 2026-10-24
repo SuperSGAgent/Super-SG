@@ -41,6 +41,31 @@ def model_state_view(state):
         "acknowledgements": [a.model_dump(mode="json") for a in state.consultation.acknowledgements]}
 
 
+def grounded_destination_refinement(op, prior, *, reset):
+    """Validate a model-selected refinement, never synthesize an entity.
+
+    Both components must exist: the exact prior value of THIS destination and
+    a contiguous new literal in the current user evidence. Residence fields,
+    resets, aliases, omitted parent names and arbitrary token unions are excluded.
+    The original field provenance remains in the immutable earlier turn.
+    """
+    if reset or op.field not in {
+        PreferenceField.DESTINATION_SCHOOL,
+        PreferenceField.DESTINATION_WORKPLACE,
+        PreferenceField.DESTINATION_FREQUENT,
+    } or op.field not in prior:
+        return False
+    parent = prior[op.field].value
+    if not isinstance(parent, str):
+        return False
+    value = op.value.strip()
+    prefix = parent.strip() + " "
+    if not value.casefold().startswith(prefix.casefold()):
+        return False
+    detail = value[len(prefix):].strip()
+    return bool(detail and re.search(entity_pattern(detail), op.evidence_text or "", re.IGNORECASE))
+
+
 class ConversationTools:
     """One request-local staging area. No preference writes before final commit."""
 
@@ -99,7 +124,8 @@ class ConversationTools:
                         PreferenceField.DESTINATION_WORKPLACE, PreferenceField.DESTINATION_FREQUENT}
         for op in current.operations:
             if (op.op == "set" and op.field in named_fields and isinstance(op.value, str)
-                    and not re.search(entity_pattern(op.value.strip()), op.evidence_text or "", re.IGNORECASE)):
+                    and not re.search(entity_pattern(op.value.strip()), op.evidence_text or "", re.IGNORECASE)
+                    and not grounded_destination_refinement(op, prior, reset=call.reset_search)):
                 raise ValueError("ENTITY_VALUE_REQUIRES_USER_LITERAL")
         if call.reset_search:
             quote = call.reset_quote or self.message
