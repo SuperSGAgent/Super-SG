@@ -31,6 +31,10 @@ Use the supplied Singapore date for relative dates. Retain exact unresolved conc
 through current_source_clauses, not invented facts. Reset only on an explicit new-search
 request, with its supporting clause. Reset does not delete stored chat history.
 Typed tool parameters define the allowed representation; do not invent parameter names.
+Destination updates preserve literal user place/address text; geocoder canonical names
+belong to lookup results, not saved user requirements. For a cross-turn refinement,
+use a current literal detail, optionally prefixed by the exact SAME-field saved name
+and one space. Do not add inferred country words, translate or assemble a new address.
 Updates are STAGED, not saved yet. Stage before search; search uses accepted staged
 needs. JSON update+search may share one ordered calls array. Rejected updates are not
 accepted: correct the specific error within budget, never silently reinterpret intent.

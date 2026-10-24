@@ -17,6 +17,11 @@ verification remain separate delivery gates; private evidence records their outc
   refinement was rejected by a current-message-only entity check. The failure is
   retained and this cohort is now development. Added bounded same-field literal
   parent+detail validation with negative reset/cross-field/invented-detail tests.
+- The second six-turn cohort retained another address-update rejection: the model
+  added a country/canonical-address form not in current user text. It is development
+  evidence, not a passing final cohort. Clarified destination argument schemas,
+  literal-preserving prompts and actionable rejection recovery; did not loosen the
+  current-user evidence rule to accept invented canonical text.
 - Default and immutable staged local GPT prompt contracts require background commute
   investigation without a route form. Local named-owner scope and GPT-only policy
   retained; no schema, inventory or historical message rewriting.

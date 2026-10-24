@@ -89,9 +89,9 @@ class RentalNeedChanges(AgentModel):
         description="Whole-unit bedroom floor, not an exclusive single room.")
     residence_area: str | None = Field(default=None, max_length=240,
         description="Only explicitly chosen home area, NOT school/workplace or a factual question.")
-    school: str | None = Field(default=None, max_length=240, description="Chosen school destination, original name. Questioning a different school does not change this.")
-    workplace: str | None = Field(default=None, max_length=240)
-    frequent_destination: str | None = Field(default=None, max_length=240)
+    school: str | None = Field(default=None, max_length=240, description="Chosen school, not a factual question. Copy an exact current user place span. A refinement may prefix the exact saved SAME-field name plus a space to a current literal detail. Do not add inferred country, translate, or construct a canonical address.")
+    workplace: str | None = Field(default=None, max_length=240, description="User workplace: copy an exact current place/address span, not a geocoded canonical address. A refinement may prefix the exact saved SAME-field name plus a space to a current literal detail. Never add inferred country or translate the user's address.")
+    frequent_destination: str | None = Field(default=None, max_length=240, description="User destination: copy an exact current place span. A refinement may prefix the exact saved SAME-field name plus a space to a current literal detail. Do not add inferred country or a canonical address; geocoding is a separate read tool.")
     visit_frequency: str | None = Field(default=None, max_length=240)
     commute_limit_minutes: float | None = Field(default=None, gt=0, le=240, strict=True,
         description="User-stated numeric commute goal. SOFT by default; use commute_is_mandatory=true only for an explicit non-negotiable limit. Never invent minutes from near.")

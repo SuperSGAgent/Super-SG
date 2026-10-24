@@ -33,7 +33,11 @@ bounded, owned, revision-fenced real route observations without a mandatory goal
    current-user literal. No residence inference, cross-field parent, invented alias,
    token union or reset resurrection. Preserve prior provenance in history. This
    closes the first independent NUS→Kent Ridge rejection; that set is now development.
-5. Update default prompts and stage an immutable revision of the existing local
+5. Keep destination requirement values literal. Canonical/geocoded address text
+   belongs to lookup observations, not user requirements. Make this explicit in
+   tool argument descriptions and bounded rejection feedback; retain and report
+   the second independent canonical-address failure rather than weakening evidence.
+6. Update default prompts and stage an immutable revision of the existing local
    GPT prompt snapshot; editing defaults alone does not update a managed release.
 
 ## Acceptance and delivery
