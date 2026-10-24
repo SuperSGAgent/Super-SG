@@ -17,8 +17,9 @@ REFERENCE_POLICY = "area-mrt-reference-v1"
 
 
 class StationReferenceLookup:
-    def __init__(self, provider):
+    def __init__(self, provider, *, max_candidate_attempts=2):
         self.provider = provider
+        self.max_candidate_attempts = min(2, max(1, max_candidate_attempts))
 
     def resolve(self, raw_text):
         ref = station_reference(raw_text)
@@ -43,12 +44,13 @@ class StationReferenceLookup:
         ]
         candidates.sort(
             key=lambda c: (
+                not bool(c.postal_code),
                 place_key(c.building or "") != expected,
                 c.building or "",
                 c.address,
             )
         )
-        for candidate in candidates[:2]:
+        for candidate in candidates[:self.max_candidate_attempts]:
             precise = self.provider.resolve(candidate.address)
             if self._trusted(precise) and place_key(
                 precise.standardized_address or ""

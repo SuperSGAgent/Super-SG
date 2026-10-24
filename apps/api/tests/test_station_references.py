@@ -121,3 +121,50 @@ def test_measured_route_to_assumed_mrt_does_not_satisfy_actual_workplace_limit(
     found = apply_route_evidence(state, inventory(row), {row.listing_id: route})
     assert found.listings[0].screening.decisions[-1].status.value == "UNKNOWN"
     assert "参考点" in found.listings[0].screening.decisions[-1].explanation
+
+
+def test_station_generic_placeholder_does_not_exhaust_bounded_reference_attempt():
+    placeholder = AddressCandidate(
+        address="151 NEW BRIDGE ROAD CHINATOWN MRT STATION",
+        building="CHINATOWN MRT STATION",
+        latitude=1.28,
+        longitude=103.84,
+    )
+    specific = placeholder.model_copy(
+        update={
+            "address": "91 UPPER CROSS STREET CHINATOWN MRT STATION (DT19) SINGAPORE 058362",
+            "building": "CHINATOWN MRT STATION (DT19)",
+            "postal_code": "058362",
+        }
+    )
+    calls = []
+
+    def resolve(query):
+        calls.append(query)
+        if query == "CHINATOWN MRT STATION":
+            return AddressResolution(
+                query_text=query,
+                precision="unresolved",
+                ambiguous=True,
+                candidates=[placeholder, specific],
+                provider_version="common-elastic-v2",
+            )
+        assert query == specific.address
+        return AddressResolution(
+            query_text=query,
+            standardized_address=query,
+            precision="building",
+            latitude=specific.latitude,
+            longitude=specific.longitude,
+            ambiguous=False,
+            candidates=[specific],
+            provider_version="common-elastic-v2",
+        )
+
+    result = StationReferenceLookup(
+        SimpleNamespace(resolve=resolve), max_candidate_attempts=1
+    ).resolve("牛车水")
+    assert result.latitude is not None and calls == [
+        "CHINATOWN MRT STATION",
+        specific.address,
+    ]

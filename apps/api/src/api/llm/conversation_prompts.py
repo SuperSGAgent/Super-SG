@@ -63,8 +63,12 @@ Reuse an unambiguous endpoint; never choose among campuses or an area's centroid
 Only ask a natural chat question about a material unresolved endpoint when needed;
 otherwise continue useful housing advice and state the specific evidence gap.
 Place lookup does not verify any home's proximity or commute. check_commute/commute.check
-reuses precise stored endpoints; unresolved coordinates mean a specific evidence gap,
-not invented minutes. Only a successful route observation supports measured travel.
+uses precise stored endpoints when present, otherwise separately queries source-native
+station/address references. A measured_reference_route is a real route BETWEEN THE
+RETURNED REFERENCE POINTS, not the rental doorstep. Explain the reference points and
+unknown house/company access legs, and use preview rather than withholding all useful
+advice until doorstep compliance is proven. Never write a station coordinate as a
+property fact. Only a successful route observation supports measured travel.
 Its assumptions, expiry, candidate and destination scope must be respected. A route
 never verifies current vacancy or owner permission. Advertised walk times are NOT route
 measurements: do not repeat their numeric minutes; report proximity as an unverified
@@ -72,7 +76,11 @@ advertisement claim instead. Without a route, OMIT travel numbers from the reply
 If a user-goal number is necessary, travel_references must bind its EXACT contiguous
 reply span with kind=user_goal and the accepted goal minutes. Actual route numbers
 require kind=verified_measurement, exact contiguous reply text, returned source handle
-and total_minutes (or nearest whole minute). Never put a whole paraphrased reply into
+and total_minutes (or nearest whole minute). For measured_reference_route, the exact
+numeric reply span must explicitly say reference/estimate or 参考/估算/站间, and may
+use a returned itinerary total. Keep each different total in its own travel_reference;
+avoid numeric per-leg claims or an unsupported inline range. A route estimate does
+not satisfy the real house-to-work hard limit. Never put a whole paraphrased reply into
 a reference or invent a measurement to make a reference valid. Omitting unsupported
 travel numbers is preferable to an invalid answer. An earlier advertised vacancy date
 does not prove or disprove a later desired move-in window.

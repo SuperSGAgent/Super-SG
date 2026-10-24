@@ -136,13 +136,15 @@ def check_candidate_commute(
             "message": "有多个常去地点，请确认先比较哪个；其他地点不算已匹配。",
         }
     anchor = destination_text or anchors[0]
-    # Never geocode an area centroid or infer a property coordinate from a title.
+    # Exact-property evidence remains strict; source references are a separate
+    # measurement, never a fabricated property coordinate/cache foreign key.
     if service._origin(listing_id) is None:
-        return {
-            "status": "needs_origin",
-            "destination": anchor,
-            "message": "这套房缺少已核实的楼栋/邮编坐标，不能用地区中心估算；需先核准具体房源位置。",
-        }
+        from api.services.reference_commutes import reference_candidate_commute
+        return reference_candidate_commute(session, user_id=user_id, task_id=task_id,
+            preference_revision=preference_revision, listing_id=listing_id,
+            anchor=anchor, state=state, address_provider=address_provider,
+            route_provider=route_provider, qualified_pool=qualified_pool,
+            catalog_fence=catalog_fence)
     request = CommuteEstimateRequest(
         task_id=task_id,
         preference_revision=preference_revision,
