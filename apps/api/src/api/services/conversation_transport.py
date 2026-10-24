@@ -7,6 +7,7 @@ from api.config import settings
 from api.domain.conversation_agent import (
     AgentStep,
     CheckCommute,
+    CompareCommutes,
     FinalAnswer,
     LookupPlace,
     ReadHome,
@@ -27,6 +28,7 @@ NATIVE_TOOLS = {
     'lookup_place': ('places.lookup', LookupPlace,
         'Look up an exact place using OneMap. Multiple building results do not choose a campus or establish travel time.'),
     'plan_journey': ('journey.plan', PlanJourney, 'Calculate a temporary point-to-point trip without listing IDs, saved rental destinations or a housing search. Reuse previous trip endpoints when omitted. Quote user evidence for normalized names/confirmations. Do not modify rental requirements. Ground itinerary descriptions and minutes in returned evidence.'),
+    'compare_commutes': ('commute.compare', CompareCommutes, 'Compare up to four candidates from the complete current ranked search, not just visible cards. Use returned next_offset for additional batches. Each observation has its own source; unexamined is not unsuitable. Defaults: NUS Kent Ridge University Hall reference and public transport, unless explicitly overridden.'),
     'check_commute': ('commute.check', CheckCommute,
         'Check one observed candidate against a saved destination using existing precise geo and route services. No arbitrary coordinates. Uses validated staged needs without committing them; the existing version fence still applies. Missing endpoints or provider configuration produce no minutes; disclose the returned scenario. Numeric route clauses require a verified_measurement travel_reference with the exact source and reported minutes.'),
     'respond': (None, FinalAnswer,
@@ -61,7 +63,7 @@ def grounding_schema(model, *, sources=(), listing_ids=()):
 def native_tool_specs(*, final_only=False, allow_commute=False, observed_sources=(), observed_listing_ids=()):
     specs = []
     for name, (_, model, description) in NATIVE_TOOLS.items():
-        if name in {'check_commute', 'plan_journey'} and not allow_commute:
+        if name in {'check_commute', 'compare_commutes', 'plan_journey'} and not allow_commute:
             continue
         if final_only and name != 'respond':
             continue

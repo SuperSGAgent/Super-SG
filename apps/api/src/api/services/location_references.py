@@ -76,3 +76,12 @@ class StationReferenceLookup:
             and result.provider == "onemap"
             and result.provider_version == "common-elastic-v2"
         )
+
+
+class DestinationReferenceLookup(StationReferenceLookup):
+    """Only route endpoints use the reversible campus assumption, not place facts."""
+    def resolve(self, raw_text):
+        from api.domain.campus_references import NUS_QUERY, default_campus
+        if default_campus(raw_text):
+            return self.provider.resolve(NUS_QUERY).model_copy(update={"query_text": raw_text})
+        return super().resolve(raw_text)

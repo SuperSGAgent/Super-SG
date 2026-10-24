@@ -64,7 +64,9 @@ AREA_CATALOG = (
     AreaDefinition(
         "nus_zone",
         ("nus", "national university of singapore", "新加坡国立大学"),
-        ("clementi", "金文泰", "buona vista", "west coast", "西海岸"),
+        ("clementi", "金文泰", "buona vista", "west coast", "西海岸",
+         "queenstown", "女皇镇", "commonwealth", "联邦", "dover", "杜佛",
+         "pasir panjang", "巴西班让", "haw par villa", "虎豹别墅", "one-north", "kent ridge"),
     ),
     AreaDefinition(
         "cbd",

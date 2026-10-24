@@ -15,6 +15,7 @@ from api.commute.domain import Coordinate, RouteQuery
 from api.commute.estimates import DISCLOSURE, CommuteEstimateRequest, estimate_scenario
 from api.commute.providers import OneMapRouteProvider, RouteProvider
 from api.config import settings
+from api.domain.campus_references import NUS_DISCLOSURE, default_campus
 from api.domain.preferences import PreferenceState
 from api.domain.reference_points import origin_reference_points
 from api.enrichment.providers import (
@@ -24,7 +25,10 @@ from api.enrichment.providers import (
 )
 from api.persistence.models import ListingObservation, ListingSearchDocument
 from api.services.commutes import CommuteService, PreferenceRevisionStaleError
-from api.services.location_references import StationReferenceLookup
+from api.services.location_references import (
+    DestinationReferenceLookup,
+    StationReferenceLookup,
+)
 from api.services.route_budget import BudgetedRouteProvider
 from api.services.search import _projection_metadata
 
@@ -134,7 +138,7 @@ def reference_candidate_commute(
         address_provider = OneMapAddressProvider(
             token=address_provider.token, timeout_seconds=0.8
         )
-    lookup = StationReferenceLookup(address_provider, max_candidate_attempts=1)
+    lookup = DestinationReferenceLookup(address_provider, max_candidate_attempts=1)
     from api.services.conversation_commutes import DestinationLookup
 
     point = points[0]
@@ -231,6 +235,7 @@ def reference_candidate_commute(
             "参考终点到实际公司/学校门口未核实",
         ],
         "assumptions": DISCLOSURE,
+        "destination_assumption": (NUS_DISCLOSURE if default_campus(anchor) else None),
         "route": {
             "status": "available",
             "comparison": compare_itineraries([i.model_dump(mode="json") for i in result.itineraries]),

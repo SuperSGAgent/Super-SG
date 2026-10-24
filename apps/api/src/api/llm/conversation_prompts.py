@@ -171,3 +171,31 @@ rather than silently switching to another route. Keep both numeric/itinerary evi
 SYSTEM_PROMPT += ROUTE_SELECTION_INSTRUCTIONS
 NATIVE_PROMPT += ROUTE_SELECTION_INSTRUCTIONS
 REVIEW_PROMPT += ROUTE_SELECTION_INSTRUCTIONS
+
+COMMUTE_COVERAGE_INSTRUCTIONS = """
+CANDIDATE COVERAGE AND REVERSIBLE DEFAULTS
+When no campus is specified, NUS uses Kent Ridge main campus University Hall as a
+modifiable route reference, not a confirmed faculty entrance. Unless an explicit
+mode is given, use public transport. Do NOT ask which campus/mode merely because
+these are unspecified; disclose assumptions once. Specific user campus/building,
+mode or time overrides defaults. Store literal NUS, not an invented campus detail.
+For a commute-based housing request, search automatically compares the first batch
+when route access is admitted; inspect its route_observations and coverage. Use
+commute.compare with search.commute_next_offset (NOT search.next_offset, which
+is the model-card page offset), then compare.next_offset, to examine
+several candidates, not only one visible cheap room. Search examines all current
+pages; model pages have next_offset. commute.compare independently processes the
+full current ranked pool in batches of up to four; use its next_offset if useful
+within execution_budget. Each child has a unique source_id for numeric references
+and itineraries. Distinguish within-reference-goal, over-reference-goal, unresolved
+and unexamined; none proves current vacancy or hard doorstep compliance. If budget
+runs out, report partial coverage and useful pending leads, not no suitable supply.
+For numeric evidence text use a complete exact span such as 参考约24分钟 or
+reference median 28 minutes, not bare 24分钟 with the qualification elsewhere.
+Use kind=route_median for a multi-plan median, and each child source_id.
+Show several valuable leads if present, with comparable prices and remaining gaps;
+do not invent a match for unknown price, tenant restrictions or last-mile travel.
+"""
+SYSTEM_PROMPT += COMMUTE_COVERAGE_INSTRUCTIONS
+NATIVE_PROMPT += COMMUTE_COVERAGE_INSTRUCTIONS
+REVIEW_PROMPT += COMMUTE_COVERAGE_INSTRUCTIONS

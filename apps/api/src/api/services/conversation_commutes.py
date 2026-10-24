@@ -26,7 +26,10 @@ from api.domain.preferences import PreferenceState
 from api.persistence.models import CommuteRouteCache
 from api.services.commutes import CommuteService
 from api.services.conversation_route_evidence import POLICY
-from api.services.location_references import REFERENCE_POLICY, StationReferenceLookup
+from api.services.location_references import (
+    REFERENCE_POLICY,
+    DestinationReferenceLookup,
+)
 from api.services.route_budget import BudgetedRouteProvider
 
 
@@ -192,7 +195,7 @@ def check_candidate_commute(
             kind=destination.kind if destination is not None else "custom",
             raw_text=anchor,
             preference_revision=preference_revision,
-            provider=DestinationLookup(StationReferenceLookup(address_provider)),
+            provider=DestinationLookup(DestinationReferenceLookup(address_provider)),
         )
     if (
         destination.ambiguous
