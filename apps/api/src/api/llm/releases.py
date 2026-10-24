@@ -80,6 +80,16 @@ def environment_conversation_policy(primary):
     return policy
 
 
+def conversation_time_budget_ms(release, *, default_ms, lease_seconds):
+    """An explicit immutable release budget; no default/global scope expansion."""
+    requested = release.policy.get("conversation_time_budget_ms") if release.managed else None
+    if requested is None:
+        return default_ms
+    if type(requested) is not int or not 1000 <= requested <= 40000:
+        raise ValueError("RELEASE.INVALID_CONVERSATION_TIME_BUDGET")
+    return min(requested, max(1000, lease_seconds * 1000 - 2000))
+
+
 def environment_release() -> ResolvedAgentRelease:
     key_env = settings.LLM_API_KEY_ENV.strip() or None
     primary = ModelEndpoint(

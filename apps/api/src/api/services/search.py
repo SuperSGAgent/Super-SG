@@ -51,6 +51,7 @@ from api.persistence.models import (
     Unit,
 )
 from api.services.rental_candidate_evidence import (
+    advertised_snapshot,
     advisor_rank_key,
     evidence_screening,
     load_candidate_evidence,
@@ -274,7 +275,7 @@ def _base_statement(
     return statement
 
 
-def _projection_snapshot(document: ListingSearchDocument) -> ListingSnapshot:
+def _projection_snapshot(document: ListingSearchDocument, facts=None) -> ListingSnapshot:
     values = {
         "monthly_rent_sgd": document.monthly_rent_sgd,
         "bedrooms": document.bedrooms,
@@ -313,11 +314,12 @@ def _projection_snapshot(document: ListingSearchDocument) -> ListingSnapshot:
                 else f"search.projection.{field}.v1"
             ),
         )
-    return ListingSnapshot(
+    snapshot = ListingSnapshot(
         listing_id=document.listing_id,
         observation_id=document.observation_id,
         evidence=evidence,
     )
+    return advertised_snapshot(snapshot, facts, document.listing_type) if facts is not None else snapshot
 
 
 def _party_monthly_price(document, request, evidence, two_person_search):
@@ -599,8 +601,9 @@ def search_listings(
             "precise_nearby_candidates": sum(v is not None and v[0] == "DESTINATION_PRECISE_NEARBY" for v in local_matches.values()),
             "scope_is_complete_market": False,
         })
-    if locality is not None and not request.locations:
-        documents = [d for d in documents if local_matches.get(d.listing_id) is not None]
+    # Reference locality is a ranking/measurement hint, NOT a residence filter.
+    # Explicit hard request.locations were applied above; soft areas and commute
+    # destinations must retain candidates outside their labels/default radius.
     if default_private_rooms:
         documents = [d for d in documents if provisional_private_candidate(facts[d.listing_id])]
     from api.domain.campus_references import default_campus
@@ -614,7 +617,7 @@ def search_listings(
     all_candidates: list[_RankedCandidate] = []
     evaluated_failures: dict[str, int] = {}
     for document in documents:
-        snapshot = _projection_snapshot(document)
+        snapshot = _projection_snapshot(document, facts[document.listing_id] if request.advisor_policy else None)
         screening = evaluate_listing_screening(
             ScreenListingRequest(
                 listing_id=document.listing_id,
@@ -773,10 +776,10 @@ def search_listings(
             furnished_status=item.document.furnished_status,
             availability_date=item.document.availability_date,
             availability_text=item.document.availability_text,
-            max_occupants=item.document.max_occupants,
+            max_occupants=_projection_snapshot(item.document, facts[item.document.listing_id] if request.advisor_policy else None).evidence["max_occupants"].normalized_value,
             landlord_resident=item.document.landlord_resident,
-            two_occupants_allowed=item.document.two_occupants_allowed,
-            two_occupant_rent_sgd=item.document.two_occupant_rent_sgd,
+            two_occupants_allowed=_projection_snapshot(item.document, facts[item.document.listing_id] if request.advisor_policy else None).evidence["two_occupants_allowed"].normalized_value,
+            two_occupant_rent_sgd=_projection_snapshot(item.document, facts[item.document.listing_id] if request.advisor_policy else None).evidence["two_occupant_rent_sgd"].normalized_value,
             utilities_included=item.document.utilities_included,
             cooking_allowed=item.document.cooking_allowed,
             private_bathroom=item.document.private_bathroom,
@@ -798,7 +801,7 @@ def search_listings(
                         request.advisor_policy
                         or (two_person_search and item.document.listing_type == "room")
                     )
-                    else _projection_snapshot(item.document)
+                    else _projection_snapshot(item.document, facts[item.document.listing_id] if request.advisor_policy else None)
                     .evidence[field]
                     .field_status
                 )

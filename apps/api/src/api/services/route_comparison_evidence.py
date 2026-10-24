@@ -8,7 +8,9 @@ from api.domain.preference_identity import state_identity
 
 
 def rounded(value):
-    return {round(value, 1), round(value)}
+    # Metadata may retain the exact provider value while displayed prose rounds
+    # to one decimal or a whole minute. All values still bind to ONE observation.
+    return {value, round(value, 1), round(value)}
 
 
 def measurement_values(ref, route):

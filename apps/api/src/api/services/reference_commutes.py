@@ -12,7 +12,11 @@ from sqlalchemy.orm import Session
 
 from api.commute.comparison import compare_itineraries
 from api.commute.domain import Coordinate, RouteQuery
-from api.commute.estimates import DISCLOSURE, CommuteEstimateRequest, estimate_scenario
+from api.commute.estimates import (
+    CommuteEstimateRequest,
+    estimate_scenario,
+    scenario_disclosure,
+)
 from api.commute.providers import OneMapRouteProvider, RouteProvider
 from api.config import settings
 from api.domain.campus_references import NUS_DISCLOSURE, default_campus
@@ -234,7 +238,7 @@ def reference_candidate_commute(
             "房源门口到参考起点未核实",
             "参考终点到实际公司/学校门口未核实",
         ],
-        "assumptions": DISCLOSURE,
+        "assumptions": scenario_disclosure(state, scenario),
         "destination_assumption": (NUS_DISCLOSURE if default_campus(anchor) else None),
         "route": {
             "status": "available",

@@ -7,6 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from api.domain.commute_selection import CommuteSelection
 from api.domain.journeys import JourneyState, PlanJourney
 from api.domain.preferences import (
     PreferenceField,
@@ -72,6 +73,7 @@ class AgentTurnTrace(AgentModel):
     dialogue_intent: str | None = None
     presentation_action: str | None = None
     context_epoch_start_turn: int = Field(default=0, ge=0)
+    selected_commute_coverage: dict[str, str] = Field(default_factory=dict)
 
 
 def operation_schema(schema):
@@ -165,10 +167,8 @@ class CheckCommute(AgentModel):
     destination: str | None = Field(default=None, min_length=1, max_length=500)
 
 
-class CompareCommutes(AgentModel):
+class CompareCommutes(CommuteSelection):
     tool: Literal["commute.compare"]
-    offset: int = Field(default=0, ge=0, le=100000)
-    limit: int = Field(default=4, ge=1, le=4)
 
 
 ToolCall = Annotated[UpdatePreferences | SearchHomes | ReadHome | LookupPlace | CheckCommute | CompareCommutes | PlanJourney,

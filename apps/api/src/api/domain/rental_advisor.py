@@ -317,6 +317,7 @@ def requirement_summary(state: PreferenceState, *, message="") -> str:
         F.COMMUTE_FREQUENCY: "出行频率",
         F.HOUSEHOLD_OCCUPANTS: "入住人数",
         F.BEDROOMS_MINIMUM: "至少卧室数",
+        F.BEDROOMS_PREFERRED: "加分卧室数",
         F.COMMUTE_MAX_MINUTES: "通勤",
         F.LEASE_TERM: "租期",
         F.FURNISHING: "家具",
@@ -337,6 +338,7 @@ def requirement_summary(state: PreferenceState, *, message="") -> str:
         F.COMMUTE_MODE: "通勤方式",
         F.COMMUTE_TIME_SEMANTICS: "通勤时间语义",
         F.COMMUTE_TIME_WINDOW: "通勤时间范围",
+        F.COMMUTE_RECURRING_SCHEDULE: "固定通勤时刻",
     }
     enums = {
         "whole_unit": "整租",

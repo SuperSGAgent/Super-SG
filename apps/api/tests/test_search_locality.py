@@ -45,7 +45,7 @@ def test_whole_inventory_locality_scan_before_limit_and_cursor(inventory):
     diagnostics = {}
     with Session(inventory) as session:
         first = search_listings(session, request, locality_diagnostics=diagnostics)
-        assert first.total == 5 and len(first.listings) == 2
+        assert first.total == 60 and len(first.listings) == 2
         assert all("Toa Payoh" in row.address for row in first.listings)
         assert diagnostics["linked_local_candidates"] == 5
         assert diagnostics["without_precise_geo"] == 60
@@ -57,11 +57,11 @@ def test_whole_inventory_locality_scan_before_limit_and_cursor(inventory):
             )
             seen.update(row.listing_id for row in page.listings)
             cursor = page.next_cursor
-        assert len(seen) == 5
+        assert len(seen) == 60
         other = search_listings(
             session, request.model_copy(update={"destination_anchors": ("牛车水",)})
         )
-        assert other.total == 0 and not other.listings
+        assert other.total == 60 and len(other.listings) == 2
         # Explicit residential selection is not silently replaced by a work destination.
         explicit = search_listings(
             session, request.model_copy(update={"locations": ("Jurong East",)})
@@ -114,3 +114,19 @@ def test_soft_privacy_never_turns_conflicting_evidence_into_an_exclusion(invento
         assert found.total == 60
         assert any(row.observation_id == observation.id for row in found.listings)
         session.rollback()  # disposable fixture's unrelated rows remain unchanged
+
+
+@pytest.mark.parametrize("hints", [
+    {"destination_anchors": ("Jurong East",)},
+    {"destination_anchors": ("Toa Payoh", "Jurong East")},
+    {"soft_locations": ("Toa Payoh",)},
+])
+def test_only_explicit_residence_may_remove_otherwise_eligible_homes(inventory, hints):
+    with Session(inventory) as session:
+        baseline = search_listings(session, ListingSearchRequest(advisor_policy=True, limit=100))
+        hinted = search_listings(session, ListingSearchRequest(advisor_policy=True, limit=100, **hints))
+        assert {r.listing_id for r in hinted.listings} == {r.listing_id for r in baseline.listings}
+        residence = search_listings(session, ListingSearchRequest(
+            advisor_policy=True, limit=100, locations=("Toa Payoh",), **hints))
+        assert residence.total == 5
+        assert all("Toa Payoh" in r.address for r in residence.listings)

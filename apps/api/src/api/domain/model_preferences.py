@@ -47,7 +47,7 @@ def apply_model_preference_patch(prior, patch, *, client_message_id, user_messag
             values.pop(op.field, None)
             continue
         numeric_fields = budgets | {PreferenceField.BUDGET_TARGET_MONTHLY_SGD,
-            PreferenceField.BEDROOMS_MINIMUM, PreferenceField.COMMUTE_MAX_MINUTES}
+            PreferenceField.BEDROOMS_MINIMUM, PreferenceField.BEDROOMS_PREFERRED, PreferenceField.COMMUTE_MAX_MINUTES}
         if op.field in numeric_fields and not re.search(
                 r"\d|[零〇一二两三四五六七八九十百千万半]|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|half|quarter|hundred|thousand)\b",
                 op.evidence_text, re.IGNORECASE):

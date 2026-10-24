@@ -161,6 +161,7 @@ def _authoritative_rental_chat(
                     "code": "ROLLOUT.CONVERSATION_MIGRATION_REQUIRED",
                     "message": "Disable the extraction-only rollout or qualify a full-turn conversational rollout.",
                 })
+            from api.llm.releases import conversation_time_budget_ms
             started = RentalWorkflowService(session).start(
                 user_id=principal.subject,
                 task_id=request.task_id,
@@ -169,7 +170,9 @@ def _authoritative_rental_chat(
                 expected_preference_revision=request.base_preference_revision,
                 release_id=release.id,
                 max_tool_calls=int(release.policy.get("max_tool_calls_per_turn") or 4),
-                time_budget_ms=settings.WORKFLOW_TIME_BUDGET_MS,
+                time_budget_ms=conversation_time_budget_ms(release,
+                    default_ms=settings.WORKFLOW_TIME_BUDGET_MS,
+                    lease_seconds=settings.WORKFLOW_LEASE_SECONDS),
                 lease_owner=lease_owner,
                 lease_seconds=settings.WORKFLOW_LEASE_SECONDS,
                 exclusive_task_turn=True,

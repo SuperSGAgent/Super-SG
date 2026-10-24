@@ -6,6 +6,7 @@ from decimal import Decimal
 
 from sqlalchemy import select
 
+from api.domain.advertised_offers import unique_offer_price
 from api.domain.normalization import FieldStatus
 from api.domain.rental_candidate_evidence import inspect_candidate, months
 from api.domain.screening import (
@@ -19,6 +20,46 @@ from api.domain.screening import (
 )
 from api.domain.screening import DecisionStatus as D
 from api.persistence.models import ListingObservation
+
+
+def advertised_snapshot(snapshot, facts, listing_type):
+    """Supplement missing projections; conflicting advertised facts stay ambiguous.
+
+    Provenance retains the exact source span and observation identity. No ORM
+    assignment or observation rewrite occurs here.
+    """
+    if listing_type != "room" or facts.monthly_status == "conflict":
+        return snapshot
+    offers = facts.advertised_offers
+    values = {}
+    if offers:
+        limits = {o.occupant_limit for o in offers if o.occupant_limit is not None}
+        if len(limits) == 1:
+            values["max_occupants"] = next(iter(limits))
+            values["two_occupants_allowed"] = values["max_occupants"] >= 2
+        if any(o.occupants == 2 for o in offers) and not limits:
+            values["two_occupants_allowed"] = True
+        two_price = unique_offer_price(offers, 2)
+        if two_price is not None:
+            values["two_occupant_rent_sgd"] = two_price
+        elif len({o.monthly_total for o in offers if o.occupants == 2 and o.monthly_total is not None}) > 1:
+            values["two_occupant_rent_sgd"] = None
+        generic = unique_offer_price(offers, None)
+        single = unique_offer_price(offers, 1)
+        if generic is not None or single is not None:
+            values["monthly_rent_sgd"] = None if generic is not None and single is not None and generic != single else generic if generic is not None else single
+    evidence = dict(snapshot.evidence)
+    for field, value in values.items():
+        old = evidence[field]
+        conflict = value is None or old.field_status == FieldStatus.AMBIGUOUS or (
+            old.field_status == FieldStatus.PRESENT and old.normalized_value != value)
+        evidence[field] = ScreeningEvidence(
+            field=field, normalized_value=None if conflict else value,
+            field_status=FieldStatus.AMBIGUOUS if conflict else FieldStatus.PRESENT,
+            normalization_provenance_reference=f"observation:{snapshot.observation_id}:advertised_offer.v1:" +
+                " | ".join(o.text for o in offers),
+        )
+    return snapshot.model_copy(update={"evidence": evidence})
 
 
 def load_candidate_evidence(session, documents):
@@ -296,6 +337,13 @@ def two_person_room_policy(screening, snapshot, listing_type, criteria):
     )
     decisions = []
     for old in screening.decisions:
+        if old.type == CriterionType.MIN_MAX_OCCUPANTS and old.target == 2 and allowed is not None and old.evidence.field_status == FieldStatus.MISSING:
+            decisions.append(old.model_copy(update={
+                "status": status_for(old.kind, 2), "evidence": evidence,
+                "reason_code": ReasonCode.SATISFIED if allowed else ReasonCode.NOT_SATISFIED,
+                "explanation": "广告明确双人入住政策；不将可住两人改写为已知最大容量。",
+            }))
+            continue
         if (
             old.type == "price_period"
             and exact_two_person_request
@@ -458,12 +506,27 @@ def verified_advisor_monthly_price(document, request, facts) -> Decimal | None:
         and all(int(criterion.target) == 2 for criterion in occupant_criteria)
     )
     if exact_two_person_room:
-        return verified_two_occupant_monthly_price(document)
+        if (document.field_statuses or {}).get("two_occupant_rent_sgd", {}).get("status") == FieldStatus.AMBIGUOUS:
+            return None
+        explicit = verified_two_occupant_monthly_price(document)
+        if facts is not None and len({o.monthly_total for o in facts.advertised_offers if o.occupants == 2 and o.monthly_total is not None}) > 1:
+            return None
+        advertised = unique_offer_price(facts.advertised_offers, 2) if facts is not None and facts.monthly_status == "verified" else None
+        return advertised if explicit is None else explicit if advertised in (None, explicit) else None
     if facts is None or facts.monthly_status != "verified":
+        return None
+    if (document.field_statuses or {}).get("monthly_rent_sgd", {}).get("status") == FieldStatus.AMBIGUOUS:
         return None
     # Pre-normalization observations can have an empty statuses map. Accept
     # that legacy projection only when the separate source evidence establishes
     # an explicit monthly period; an explicit AMBIGUOUS/MISSING status wins.
-    return _verified_projection_price(
+    explicit = _verified_projection_price(
         document, "monthly_rent_sgd", allow_missing_status=True
     )
+    advertised = unique_offer_price(facts.advertised_offers, None)
+    single = unique_offer_price(facts.advertised_offers, 1)
+    if advertised is not None and single is not None and advertised != single:
+        return None
+    if advertised is None:
+        advertised = single
+    return advertised if explicit is None else explicit if advertised in (None, explicit) else None

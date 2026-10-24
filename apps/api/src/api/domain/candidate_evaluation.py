@@ -48,6 +48,7 @@ FIELD_MAP = {
     F.TWO_OCCUPANT_BUDGET: "two_occupant_rent_sgd",
     F.HOUSEHOLD_OCCUPANTS: "max_occupants",
     F.BEDROOMS_MINIMUM: "bedrooms",
+    F.BEDROOMS_PREFERRED: "bedrooms",
     F.LANDLORD_RESIDENT_ACCEPTED: "landlord_resident",
     F.PRIVATE_BATHROOM_REQUIRED: "private_bathroom",
     F.COOKING_REQUIRED: "cooking_allowed",
@@ -68,6 +69,7 @@ CONTEXT_FIELDS = {
     F.COMMUTE_MODE,
     F.COMMUTE_TIME_SEMANTICS,
     F.COMMUTE_TIME_WINDOW,
+    F.COMMUTE_RECURRING_SCHEDULE,
 }
 
 
@@ -93,6 +95,7 @@ def _compare(field: F, desired: Any, actual: Any) -> bool | None:
         F.TWO_OCCUPANT_BUDGET,
         F.HOUSEHOLD_OCCUPANTS,
         F.BEDROOMS_MINIMUM,
+        F.BEDROOMS_PREFERRED,
     }:
         if isinstance(actual, bool):
             return None

@@ -14,9 +14,9 @@ from uuid import NAMESPACE_URL, uuid5
 from api.commute.domain import CommuteBatchRequest
 from api.commute.estimates import (
     DESTINATION_FIELDS,
-    DISCLOSURE,
     CommuteEstimateRequest,
     estimate_scenario,
+    scenario_disclosure,
 )
 from api.commute.providers import OneMapRouteProvider, RouteProviderError
 from api.config import settings
@@ -115,6 +115,12 @@ def check_candidate_commute(
     state = validated_state or PreferenceState.model_validate(
         task.preference_state or {}
     )
+    from api.commute.capabilities import route_capabilities
+    capability = route_capabilities(state)
+    if not capability["requested_scenario_supported"]:
+        return {"status": "unsupported", "reason": capability["unsupported_reason"],
+                "route_capabilities": capability,
+                "message": "当前路线接口不支持所要求的到达时刻/方式/时段；原要求保留，不会替换成默认出发查询。这不代表没有房源。"}
     anchors = tuple(
         dict.fromkeys(
             str(v.value) for v in state.values if v.field in DESTINATION_FIELDS
@@ -296,7 +302,7 @@ def check_candidate_commute(
             and datetime.fromisoformat(route["expires_at"]) > datetime.now(UTC)
         ),
         "route": route,
-        "assumptions": DISCLOSURE,
+        "assumptions": scenario_disclosure(state, scenario),
         "destination_reference": {
             "policy": REFERENCE_POLICY,
             "assumed": bool((default_campus(anchor) or (reference and reference.assumed)) and not destination.confirmed_by_user),

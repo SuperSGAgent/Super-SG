@@ -296,6 +296,8 @@ class PolicyProfileInput(BaseModel):
     max_calls_per_turn: int = Field(default=1, ge=1, le=4)
     conversation_engine: Literal["model_led"] = "model_led"
     conversation_max_calls_per_turn: int = Field(default=4, ge=1, le=6)
+    conversation_time_budget_ms: int | None = Field(default=None, ge=1000, le=40000, strict=True,
+        description="Explicit per-release conversation deadline; absent preserves configured default. Does not raise model/tool/provider-call caps or waive release qualification.")
     conversation_review_mode: Literal["always", "on_rejection"] = "always"
     reasoning_effort: Literal["low", "medium", "high", "xhigh", "max"] | None = None
     max_tool_calls_per_turn: int = Field(default=4, ge=1, le=16)

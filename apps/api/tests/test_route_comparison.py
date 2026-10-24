@@ -226,3 +226,16 @@ def test_user_goal_cannot_be_relabelled_as_walking_or_an_actual_itinerary():
             {"text":"通勤目标30分钟","kind":"user_goal","minutes":30,**extra}])
         with pytest.raises(ValueError,match="GOAL_IS_TOTAL_NOT_AN_ITINERARY"):
             validate_answer(a,t)
+
+
+def test_provider_exact_metadata_and_rounded_prose_bind_to_the_same_observation():
+    items = [route(1800, 300, 0, "A"), route(1822, 300, 1, "B"), route(1900, 300, 2, "C")]
+    t = source(items)
+    valid = estimate(1822 / 60, "本次3个方案的通勤参考中位数约30分钟")
+    validate_answer(valid, t)
+    # Wrong display OR wrong metadata still fails; this is rounding, not a
+    # tolerance that could accept another candidate or another query's time.
+    with pytest.raises(ValueError):
+        validate_answer(estimate(1822 / 60, "通勤参考中位数约31分钟"), t)
+    with pytest.raises(ValueError):
+        validate_answer(estimate(31, "通勤参考中位数约30分钟"), t)

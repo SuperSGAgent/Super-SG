@@ -8,6 +8,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from api.commute.domain import CommuteBatchRequest
+from api.domain.commute_selection import CommuteSelection
 from api.domain.journeys import JourneyToolInput
 from api.domain.search import ListingSearchRequest
 
@@ -154,10 +155,8 @@ class PreferenceSnapshotToolInput(BaseModel):
     include_pending_clarifications: bool = True
 
 
-class CommuteComparisonToolInput(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    offset: int = Field(default=0, ge=0, le=100000)
-    limit: int = Field(default=4, ge=1, le=4)
+class CommuteComparisonToolInput(CommuteSelection):
+    pass
 
 
 class ListingSearchToolInput(BaseModel):
