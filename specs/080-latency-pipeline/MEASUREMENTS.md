@@ -28,3 +28,14 @@ candidates, all returned facts/order identical;915 projection rows built. Cold
 reads hit (repeated pages included), no parser invocation. This is search-only,
 not an end-to-end or pure SQL timing comparison, and is not compared causally with
 a different earlier2.6s tool trace.
+
+Stage3: owned provider cache keys bind owner, credential fingerprint, exact
+endpoints/mode/time/options and provider namespace. Short SQL leases coalesce
+requests without holding task locks over external I/O. Failed/ambiguous results
+are not cached. Original measurement timestamps determine route expiry; an early
+real probe exposed expiry extension and is retained as failed evidence.
+The corrected real route-cold/address-warm comparison measured346.486→132.597ms,
+physical route calls1→0 with identical itineraries and unchanged business state.
+This is not an end-to-end model speed claim. Final full recovery gate1705 passed;
+a previous full run had four queue/scheduling failures, affected files then passed
+19/19 and the complete suite passed unchanged. Cause is not established.
