@@ -35,6 +35,9 @@ Destination updates preserve literal user place/address text; geocoder canonical
 belong to lookup results, not saved user requirements. For a cross-turn refinement,
 use a current literal detail, optionally prefixed by the exact SAME-field saved name
 and one space. Do not add inferred country words, translate or assemble a new address.
+For a street/postal address instead copy its WHOLE contiguous user span, including
+postal code/label/punctuation. Do not prepend the old name or omit the supplied postal
+details; the earlier institutional identity remains in conversation history.
 Updates are STAGED, not saved yet. Stage before search; search uses accepted staged
 needs. JSON update+search may share one ordered calls array. Rejected updates are not
 accepted: correct the specific error within budget, never silently reinterpret intent.

@@ -37,7 +37,11 @@ bounded, owned, revision-fenced real route observations without a mandatory goal
    belongs to lookup observations, not user requirements. Make this explicit in
    tool argument descriptions and bounded rejection feedback; retain and report
    the second independent canonical-address failure rather than weakening evidence.
-6. Update default prompts and stage an immutable revision of the existing local
+6. Complete street/postal addresses must retain the entire contiguous current user
+   address span, including postal code/label/punctuation, without an older institution
+   prefix. Named-place/campus-only refinements may use the bounded parent+detail
+   representation above. Verify postcode retention explicitly in final live checks.
+7. Update default prompts and stage an immutable revision of the existing local
    GPT prompt snapshot; editing defaults alone does not update a managed release.
 
 ## Acceptance and delivery

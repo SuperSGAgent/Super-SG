@@ -22,6 +22,11 @@ verification remain separate delivery gates; private evidence records their outc
   evidence, not a passing final cohort. Clarified destination argument schemas,
   literal-preserving prompts and actionable rejection recovery; did not loosen the
   current-user evidence rule to accept invented canonical text.
+- Subsequent five-turn checks returned valid no-rejection replies but manual audit
+  found postcode omission in the requirement value. The old turns remain unchanged.
+  Tightened argument/prompt instructions to copy the entire contiguous street/postal
+  span including its label and punctuation, not concatenate an older institution.
+  Final qualification must explicitly check postcode retention, not just validity.
 - Default and immutable staged local GPT prompt contracts require background commute
   investigation without a route form. Local named-owner scope and GPT-only policy
   retained; no schema, inventory or historical message rewriting.
