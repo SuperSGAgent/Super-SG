@@ -95,3 +95,15 @@ Singapore-offset expiry representing the SAME instant. Raw persisted expiry,
 cache TTL and validators remain unchanged. Boundary tests cover local midnight,
 real expiration, missing/naive timestamps and source immutability. No new keyword
 repair, fresh TTL, fabricated itinerary or disabled validator is introduced.
+
+The next frozen two-turn cohort also remains failed: its first reply repeated the
+same20-minute clause for two aliases of one measured station query, omitted exact
+span offsets and exhausted correction budget. Its second reply was dependent on
+that failed first turn and cannot establish a completed journey. A saved read-only
+counterfactual now binds one occurrence per explicit reference ONLY when count,
+reference signature, current endpoints/provider/time/full itineraries/task/catalog/
+preference identity all prove the same measured reference query. It changes no
+reply, number, source or state and passes the existing full travel validators.
+Different queries/numbers, expired data and missing references stay rejected.
+New first-submit acceptance must follow; do not count this counterfactual as a new
+independent model success or erase the original failure.

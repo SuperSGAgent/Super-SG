@@ -165,3 +165,37 @@ def validate_route_plans(answer, tools, *, identity=None):
                 for r in answer.travel_references
             ):
                 raise ValueError("ANSWER.ESTIMATE_MEDIAN_OR_SINGLE_EVIDENCE_REQUIRED")
+
+
+def bind_equivalent_reference_spans(answer, tools):
+    """Bind duplicate text only when all copies prove ONE identical measurement.
+
+    Never infer which different trip belongs to an ambiguous sentence, expand a
+    single attribution across multiple claims, or change prose/numbers/sources.
+    """
+    updates = {}
+    for field in ("travel_references", "itinerary_references"):
+        refs = list(getattr(answer, field))
+        for text in {r.text for r in refs}:
+            indices = [i for i, ref in enumerate(refs) if ref.text == text]
+            if len(indices) < 2 or any(refs[i].reply_start is not None or refs[i].reply_end is not None for i in indices):
+                continue
+            positions = []
+            cursor = 0
+            while (start := answer.reply.find(text, cursor)) >= 0:
+                positions.append(start)
+                cursor = start + len(text)
+            if len(positions) != len(indices):
+                continue
+            first = refs[indices[0]]
+            signature = first.model_dump(exclude={"source", "reply_start", "reply_end"})
+            origin = tools.observations.get(first.source, {})
+            if not same_reference_measurement(origin, origin):
+                continue
+            if any(refs[i].model_dump(exclude={"source", "reply_start", "reply_end"}) != signature
+                   or not same_reference_measurement(origin, tools.observations.get(refs[i].source, {})) for i in indices):
+                continue
+            for i, start in zip(indices, positions, strict=True):
+                refs[i] = refs[i].model_copy(update={"reply_start": start, "reply_end": start + len(text)})
+        updates[field] = tuple(refs)
+    return answer.model_copy(update=updates)

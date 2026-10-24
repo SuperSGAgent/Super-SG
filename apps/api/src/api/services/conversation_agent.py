@@ -79,6 +79,8 @@ def bind_execution_evidence(answer, tools):
     ))
     if not set(route_sources).issubset(tools.sources):
         raise ValueError("SOURCE_NOT_OBSERVED")
+    from api.services.route_comparison_evidence import bind_equivalent_reference_spans
+    answer = bind_equivalent_reference_spans(answer, tools)
     # Aggregate observations unambiguously imply estimate presentation only.
     # Numeric/context/expiry validators still recompute and reject false claims.
     from api.commute.answer_contracts import RoutePlan
