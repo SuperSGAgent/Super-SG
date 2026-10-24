@@ -1,5 +1,7 @@
 """Compact model read view; persisted observations and validation keep full evidence."""
 from copy import deepcopy
+from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
 
 
 def listing_view(row):
@@ -22,8 +24,28 @@ def listing_view(row):
     return out
 
 
-def model_tool_view(payload):
+def route_freshness_view(route, now):
+    """Display one absolute instant locally; raw observations remain authoritative.
+
+    Model input must not compare a Singapore date with yesterday's UTC date.
+    This read-time status does not renew the original measurement expiry.
+    """
+    raw = route.get("expires_at")
+    try:
+        expiry = datetime.fromisoformat(raw)
+        if expiry.tzinfo is None:
+            raise ValueError("expiry must be timezone-aware")
+    except (ValueError, TypeError):
+        route["freshness_at_read"] = "unavailable"
+        return
+    route["expires_at"] = expiry.astimezone(ZoneInfo("Asia/Singapore")).isoformat()
+    route["freshness_at_read"] = "current" if expiry > now else "expired"
+    route["remaining_validity_seconds"] = max(0, int((expiry - now).total_seconds()))
+
+
+def model_tool_view(payload, *, now=None):
     out = deepcopy(payload)
+    now = now or datetime.now(UTC)
     if "listings" in out:
         out["listings"] = [listing_view(r) for r in out["listings"]]
         out["listing_authority"] = "advertisement_not_current_availability; read detail for full restrictions"
@@ -35,6 +57,7 @@ def model_tool_view(payload):
                 if isinstance(row.get("offer_price_basis"), dict):
                     row["offer_price_basis"].pop("instruction", None)
     for child in ([out] if "route" in out else []) + out.get("route_observations", []):
+        route_freshness_view(child.get("route", {}), now)
         listing = child.get("listing", {})
         # Full cards already occur in the search list or batch top-level list.
         child["listing"] = {k: listing[k] for k in ("listing_id", "observation_id", "title", "address") if k in listing}

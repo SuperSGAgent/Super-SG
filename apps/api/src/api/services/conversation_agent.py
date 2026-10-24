@@ -6,6 +6,7 @@ from dataclasses import replace
 from datetime import UTC, datetime
 from time import perf_counter
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from pydantic import ValidationError
 
@@ -78,6 +79,8 @@ def bind_execution_evidence(answer, tools):
     ))
     if not set(route_sources).issubset(tools.sources):
         raise ValueError("SOURCE_NOT_OBSERVED")
+    from api.services.route_comparison_evidence import bind_equivalent_reference_spans
+    answer = bind_equivalent_reference_spans(answer, tools)
     # Aggregate observations unambiguously imply estimate presentation only.
     # Numeric/context/expiry validators still recompute and reject false claims.
     from api.commute.answer_contracts import RoutePlan
@@ -166,7 +169,8 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
         "singapore_date": singapore_today().isoformat(),
         "response_language": "Chinese" if any("\u3400" <= ch <= "\u9fff" for ch in message) else "English",
         "fact_authority": {"advertisements": "reported_not_currently_verified",
-                           "numeric_travel": "only_accepted_goal_or_successful_route_with_exact_reference"},
+                           "numeric_travel": "only_accepted_goal_or_successful_route_with_exact_reference",
+                           "route_freshness": "Use server freshness_at_read and timezone-aware expires_at, not date-only comparison. Current routes are usable reference evidence, not proof of doorstep compliance."},
         "context": context.model_dump(mode="json"),
         "current_source_clauses": list(enumerate(source_clauses(message))),
         **({} if native else {"response_schema": wire_model.model_json_schema()}),
@@ -204,6 +208,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             messages = [messages[0], *messages[current_message_index:]]
             current_message_index = 1
         packet = json.loads(messages[0]["content"])
+        packet["singapore_datetime"] = datetime.now(ZoneInfo("Asia/Singapore")).isoformat()
         packet["context"]["preferences"] = model_state_view(tools.state)
         packet["route_capabilities"] = route_capabilities(tools.state, admitted=allow_commute)
         packet["context"]["journey"] = tools.journey.model_dump(mode="json") if tools.journey else None
@@ -473,6 +478,8 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                     reviewed = runtime_class(bounded_release).generate_structured(role="rental_intake", prompt_role="rental_answer_review",
                         messages=[{"role": "user", "content": encode({
                             "current_user_message": message,
+                            "singapore_datetime": datetime.now(ZoneInfo("Asia/Singapore")).isoformat(),
+                            "route_freshness_authority": "Use server freshness_at_read and timezone-aware expires_at; never infer expiry from a UTC calendar date alone.",
                             "recent_dialogue": [] if tools.context_reset else list(context.recent_dialogue[-6:]),
                             "accepted_preferences": model_state_view(tools.state),
                             "unverified_user_notes": [n.model_dump(mode="json") for n in tools.notes.values()

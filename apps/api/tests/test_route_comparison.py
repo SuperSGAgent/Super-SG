@@ -265,3 +265,44 @@ def test_server_binds_only_unambiguous_aggregate_presentation_not_wrong_numbers(
         else:
             with pytest.raises(ValueError):
                 validate_answer(bound, t)
+
+
+def duplicate_station_answer():
+    from copy import deepcopy
+    t = source()
+    one = t.observations["source-1"]
+    one.update(status="succeeded", verified_route=False, measured_reference_route=True,
+        measurement_scope="reference_endpoints_not_property_doorstep",
+        origin_reference={"address":"Station A"}, destination_reference={"address":"School B"},
+        binding={"task_id":"task", "catalog_revision":1, "preference_revision":0})
+    one["route"].update(mode="transit",travel_at="2098-01-01T10:00:00+08:00",provider="test",provider_version="1")
+    t.observations["source-2"] = deepcopy(one)
+    a = estimate()
+    repeated = a.travel_references[0].text
+    return t, a.model_copy(update={"reply":repeated + "；" + repeated,
+        "citations":("source-1","source-2"),"route_plans":(),
+        "travel_references":(a.travel_references[0],a.travel_references[0].model_copy(update={"source":"source-2"}))})
+
+
+def test_duplicate_claims_of_identical_station_measurement_bind_each_exact_occurrence():
+    from api.services.conversation_agent import bind_execution_evidence
+    t,a = duplicate_station_answer()
+    t.sources={"source-1":{},"source-2":{}};t.source_listing_ids={}
+    bound=bind_execution_evidence(a,t)
+    assert [r.reply_start for r in bound.travel_references] == [0,len(a.travel_references[0].text)+1]
+    assert bound.reply == a.reply and a.travel_references[0].reply_start is None
+    validate_answer(bound,t)
+
+
+@pytest.mark.parametrize("alter", ["different_endpoint", "different_time", "different_number", "missing_reference", "expired"])
+def test_ambiguous_or_invalid_repeated_claims_are_not_silently_bound(alter):
+    from api.services.route_comparison_evidence import bind_equivalent_reference_spans
+    t,a=duplicate_station_answer()
+    if alter=="different_endpoint":t.observations["source-2"]["origin_reference"]["address"]="Station C"
+    elif alter=="different_time":t.observations["source-2"]["route"]["travel_at"]="2098-01-02T10:00:00+08:00"
+    elif alter=="different_number":a=a.model_copy(update={"travel_references":(a.travel_references[0],a.travel_references[1].model_copy(update={"minutes":999}))})
+    elif alter=="missing_reference":a=a.model_copy(update={"travel_references":a.travel_references[:1]})
+    else:t.observations["source-2"]["route"]["expires_at"]="2020-01-01T00:00:00+00:00"
+    result=bind_equivalent_reference_spans(a,t)
+    assert all(ref.reply_start is None for ref in result.travel_references)
+    with pytest.raises(ValueError):validate_answer(result,t)
