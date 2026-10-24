@@ -31,7 +31,7 @@ def apply_route_evidence(state, result, routes, *, estimated=False):
             listings.append(listing)
             continue
         comparison = compare_itineraries(cache_itineraries(route)) if estimated else None
-        estimate_minutes = comparison["median_minutes"] if comparison else None
+        estimate_minutes = comparison["mean_minutes"] if comparison else None
         duration = estimate_minutes * 60 if estimate_minutes is not None else route.total_seconds
         passed = route.status == "available" and duration <= float(preference.value) * 60
         hard = preference.strength.value == "hard"

@@ -27,6 +27,10 @@ class AreaDefinition:
 
 AREA_CATALOG = (
     AreaDefinition(
+        "farrer_park", ("farrer park", "花拉公园", "花拉公園"),
+        ("farrer park", "花拉公园", "花拉公園"), "FARRER PARK",
+    ),
+    AreaDefinition(
         "toa_payoh", ("toa payoh", "大巴窑"), ("Toa Payoh", "大巴窑"), "TOA PAYOH"
     ),
     AreaDefinition(
@@ -235,7 +239,7 @@ def station_reference(text: str) -> StationReference | None:
         if a.station_name and any(
             key == place_key(alias + suffix)
             for alias in (*a.aliases, a.station_name)
-            for suffix in (" MRT", " MRT STATION", "地铁站", "地铁")
+            for suffix in (" MRT", " MRT STATION", "地铁站", "地铁", "地鐵站", "地鐵", "站")
         ):
             return StationReference(a, False)
     return None

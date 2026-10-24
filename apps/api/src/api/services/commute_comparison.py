@@ -39,7 +39,7 @@ def compare_candidates(rows, check, *, offset=0, limit=4, seconds=25, goal=None,
                      "listing": {"listing_id": str(row.listing_id),
                                  "observation_id": str(row.observation_id)}}
         route = value.get("route", {})
-        value["reference_minutes"] = route.get("comparison", {}).get("median_minutes")
+        value["reference_minutes"] = route.get("comparison", {}).get("mean_minutes")
         minutes = value["reference_minutes"]
         value["reference_goal_comparison"] = ("unmeasured" if minutes is None else
             "no_goal" if goal is None else "within_reference_goal" if minutes <= goal else "over_reference_goal")

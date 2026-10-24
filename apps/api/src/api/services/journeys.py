@@ -11,6 +11,7 @@ from api.commute.domain import Coordinate, RouteQuery
 from api.commute.estimates import reference_departure
 from api.commute.providers import OneMapRouteProvider, RouteProvider
 from api.config import settings
+from api.domain.campus_references import campus_disclosure, default_campus
 from api.domain.journeys import JourneyState
 from api.domain.location_catalog import place_key, station_reference
 from api.enrichment.providers import (
@@ -21,6 +22,7 @@ from api.enrichment.providers import (
 from api.services.commutes import CommuteService
 from api.services.conversation_commutes import DestinationLookup
 from api.services.location_references import (
+    DestinationReferenceLookup,
     StationReferenceLookup,
 )
 from api.services.route_budget import BudgetedRouteProvider
@@ -40,7 +42,7 @@ def resolve_journey_endpoint(provider: AddressProvider, query: str):
     A same-name unique building candidate can be resolved by its full address;
     never choose among different buildings/campuses on the user's behalf.
     """
-    lookup = StationReferenceLookup(provider, max_candidate_attempts=1)
+    lookup = DestinationReferenceLookup(provider, max_candidate_attempts=1)
     # A Chinese possessive connector between Latin address components is not
     # part of a street/building name. Keep the complete user report unchanged;
     # normalize only this search separator, never drop address identifiers.
@@ -159,7 +161,7 @@ def plan_journey(
         endpoints[name] = {
             "reported_query": raw.query,
             "evidence_quote": raw.evidence_quote,
-            "reference_disclosure": (
+            "reference_disclosure": campus_disclosure(raw.query) if default_campus(raw.query) else (
                 f"该邮编涉及同一地铁站的多个站体，使用{ref.query}作为公共参考点，不声称邮编唯一对应这个入口。"
                 if ref
                 and station_reference(raw.query) is None

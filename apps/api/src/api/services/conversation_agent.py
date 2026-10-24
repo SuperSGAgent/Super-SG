@@ -128,7 +128,7 @@ def validate_answer(answer, tools):
                 raise ValueError("ANSWER.ROUTE_OBSERVATION_EXPIRED")
             if reference_only and (
                 source.get("measurement_scope") != "reference_endpoints_not_property_doorstep"
-                or not re.search(r"参考|估算|站点间|站间|站到站|\b(?:reference|estimat\w*|station-to-station)\b", ref.text, re.IGNORECASE)
+                or not re.search(r"参考|估算|大约|大概|约|站点间|站间|站到站|\b(?:about|roughly|approximately|reference|estimat\w*|station-to-station)\b", ref.text, re.IGNORECASE)
             ):
                 raise ValueError("ANSWER.REFERENCE_ROUTE_SCOPE_REQUIRED")
             allowed = measurement_values(ref, source.get("route", {}))

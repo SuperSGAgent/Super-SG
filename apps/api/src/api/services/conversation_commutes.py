@@ -193,7 +193,7 @@ def check_candidate_commute(
         and len(set(re.findall(r"(?<![0-9])[0-9]{6}(?![0-9])", anchor))) == 1
     )
     reference = station_reference(anchor)
-    from api.domain.campus_references import NUS_DISCLOSURE, default_campus
+    from api.domain.campus_references import campus_disclosure, default_campus
     retry_station = destination is not None and destination.ambiguous and (reference is not None or default_campus(anchor))
     if destination is None or retry_compound or retry_station:
         destination = service.resolve_destination(
@@ -282,7 +282,7 @@ def check_candidate_commute(
                     "policy": REFERENCE_POLICY,
                     "assumed": bool((default_campus(anchor) or (reference and reference.assumed)) and not destination.confirmed_by_user),
                     "address": destination.standardized_address,
-                    "disclosure": NUS_DISCLOSURE if default_campus(anchor) else reference.disclosure() if reference else None,
+                    "disclosure": campus_disclosure(anchor) if default_campus(anchor) else reference.disclosure() if reference else None,
                 },
             }
     session.commit()  # Durable provider/cache evidence, independent of final prose.
@@ -307,7 +307,7 @@ def check_candidate_commute(
             "policy": REFERENCE_POLICY,
             "assumed": bool((default_campus(anchor) or (reference and reference.assumed)) and not destination.confirmed_by_user),
             "address": destination.standardized_address,
-            "disclosure": NUS_DISCLOSURE if default_campus(anchor) else reference.disclosure() if reference else None,
+            "disclosure": campus_disclosure(anchor) if default_campus(anchor) else reference.disclosure() if reference else None,
         },
         "provider_calls": result.get("provider_calls", 0),
         "binding": {

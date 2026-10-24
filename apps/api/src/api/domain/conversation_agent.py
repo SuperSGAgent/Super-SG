@@ -197,7 +197,7 @@ class ItineraryReference(AgentModel):
 class TravelReference(AgentModel):
     text: str = Field(min_length=1, max_length=1000,
         description="Exact contiguous quoted span in reply containing the attributed numeric travel statement")
-    kind: Literal["user_goal", "verified_measurement", "route_median"]
+    kind: Literal["user_goal", "verified_measurement", "route_median", "route_mean"]
     metric: Literal["total", "walking"] = "total"
     itinerary_index: int | None = Field(default=None, ge=0, le=2)
     minutes: float = Field(gt=0, le=1440)
