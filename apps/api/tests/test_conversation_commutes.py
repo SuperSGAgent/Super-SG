@@ -511,7 +511,8 @@ def test_route_reference_exact_span_may_include_address_punctuation_and_bus_numb
         'travel_references':(answer().travel_references[0].model_copy(update={'text':text}),)})
     validate_answer(a,observed())
     partial=a.model_copy(update={'reply':'乘241巴士后'+text})
-    validate_answer(partial,observed())
+    with pytest.raises(ValueError, match="UNSUPPORTED_ITINERARY_CLAIM"):
+        validate_answer(partial,observed())
     with pytest.raises(ValueError,match='NOT_EXACT_SPAN'):
         validate_answer(a.model_copy(update={'reply':'改写后的通勤约49分钟'}),observed())
 

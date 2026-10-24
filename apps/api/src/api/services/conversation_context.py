@@ -2,7 +2,8 @@
 from sqlalchemy import select
 
 from api.domain.conversation_agent import ContextNote, ConversationContext
-from api.persistence.models import RentalPreferenceTurn
+from api.domain.journeys import JourneyState
+from api.persistence.models import RentalPreferenceTurn, RentalWorkflowToolRun
 from api.services.rental_preferences import RentalPreferenceService
 
 
@@ -42,6 +43,27 @@ def load_conversation_context(session, *, user_id, task_id):
                 "title": (row.get("title") or "")[:200], "authority": "historical_reference_not_current_fact"}
                 for row in rows[:5])
             break
-    return ConversationContext(preferences=service._state(task), epoch_start_turn=epoch,
+    journey = None
+    for turn in selected:
+        if not turn.response_payload.get("conversation_agent", {}).get("final_answer_valid", False):
+            continue
+        observations = session.scalars(select(RentalWorkflowToolRun).where(
+            RentalWorkflowToolRun.run_id == turn.workflow_run_id,
+            RentalWorkflowToolRun.task_id == task.id,
+            RentalWorkflowToolRun.tool_name.in_(("journey.plan", "preferences.propose")),
+            RentalWorkflowToolRun.status == "succeeded",
+        ).order_by(RentalWorkflowToolRun.created_at.desc()))
+        reset_seen = False
+        for observation in observations:
+            if (observation.result or {}).get("context_reset"):
+                reset_seen = True
+                break
+            raw = (observation.result or {}).get("journey_input")
+            if raw is not None:
+                journey = JourneyState.model_validate(raw)
+                break
+        if journey is not None or reset_seen:
+            break
+    return ConversationContext(journey=journey, preferences=service._state(task), epoch_start_turn=epoch,
                                recent_dialogue=recent, notes=notes,
                                historical_candidate_refs=historical_refs)

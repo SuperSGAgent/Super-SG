@@ -22,6 +22,7 @@ from api.domain.conversation_agent import (
     UpdatePreferences,
     source_clauses,
 )
+from api.domain.journeys import PlanJourney
 from api.domain.preferences import (
     PreferencePatch,
     PreferencePatchError,
@@ -52,6 +53,7 @@ from api.services.conversation_transport import (
     native_step,
     native_tool_specs,
 )
+from api.services.itinerary_evidence import validate_itineraries
 from api.services.recommendations import RecommendationService
 from api.services.rental_preferences import RentalPreferenceService
 from api.services.workflows import RentalWorkflowService
@@ -77,6 +79,7 @@ def bind_execution_evidence(answer, tools):
 
 
 def validate_answer(answer, tools):
+    validate_itineraries(answer, tools)
     # Measurement provenance, not intent classification: every numeric travel
     # clause requires its own exact current-goal or observed-route attribution.
     unit_pattern = r"(?:\d+(?:\.\d+)?|[一二两三四五六七八九十百半]+)\s*[- ]?\s*(?:分钟|分鐘|小时|小時|\b(?:minutes?|mins?|hours?|hrs?)\b)|\b(?:one|two|three|four|five|half)\s+(?:minutes?|hours?)\b"
@@ -101,6 +104,10 @@ def validate_answer(answer, tools):
                 raise ValueError("ANSWER.TRAVEL_GOAL_NOT_IN_ACCEPTED_STATE")
         else:
             source = tools.observations.get(ref.source or "", {})
+            if source.get("journey_input") and (
+                tools.journey is None or source["journey_input"] != tools.journey.model_dump(mode="json")
+            ):
+                raise ValueError("ANSWER.ROUTE_JOURNEY_CHANGED")
             reference_only = source.get("measured_reference_route") is True
             if not source.get("verified_route") and not reference_only:
                 raise ValueError("ANSWER.UNSUPPORTED_TRAVEL_MEASUREMENT")
@@ -236,6 +243,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             current_message_index = 1
         packet = json.loads(messages[0]["content"])
         packet["context"]["preferences"] = model_state_view(tools.state)
+        packet["context"]["journey"] = tools.journey.model_dump(mode="json") if tools.journey else None
         packet["context"]["notes"] = [n.model_dump(mode="json") for n in tools.notes.values()
                                       if n.status == "unverified"]
         if tools.context_reset:
@@ -335,7 +343,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             tools_used += 1
             source_id = f"source-{tools_used}"
             name = "preferences.propose" if isinstance(call, UpdatePreferences) else call.tool
-            if isinstance(call, CheckCommute) and not allow_commute:
+            if isinstance(call, (CheckCommute, PlanJourney)) and not allow_commute:
                 code = "TOOL.ROUTE_NOT_ADMITTED_BY_RELEASE"
                 errors.append(code)
                 with session_factory.begin() as session:
@@ -391,7 +399,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                     "instruction": "This update was REJECTED entirely. Correct only the rejected proposal using the original user text before searching. Do not replace a rejected update with an unrelated lookup or search using missing requirements. Never invent a numeric target from a qualitative preference. If uncertain, answer what can be answered and ask one focused question."}
                 if code == "NOTE_QUOTE_NOT_GROUNDED":
                     result["instruction"] = "The note strings were paraphrases, not exact user quotations. Use top-level note_clauses with current source-clause indexes instead of notes. Re-propose the SAME valid operations with literal note references; do not ask the user to repeat clear requirements. No changes from this proposal were staged."
-                elif isinstance(call, CheckCommute):
+                elif isinstance(call, (CheckCommute, PlanJourney)):
                     result["instruction"] = "The route check failed. Existing requirements are unchanged. Do not fabricate minutes, endpoints or provider success; explain the specific unavailable evidence and continue what is safe."
                 elif isinstance(call, ReadHome):
                     result["instruction"] = (
@@ -466,7 +474,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                             "tool_observations_data": tools.observations,
                             # Compose from evidence, not from the planner's prose:
                             # even a warning-labelled draft anchors invented facts.
-                            "answer_plan": answer.model_dump(mode="json", exclude={"action", "calls", "reply", "travel_references"}),
+                            "answer_plan": answer.model_dump(mode="json", exclude={"action", "calls", "reply", "travel_references", "itinerary_references"}),
                             "response_language": "Chinese" if any('\u3400' <= ch <= '\u9fff' for ch in message) else "English",
                             "draft_validation_errors": errors,
                             "response_schema": grounding_schema(FinalAnswer,sources=tools.sources,listing_ids=tools.observed_listing_ids),

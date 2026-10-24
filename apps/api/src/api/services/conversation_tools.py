@@ -15,6 +15,7 @@ from api.domain.conversation_agent import (
     SearchHomes,
     UpdatePreferences,
 )
+from api.domain.journeys import JourneyEndpoint, JourneyState, PlanJourney
 from api.domain.listing_claims import assess_listing_claims
 from api.domain.place_information import place_search_name
 from api.domain.preference_identity import state_identity
@@ -80,6 +81,8 @@ class ConversationTools:
         self.profile = None
         self.notes = {n.id: n for n in context.notes}
         self.search_request = self.search_result = self.search_identity = None
+        self.journey = context.journey
+        self.user_reports = tuple(m["content"] for m in context.recent_dialogue if m["role"] == "user") + (message,)
         self.route_refs = {}
         self.sources = {}
         self.source_listing_ids = {}
@@ -91,7 +94,33 @@ class ConversationTools:
         self.historical_listing_ids = {UUID(r["listing_id"])
                                        for r in context.historical_candidate_refs}
 
+    def journey_input(self, call):
+        prior = self.journey or JourneyState()
+        updates = {}
+        for name in ("origin", "destination"):
+            query = getattr(call, name)
+            if query is None:
+                continue
+            old = getattr(prior, name)
+            if old is not None and query == old.query:
+                continue
+            quote = getattr(call, name + "_evidence")
+            if quote is None:
+                match = next((m for text in self.user_reports
+                    if (m := re.search(re.escape(query), text, re.IGNORECASE))), None)
+                quote = match.group(0) if match else query
+            if not any(quote in text for text in self.user_reports):
+                raise ValueError("JOURNEY.ENDPOINT_EVIDENCE_NOT_IN_OWNED_DIALOGUE")
+            updates[name] = JourneyEndpoint(query=query, evidence_quote=quote)
+        for name in ("mode", "time_semantics", "travel_at"):
+            if getattr(call, name) is not None:
+                updates[name] = getattr(call, name)
+        return JourneyState.model_validate(prior.model_dump() | updates)
+
     def parameters(self, call):
+        if isinstance(call, PlanJourney):
+            return {"journey": self.journey_input(call).model_dump(mode="json")}
+
         if isinstance(call, UpdatePreferences):
             patch, _ = self.proposed_patch(call)
             return {"patch": patch.model_dump(mode="json"), "proposed_profile":
@@ -190,6 +219,8 @@ class ConversationTools:
             self.patch, self.profile, self.state, self.notes = patch, profile, transition.state, notes
             if call.reset_search:
                 self.context_reset = True
+                self.journey = None
+                self.user_reports = (self.message,)
                 self.route_refs.clear()
                 # Historical source records stay auditable, but a reset cannot
                 # authorize reusing a route from the preceding search epoch.
@@ -203,6 +234,16 @@ class ConversationTools:
                     "context_reset": call.reset_search,
                     "notes": [n.model_dump(mode="json") for n in notes.values()
                               if n.status == "unverified"]}
+        if isinstance(call, PlanJourney):
+            if self.user_id is None or self.task_id is None:
+                raise ValueError("ROUTE.OWNED_CONTEXT_REQUIRED")
+            from api.services.journeys import plan_journey
+            journey = self.journey_input(call)
+            result = plan_journey(session, user_id=self.user_id, task_id=self.task_id,
+                preference_revision=self.original.revision, journey=journey,
+                address_provider=provider)
+            self.journey = journey
+            return {**result, "preference_identity": state_identity(self.state)}
         if isinstance(call, CheckCommute):
             if self.user_id is None or self.task_id is None:
                 raise ValueError("ROUTE.OWNED_CONTEXT_REQUIRED")
@@ -290,7 +331,8 @@ class ConversationTools:
                     "nearby_evidence": nearby,
                     "limitation": "Amenity distances are straight-line, not travel times. Missing/stale coverage is unknown, not zero."}
         if isinstance(call, LookupPlace):
-            resolution = provider.resolve(place_search_name(call.query))
+            from api.services.location_references import StationReferenceLookup
+            resolution = StationReferenceLookup(provider).resolve(place_search_name(call.query))
             return {"status": "succeeded", "query": call.query, "provider": "OneMap",
                     "observed_at": datetime.now(UTC).isoformat(),
                     "resolution": resolution.model_dump(mode="json"),

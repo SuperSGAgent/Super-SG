@@ -12,6 +12,7 @@ from api.domain.conversation_agent import (
     ReadHome,
     SearchHomes,
 )
+from api.domain.journeys import PlanJourney
 from api.domain.rental_need_changes import RentalNeedArgumentError, RentalNeedChanges
 from api.llm.contracts import LLMErrorCode, LLMRuntimeError
 from api.llm.diagnostics import validation_issues
@@ -25,6 +26,7 @@ NATIVE_TOOLS = {
         'Read a current search candidate description, facts and available nearby evidence.'),
     'lookup_place': ('places.lookup', LookupPlace,
         'Look up an exact place using OneMap. Multiple building results do not choose a campus or establish travel time.'),
+    'plan_journey': ('journey.plan', PlanJourney, 'Calculate a temporary point-to-point trip without listing IDs, saved rental destinations or a housing search. Reuse previous trip endpoints when omitted. Quote user evidence for normalized names/confirmations. Do not modify rental requirements. Ground itinerary descriptions and minutes in returned evidence.'),
     'check_commute': ('commute.check', CheckCommute,
         'Check one observed candidate against a saved destination using existing precise geo and route services. No arbitrary coordinates. Uses validated staged needs without committing them; the existing version fence still applies. Missing endpoints or provider configuration produce no minutes; disclose the returned scenario. Numeric route clauses require a verified_measurement travel_reference with the exact source and reported minutes.'),
     'respond': (None, FinalAnswer,
@@ -59,7 +61,7 @@ def grounding_schema(model, *, sources=(), listing_ids=()):
 def native_tool_specs(*, final_only=False, allow_commute=False, observed_sources=(), observed_listing_ids=()):
     specs = []
     for name, (_, model, description) in NATIVE_TOOLS.items():
-        if name == 'check_commute' and not allow_commute:
+        if name in {'check_commute', 'plan_journey'} and not allow_commute:
             continue
         if final_only and name != 'respond':
             continue

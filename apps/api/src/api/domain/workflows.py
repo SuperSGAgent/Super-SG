@@ -8,6 +8,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from api.commute.domain import CommuteBatchRequest
+from api.domain.journeys import JourneyToolInput
 from api.domain.search import ListingSearchRequest
 
 
@@ -196,6 +197,12 @@ class ToolDefinition:
 
 
 TOOL_REGISTRY: dict[str, ToolDefinition] = {
+    "journey.plan": ToolDefinition(
+        name="journey.plan", version="1",
+        allowed_phases=frozenset({WorkflowPhase.VALIDATING}),
+        required_permission="listing:search", execution_mode="sync",
+        parameters_model=JourneyToolInput, timeout_ms=7000, max_attempts=1,
+    ),
     "commute.check": ToolDefinition(
         name="commute.check", version="1",
         allowed_phases=frozenset({WorkflowPhase.VALIDATING}),
