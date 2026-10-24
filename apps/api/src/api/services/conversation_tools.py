@@ -9,6 +9,7 @@ from uuid import UUID
 from api.domain.advisor_ranking import rank_search_result
 from api.domain.conversation_agent import (
     CheckCommute,
+    CompareCommutes,
     ContextNote,
     LookupPlace,
     ReadHome,
@@ -72,7 +73,8 @@ def grounded_destination_refinement(op, prior, *, reset):
 class ConversationTools:
     """One request-local staging area. No preference writes before final commit."""
 
-    def __init__(self, context, *, message, message_id, user_id=None, task_id=None):
+    def __init__(self, context, *, message, message_id, user_id=None, task_id=None, allow_commute=False):
+        self.allow_commute = allow_commute
         self.user_id, self.task_id = user_id, task_id
         self.original = context.preferences
         self.state = context.preferences
@@ -89,6 +91,7 @@ class ConversationTools:
         self.observed_listing_ids = set()
         self.observations = {}
         self.context_reset = False
+        self.comparison_providers = None
         # Context was loaded through the owned task/epoch fence. Historical IDs
         # authorize revalidation, never bypass the current search or publication.
         self.historical_listing_ids = {UUID(r["listing_id"])
@@ -125,8 +128,10 @@ class ConversationTools:
             patch, _ = self.proposed_patch(call)
             return {"patch": patch.model_dump(mode="json"), "proposed_profile":
                     call.profile.value if call.profile else None}
+        if isinstance(call, CompareCommutes):
+            return {"offset": call.offset, "limit": call.limit}
         if isinstance(call, SearchHomes):
-            return {"request": search_request_for_preferences(self.state, infer_legacy_evidence=False).model_dump(mode="json")}
+            return {"offset": call.offset, "request": search_request_for_preferences(self.state, infer_legacy_evidence=False).model_dump(mode="json")}
         if isinstance(call, LookupPlace):
             return {"query": place_search_name(call.query)}
         if isinstance(call, CheckCommute):
@@ -177,7 +182,7 @@ class ConversationTools:
                                 acknowledgements=tuple(acknowledgements.values()))
         return patch, call.profile or (RentalProfile.GENERAL if call.reset_search else self.profile)
 
-    def execute(self, call, *, session=None, provider=None, explicit_selection=False):
+    def execute(self, call, *, session=None, provider=None, explicit_selection=False, background_routes=True):
         if isinstance(call, UpdatePreferences):
             patch, profile = self.proposed_patch(call)
             transition = apply_preference_patch(self.original, patch,
@@ -244,6 +249,37 @@ class ConversationTools:
                 address_provider=provider)
             self.journey = journey
             return {**result, "preference_identity": state_identity(self.state)}
+        if isinstance(call, CompareCommutes):
+            refreshed = None
+            if self.search_result is None or self.search_identity != state_identity(self.state):
+                refreshed = self.execute(SearchHomes(tool="listings.search"), session=session,
+                    provider=provider, background_routes=False)
+            from api.commute.providers import OneMapRouteProvider
+            from api.config import settings
+            from api.services.commute_comparison import MemoProvider, compare_candidates
+            from api.services.route_budget import BudgetedRouteProvider
+            if self.comparison_providers is None:
+                self.comparison_providers = (MemoProvider(provider or OneMapAddressProvider(token=settings.ONEMAP_SEARCH_TOKEN or settings.ONEMAP_ROUTE_TOKEN, timeout_seconds=0.8), "resolve"),
+                    MemoProvider(BudgetedRouteProvider(
+                        OneMapRouteProvider(settings.ONEMAP_ROUTE_TOKEN, timeout_seconds=3),
+                        bind=session.get_bind(), user_id=self.user_id, task_id=self.task_id), "calculate"))
+            addresses, routes = self.comparison_providers
+            from api.services.conversation_commutes import check_candidate_commute
+            pool = {str(r.listing_id): {"observation_id": str(r.observation_id)} for r in self.search_result.listings}
+            def check(row):
+                self.observed_listing_ids.add(row.listing_id)
+                result = check_candidate_commute(session, user_id=self.user_id, task_id=self.task_id,
+                    preference_revision=self.original.revision, listing_id=row.listing_id,
+                    address_provider=addresses, route_provider=routes, validated_state=self.state,
+                    qualified_pool=pool, catalog_fence=self.search_result.projection.catalog_revision)
+                return {**result, "listing": self.card(row), "preference_identity": state_identity(self.state)}
+            result = compare_candidates(self.search_result.listings, check, offset=call.offset, limit=call.limit,
+                goal=next((v.value for v in self.state.values if v.field == PreferenceField.COMMUTE_MAX_MINUTES), None))
+            result["listings"] = [r["listing"] for r in result["route_observations"]]
+            if refreshed is not None:
+                result["refreshed_search"] = {k: refreshed[k] for k in
+                    ("executed_criteria", "total", "locality_coverage", "comparison_candidates")}
+            return result
         if isinstance(call, CheckCommute):
             if self.user_id is None or self.task_id is None:
                 raise ValueError("ROUTE.OWNED_CONTEXT_REQUIRED")
@@ -278,9 +314,23 @@ class ConversationTools:
                 provider=place_provider)
             offer_default = not explicit_selection and private_room_default(self.state)
             locality_diagnostics = {}
-            result = rank_search_result(self.state, search_listings(
-                session, request, excluded_listing_ids=rejected, locality=locality,
-                locality_diagnostics=locality_diagnostics, default_private_rooms=offer_default))
+            # Exhaust current published search pages before adviser reranking.
+            # Catalog-bound cursor rejects concurrent source changes, not partial success.
+            result = search_listings(session, request, excluded_listing_ids=rejected,
+                locality=locality, locality_diagnostics=locality_diagnostics,
+                default_private_rooms=offer_default)
+            candidates = list(result.listings)
+            cursor = result.next_cursor
+            page_count = 1
+            while cursor:
+                page = search_listings(session, request.model_copy(update={"cursor": cursor}),
+                    excluded_listing_ids=rejected, locality=locality,
+                    default_private_rooms=offer_default)
+                candidates.extend(page.listings)
+                cursor = page.next_cursor
+                page_count += 1
+            result = rank_search_result(self.state, result.model_copy(update={
+                "listings": tuple(candidates), "next_cursor": None}))
             self.search_request, self.search_result = request, result
             self.search_identity = state_identity(self.state)
             if self.route_refs:
@@ -290,16 +340,26 @@ class ConversationTools:
                     task_id=self.task_id, state=self.state, refs=self.route_refs,
                     pending_base_revision=self.original.revision)
                 self.search_result = result = apply_route_evidence(self.state, result, rows, estimated=True)
-            self.observed_listing_ids = {r.listing_id for r in result.listings[:5]}
-            return {"status": "succeeded", "executed_criteria": request.model_dump(mode="json"),
+            page = result.listings[call.offset:call.offset + 12]
+            self.observed_listing_ids.update(r.listing_id for r in page)
+            locality_diagnostics["retrieved_pages"] = page_count
+            locality_diagnostics["retrieved_unique_candidates"] = len({r.listing_id for r in candidates})
+            automatic = {}
+            if self.allow_commute and background_routes and call.offset == 0 and result.listings and len(request.destination_anchors) == 1:
+                automatic = self.execute(CompareCommutes(tool="commute.compare"), session=session, provider=provider)
+                automatic["commute_next_offset"] = automatic.pop("next_offset")
+            return {**automatic, "status": "succeeded", "executed_criteria": request.model_dump(mode="json"),
                     "retrieval_reference": locality.disclosure() if locality else None,
                     "locality_coverage": locality_diagnostics,
                     "offer_assumption": ("尚未明确房型，先比较独享房间及待核实房间线索，不将搭房/床位报价当作独享房间；这是可修改的比较默认值，不是已确认需求。" if offer_default else None),
                     "total": result.total, "eligible": result.eligible_total,
                     "unknown_dimensions": result.unavailable_dimensions,
                     "failure_summary": [s.model_dump(mode="json") for s in result.hard_failure_summary],
-                    "listings": [self.card(r) for r in result.listings[:5]],
-                    "inspected_rows": min(5, len(result.listings)),
+                    "listings": [self.card(r) for r in page],
+                    "inspected_rows": len(page),
+                    "model_page_offset": call.offset,
+                    "next_offset": call.offset + len(page) if call.offset + len(page) < len(result.listings) else None,
+                    "comparison_candidates": len(result.listings),
                     "limitation": "Search scope is bounded. Destinations alone do not prove proximity or commute; source reports are not independently verified."}
         if isinstance(call, ReadHome):
             refresh = None

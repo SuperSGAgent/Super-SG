@@ -204,9 +204,10 @@ class BusinessUpdate(RentalNeedChanges):
     tool: Literal["preferences.propose"]
 
 
+from api.domain.conversation_agent import CompareCommutes
 from api.domain.journeys import PlanJourney
 
-BusinessCall = Annotated[BusinessUpdate | SearchHomes | ReadHome | LookupPlace | CheckCommute | PlanJourney,
+BusinessCall = Annotated[BusinessUpdate | SearchHomes | ReadHome | LookupPlace | CheckCommute | CompareCommutes | PlanJourney,
                          Field(discriminator="tool")]
 
 

@@ -323,7 +323,7 @@ def rank_search_result(
 
     catalog = result.projection.catalog_revision if result.projection else "unavailable"
     ranked = []
-    for listing in result.listings[:50]:
+    for listing in result.listings:
         evaluation = evaluate_screened_candidate(
             state, listing, catalog_revision=catalog
         )
@@ -351,6 +351,7 @@ def rank_search_result(
         ranked.append(
             (
                 {"primary": 0, "alternative": 1, "pending": 2}[group],
+                not any(r.code in {"DESTINATION_COARSE_HINT", "DESTINATION_PRECISE_NEARBY"} for r in listing.match_reasons),
                 -utility,
                 -timestamp.timestamp(),
                 str(listing.listing_id),
@@ -370,7 +371,7 @@ def rank_search_result(
                     "ranking_components": (component,),
                 }
             )
-            item = (item[0], -utility, *item[2:-1], listing)
+            item = (item[0], item[1], -utility, *item[3:-1], listing)
         priced.append(item)
     ordered = tuple(item[-1] for item in sorted(priced, key=lambda row: row[:-1]))
     return result.model_copy(

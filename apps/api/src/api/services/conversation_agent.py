@@ -16,6 +16,7 @@ from api.domain.conversation_agent import (
     AGENT_POLICY_VERSION,
     AgentStep,
     CheckCommute,
+    CompareCommutes,
     FinalAnswer,
     ReadHome,
     SearchHomes,
@@ -196,7 +197,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             "membership_authorized": release.primary.membership_authorized,
             "current_user_message": message, "client_message_id": message_id,
             "max_model_calls": settings.RENTAL_AGENT_MAX_MODEL_CALLS})
-    tools = ConversationTools(context, message=message, message_id=message_id, user_id=user_id, task_id=task_id)
+    tools = ConversationTools(context, message=message, message_id=message_id, user_id=user_id, task_id=task_id, allow_commute=allow_commute)
     # Endpoint/release role authorization and configurable prompt roles stay intact.
     # Disable implicit transport fallback so every call remains in this loop's budget.
     bounded_release = replace(release, fallback=None)
@@ -344,7 +345,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             tools_used += 1
             source_id = f"source-{tools_used}"
             name = "preferences.propose" if isinstance(call, UpdatePreferences) else call.tool
-            if isinstance(call, (CheckCommute, PlanJourney)) and not allow_commute:
+            if isinstance(call, (CheckCommute, CompareCommutes, PlanJourney)) and not allow_commute:
                 code = "TOOL.ROUTE_NOT_ADMITTED_BY_RELEASE"
                 errors.append(code)
                 with session_factory.begin() as session:
@@ -352,7 +353,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                     workflows.append_event(run, "agent.tool_skipped", {"tool":name,"code":code})
                 observation({"tool_error":code,"instruction":"This release has no route capability. Do not claim a query or numeric route result."},call_id)
                 continue
-            if rejected_update and isinstance(call, (SearchHomes, ReadHome, CheckCommute)):
+            if rejected_update and isinstance(call, (SearchHomes, ReadHome, CheckCommute, CompareCommutes)):
                 code = "PREFERENCES.REJECTED_UPDATE_BLOCKS_DEPENDENT_SEARCH"
                 errors.append(code)
                 with session_factory.begin() as session:
@@ -400,7 +401,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                     "instruction": "This update was REJECTED entirely. Correct only the rejected proposal using the original user text before searching. Do not replace a rejected update with an unrelated lookup or search using missing requirements. Never invent a numeric target from a qualitative preference. If uncertain, answer what can be answered and ask one focused question."}
                 if code == "NOTE_QUOTE_NOT_GROUNDED":
                     result["instruction"] = "The note strings were paraphrases, not exact user quotations. Use top-level note_clauses with current source-clause indexes instead of notes. Re-propose the SAME valid operations with literal note references; do not ask the user to repeat clear requirements. No changes from this proposal were staged."
-                elif isinstance(call, (CheckCommute, PlanJourney)):
+                elif isinstance(call, (CheckCommute, CompareCommutes, PlanJourney)):
                     result["instruction"] = "The route check failed. Existing requirements are unchanged. Do not fabricate minutes, endpoints or provider success; explain the specific unavailable evidence and continue what is safe."
                 elif isinstance(call, ReadHome):
                     result["instruction"] = (
@@ -424,6 +425,8 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                 if result["status"] == "failed":
                     workflows.fail_sync_tool(run, tool, code=result["code"])
                 else:
+                    for child_index, child in enumerate(result.get("route_observations", [])):
+                        child["source_id"] = f"{source_id}-route-{child_index + 1}"
                     workflows.succeed_sync_tool(run, tool, result=result,
                         result_preference_revision=tools.state.revision)
                     tools.sources[source_id] = {"tool": name, "tool_run_id": str(tool_id),
@@ -432,7 +435,16 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                     if result.get("listing"):
                         rows = [result["listing"]]
                     tools.source_listing_ids[source_id] = {UUID(r["listing_id"]) for r in rows}
-            observation({"tool_result_data": {"source_id": source_id, "tool": name, **result}}, call_id)
+            # Child measurements retain individual evidence identities within one persisted batch.
+            for child_index, child in enumerate(result.get("route_observations", [])):
+                child_id = f"{source_id}-route-{child_index + 1}"
+                child["source_id"] = child_id
+                tools.sources[child_id] = {"tool": "commute.check", "tool_run_id": str(tool_id), "authority": "retrieved_source"}
+                tools.source_listing_ids[child_id] = {UUID(child["listing"]["listing_id"])}
+                tools.observations[child_id] = {"tool": "commute.check", **child}
+            from api.services.conversation_tool_view import model_tool_view
+            model_result = model_tool_view(result) if compact else result
+            observation({"tool_result_data": {"source_id": source_id, "tool": name, **model_result}}, call_id)
             tools.observations[source_id] = {"tool": name, **result}
     if (answer is None and tools.sources and not rejected_update and calls_used < max_calls
         and not any(e.startswith("LLM.") and e!="LLM.MALFORMED_RESPONSE" for e in errors)):

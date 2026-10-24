@@ -644,3 +644,33 @@ def test_actual_pg_cache_retains_all_itineraries_and_reuses_comparison(case):
         assert cache.total_seconds == 2400
     again = check(case, route_provider=provider)
     assert again["route"]["comparison"]["median_minutes"] == 45 and provider.calls == 1
+
+
+def test_existing_ambiguous_nus_observation_can_use_new_default(case):
+    from api.enrichment.domain import AddressResolution
+    from api.persistence.models import CommuteDestination
+    with Session(case.engine) as s, s.begin():
+        task = s.get(UserTask, case.task_id)
+        state = PreferenceState.model_validate(task.preference_state)
+        state.values += (preference("destination.school", "NUS"),)
+        task.preference_state = state.model_dump(mode="json")
+        old = s.get(CommuteDestination, case.destination_id)
+        old.raw_text = "NUS"
+        old.ambiguous = True
+        old.confirmed_by_user = False
+        old.latitude = old.longitude = None
+        old.standardized_address = None
+    seen = []
+    def resolve(query):
+        seen.append(query)
+        return AddressResolution(query_text=query, standardized_address="21 LOWER KENT RIDGE ROAD UNIVERSITY HALL SINGAPORE 119077",
+            postal_code="119077", latitude=1.29714, longitude=103.77754, precision="building",
+            ambiguous=False, provider="onemap", provider_version="common-elastic-v2")
+    with Session(case.engine) as s:
+        result = check_candidate_commute(s, user_id=case.owner, task_id=case.task_id,
+            preference_revision=1, listing_id=case.ids[0], address_provider=SimpleNamespace(resolve=resolve),
+            route_provider=FixtureProvider())
+        assert result["verified_route"] and seen == ["NATIONAL UNIVERSITY OF SINGAPORE (UNIVERSITY HALL)"]
+        assert result["binding"]["destination_text"] == "NUS"
+        assert result["destination_reference"]["assumed"]
+        assert "University Hall" in result["destination_reference"]["disclosure"]

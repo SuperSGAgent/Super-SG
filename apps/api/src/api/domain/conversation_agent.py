@@ -138,6 +138,7 @@ class UpdatePreferences(AgentModel):
 
 class SearchHomes(AgentModel):
     tool: Literal["listings.search"]
+    offset: int = Field(default=0, ge=0, le=100000)
 
 
 class ReadHome(AgentModel):
@@ -164,7 +165,13 @@ class CheckCommute(AgentModel):
     destination: str | None = Field(default=None, min_length=1, max_length=500)
 
 
-ToolCall = Annotated[UpdatePreferences | SearchHomes | ReadHome | LookupPlace | CheckCommute | PlanJourney,
+class CompareCommutes(AgentModel):
+    tool: Literal["commute.compare"]
+    offset: int = Field(default=0, ge=0, le=100000)
+    limit: int = Field(default=4, ge=1, le=4)
+
+
+ToolCall = Annotated[UpdatePreferences | SearchHomes | ReadHome | LookupPlace | CheckCommute | CompareCommutes | PlanJourney,
                      Field(discriminator="tool")]
 
 

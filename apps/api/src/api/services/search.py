@@ -603,10 +603,11 @@ def search_listings(
         documents = [d for d in documents if local_matches.get(d.listing_id) is not None]
     if default_private_rooms:
         documents = [d for d in documents if provisional_private_candidate(facts[d.listing_id])]
+    from api.domain.campus_references import default_campus
     anchor_terms = tuple(
         term
         for anchor in request.destination_anchors
-        for resolved in (resolve_search_locations((anchor,)),)
+        for resolved in (resolve_search_locations(("NUS" if default_campus(anchor) else anchor,)),)
         if resolved.status == "resolved"
         for term in resolved.search_terms
     )

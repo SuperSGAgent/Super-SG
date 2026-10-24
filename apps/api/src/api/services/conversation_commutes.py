@@ -26,7 +26,10 @@ from api.domain.preferences import PreferenceState
 from api.persistence.models import CommuteRouteCache
 from api.services.commutes import CommuteService
 from api.services.conversation_route_evidence import POLICY
-from api.services.location_references import REFERENCE_POLICY, StationReferenceLookup
+from api.services.location_references import (
+    REFERENCE_POLICY,
+    DestinationReferenceLookup,
+)
 from api.services.route_budget import BudgetedRouteProvider
 
 
@@ -184,7 +187,8 @@ def check_candidate_commute(
         and len(set(re.findall(r"(?<![0-9])[0-9]{6}(?![0-9])", anchor))) == 1
     )
     reference = station_reference(anchor)
-    retry_station = destination is not None and destination.ambiguous and reference is not None
+    from api.domain.campus_references import NUS_DISCLOSURE, default_campus
+    retry_station = destination is not None and destination.ambiguous and (reference is not None or default_campus(anchor))
     if destination is None or retry_compound or retry_station:
         destination = service.resolve_destination(
             user_id=user_id,
@@ -192,7 +196,7 @@ def check_candidate_commute(
             kind=destination.kind if destination is not None else "custom",
             raw_text=anchor,
             preference_revision=preference_revision,
-            provider=DestinationLookup(StationReferenceLookup(address_provider)),
+            provider=DestinationLookup(DestinationReferenceLookup(address_provider)),
         )
     if (
         destination.ambiguous
@@ -270,9 +274,9 @@ def check_candidate_commute(
                 "conversation_bound_states": bindings,
                 "destination_reference": {
                     "policy": REFERENCE_POLICY,
-                    "assumed": bool(reference and reference.assumed and not destination.confirmed_by_user),
+                    "assumed": bool((default_campus(anchor) or (reference and reference.assumed)) and not destination.confirmed_by_user),
                     "address": destination.standardized_address,
-                    "disclosure": reference.disclosure() if reference else None,
+                    "disclosure": NUS_DISCLOSURE if default_campus(anchor) else reference.disclosure() if reference else None,
                 },
             }
     session.commit()  # Durable provider/cache evidence, independent of final prose.
@@ -295,9 +299,9 @@ def check_candidate_commute(
         "assumptions": DISCLOSURE,
         "destination_reference": {
             "policy": REFERENCE_POLICY,
-            "assumed": bool(reference and reference.assumed and not destination.confirmed_by_user),
+            "assumed": bool((default_campus(anchor) or (reference and reference.assumed)) and not destination.confirmed_by_user),
             "address": destination.standardized_address,
-            "disclosure": reference.disclosure() if reference else None,
+            "disclosure": NUS_DISCLOSURE if default_campus(anchor) else reference.disclosure() if reference else None,
         },
         "provider_calls": result.get("provider_calls", 0),
         "binding": {

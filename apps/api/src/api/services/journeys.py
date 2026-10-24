@@ -20,7 +20,9 @@ from api.enrichment.providers import (
 )
 from api.services.commutes import CommuteService
 from api.services.conversation_commutes import DestinationLookup
-from api.services.location_references import StationReferenceLookup
+from api.services.location_references import (
+    StationReferenceLookup,
+)
 from api.services.route_budget import BudgetedRouteProvider
 
 

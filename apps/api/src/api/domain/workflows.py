@@ -154,8 +154,15 @@ class PreferenceSnapshotToolInput(BaseModel):
     include_pending_clarifications: bool = True
 
 
+class CommuteComparisonToolInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    offset: int = Field(default=0, ge=0, le=100000)
+    limit: int = Field(default=4, ge=1, le=4)
+
+
 class ListingSearchToolInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    offset: int = Field(default=0, ge=0, le=100000)
 
     request: ListingSearchRequest
 
@@ -197,6 +204,12 @@ class ToolDefinition:
 
 
 TOOL_REGISTRY: dict[str, ToolDefinition] = {
+    "commute.compare": ToolDefinition(
+        name="commute.compare", version="1",
+        allowed_phases=frozenset({WorkflowPhase.VALIDATING}),
+        required_permission="listing:search", execution_mode="sync",
+        parameters_model=CommuteComparisonToolInput, timeout_ms=30000, max_attempts=1,
+    ),
     "journey.plan": ToolDefinition(
         name="journey.plan", version="1",
         allowed_phases=frozenset({WorkflowPhase.VALIDATING}),
@@ -256,7 +269,7 @@ TOOL_REGISTRY: dict[str, ToolDefinition] = {
         required_permission="listing:search",
         execution_mode="sync",
         parameters_model=ListingSearchToolInput,
-        timeout_ms=5_000,
+        timeout_ms=30_000,
         max_attempts=1,
     ),
     "listings.enrich_amenities": ToolDefinition(
