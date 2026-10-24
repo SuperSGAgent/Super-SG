@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from enum import StrEnum
-from typing import Any, Literal
+from typing import Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -11,129 +9,26 @@ from api.commute.domain import CommuteBatchRequest
 from api.domain.commute_selection import CommuteSelection
 from api.domain.journeys import JourneyToolInput
 from api.domain.search import ListingSearchRequest
-
-
-class WorkflowPhase(StrEnum):
-    UNDERSTANDING = "understanding"
-    VALIDATING = "validating"
-    QUERYING = "querying"
-    CLARIFYING = "clarifying"
-    ENRICHING = "enriching"
-    COMPARING = "comparing"
-    RESPONDING = "responding"
-    COMPLETED = "completed"
-    FAILED = "failed"
-    CANCELLED = "cancelled"
-
-
-class WorkflowStatus(StrEnum):
-    RUNNING = "running"
-    COMPLETED = "completed"
-    FAILED = "failed"
-    CANCELLED = "cancelled"
-
-
-class ToolRunStatus(StrEnum):
-    PROPOSED = "proposed"
-    QUEUED = "queued"
-    RUNNING = "running"
-    RETRYABLE = "retryable"
-    SUCCEEDED = "succeeded"
-    FAILED = "failed"
-    CANCELLED = "cancelled"
-    STALE = "stale"
-
-
-TERMINAL_PHASES = {
-    WorkflowPhase.COMPLETED,
-    WorkflowPhase.FAILED,
-    WorkflowPhase.CANCELLED,
-}
-
-ALLOWED_TRANSITIONS: dict[WorkflowPhase, frozenset[WorkflowPhase]] = {
-    WorkflowPhase.UNDERSTANDING: frozenset(
-        {WorkflowPhase.VALIDATING, WorkflowPhase.FAILED, WorkflowPhase.CANCELLED}
-    ),
-    WorkflowPhase.VALIDATING: frozenset(
-        {
-            WorkflowPhase.QUERYING,
-            WorkflowPhase.CLARIFYING,
-            WorkflowPhase.RESPONDING,
-            WorkflowPhase.FAILED,
-            WorkflowPhase.CANCELLED,
-        }
-    ),
-    WorkflowPhase.QUERYING: frozenset(
-        {
-            WorkflowPhase.CLARIFYING,
-            WorkflowPhase.ENRICHING,
-            WorkflowPhase.COMPARING,
-            WorkflowPhase.RESPONDING,
-            WorkflowPhase.FAILED,
-            WorkflowPhase.CANCELLED,
-        }
-    ),
-    WorkflowPhase.CLARIFYING: frozenset(
-        {WorkflowPhase.RESPONDING, WorkflowPhase.FAILED, WorkflowPhase.CANCELLED}
-    ),
-    WorkflowPhase.ENRICHING: frozenset(
-        {
-            WorkflowPhase.COMPARING,
-            WorkflowPhase.RESPONDING,
-            WorkflowPhase.FAILED,
-            WorkflowPhase.CANCELLED,
-        }
-    ),
-    WorkflowPhase.COMPARING: frozenset(
-        {WorkflowPhase.RESPONDING, WorkflowPhase.FAILED, WorkflowPhase.CANCELLED}
-    ),
-    WorkflowPhase.RESPONDING: frozenset(
-        {WorkflowPhase.COMPLETED, WorkflowPhase.FAILED, WorkflowPhase.CANCELLED}
-    ),
-    WorkflowPhase.COMPLETED: frozenset(),
-    WorkflowPhase.FAILED: frozenset(),
-    WorkflowPhase.CANCELLED: frozenset(),
-}
-
-
-class WorkflowError(RuntimeError):
-    code = "WORKFLOW.ERROR"
-
-
-class WorkflowNotFoundError(WorkflowError):
-    code = "WORKFLOW.NOT_FOUND"
-
-
-class WorkflowConflictError(WorkflowError):
-    code = "WORKFLOW.CONFLICT"
-
-
-class WorkflowInProgressError(WorkflowConflictError):
-    code = "WORKFLOW.IN_PROGRESS"
-
-
-class WorkflowTransitionError(WorkflowConflictError):
-    code = "WORKFLOW.INVALID_TRANSITION"
-
-
-class WorkflowBudgetError(WorkflowConflictError):
-    code = "WORKFLOW.BUDGET_EXHAUSTED"
-
-
-class UnknownToolError(WorkflowError):
-    code = "WORKFLOW.UNKNOWN_TOOL"
-
-
-class ToolPermissionError(WorkflowError):
-    code = "WORKFLOW.TOOL_FORBIDDEN"
-
-
-class ToolParameterError(WorkflowError):
-    code = "WORKFLOW.TOOL_PARAMETERS_INVALID"
-
-
-class StaleToolResultError(WorkflowConflictError):
-    code = "WORKFLOW.STALE_RESULT"
+from api.platform.workflow_contracts import (
+    ALLOWED_TRANSITIONS,
+    TERMINAL_PHASES,
+    StaleToolResultError,
+    ToolDefinition,
+    ToolParameterError,
+    ToolPermissionError,
+    ToolRegistry,
+    ToolRunStatus,
+    UnknownToolError,
+    WorkflowBudgetError,
+    WorkflowConflictError,
+    WorkflowError,
+    WorkflowInProgressError,
+    WorkflowNotFoundError,
+    WorkflowPhase,
+    WorkflowStatus,
+    WorkflowTransitionError,
+    require_transition,
+)
 
 
 class PreferencePatchToolInput(BaseModel):
@@ -188,18 +83,6 @@ class ListingCommuteToolInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     listing_id: UUID
     destination: str | None = Field(default=None, min_length=1, max_length=500)
-
-
-@dataclass(frozen=True)
-class ToolDefinition:
-    name: str
-    version: str
-    allowed_phases: frozenset[WorkflowPhase]
-    required_permission: str
-    execution_mode: Literal["sync", "async"]
-    parameters_model: type[BaseModel]
-    timeout_ms: int
-    max_attempts: int
 
 
 TOOL_REGISTRY: dict[str, ToolDefinition] = {
@@ -294,29 +177,9 @@ TOOL_REGISTRY: dict[str, ToolDefinition] = {
 }
 
 
-def require_transition(current: WorkflowPhase, target: WorkflowPhase) -> None:
-    if target not in ALLOWED_TRANSITIONS[current]:
-        raise WorkflowTransitionError(f"{current.value} -> {target.value}")
+def validate_tool_proposal(*, name, phase, permissions, parameters):
+    return ToolRegistry(TOOL_REGISTRY).validate(
+        name=name, phase=phase, permissions=permissions, parameters=parameters)
 
 
-def validate_tool_proposal(
-    *,
-    name: str,
-    phase: WorkflowPhase,
-    permissions: set[str],
-    parameters: dict[str, Any],
-) -> tuple[ToolDefinition, BaseModel]:
-    definition = TOOL_REGISTRY.get(name)
-    if definition is None:
-        raise UnknownToolError(name)
-    if phase not in definition.allowed_phases:
-        raise WorkflowTransitionError(
-            f"tool {name} is not allowed during {phase.value}"
-        )
-    if definition.required_permission not in permissions:
-        raise ToolPermissionError(definition.required_permission)
-    try:
-        parsed = definition.parameters_model.model_validate(parameters)
-    except ValueError as exc:
-        raise ToolParameterError(name) from exc
-    return definition, parsed
+__all__ = ['ALLOWED_TRANSITIONS', 'TERMINAL_PHASES', 'TOOL_REGISTRY', 'StaleToolResultError', 'ToolDefinition', 'ToolParameterError', 'ToolPermissionError', 'ToolRunStatus', 'UnknownToolError', 'WorkflowBudgetError', 'WorkflowConflictError', 'WorkflowError', 'WorkflowInProgressError', 'WorkflowNotFoundError', 'WorkflowPhase', 'WorkflowStatus', 'WorkflowTransitionError', 'require_transition', 'validate_tool_proposal']

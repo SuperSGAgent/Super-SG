@@ -182,9 +182,11 @@ def _authoritative_rental_chat(
                 return RentalChatResponse.model_validate(
                     {**started.run.response_payload, "replayed": True}
                 )
-        from api.services.conversation_agent import run_conversation_turn
+        from api.modules.rental import rental_module
+        from api.platform.capabilities import CapabilityRegistry
 
-        return RentalChatResponse.model_validate(run_conversation_turn(
+        module = CapabilityRegistry([rental_module()]).for_task("find_home", enabled={"rental"})
+        return RentalChatResponse.model_validate(module.run_turn(
             session_factory=SessionFactory, runtime_class=AgentRuntime, release=release,
             prepared=prepared, user_id=principal.subject, task_id=request.task_id,
             message_id=request.client_message_id, message=request.message,
