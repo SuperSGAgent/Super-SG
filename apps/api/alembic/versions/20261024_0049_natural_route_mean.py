@@ -1,6 +1,8 @@
 """Keep older strict readers from loading new mean travel attribution."""
 import sqlalchemy as sa
+
 from alembic import op
+
 revision = "20261024_0049"
 down_revision = "20261024_0048"
 branch_labels = None
