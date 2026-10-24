@@ -62,3 +62,25 @@ performed for this work. The user's explicit local-test-deployment authorization
 allows delivery with that visual-acceptance limitation disclosed. Protected
 final-head CI/merge and serving-main checks are recorded separately at handoff;
 this document does not claim those future actions already completed.
+
+## Follow-up: compound address resolution
+
+Serving-main acceptance retained a further failure: `The Strategy，2 International
+Business Park` returned its unique correct candidate but asked for confirmation
+instead of calculating. A new independent expression containing a Chinese `的`
+connector exposed the same provider-search separator gap. Both first outcomes
+are retained; schema-valid replies were not counted as behavioral passes.
+
+The follow-up accepts a complete coherent building/street/postal combination in
+either order, then re-resolves the provider's full canonical address. It normalizes
+only a Chinese possessive separator between Latin address components for search;
+original user query/evidence remain intact. Conflicting block/street/postal or
+additional proximity prose never authorizes a partial-name match.
+
+Final follow-up backend: 1,576 passed; Contacts 7 and Ruff passed. Web source is
+unchanged from the preceding 159-test/lint/production-build qualification; final
+head CI still checks all four jobs. Three final actual GPT/provider requests
+(1 seen repair, 2 new expressions) returned measured journeys without guarded
+corrections or rental writes. Private evidence080 retains earlier failures and
+first submissions. Protected follow-up merge and local deployment are separate
+handoff gates; do not attribute a follow-up patch to already merged PR140.

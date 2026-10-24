@@ -239,19 +239,36 @@ def test_pg_owner_and_inflight_revision_fences(case):
     assert p.calls == 1
 
 
-def test_exact_building_candidate_re_resolution_not_arbitrary_campus_selection():
+@pytest.mark.parametrize(
+    "query",
+    [
+        "The Strategy",
+        "The Strategy，2 International Business Park",
+        "2 International Business Park, The Strategy",
+        "2 International Business Park的The Strategy",
+        "The Strategy 的 2 International Business Park",
+        "The Strategy, 2 International Business Park, Singapore 609930",
+    ],
+)
+def test_exact_building_candidate_re_resolution_not_arbitrary_campus_selection(query):
     c = AddressCandidate(
         address="2 INTERNATIONAL BUSINESS PARK THE STRATEGY SINGAPORE 609930",
         building="THE STRATEGY",
+        block="2",
+        road="INTERNATIONAL BUSINESS PARK",
         latitude=1.33,
         longitude=103.74,
         postal_code="609930",
     )
     calls = []
 
+    import re
+
+    original_query = re.sub(r"(?<=[A-Za-z0-9])\s*的\s*(?=[A-Za-z0-9])", " ", query)
+
     def resolve(query):
         calls.append(query)
-        if query == "The Strategy":
+        if query == original_query or query == "609930":
             return AddressResolution(
                 query_text=query,
                 precision="area",
@@ -271,12 +288,10 @@ def test_exact_building_candidate_re_resolution_not_arbitrary_campus_selection()
         )
 
     assert (
-        resolve_journey_endpoint(
-            SimpleNamespace(resolve=resolve), "The Strategy"
-        ).latitude
+        resolve_journey_endpoint(SimpleNamespace(resolve=resolve), query).latitude
         is not None
     )
-    assert calls == ["The Strategy", c.address]
+    assert calls == ["609930" if "609930" in query else original_query, c.address]
 
 
 def test_trip_change_invalidates_previous_trip_route_even_when_rental_state_unchanged():
@@ -376,3 +391,39 @@ def test_postal_shared_only_by_same_registered_station_uses_disclosed_station_re
     assert (
         result.latitude is not None and result.query_text == "JURONG EAST MRT STATION"
     )
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "The Strategy, 3 International Business Park",
+        "The Strategy, 2 International Business Park, Singapore 609931",
+        "The Strategy, 2 Different Road",
+        "near The Strategy, 2 International Business Park",
+    ],
+)
+def test_composite_endpoint_does_not_discard_conflicting_address_spans(query):
+    c = AddressCandidate(
+        address="2 INTERNATIONAL BUSINESS PARK THE STRATEGY SINGAPORE 609930",
+        building="THE STRATEGY",
+        block="2",
+        road="INTERNATIONAL BUSINESS PARK",
+        postal_code="609930",
+        latitude=1.33,
+        longitude=103.74,
+    )
+    calls = []
+
+    def resolve(q):
+        calls.append(q)
+        return AddressResolution(
+            query_text=q,
+            precision="area",
+            ambiguous=True,
+            candidates=[c],
+            provider_version="fixture",
+        )
+
+    result = resolve_journey_endpoint(SimpleNamespace(resolve=resolve), query)
+    assert result.ambiguous and result.latitude is None
+    assert calls == ["609931" if "609931" in query else query]
