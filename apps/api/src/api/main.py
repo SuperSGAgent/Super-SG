@@ -6,6 +6,7 @@ from fastapi.responses import JSONResponse
 from api.acquisition.routes import router as acquisition_router
 from api.config import settings
 from api.routes.admin_llm import router as admin_llm_router
+from api.routes.capability_conversations import router as capability_router
 from api.routes.commutes import router as commute_router
 from api.routes.enrichment import router as enrichment_router
 from api.routes.governance import router as governance_router
@@ -22,6 +23,7 @@ from api.routes.recommendations import router as recommendations_router
 from api.routes.rental_chat import router as rental_chat_router
 from api.routes.renter_memory import router as renter_memory_router
 from api.routes.rollouts import router as rollout_router
+from api.routes.secondhand import router as secondhand_router
 from api.routes.shortlist import router as shortlist_router
 from api.routes.speech import router as speech_router
 from api.routes.user_auth import router as user_auth_router
@@ -57,6 +59,8 @@ app.include_router(shortlist_router)
 app.include_router(listing_conversation_router)
 app.include_router(speech_router)
 app.include_router(user_tasks_router)
+app.include_router(capability_router)
+app.include_router(secondhand_router)
 app.include_router(listing_feedback_router)
 app.include_router(renter_memory_router)
 app.include_router(user_auth_router)

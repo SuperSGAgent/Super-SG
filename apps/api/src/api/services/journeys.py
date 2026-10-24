@@ -101,8 +101,10 @@ def plan_journey(
     journey: JourneyState,
     address_provider: AddressProvider,
     route_provider: RouteProvider | None = None,
+    state_fence=None,
 ) -> dict:
-    _fence(session, user_id, task_id, preference_revision)
+    check_fence = state_fence or _fence
+    check_fence(session, user_id, task_id, preference_revision)
     base = {
         "journey_input": journey.model_dump(mode="json"),
         "authority": "temporary_user_reported_trip_not_rental_requirements",
@@ -147,7 +149,7 @@ def plan_journey(
             "code": exc.code,
             "message": "本次地点服务失败，出行上下文保留；不要编造线路或要求重填租房需求。",
         }
-    _fence(session, user_id, task_id, preference_revision)
+    check_fence(session, user_id, task_id, preference_revision)
     endpoints = {}
     for name, raw, resolved in (
         ("origin", journey.origin, origin),
@@ -184,7 +186,7 @@ def plan_journey(
                 "message": "该端点未能唯一定位。保留另一端点，只在影响判断时自然澄清；不能把地点候选当作路线成功。",
             }
     session.rollback()
-    _fence(session, user_id, task_id, preference_revision)
+    check_fence(session, user_id, task_id, preference_revision)
     query = RouteQuery(
         origin=Coordinate(latitude=origin.latitude, longitude=origin.longitude),
         destination=Coordinate(
@@ -201,7 +203,7 @@ def plan_journey(
         task_id=task_id,
     )
     result = provider.calculate(query)
-    _fence(session, user_id, task_id, preference_revision)
+    check_fence(session, user_id, task_id, preference_revision)
     if result.status != "available" or not result.itineraries:
         return base | {
             "status": "unavailable",

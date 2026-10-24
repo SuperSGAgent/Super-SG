@@ -1,6 +1,6 @@
 import { authorizedUserFetch } from "@/lib/auth-client";
 
-export type UserTaskType = "find_home" | "list_property";
+export type UserTaskType = "find_home" | "list_property" | "journey" | "secondhand";
 export type UserTaskStatus = "active" | "completed" | "archived";
 export type TaskConversationMessage = { id: string; sequence: number; role: "user" | "assistant"; content: string };
 
@@ -14,6 +14,8 @@ export type UserTask<TState extends Record<string, unknown> = Record<string, unk
   createdAt: string;
   updatedAt: string;
   lastActivityAt: string;
+  capabilityState: Record<string, unknown>;
+  capabilityRevision: number;
   preferenceState: Record<string, unknown>;
   preferenceRevision: number;
   feedbackRevision: number;
@@ -34,6 +36,8 @@ type ApiTask = {
   created_at: string;
   updated_at: string;
   last_activity_at: string;
+  capability_state?: Record<string, unknown>;
+  capability_revision?: number;
   preference_state?: Record<string, unknown>;
   preference_revision?: number;
   feedback_revision?: number;
@@ -74,6 +78,8 @@ function normalize<TState extends Record<string, unknown>>(task: ApiTask): UserT
     createdAt: task.created_at,
     updatedAt: task.updated_at,
     lastActivityAt: task.last_activity_at,
+    capabilityState: task.capability_state ?? {},
+    capabilityRevision: task.capability_revision ?? 0,
     preferenceState: task.preference_state ?? {},
     preferenceRevision: task.preference_revision ?? 0,
     feedbackRevision: task.feedback_revision ?? 0,

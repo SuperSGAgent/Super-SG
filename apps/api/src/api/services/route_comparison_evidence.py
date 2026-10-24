@@ -53,7 +53,42 @@ def measurement_values(ref, route):
     return values
 
 
-def validate_route_plans(answer, tools):
+
+def same_reference_measurement(left, right):
+    """Two listing ledgers may legitimately refer to ONE observed station query.
+
+    Share proof only for identical current public endpoints, source context,
+    provider/time and complete returned itineraries. Listing IDs/expiry timestamps
+    differ; neither becomes a property coordinate or a doorstep guarantee.
+    """
+    for source in (left, right):
+        if (source.get("status") != "succeeded" or not source.get("measured_reference_route")
+                or source.get("verified_route") or source.get("measurement_scope") != "reference_endpoints_not_property_doorstep"):
+            return False
+        try:
+            if datetime.fromisoformat(source["route"]["expires_at"]) <= datetime.now(UTC):
+                return False
+        except (KeyError, ValueError, TypeError):
+            return False
+    for key in ("origin_reference", "destination_reference"):
+        address = left.get(key, {}).get("address")
+        if not address or address != right.get(key, {}).get("address"):
+            return False
+    for key in ("task_id", "catalog_revision", "preference_revision"):
+        value = left.get("binding", {}).get(key)
+        if value is None or value != right.get("binding", {}).get(key):
+            return False
+    identity = left.get("context_identity", left.get("preference_identity"))
+    if not identity or identity != right.get("context_identity", right.get("preference_identity")):
+        return False
+    for key in ("mode", "travel_at", "provider", "provider_version", "itineraries"):
+        value = left.get("route", {}).get(key)
+        if not value or value != right.get("route", {}).get(key):
+            return False
+    return True
+
+def validate_route_plans(answer, tools, *, identity=None):
+    identity = state_identity(tools.state) if identity is None else identity
     plans = {plan.source: plan for plan in answer.route_plans}
     if len(plans) != len(answer.route_plans):
         raise ValueError("ANSWER.DUPLICATE_ROUTE_PLAN")
@@ -65,7 +100,12 @@ def validate_route_plans(answer, tools):
         .get("comparison", {})
         .get("option_count", 0)
     }
-    if not required.issubset(plans):
+    def equivalent(left_id, right_id):
+        return left_id == right_id or (
+            left_id in answer.citations and right_id in answer.citations
+            and same_reference_measurement(tools.observations.get(left_id, {}), tools.observations.get(right_id, {})))
+
+    if any(not any(equivalent(source, planned) for planned in plans) for source in required):
         raise ValueError("ANSWER.ROUTE_PRESENTATION_PLAN_REQUIRED")
     for source_id, plan in plans.items():
         source = tools.observations.get(source_id, {})
@@ -74,7 +114,7 @@ def validate_route_plans(answer, tools):
             source.get("verified_route") or source.get("measured_reference_route")
         ):
             raise ValueError("ANSWER.ROUTE_PLAN_NOT_OBSERVED_OR_CITED")
-        if source.get("preference_identity") != state_identity(tools.state):
+        if source.get("context_identity", source.get("preference_identity")) != identity:
             raise ValueError("ANSWER.ROUTE_CONTEXT_CHANGED")
         if source.get("journey_input") and (
             tools.journey is None
@@ -106,12 +146,12 @@ def validate_route_plans(answer, tools):
             raise ValueError("ANSWER.ROUTE_PRIORITY_MISMATCH")
         for index in indices:
             if not any(
-                r.source == source_id and r.itinerary_index == index
+                equivalent(r.source, source_id) and r.itinerary_index == index
                 for r in answer.itinerary_references
             ):
                 raise ValueError("ANSWER.SELECTED_ROUTE_DESCRIPTION_REQUIRED")
             if not any(
-                r.source == source_id
+                equivalent(r.source, source_id)
                 and r.kind == "verified_measurement"
                 and r.metric == "total"
                 and r.itinerary_index == index
@@ -121,7 +161,7 @@ def validate_route_plans(answer, tools):
         if plan.purpose == "estimate":
             needed_kinds = {"route_mean", "route_median"} if len(valid) > 1 else {"verified_measurement"}
             if not any(
-                r.source == source_id and r.kind in needed_kinds and r.metric == "total"
+                equivalent(r.source, source_id) and r.kind in needed_kinds and r.metric == "total"
                 for r in answer.travel_references
             ):
                 raise ValueError("ANSWER.ESTIMATE_MEDIAN_OR_SINGLE_EVIDENCE_REQUIRED")

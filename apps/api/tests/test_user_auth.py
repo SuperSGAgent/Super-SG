@@ -127,6 +127,8 @@ def test_session_profile_distinguishes_guest_and_account() -> None:
             [
                 settings.LISTING_SEARCH_PERMISSION,
                 settings.SHORTLIST_PERMISSION,
+                "journey:read",
+                "secondhand:read",
                 settings.LISTING_INTAKE_PERMISSION,
                 settings.LISTING_SCREENING_PERMISSION,
             ]

@@ -9,6 +9,7 @@ from math import asin, cos, radians, sin, sqrt
 
 from sqlalchemy import select
 
+from api.domain.campus_references import campus_search_terms
 from api.domain.location_catalog import place_key, station_reference
 from api.enrichment.geo_evidence import precise_geo_predicate
 from api.persistence.models import Listing, ListingObservation, PropertyGeoFact, Unit
@@ -46,7 +47,8 @@ def default_locality(request):
         return None
     anchor = anchors[0]
     ref = station_reference(anchor)
-    return SearchLocality(anchor, ref.area.search_terms) if ref else None
+    terms = ref.area.search_terms if ref else campus_search_terms(anchor)
+    return SearchLocality(anchor, terms) if terms else None
 
 
 def candidate_location_texts(session, documents):
@@ -132,7 +134,10 @@ def resolve_owned_locality(
 
     from api.enrichment.providers import AddressProviderError
     from api.services.commutes import CommuteService
-    from api.services.location_references import StationReferenceLookup
+    from api.services.location_references import (
+        DestinationReferenceLookup,
+        StationReferenceLookup,
+    )
 
     locality = default_locality(request)
     if locality is None or not user_id or not task_id:
@@ -180,7 +185,7 @@ def resolve_owned_locality(
                 kind="custom",
                 raw_text=locality.anchor,
                 preference_revision=preference_revision,
-                provider=StationReferenceLookup(provider),
+                provider=DestinationReferenceLookup(provider),
             )
             session.commit()  # observational only; user's staged need updates remain uncommitted
         except AddressProviderError:

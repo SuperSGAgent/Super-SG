@@ -52,6 +52,8 @@ export function AgentReleaseControl() {
   const [policyId, setPolicyId] = useState("");
   const [behaviorName, setBehaviorName] = useState("Rental behavior");
   const [behaviorInstructions, setBehaviorInstructions] = useState("");
+  const [policyStructuredOutput, setPolicyStructuredOutput] = useState<"json_object" | "json_schema_v1">("json_object");
+  const [policyCapabilities, setPolicyCapabilities] = useState<Array<"journey" | "secondhand">>([]);
   const [policyName, setPolicyName] = useState("Bounded rental tools");
   const [policyMaxOutputTokens, setPolicyMaxOutputTokens] = useState("800");
   const [transitionReason, setTransitionReason] = useState("");
@@ -98,7 +100,9 @@ export function AgentReleaseControl() {
       <Card><CardHeader><CardTitle>Create policy version</CardTitle></CardHeader><CardContent className="grid gap-3">
         <label className="text-sm">Name<input className="mt-1 w-full rounded border px-3 py-2" value={policyName} onChange={(event) => setPolicyName(event.target.value)} /></label>
         <label className="text-sm">Maximum output tokens<input type="number" min="1" max="32000" className="mt-1 w-full rounded border px-3 py-2" value={policyMaxOutputTokens} onChange={(event) => setPolicyMaxOutputTokens(event.target.value)} /></label>
-        <Button disabled={pending || !policyName.trim() || Number(policyMaxOutputTokens) < 1} onClick={() => void act(() => createPolicyProfile(policyName.trim(), { maxOutputTokens: Number(policyMaxOutputTokens) }))}>Create policy version</Button>
+        <label className="block text-sm">新增业务动作格式（需先验证模型支持）<select value={policyStructuredOutput} onChange={(event) => setPolicyStructuredOutput(event.target.value as "json_object" | "json_schema_v1")} className="mt-1 w-full rounded border px-3 py-2"><option value="json_object">JSON对象</option><option value="json_schema_v1">严格结构化输出</option></select></label>
+        <fieldset className="space-y-2 text-sm"><legend>额外业务能力（默认关闭；不改变模型凭据授权）</legend>{([['journey', '独立出行'], ['secondhand', '私有二手商品查询']] as const).map(([id, label]) => <label key={id} className="flex items-center gap-2"><input type="checkbox" checked={policyCapabilities.includes(id)} onChange={(event) => setPolicyCapabilities((values) => event.target.checked ? [...values, id] : values.filter((value) => value !== id))} />{label}</label>)}</fieldset>
+        <Button disabled={pending || !policyName.trim() || Number(policyMaxOutputTokens) < 1} onClick={() => void act(() => createPolicyProfile(policyName.trim(), { maxOutputTokens: Number(policyMaxOutputTokens), capabilities: policyCapabilities, structuredOutput: policyStructuredOutput }))}>Create policy version</Button>
       </CardContent></Card>
     </div>
 

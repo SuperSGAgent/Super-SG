@@ -14,7 +14,13 @@ from api.domain.user_tasks import (
     UserTaskList,
     UserTaskUpdate,
 )
-from api.persistence.models import AgentRelease, RentalPreferenceTurn, UserTask
+from api.persistence.models import (
+    AgentRelease,
+    CapabilityTaskState,
+    CapabilityTurn,
+    RentalPreferenceTurn,
+    UserTask,
+)
 from api.services.media import scrub_media_state
 from api.services.rental_preferences import migrate_legacy_state, project_constraints
 from api.services.renter_memory import RenterMemoryService
@@ -131,6 +137,8 @@ class UserTaskService:
         return state
 
     def _to_item(self, task: UserTask) -> UserTaskItem:
+        if task.task_type not in {"find_home", "list_property"}:
+            return self._to_capability_item(task)
         turns = self.session.scalars(
             select(RentalPreferenceTurn)
             .where(RentalPreferenceTurn.task_id == task.id)
@@ -183,3 +191,23 @@ class UserTaskService:
             is_guest=bool(task.is_guest),
             retention_expires_at=task.retention_expires_at,
         )
+
+
+    def _to_capability_item(self, task):
+        state = self.session.get(CapabilityTaskState, task.id)
+        turns = self.session.scalars(select(CapabilityTurn).where(
+            CapabilityTurn.task_id == task.id).order_by(CapabilityTurn.sequence.desc()).limit(50)).all()
+        messages = []
+        for turn in reversed(turns):
+            messages.extend((TaskConversationMessage(id=turn.client_message_id, sequence=turn.sequence,
+                                                     role="user", content=turn.user_message),
+                             TaskConversationMessage(id=turn.client_message_id + ":assistant", sequence=turn.sequence,
+                                                     role="assistant", content=turn.assistant_reply)))
+        return UserTaskItem(id=task.id, task_type=task.task_type, status=task.status, title=task.title,
+            state=scrub_media_state(task.state or {}), revision=task.revision,
+            created_at=task.created_at, updated_at=task.updated_at, last_activity_at=task.last_activity_at,
+            agent_release_id=task.agent_release_id, agent_release_assigned_at=task.agent_release_assigned_at,
+            capability_state=state.payload if state else {}, capability_revision=state.revision if state else 0,
+            preference_state={}, preference_revision=0, preference_constraints=(),
+            conversation_turn_sequence=task.conversation_turn_sequence, conversation_messages=tuple(messages),
+            is_guest=bool(task.is_guest), retention_expires_at=task.retention_expires_at)

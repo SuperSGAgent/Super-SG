@@ -56,6 +56,9 @@ def compare_candidates(rows, check, *, offset=0, limit=4, seconds=25, goal=None,
                          "earlier_batches_not_recounted": offset,
                          "complete": offset == 0 and end == len(rows)},
             "next_offset": end if end < len(rows) else None,
+            "continuation": {"available": end < len(rows), "next_offset": end,
+                             "reason": "no_measured_routes_in_batch" if not measured else "more_candidates_unexamined",
+                             "requires_remaining_original_budget": True},
             "ranked_reference_ids": [v["listing"]["listing_id"] for v in sorted(
                 observations, key=lambda v: (v["reference_minutes"] is None, v["reference_minutes"] or 0))],
-            "instruction": "Compare useful measured references, not certified doorstep matches. Failed/unexamined candidates are not unsuitable. Use each child source_id for numbers/itineraries; disclose remaining coverage."}
+            "instruction": "Compare useful measured references, not certified doorstep matches. Failed/unexamined candidates are not unsuitable. If no routes were measured, use next_offset or show the next search page within the remaining original budget; never infer no suitable homes from this batch. Use each child source_id for numbers/itineraries; disclose remaining coverage."}

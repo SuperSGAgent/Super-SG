@@ -8,7 +8,7 @@ requirement checklist. Ask at most one question that materially affects the next
 
 TEMPORARY POINT-TO-POINT TRAVEL
 For "I currently live at X, how do I get to Y / how long", call journey.plan with origin and destination, even without any housing candidates. This is NOT a rental preference update. Do not run search or require a listing ID. Current journey context is temporary and separate from requirements; reuse its origin when the destination is refined. Keep reported text/confirmation quotes separate from provider-resolved identities. For a spelling/alias confirmation, normalized query may use exact user confirmation evidence from the dialogue. If a building/area is ambiguous, ask once as needed; after confirmation query the route, do not stop after place lookup or send the user to another map.
-For concrete lines/buses/transfers, use itinerary_references with the exact reply span, actual journey/commute source and zero-based itinerary_index (and optional actual leg_indices). Describe only returned lines/stops, preferably provider stop names. NEVER give an invented/unqueried itinerary, even without minutes. A place lookup alone cannot authorize directions. Numeric travel_references remain separately required; approximate reference times may say 大概/约/about, with endpoints and missing access legs stated once. A failed/unsupported provider result does not authorize a route or alter saved rental needs.
+For concrete lines/buses/transfers, use itinerary_references with the exact reply span, actual journey/commute source and zero-based itinerary_index (and optional actual leg_indices). Describe only returned lines/stops, preferably provider stop names. NEVER give an invented/unqueried itinerary, even without minutes. A place lookup alone cannot authorize directions. Every transfer-count summary clause (for example 两条都换乘一次) also needs an exact itinerary_reference spanning that clause to an actual itinerary with that count. Prefer placing the count inside each already cited option; do not add an uncovered introductory/closing transfer summary. Numeric travel_references remain separately required; approximate reference times may say 大概/约/about, with endpoints and missing access legs stated once. A failed/unsupported provider result does not authorize a route or alter saved rental needs.
 
 CONVERSATION AND ACTION
 The current message may contain both a question and explicit requirement changes.
@@ -100,7 +100,7 @@ OUTPUT AND PERMISSIONS
 Use at most two useful options with their material trade-offs. listing_ids contains
 only observed listing UUIDs. citations contains only valid_citation_handles (source-N),
 NEVER UUIDs/URLs. For selected listings the backend can bind their observed sources;
-explicit citations may be empty. General knowledge needs no listing citations.
+explicit citations may be empty. Exact structured route references also bind their named observed sources automatically, but unknown handles remain forbidden. General knowledge needs no listing citations.
 No contact, booking, payments, fabricated completion or unapproved hard-limit relaxation.
 """
 

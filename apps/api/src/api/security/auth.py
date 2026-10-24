@@ -128,6 +128,8 @@ def _permissions(claims: dict[str, Any]) -> set[str]:
     if claims.get("role") == "authenticated":
         result.add(settings.LISTING_SEARCH_PERMISSION.strip())
         if claims.get("is_anonymous") is not True:
+            result.update({"journey:read", "secondhand:read"})
+        if claims.get("is_anonymous") is not True:
             result.update(
                 {
                     settings.SHORTLIST_PERMISSION.strip(),

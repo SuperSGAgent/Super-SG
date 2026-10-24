@@ -950,7 +950,7 @@ class UserTask(TimestampMixin, Base):
     __tablename__ = "user_tasks"
     __table_args__ = (
         CheckConstraint(
-            "task_type IN ('find_home','list_property')", name="ck_user_tasks_type"
+            "task_type IN ('find_home','list_property','journey','secondhand')", name="ck_user_tasks_type"
         ),
         CheckConstraint(
             "status IN ('active','completed','archived')", name="ck_user_tasks_status"
@@ -1370,3 +1370,64 @@ class ListingFeedbackEvent(Base):
     source_title: Mapped[str] = mapped_column(Text, nullable=False)
     actor_user_id: Mapped[str] = mapped_column(Text, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class CapabilityTaskState(Base):
+    """Server-owned domain state, never merged from client UI task.state."""
+    __tablename__ = "capability_task_states"
+    __table_args__ = (CheckConstraint("revision >= 0", name="ck_capability_state_revision"),)
+    task_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("user_tasks.id", ondelete="CASCADE"), primary_key=True)
+    module: Mapped[str] = mapped_column(Text, nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False, default=dict)
+
+
+class CapabilityTurn(Base):
+    __tablename__ = "capability_turns"
+    __table_args__ = (
+        UniqueConstraint("task_id", "client_message_id", name="uq_capability_turn_message"),
+        UniqueConstraint("task_id", "sequence", name="uq_capability_turn_sequence"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    task_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("user_tasks.id", ondelete="CASCADE"), nullable=False)
+    module: Mapped[str] = mapped_column(Text, nullable=False)
+    client_message_id: Mapped[str] = mapped_column(Text, nullable=False)
+    request_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    sequence: Mapped[int] = mapped_column(Integer, nullable=False)
+    user_message: Mapped[str] = mapped_column(Text, nullable=False)
+    assistant_reply: Mapped[str] = mapped_column(Text, nullable=False)
+    response: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class SecondhandProduct(TimestampMixin, Base):
+    """Private manually imported seller claims, not verified live stock."""
+    __tablename__ = "secondhand_products"
+    __table_args__ = (
+        UniqueConstraint("owner_user_id", "source_id", name="uq_secondhand_owner_source"),
+        CheckConstraint("status IN ('active','withdrawn')", name="ck_secondhand_status"),
+        CheckConstraint("version >= 1", name="ck_secondhand_version"),
+        CheckConstraint("offered_quantity IS NULL OR offered_quantity > 0", name="ck_secondhand_quantity"),
+        CheckConstraint("price_basis IN ('item','bundle','unknown')", name="ck_secondhand_price_basis"),
+        CheckConstraint("condition IN ('new','like_new','good','fair','unknown')", name="ck_secondhand_condition"),
+        CheckConstraint("category IN ('chair','desk','computer','bicycle','appliance','other')", name="ck_secondhand_category"),
+        CheckConstraint("asking_price_sgd IS NULL OR asking_price_sgd >= 0", name="ck_secondhand_price"),
+        Index("ix_secondhand_owner_status", "owner_user_id", "status"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    owner_user_id: Mapped[str] = mapped_column(Text, nullable=False)
+    source_id: Mapped[str] = mapped_column(Text, nullable=False)
+    import_hash: Mapped[str] = mapped_column(Text, nullable=False)
+    title: Mapped[str] = mapped_column(Text, nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    category: Mapped[str] = mapped_column(Text, nullable=False)
+    asking_price_sgd: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    price_basis: Mapped[str] = mapped_column(Text, nullable=False)
+    offered_quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    condition: Mapped[str] = mapped_column(Text, nullable=False)
+    collection_area: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source_url: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source_quote: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(Text, nullable=False, default="active")
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)

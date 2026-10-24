@@ -278,7 +278,7 @@ class BehaviorProfileInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1, max_length=80)
     prompts: dict[Literal["intent", "rental_intake", "owner_intake", "rental_conversation",
-                          "rental_conversation_native", "rental_answer_review"], str] = Field(
+                          "rental_conversation_native", "rental_answer_review", "capability_conversation"], str] = Field(
         default_factory=dict
     )
     language: str = Field(default="user_language", max_length=40)
@@ -290,9 +290,11 @@ class BehaviorProfileInput(BaseModel):
 class PolicyProfileInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(min_length=1, max_length=80)
-    allowed_roles: list[Literal["intent", "rental_intake", "owner_intake"]] = Field(
+    allowed_roles: list[Literal["intent", "rental_intake", "owner_intake", "conversation"]] = Field(
         min_length=1
     )
+    capability_structured_output: Literal["json_object", "json_schema_v1"] = "json_object"
+    enabled_capabilities: list[Literal["journey", "secondhand"]] = Field(default_factory=list, max_length=2)
     max_calls_per_turn: int = Field(default=1, ge=1, le=4)
     conversation_engine: Literal["model_led"] = "model_led"
     conversation_max_calls_per_turn: int = Field(default=4, ge=1, le=6)
@@ -314,6 +316,13 @@ class PolicyProfileInput(BaseModel):
     data_egress_policy: Literal["configured_endpoint", "local_only"] = (
         "configured_endpoint"
     )
+
+
+    @model_validator(mode="after")
+    def capability_role_admission(self):
+        if self.enabled_capabilities and "conversation" not in self.allowed_roles:
+            raise ValueError("independent capabilities require an explicitly admitted conversation role")
+        return self
 
 
 class AgentReleaseInput(BaseModel):

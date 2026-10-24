@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
 
-TaskType = Literal["find_home", "list_property"]
+TaskType = Literal["find_home", "list_property", "journey", "secondhand"]
 TaskStatus = Literal["active", "completed", "archived"]
 
 
@@ -45,6 +45,8 @@ class UserTaskItem(UserTaskModel):
     last_activity_at: datetime
     agent_release_id: UUID | None = None
     agent_release_assigned_at: datetime | None = None
+    capability_state: dict[str, Any] = Field(default_factory=dict)
+    capability_revision: int = Field(default=0, ge=0)
     preference_state: dict[str, Any] = Field(default_factory=dict)
     preference_revision: int = Field(default=0, ge=0)
     conversation_turn_sequence: int = Field(default=0, ge=0)

@@ -5,9 +5,11 @@ Longer building/postal strings never become an area default by substring matchin
 All coordinates must still come from the provider, never this catalog.
 """
 
+import json
 import re
 import unicodedata
 from dataclasses import dataclass
+from pathlib import Path
 
 
 def place_key(text: str) -> str:
@@ -206,6 +208,31 @@ AREA_CATALOG = (
 )
 
 
+# Names only: coordinates and operational route availability always come from
+# the provider. Dataset provenance/age are retained alongside the snapshot.
+def _rail_name_definitions():
+    snapshot = json.loads((Path(__file__).parent / "data" / "rail_names.json").read_text())
+    grouped = {}
+    for station in snapshot["stations"]:
+        name = station["name"].upper()
+        aliases = grouped.setdefault(name, [])
+        for alias in (station["name"], station["chinese"], station["code"]):
+            if alias and alias not in aliases:
+                aliases.append(alias)
+    existing = {a.station_name: a for a in AREA_CATALOG if a.station_name}
+    merged = tuple(
+        AreaDefinition(a.key, tuple(dict.fromkeys((*a.aliases, *grouped.get(a.station_name, ())))),
+                       a.search_terms, a.station_name, a.search_aliases)
+        for a in AREA_CATALOG
+    )
+    return merged + tuple(AreaDefinition(place_key(name).replace(" ", "_"), tuple(aliases),
+                                        tuple(aliases[:2]), name)
+                         for name, aliases in grouped.items() if name not in existing)
+
+
+AREA_CATALOG = _rail_name_definitions()
+
+
 def registered_area(text: str) -> AreaDefinition | None:
     key = place_key(text)
     return next(
@@ -237,9 +264,16 @@ def station_reference(text: str) -> StationReference | None:
     key = place_key(text)
     for a in AREA_CATALOG:
         if a.station_name and any(
-            key == place_key(alias + suffix)
+            key.replace(" ", "") == place_key(alias + suffix).replace(" ", "")
             for alias in (*a.aliases, a.station_name)
             for suffix in (" MRT", " MRT STATION", "地铁站", "地铁", "地鐵站", "地鐵", "站")
         ):
             return StationReference(a, False)
+    # Explicit station names outside the historical snapshot may still be
+    # resolved by the provider. No arbitrary area/address becomes a default.
+    explicit = re.fullmatch(r"([A-Za-z][A-Za-z -]{1,48})\s+MRT(?:\s+STATION)?", text.strip(), re.IGNORECASE)
+    if explicit:
+        name = explicit.group(1).strip().upper()
+        area = AreaDefinition(place_key(name).replace(" ", "_"), (name,), (name,), name)
+        return StationReference(area, False)
     return None

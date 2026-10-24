@@ -12,6 +12,8 @@ import { AdminBoundary } from "@/components/admin/admin-boundary";
 const navigation = [
   { label: "Super concierge", href: "/rentals", icon: Bot },
   { label: "Browse listings", href: "/rentals/browse", icon: Search },
+  { label: "二手好物", href: "/secondhand", icon: Search },
+  { label: "出行助手", href: "/travel", icon: Waypoints },
   { label: "Task history", href: "/tasks", icon: ClipboardList },
   { label: "Saved", href: "/saved", icon: Heart },
 ] as const;
@@ -39,6 +41,7 @@ const adminNavigation = [
   { label: "Overview", href: "/admin", icon: LayoutDashboard },
   { label: "Acquisition", href: "/admin/acquisition", icon: Waypoints },
   { label: "Listing database", href: "/admin/listings", icon: Database },
+  { label: "二手商品资料", href: "/admin/secondhand", icon: Database },
   { label: "Workflow runs", href: "/admin/workflows", icon: Activity },
   { label: "Quality & governance", href: "/admin/governance", icon: ShieldCheck },
   { label: "AI models", href: "/admin/models", icon: Cpu },
