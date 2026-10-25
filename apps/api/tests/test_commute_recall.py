@@ -223,7 +223,7 @@ def test_model_comparison_parameters_pass_the_real_workflow_registry_contract():
         TOOL_REGISTRY[call.tool].parameters_model.model_validate(t.parameters(call) | {"arbitrary": True})
 
 
-def test_closure_uses_only_the_models_current_unchecked_selection(inventory):
+def test_closure_retains_current_selection_and_prepares_observed_comparison_pool(inventory):
     from api.domain.conversation_agent import AgentStep
     from api.domain.preference_identity import state_identity
     from api.domain.search import ListingSearchRequest
@@ -235,9 +235,13 @@ def test_closure_uses_only_the_models_current_unchecked_selection(inventory):
     selected = tuple(t.search_result.listings[i].listing_id for i in (7, 9))
     answer = AgentStep(action="answer", reply="广告线索", listing_ids=selected)
     call = selected_comparison_call(answer, t)
-    assert call.listing_ids == selected
+    assert call.listing_ids[:2] == selected
+    assert len(call.listing_ids) == 4
+    assert set(call.listing_ids) <= t.observed_listing_ids
     t.observations = {"source": {"tool": "commute.check", "listing": {"listing_id": str(selected[0])}, "status": "unavailable", "preference_identity": state_identity(t.state)}}
-    assert selected_comparison_call(answer, t).listing_ids == selected[1:]
+    continued = selected_comparison_call(answer, t).listing_ids
+    assert continued[0] == selected[1] and selected[0] not in continued
+    assert len(continued) == 3  # prior failed attempt still consumes this pool's slot
     bad = answer.model_copy(update={"listing_ids": (uuid4(),)})
     assert selected_comparison_call(bad, t) is None
     t.allow_commute = False

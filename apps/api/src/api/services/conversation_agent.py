@@ -196,6 +196,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
     rejected_update = False
     answer_requires_review = False
     selection_closure_used = False
+    comparison_pool_ids = set()
     configured = max(1, min(settings.RENTAL_AGENT_MAX_MODEL_CALLS, 6))
     max_calls = min(configured, int(release.policy.get("conversation_max_calls_per_turn")
         or (release.policy.get("max_calls_per_turn", 1) if release.managed else configured)))
@@ -213,6 +214,9 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
         packet = json.loads(messages[0]["content"])
         packet["singapore_datetime"] = datetime.now(ZoneInfo("Asia/Singapore")).isoformat()
         packet["context"]["preferences"] = model_state_view(tools.state)
+        from api.services.candidate_pool import assessment
+        pool = assessment(tools)
+        packet["candidate_pool_assessment"] = pool.model_dump(mode="json") if pool else None
         packet["route_capabilities"] = route_capabilities(tools.state, admitted=allow_commute)
         from api.domain.reference_dialogue import reference_dialogue_policy
         packet["reference_dialogue_policy"] = reference_dialogue_policy(tools.state, tools.observations).model_dump(mode="json")
@@ -291,20 +295,23 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
         messages.append(native_message if native_message is not None else
                         {"role": "assistant", "content": step.model_dump_json()})
         selection_closure = False
-        if step.action == "answer" and calls_used < max_calls and tools_used < max_tools and (deadline - datetime.now(UTC)).total_seconds() >= 15:
+        if step.action == "answer" and calls_used < max_calls and tools_used < max_tools and token_total + 6000 < settings.RENTAL_AGENT_MAX_TOTAL_TOKENS and (deadline - datetime.now(UTC)).total_seconds() >= 15:
             from api.services.selection_commutes import selected_comparison_call
             closure_call = selected_comparison_call(step, tools)
             if closure_call is not None:
                 # Use the existing reserved final-author call after measuring the
-                # MODEL'S chosen leads. Never add calls/time/provider budget or
-                # silently substitute a different ranked batch.
+                # observed comparison pool before final selection. The original
+                # draft remains a lead, not a frozen recommendation. No new quota.
                 answer, answer_requires_review = step, True
                 step = AgentStep(action="tools", calls=(closure_call,))
                 selection_closure = selection_closure_used = True
+                comparison_pool_ids = set(step.calls[0].listing_ids) | set(answer.listing_ids)
                 with session_factory.begin() as session:
                     workflows, run = _owned_run(session, user_id, run_id, lease_owner)
                     workflows.append_event(run, "agent.selected_commute_closure", {
                         "selected_ids": [str(i) for i in closure_call.listing_ids],
+                        "draft_ids": [str(i) for i in answer.listing_ids],
+                        "selection_policy": "bounded_observed_comparison_pool_v1",
                         "uses_existing_tool_and_model_budget": True,
                     })
         if step.action == "answer":
@@ -328,8 +335,9 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
         if index == planning_calls - 1 and not selection_closure:
             errors.append("AGENT.ANSWER_BUDGET_EXHAUSTED")
             break
-        for call_index, call in enumerate(step.calls):
-            call_id = tool_call_ids[call_index] if native and not selection_closure else None
+        pending_calls = list(step.calls)
+        for call_index, call in enumerate(pending_calls):
+            call_id = tool_call_ids[call_index] if native and not selection_closure and call_index < len(tool_call_ids) else None
             if tools_used >= max_tools or (deadline - datetime.now(UTC)).total_seconds() < 0.5:
                 errors.append("AGENT.TOOL_BUDGET_EXHAUSTED")
                 observation({"tool_error": "AGENT.TOOL_BUDGET_EXHAUSTED"}, call_id)
@@ -385,8 +393,8 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                     if isinstance(call, CompareCommutes):
                         # Leave the existing final-author reserve intact. A short
                         # batch returns explicit unchecked IDs, not extra time.
-                        tools.comparison_seconds_budget = max(0, min(25,
-                            (deadline - datetime.now(UTC)).total_seconds() - 8))
+                        tools.comparison_seconds_budget = max(0, min(15,
+                            (deadline - datetime.now(UTC)).total_seconds() - 12))
                     result = tools.execute(call, session=session, provider=address_provider())
             except (PreferencePatchError, ValueError, AddressProviderError, RouteProviderError, CommuteError) as exc:
                 code = exc.code if isinstance(exc, (AddressProviderError, RouteProviderError, CommuteError)) else (
@@ -443,6 +451,25 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             model_result = model_tool_view(result) if compact else result
             observation({"tool_result_data": {"source_id": source_id, "tool": name, **model_result}}, call_id)
             tools.observations[source_id] = {"tool": name, **result}
+            if (isinstance(call, SearchHomes) and result.get("status") == "succeeded"
+                    and tools_used + len(pending_calls) - call_index - 1 < max_tools
+                    and calls_used < max_calls
+                    and token_total + 6000 < settings.RENTAL_AGENT_MAX_TOTAL_TOKENS
+                    and (deadline - datetime.now(UTC)).total_seconds() >= 20
+                    and not any(isinstance(c, CompareCommutes) for c in pending_calls)):
+                # Prepare factual comparisons BEFORE the next model selects a
+                # recommendation. Execute through the same registered/owned tool
+                # path, counting against the same turn and provider budgets.
+                from api.services.selection_commutes import selected_comparison_call
+                pool_call = selected_comparison_call(AgentStep(action="answer", reply="Prepare comparison pool", intent="advise"), tools)
+                if pool_call is not None:
+                    pending_calls.append(pool_call)
+                    with session_factory.begin() as session:
+                        workflows, run = _owned_run(session, user_id, run_id, lease_owner)
+                        workflows.append_event(run, "agent.candidate_pool_prepared", {
+                            "listing_ids": [str(i) for i in pool_call.listing_ids],
+                            "policy": "bounded_observed_comparison_pool_v1",
+                            "same_registered_tool_and_original_budget": True})
         if selection_closure:
             break  # compose once from the chosen candidates' actual observations
     if (answer is None and tools.sources and not rejected_update and calls_used < max_calls
@@ -491,7 +518,8 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                             "accepted_preferences": model_state_view(tools.state),
                             "unverified_user_notes": [n.model_dump(mode="json") for n in tools.notes.values()
                                                       if n.status == "unverified"],
-                            "tool_observations_data": model_observations_view(tools.observations, selected_ids=answer.listing_ids if selection_closure_used else None) if compact else tools.observations,
+                            "candidate_pool_assessment": assessment(tools).model_dump(mode="json") if assessment(tools) else None,
+                            "tool_observations_data": model_observations_view(tools.observations, selected_ids=comparison_pool_ids if selection_closure_used else None) if compact else tools.observations,
                             # Compose from evidence, not from the planner's prose:
                             # even a warning-labelled draft anchors invented facts.
                             "answer_plan": answer.model_dump(mode="json", exclude={"action", "calls", "reply", "travel_references", "itinerary_references"}),
@@ -519,7 +547,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                 if final.action != "answer":
                     raise ValueError("REVIEW_CANNOT_EXECUTE_TOOLS")
                 with timed(phases, "answer_validation"):
-                    if selection_closure_used and not set(final.listing_ids).issubset(answer.listing_ids):
+                    if selection_closure_used and not set(final.listing_ids).issubset(comparison_pool_ids):
                         raise ValueError("ANSWER.REVIEW_CANNOT_REPLACE_MEASURED_SELECTION")
                     final = bind_execution_evidence(final, tools)
                     validate_answer(final, tools)

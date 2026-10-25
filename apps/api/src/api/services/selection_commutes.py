@@ -3,11 +3,7 @@ from api.domain.preference_identity import state_identity
 
 
 def selected_comparison_call(answer, tools):
-    """A model-selected shortlist authorizes only its bounded read-side closure.
-
-    No inferred candidates/conditions, no new provider budget, no retry of failed
-    checks. The controller decides only whether the chosen IDs still need data.
-    """
+    """Prepare an observed comparison pool, not a first-choice confirmation loop."""
     from api.commute.capabilities import route_capabilities
     from api.domain.conversation_agent import CompareCommutes
     if not tools.allow_commute or not tools.search_request or len(tools.search_request.destination_anchors) != 1:
@@ -16,11 +12,8 @@ def selected_comparison_call(answer, tools):
         return None
     if tools.search_result is None or tools.search_identity != state_identity(tools.state):
         return None
-    available = {r.listing_id for r in tools.search_result.listings}
-    if not set(answer.listing_ids) <= available & tools.observed_listing_ids:
-        return None  # ordinary answer validation rejects stale/unobserved IDs
-    statuses = selected_commute_coverage(answer, tools)
-    pending = tuple(i for i in answer.listing_ids[:3] if statuses[str(i)] == "unchecked")
+    from api.services.candidate_pool import comparison_ids
+    pending = comparison_ids(answer, tools)
     return CompareCommutes(tool="commute.compare", listing_ids=pending) if pending else None
 
 

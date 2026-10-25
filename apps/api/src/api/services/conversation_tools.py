@@ -93,6 +93,7 @@ class ConversationTools:
         self.context_reset = False
         self.comparison_providers = None
         self.comparison_seconds_budget = 25.0
+        self.comparison_history = context.comparison_history
         # Context was loaded through the owned task/epoch fence. Historical IDs
         # authorize revalidation, never bypass the current search or publication.
         self.historical_listing_ids = {UUID(r["listing_id"])

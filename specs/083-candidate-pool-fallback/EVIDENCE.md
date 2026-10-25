@@ -1,0 +1,50 @@
+# SPEC083 qualification
+
+## Implementation and scope
+
+- Rental-owned typed comparison assessment distinguishes empty inventory, known
+  conflicts, incomplete work, missing evidence, reference options and over-goal
+  references. Counts and per-ID measurements never certify vacancy/doorstep travel.
+- The existing ranked/observed owner-state-catalog-fenced pool feeds at most four
+  candidates to the existing registered comparison tool immediately after search.
+  No new provider quota, model calls or tools; route allowance is reduced to leave
+  final-answer time. Original planned calls retain their reserved tool slots.
+- Explicit model leads can supplement a remaining bounded pool but do not freeze
+  the first choice. Actual measurements and source restrictions drive final choice.
+- Cross-turn work derives from valid owned history, matching preference identity,
+  catalog and reset epoch. It advances to unseen candidates without reusing old
+  results as current facts. No raw ads/requirements/schema/history are rewritten.
+- Final prompt separates actual conflicts, unknowns and unexamined work. It forbids
+  silent hard-limit relaxation, sex/ethnicity inference, ownership inferred merely
+  from family co-residence and invented near-match amounts or monitoring promises.
+
+## Preserved development failures
+
+Random092 eight first requests and original CBD record remain private unchanged.
+First SPEC083 independent set retained two failures: a family co-residence clue
+was treated as landlord residence; a later detail-heavy path consumed the token
+reserve before final authoring. The former received a general source-authority
+rule; the latter motivated preparing comparisons before another model roundtrip,
+not raising limits or disabling evidence checks. This set is development evidence,
+not a clean independent pass. Initial contact-suite local run used the wrong
+disposable name; the guarded separate contacts database run is recorded separately.
+
+## Engineering gates
+
+Final implementation: Backend1763 plus Contacts7 pass; Web162, full API Ruff
+including migrations, Web lint and isolated production build pass. Targeted50
+tests cover expanded pools, source-only authorization, prior failure handling,
+counterfactual/stale/reset fences, bounded continuation, empty/over-goal/unknown/
+known-conflict distinctions, atomic PostgreSQL ownership and replay invariants.
+No platform capability engine, Web source, provider config or model scope changed.
+
+## Real-provider and delivery gates
+
+Frozen final six-turn first-submit records, source-offer/candidate-route audit,
+per-clause requirements, replay/foreign-owner proof, original-data hashes and any
+provider failures are retained in `super-sg-evidence-093`. Final results, head4CI,
+protected merge receipt and serving-main confirmation must be verified there before
+delivery is called complete. Budget failures and provider failures are not treated
+as full matches. Browser approval dialogs are unrelated and are not operated.
+Local staged/non-default named-owner scope and failed production performance
+admission remain unchanged; no SLA or exhaustive market coverage is claimed.

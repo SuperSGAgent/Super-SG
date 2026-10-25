@@ -1,8 +1,11 @@
 """Owner-scoped read view; original reports, not keyword-selected pseudo memory."""
 from sqlalchemy import select
 
+from api.domain.candidate_discovery import ComparisonHistory
 from api.domain.conversation_agent import ContextNote, ConversationContext
 from api.domain.journeys import JourneyState
+from api.domain.preference_identity import state_identity
+from api.domain.preferences import PreferenceState
 from api.persistence.models import RentalPreferenceTurn, RentalWorkflowToolRun
 from api.services.rental_preferences import RentalPreferenceService
 
@@ -64,6 +67,29 @@ def load_conversation_context(session, *, user_id, task_id):
                 break
         if journey is not None or reset_seen:
             break
-    return ConversationContext(journey=journey, preferences=service._state(task), epoch_start_turn=epoch,
+    current = service._state(task)
+    identity = state_identity(current)
+    history = []
+    for turn in selected:
+        if not turn.response_payload.get("conversation_agent", {}).get("final_answer_valid"):
+            continue
+        if state_identity(PreferenceState.model_validate(turn.preference_state)) != identity:
+            continue
+        groups = {}
+        for tool in session.scalars(select(RentalWorkflowToolRun).where(
+            RentalWorkflowToolRun.run_id == turn.workflow_run_id,
+            RentalWorkflowToolRun.task_id == task.id,
+            RentalWorkflowToolRun.tool_name == "commute.compare",
+            RentalWorkflowToolRun.status == "succeeded")):
+            for child in (tool.result or {}).get("route_observations", []):
+                binding = child.get("binding", {})
+                catalog = binding.get("catalog_revision")
+                if catalog and binding.get("task_id") == str(task.id) and child.get("preference_identity") == identity:
+                    groups.setdefault(catalog, []).append(binding["listing_id"])
+        for catalog, ids in groups.items():
+            history.append(ComparisonHistory(preference_identity=identity,
+                catalog_revision=catalog, listing_ids=tuple(dict.fromkeys(ids))[:96]))
+    return ConversationContext(journey=journey, preferences=current, epoch_start_turn=epoch,
                                recent_dialogue=recent, notes=notes,
+                               comparison_history=tuple(history[:12]),
                                historical_candidate_refs=historical_refs)
