@@ -136,11 +136,18 @@ def record_place(session, *, user_id, task_id, revision, raw, resolution):
     now = datetime.now(UTC)
     # Do not extend freshness on repeated reads.
     existing = session.get(OwnedProviderResult, key)
+    expires = now+timedelta(days=1)
     if existing and existing.expires_at and existing.expires_at > now:
-        return key
+        expires = min(expires, existing.expires_at)
+        try:
+            previous = AddressResolution.model_validate(existing.payload)
+        except ValueError:
+            previous = None
+        if previous is not None and previous.query_text == raw and StationReferenceLookup._trusted(previous):
+            return key
     statement = insert(OwnedProviderResult).values(cache_key=key,owner_user_id=user_id,
         kind="task-place:common-elastic-v2",payload=resolution.model_dump(mode="json"),
-        expires_at=now+timedelta(days=1))
+        expires_at=expires)
     session.execute(statement.on_conflict_do_update(index_elements=[OwnedProviderResult.cache_key],
         set_={"payload":statement.excluded.payload,"expires_at":statement.excluded.expires_at},
         where=OwnedProviderResult.owner_user_id==user_id))

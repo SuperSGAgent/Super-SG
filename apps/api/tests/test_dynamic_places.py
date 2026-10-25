@@ -91,6 +91,11 @@ def test_trusted_reference_is_owned_and_expired_or_foreign_cannot_be_reused(case
             OwnedPlaceLookup(s,user_id='foreign',task_id=task,provider=p).resolve('uTown')
         ref.payload={"bad":"corrupt"};s.commit()
         assert lookup.resolve('uTown').latitude is None
+        expiry=ref.expires_at
+        assert record_place(s,user_id=user,task_id=task,revision=1,raw='uTown',
+            resolution=point().model_copy(update={'query_text':'uTown'}))==identity
+        s.commit();s.refresh(ref)
+        assert ref.expires_at==expiry and lookup.resolve('uTown').latitude is not None
         ref.expires_at=datetime.now(UTC)-timedelta(seconds=1);s.commit()
         assert lookup.resolve('uTown').latitude is None
         assert record_place(s,user_id=user,task_id=task,revision=1,raw='bad',resolution=missing) is None

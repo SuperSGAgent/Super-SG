@@ -25,3 +25,5 @@ Private evidence: local evidence106, including full original manifests/results, 
 Final precedence guard: a user-confirmed/current destination takes precedence over an older alias cache for the same raw name. New PostgreSQL counterexample and the complete1848-test suite pass; six-turn cohort source16235f6 differs only in this guarded precedence. A separate final-source live input is frozen for additional verification.
 
 Architecture-only final extraction: geographic distance math moved to business-neutral geo_math; AST of distance_m is identical to the previously live-tested helper. Dynamic resolver no longer imports rental search; a static boundary test and full1849 regression pass. The normal real-model cohort/final-source extra turn remain preserved on their respective original commits, not relabelled as reruns.
+
+Cache recovery guard: corrupt task-local references can be replaced by a freshly provider-validated result while retaining the original expiry cap. The PostgreSQL corruption/recovery assertion and final full1849 pass; valid-cache behavior and the model/tool contracts are unchanged.
