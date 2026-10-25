@@ -5,11 +5,11 @@ only current precise property geo can support straight-line proximity.
 """
 
 from dataclasses import dataclass
-from math import asin, cos, radians, sin, sqrt
 
 from sqlalchemy import select
 
 from api.domain.campus_references import campus_search_terms
+from api.domain.geo_math import distance_m
 from api.domain.location_catalog import place_key, station_reference
 from api.enrichment.geo_evidence import precise_geo_predicate
 from api.persistence.models import Listing, PropertyGeoFact, Unit
@@ -88,13 +88,6 @@ def precise_locations(session, documents):
     return {row[0]: (float(row[1]), float(row[2])) for row in rows}
 
 
-def distance_m(a, b):
-    lat1, lon1, lat2, lon2 = map(radians, (*a, *b))
-    h = (
-        sin((lat2 - lat1) / 2) ** 2
-        + cos(lat1) * cos(lat2) * sin((lon2 - lon1) / 2) ** 2
-    )
-    return 6371008.8 * 2 * asin(sqrt(min(1, h)))
 
 
 def text_matches(terms, texts):

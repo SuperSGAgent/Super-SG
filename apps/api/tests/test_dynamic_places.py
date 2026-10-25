@@ -119,3 +119,13 @@ def test_confirmed_destination_wins_over_older_alias_cache(case):
         result=OwnedPlaceLookup(s,user_id=case.owner,task_id=case.task_id,
             provider=SimpleNamespace(resolve=lambda q:None)).resolve('uTown')
         assert result.latitude==chosen.latitude and result.standardized_address==chosen.standardized_address
+
+
+def test_generic_location_resolver_has_no_rental_search_dependency():
+    import ast
+    import inspect
+
+    import api.services.dynamic_places as module
+    tree=ast.parse(inspect.getsource(module))
+    imports=[node.module or ''for node in ast.walk(tree)if isinstance(node,ast.ImportFrom)]
+    assert not any('rental'in name or 'search'in name or 'candidate_pool'in name for name in imports)

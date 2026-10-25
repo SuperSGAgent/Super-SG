@@ -56,7 +56,7 @@ class DynamicPlaceLookup:
             key = place_key(query)
             if not candidates or not all(place_key(c.building or "").startswith(key + " ") for c in candidates):
                 continue
-            from api.services.search_locality import distance_m
+            from api.domain.geo_math import distance_m
             if any(distance_m((c.latitude, c.longitude), (candidates[0].latitude, candidates[0].longitude)) > 600 for c in candidates):
                 continue
             candidate = min(candidates, key=lambda c: (c.building or "", c.address))
