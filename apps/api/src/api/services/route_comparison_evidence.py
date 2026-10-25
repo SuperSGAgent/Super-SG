@@ -4,13 +4,14 @@ import re
 from datetime import UTC, datetime
 
 from api.commute.comparison import compare_itineraries
+from api.commute.display import admissible_duration_values
 from api.domain.preference_identity import state_identity
 
 
 def rounded(value):
     # Metadata may retain the exact provider value while displayed prose rounds
     # to one decimal or a whole minute. All values still bind to ONE observation.
-    return {value, round(value, 1), round(value)}
+    return admissible_duration_values(value)
 
 
 def measurement_values(ref, route):

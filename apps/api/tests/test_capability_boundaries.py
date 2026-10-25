@@ -75,11 +75,24 @@ def test_common_loop_refuses_unobserved_answer_and_repairs_with_same_budget():
                                                       usage=GenerationUsage(total_tokens=10))))
     budget = TurnBudget(datetime.now(UTC) + timedelta(seconds=10), 2, 0, 100)
     result = run_model_loop(runtime=runtime,
-                            module=SimpleNamespace(model_role="conversation", prompt_role="conversation"),
+                            module=CapabilityModule("generic", frozenset({"example"}), Answer,
+                                ToolRegistry({}), lambda **kw: None, "conversation", "conversation"),
                             adapter=Adapter(), budget=budget, record_event=lambda *args: None)
     assert result.answer.reply == "No observed items"
     assert result.errors == ["UNOBSERVED_ITEM"]
     assert budget.model_calls == 2 and budget.total_tokens == 20 and budget.tool_calls == 0
+
+
+def test_registered_input_contract_is_not_inherited_from_another_business():
+    from api.modules.registry import independent_modules
+    modules = independent_modules()
+    market = modules.for_task("secondhand", enabled={"secondhand"}).interaction_contract()
+    travel = modules.for_task("journey", enabled={"journey"}).interaction_contract()
+    assert market.accepted_inputs == travel.accepted_inputs == ("text",)
+    assert "products.search" in market.executable_tools and "journey.plan" not in market.executable_tools
+    assert travel.executable_tools == ("journey.plan",)
+    from api.services.conversation_transport import conversation_interaction
+    assert "commute.compare" not in conversation_interaction(False).executable_tools
 
 
 def test_admin_policy_can_explicitly_admit_modules_without_changing_legacy_defaults():

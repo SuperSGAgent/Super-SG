@@ -5,6 +5,7 @@ CommuteRouteCache row is created; existing provider budgets still apply.
 """
 
 from datetime import UTC, datetime, timedelta
+from time import monotonic
 from typing import Any
 from uuid import NAMESPACE_URL, UUID, uuid5
 
@@ -17,7 +18,7 @@ from api.commute.estimates import (
     estimate_scenario,
     scenario_disclosure,
 )
-from api.commute.providers import OneMapRouteProvider, RouteProvider
+from api.commute.providers import OneMapRouteProvider, RouteProvider, RouteProviderError
 from api.config import settings
 from api.domain.campus_references import campus_disclosure, default_campus
 from api.domain.preferences import PreferenceState
@@ -79,6 +80,7 @@ def reference_candidate_commute(
     qualified_pool: dict[str, dict[str, Any]] | None = None,
     catalog_fence: str | None = None,
 ) -> dict[str, Any]:
+    started = monotonic()
     doc = session.get(ListingSearchDocument, listing_id, populate_existing=True)
     if doc is None:
         raise ValueError("ROUTE.LISTING_NOT_CURRENT")
@@ -203,23 +205,60 @@ def reference_candidate_commute(
         task_id=task_id,
         cache_enabled=True,
     )
-    calls_before = getattr(provider,"provider_calls",0)
-    result = provider.calculate(query)
-    physical_calls = getattr(provider,"provider_calls",calls_before+1) - calls_before
-    _fence(
-        session,
-        user_id=user_id,
-        task_id=task_id,
-        revision=preference_revision,
-        listing_id=listing_id,
-        observation_id=observation_id,
-        catalog=catalog,
+    from api.commute.reference_choice import (
+        MeasuredReference,
+        choose_measured_reference,
     )
-    if result.status != "available" or not result.itineraries:
-        return {
-            "status": "unavailable",
-            "message": "本次未查到参考路线，不代表该区域没有适合房源。",
-        }
+
+    measured, attempts = [], []
+    last_route_error = None
+    physical_calls = 0
+    remaining_points = [p for p in points if p != point]
+    options = [point] + (remaining_points[:1] if point.basis != "advertised_address" else [])
+    for index, candidate in enumerate(options):
+        if index and monotonic() - started > 4.5:
+            break  # leave room for one bounded address and route call
+        if index:
+            try:
+                candidate, candidate_origin, extra = resolve_origin_reference((candidate,), lookup, max_attempts=1)
+                origin_attempts.extend(extra)
+            except AddressProviderError as exc:
+                attempts.append({"label": candidate.label, "status": "unavailable", "reason": exc.code})
+                continue
+            if not StationReferenceLookup._trusted(candidate_origin):
+                attempts.append({"label": candidate.label, "status": "unresolved"})
+                continue
+        else:
+            candidate_origin = origin
+        _fence(session, user_id=user_id, task_id=task_id, revision=preference_revision,
+               listing_id=listing_id, observation_id=observation_id, catalog=catalog)
+        candidate_query = query.model_copy(update={"origin": Coordinate(
+            latitude=candidate_origin.latitude, longitude=candidate_origin.longitude)})
+        calls_before = getattr(provider, "provider_calls", 0)
+        try:
+            observed = provider.calculate(candidate_query)
+        except RouteProviderError as exc:
+            last_route_error = exc
+            attempts.append({"label": candidate.label, "status": "unavailable", "reason": exc.code})
+            continue
+        finally:
+            physical_calls += getattr(provider, "provider_calls", calls_before + 1) - calls_before
+            _fence(session, user_id=user_id, task_id=task_id, revision=preference_revision,
+                   listing_id=listing_id, observation_id=observation_id, catalog=catalog)
+        if observed.status == "available" and observed.itineraries:
+            measured.append(MeasuredReference(candidate, candidate_origin, observed,
+                bool(getattr(provider, "last_cache_hit", False))))
+            attempts.append({"label": candidate.label, "status": "measured"})
+        else:
+            attempts.append({"label": candidate.label, "status": "unavailable"})
+    if not measured:
+        if last_route_error is not None:
+            raise last_route_error
+        return {"status": "unavailable", "origin_attempts": origin_attempts,
+                "origin_comparison": {"attempts": attempts},
+                "message": "本次未查到参考路线，不代表该区域没有适合房源。"}
+    selected = choose_measured_reference(measured)
+    point, origin, result = selected.point, selected.origin, selected.result
     first = result.itineraries[0]
     return {
         "status": "succeeded",
@@ -237,7 +276,17 @@ def reference_candidate_commute(
             "label": anchor,
             "address": destination.standardized_address,
         },
-        "other_origin_references_not_compared": [p.label for p in points[1:]],
+        "origin_comparison": {
+            "selection_policy": "lowest_mean_among_measured_references_not_global_or_doorstep",
+            "selected_label": point.label, "attempts": attempts,
+            "source_reference_count": len(points), "measured_reference_count": len(measured),
+            "advertised_access_minutes": point.advertised_access_minutes,
+            "source_quote": point.source_quote,
+        },
+        "origin_measurements": [{"label": m.point.label, "source_field": m.point.source_field,
+            "source_quote": m.point.source_quote, "origin": m.origin.model_dump(mode="json"),
+            "result": m.result.model_dump(mode="json")} for m in measured],
+        "other_origin_references_not_compared": [p.label for p in points if p.label not in {a["label"] for a in attempts}],
         "missing_access_legs": [
             "房源门口到参考起点未核实",
             "参考终点到实际公司/学校门口未核实",
@@ -263,7 +312,7 @@ def reference_candidate_commute(
             "catalog_revision": catalog,
         },
         "provider_calls": physical_calls,
-        "provider_cache_hit": getattr(provider,"last_cache_hit",False),
+        "provider_cache_hit": selected.cache_hit,
         "instruction": "可以解释真实参考线路、换乘、工具总分钟数；必须明确这是参考点之间行程，未知接驳未计入。不能说已核实房源门到门通勤或因此宣称全部条件满足。",
     }
 

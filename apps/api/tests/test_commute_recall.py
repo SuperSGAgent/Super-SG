@@ -41,6 +41,8 @@ def test_full_search_pagination_and_model_continuation(inventory, monkeypatch):
         assert first["locality_coverage"]["retrieved_pages"] == 2
         assert len(t.search_result.listings) == 60
         assert len(first["listings"]) == 12 and first["next_offset"] == 12
+        assert len(first["candidate_index"]) == 60
+        assert first["discovery_coverage"]["index_complete"]
         seen = {r["listing_id"] for r in first["listings"]}
         for offset in (12, 24, 36, 48):
             page = t.execute(SearchHomes(tool="listings.search", offset=offset), session=session, explicit_selection=True)
@@ -178,9 +180,13 @@ def test_explicit_selection_routes_only_observed_ids_not_arbitrary_first_four(in
         assert result["selection_scope"] == "explicit_observed_ids"
         assert result["coverage"]["candidate_total"] == 2
         assert result["coverage"]["complete"]
+        # Metadata discovery now exposes IDs beyond the12 detailed cards. This
+        # does not authorize an arbitrary ID outside the observed current index.
+        later = t.search_result.listings[25].listing_id
+        t.execute(CompareCommutes(tool="commute.compare", listing_ids=(later,)), session=session)
         with pytest.raises(ValueError, match="NOT_SHOWN"):
-            t.execute(CompareCommutes(tool="commute.compare", listing_ids=(t.search_result.listings[25].listing_id,)), session=session)
-        assert attempted == list(selected)
+            t.execute(CompareCommutes(tool="commute.compare", listing_ids=(uuid4(),)), session=session)
+        assert attempted == [*selected, later]
     with pytest.raises(ValueError):
         CompareCommutes(tool="commute.compare", listing_ids=selected, offset=1)
 
@@ -251,3 +257,44 @@ def test_review_compaction_retains_one_full_child_and_does_not_mutate_raw_eviden
     assert view["source-2-route-1"]["route"]["itineraries"][0]["total_seconds"] == 1800
     assert view["source-2-route-1"]["route"]["itineraries"][0]["legs"][0]["route_name"] == "95"
     assert "start_time" not in view["source-2-route-1"]["route"]["itineraries"][0]["legs"][0]
+
+
+def test_large_index_schema_does_not_relax_runtime_observation_fences(inventory):
+    from api.domain.conversation_agent import AgentStep
+    from api.services.conversation_agent import validate_answer
+    t = ConversationTools(ConversationContext(preferences=PreferenceState()), message="看房", message_id="schema-fence")
+    with Session(inventory) as session:
+        t.execute(SearchHomes(tool="listings.search"), session=session, explicit_selection=True)
+    source = "source-1"
+    t.sources[source] = {}
+    t.source_listing_ids[source] = set(t.observed_listing_ids)
+    unknown = AgentStep(action="answer", reply="广告线索", citations=(source,), listing_ids=(uuid4(),))
+    with pytest.raises(ValueError, match="LISTING_NOT_OBSERVED"):
+        validate_answer(unknown, t)
+    visible = next(iter(t.observed_listing_ids))
+    answer = unknown.model_copy(update={"listing_ids": (visible,)})
+    validate_answer(answer, t)
+    t.observed_listing_ids.remove(visible)
+    with pytest.raises(ValueError, match="LISTING_NOT_SHOWN_TO_MODEL"):
+        validate_answer(answer, t)
+
+
+def test_provider_failure_retains_state_identity_and_is_not_retried_by_closure(inventory, monkeypatch):
+    from api.commute.providers import RouteProviderError
+    from api.domain.conversation_agent import AgentStep
+    from api.domain.preference_identity import state_identity
+    from api.services import conversation_commutes
+    from api.services.selection_commutes import selected_commute_coverage
+    t = ConversationTools(ConversationContext(preferences=PreferenceState()), message="看通勤", message_id="failed-current", allow_commute=True)
+    def fail(*a, **kw):
+        raise RouteProviderError("ROUTE.PROVIDER_UNAVAILABLE")
+    monkeypatch.setattr(conversation_commutes, "check_candidate_commute", fail)
+    with Session(inventory) as session:
+        t.execute(SearchHomes(tool="listings.search"), session=session, explicit_selection=True)
+        selected = (t.search_result.listings[0].listing_id,)
+        result = t.execute(CompareCommutes(tool="commute.compare", listing_ids=selected), session=session)
+    child = result["route_observations"][0]
+    assert child["preference_identity"] == state_identity(t.state)
+    t.observations["source-1-route-1"] = {"tool": "commute.check", **child}
+    answer = AgentStep(action="answer", reply="此次查询失败", listing_ids=selected)
+    assert selected_commute_coverage(answer, t) == {str(selected[0]): "unavailable:ROUTE.PROVIDER_UNAVAILABLE"}

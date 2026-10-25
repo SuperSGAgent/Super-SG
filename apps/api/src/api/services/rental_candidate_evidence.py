@@ -53,8 +53,8 @@ def advertised_snapshot(snapshot, facts, listing_type):
         evidence[field] = ScreeningEvidence(
             field=field, normalized_value=None if conflict else value,
             field_status=FieldStatus.AMBIGUOUS if conflict else FieldStatus.PRESENT,
-            normalization_provenance_reference=f"observation:{snapshot.observation_id}:advertised_offer.v1:" +
-                " | ".join(o.text for o in offers),
+            normalization_provenance_reference=f"observation:{snapshot.observation_id}:advertised_offer.v2:" +
+                " | ".join(o.text + (f" [period_context:{o.period_context}]" if o.period_context else "") for o in offers),
         )
     return snapshot.model_copy(update={"evidence": evidence})
 

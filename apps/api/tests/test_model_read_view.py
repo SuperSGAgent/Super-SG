@@ -64,3 +64,42 @@ def test_naive_or_missing_expiry_never_becomes_current():
     for expiry in (None, "bad", "2026-10-25T12:00:00"):
         route = model_tool_view({"route": {"expires_at": expiry}})["route"]
         assert route["freshness_at_read"] == "unavailable"
+
+
+def test_columnar_discovery_keeps_order_restrictions_and_frozen_selection():
+    import json
+
+    from api.services.conversation_tool_view import model_observations_view
+    rows = [{"listing_id": f"id-{i}", "observation_id": f"observation-{i}",
+             "title": "单间仅限女生", "address": f"Block {i}", "scope": "unknown",
+             "advertised_monthly_field": "850", "hard_failures": ["capacity"]} for i in range(96)]
+    raw = {"candidate_index": rows, "candidate_index_next_offset": 96,
+           "discovery_coverage": {"index_complete": False, "detailed_or_routed_all": False}}
+    saved = deepcopy(raw)
+    view = model_tool_view(raw)
+    index = view["candidate_index"]
+    reconstructed = [dict(zip(index["columns"], row, strict=True)) for row in index["rows"]]
+    assert reconstructed == [{key: row[key] for key in index["columns"]} for row in rows]
+    assert view["candidate_index_next_offset"] == 96
+    assert view["discovery_coverage"] == raw["discovery_coverage"]
+    assert len(json.dumps(index)) < len(json.dumps(rows)) * .65
+    frozen = model_observations_view({"source-1": raw}, selected_ids=("id-95",))["source-1"]
+    assert frozen["candidate_index"]["rows"] == [index["rows"][95]]
+    assert raw == saved
+
+
+def test_detail_page_continuation_keeps_every_raw_id_reachable_and_frozen_review():
+    from api.services.conversation_tool_view import model_observations_view
+    raw = {"model_page_offset": 12, "next_offset": 24,
+           "listings": [{"listing_id": str(i), "title": "restriction", "source_excerpt": "仅限女生，不可煮"} for i in range(12, 24)],
+           "candidate_index": [{"listing_id": str(i), "title": "restriction", "hard_failures": []} for i in range(30)]}
+    saved = deepcopy(raw)
+    view = model_tool_view(raw)
+    assert [r["listing_id"] for r in view["listings"]] == ["12", "13", "14"]
+    assert view["next_offset"] == 15
+    assert len(view["candidate_index"]["rows"]) == 30
+    assert view["detail_read_coverage"]["raw_page_count"] == 12
+    frozen = model_observations_view({"s": raw}, selected_ids=("23",))["s"]
+    assert [r["listing_id"] for r in frozen["listings"]] == ["23"]
+    assert frozen["listings"][0]["source_excerpt"] == "仅限女生，不可煮"
+    assert raw == saved

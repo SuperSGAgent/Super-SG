@@ -167,3 +167,20 @@ def test_native_plain_prose_cannot_bypass_the_action_contract():
     with pytest.raises(LLMRuntimeError) as error:
         native_step(result,message="预算最多1500，请开始找房")
     assert error.value.validation_issues==({"path":"native_tool_calls","reason":"typed_response_required"},)
+
+
+def test_large_discovery_schema_omits_repeated_enum_but_keeps_uuid_contract():
+    from uuid import uuid4
+
+    from pydantic import ValidationError
+
+    from api.domain.conversation_agent import FinalAnswer
+    from api.services.conversation_transport import grounding_schema
+    keys = tuple(uuid4() for _ in range(96))
+    schema = grounding_schema(FinalAnswer, sources=("source-1",), listing_ids=keys)
+    prop = schema["properties"]["listing_ids"]
+    assert "enum" not in prop["items"]
+    assert prop["items"]["format"] == "uuid"
+    assert schema["properties"]["citations"]["items"]["enum"] == ["source-1"]
+    with pytest.raises(ValidationError):
+        FinalAnswer.model_validate({"reply": "线索", "listing_ids": ["not-a-uuid"]})

@@ -3,6 +3,8 @@ from copy import deepcopy
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
+from api.commute.display import duration_display_hints
+
 
 def listing_view(row):
     keys = {"listing_id", "observation_id", "title", "address", "monthly_rent_sgd",
@@ -43,9 +45,28 @@ def route_freshness_view(route, now):
     route["remaining_validity_seconds"] = max(0, int((expiry - now).total_seconds()))
 
 
-def model_tool_view(payload, *, now=None):
+def model_tool_view(payload, *, now=None, detail_limit=True):
     out = deepcopy(payload)
     now = now or datetime.now(UTC)
+    if detail_limit and isinstance(out.get("candidate_index"), list) and len(out.get("listings", [])) > 3:
+        # The complete metadata index remains discoverable. Detail cards have
+        # their own continuation, not an invisible truncation to the old page.
+        rows = out["listings"]
+        offset = out.get("model_page_offset", 0)
+        out["listings"] = rows[:3]
+        out["next_offset"] = offset + 3
+        out["detail_read_coverage"] = {
+            "shown": 3, "raw_page_count": len(rows), "next_offset": offset + 3,
+            "instruction": "All other indexed IDs remain available. Read detail for any useful ID or use next_offset for more detail cards before comparing its offer; omitted detail is not a rejected candidate.",
+        }
+    if isinstance(out.get("candidate_index"), list):
+        # Same discovery facts/IDs and ordering, without repeating column names
+        # and observation UUIDs. Raw observations retain full provenance fences.
+        columns = ("listing_id", "title", "address", "scope", "advertised_monthly_field", "hard_failures")
+        out["candidate_index"] = {
+            "columns": list(columns),
+            "rows": [[row.get(key) for key in columns] for row in out["candidate_index"]],
+        }
     if "listings" in out:
         out["listings"] = [listing_view(r) for r in out["listings"]]
         out["listing_authority"] = "advertisement_not_current_availability; read detail for full restrictions"
@@ -58,12 +79,16 @@ def model_tool_view(payload, *, now=None):
                     row["offer_price_basis"].pop("instruction", None)
     for child in ([out] if "route" in out else []) + out.get("route_observations", []):
         route_freshness_view(child.get("route", {}), now)
+        if child.get("route", {}).get("itineraries"):
+            child["route"]["display_hints"] = duration_display_hints(child["route"])
         listing = child.get("listing", {})
         # Full cards already occur in the search list or batch top-level list.
         child["listing"] = {k: listing[k] for k in ("listing_id", "observation_id", "title", "address") if k in listing}
         child.pop("binding", None)
         child.pop("instruction", None)
-        child.pop("other_origin_references_not_compared", None)
+        # Full alternative graphs persist for audits; model keeps selected route
+        # plus comparison coverage/remaining origins, not repeated unbound paths.
+        child.pop("origin_measurements", None)
         for itinerary in child.get("route", {}).get("itineraries", []):
             itinerary.pop("total_distance_meters", None)
             for leg in itinerary.get("legs", []):
@@ -74,8 +99,13 @@ def model_tool_view(payload, *, now=None):
 
 def model_observations_view(observations, *, selected_ids=None):
     """Review gets the same bounded model view, not duplicate raw route graphs."""
-    out = {source: model_tool_view(value) for source, value in observations.items()}
+    raw = deepcopy(observations)
     selected = {str(i) for i in selected_ids} if selected_ids is not None else None
+    if selected:
+        for value in raw.values():
+            if "candidate_index" in value:
+                value["candidate_index"] = [r for r in value["candidate_index"] if str(r.get("listing_id")) in selected]
+    out = {source: model_tool_view(value, detail_limit=not bool(selected)) for source, value in raw.items()}
     for value in out.values():
         # Only a guarded, already-frozen final selection may narrow review cards.
         # Full observations still drive validation; normal planning keeps paging.

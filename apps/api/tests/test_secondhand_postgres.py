@@ -184,3 +184,13 @@ def test_price_segments_have_no_ignored_prose_or_cross_kind_fields():
     ]:
         with pytest.raises(ValidationError):
             ProductAnswer.model_validate({"segments": [bad]})
+
+
+def test_category_schema_exposes_exact_scope_and_unsupported_fallback():
+    from api.domain.secondhand import BuyerUpdateInput, ProductImport
+    for model in (BuyerUpdateInput, ProductImport):
+        schema = model.model_json_schema()
+        assert "work/study desks only" in str(schema)
+        assert "other=products outside" in str(schema)
+    accepted = BuyerUpdateInput(query="儿童书架", category="other", evidence_quote="找儿童书架")
+    assert accepted.query == "儿童书架" and accepted.category == "other"

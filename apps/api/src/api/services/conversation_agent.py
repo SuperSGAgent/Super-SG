@@ -48,6 +48,7 @@ from api.services.conversation_tools import (
     state_identity,
 )
 from api.services.conversation_transport import (
+    conversation_interaction,
     grounding_schema,
     json_step,
     native_enabled,
@@ -145,6 +146,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
         return encode_payload(payload, compact=compact)
     native = native_enabled(release)
     allow_commute = release.policy.get("conversation_route_tool_enabled") is True
+    interaction = conversation_interaction(allow_commute).model_dump(mode="json")
     wire_model = ConversationWireStep if allow_commute else LegacyConversationWireStep
     with timed(phases, "context_database"), session_factory.begin() as session:
         context = load_conversation_context(session, user_id=user_id, task_id=task_id)
@@ -171,6 +173,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
         "fact_authority": {"advertisements": "reported_not_currently_verified",
                            "numeric_travel": "only_accepted_goal_or_successful_route_with_exact_reference",
                            "route_freshness": "Use server freshness_at_read and timezone-aware expires_at, not date-only comparison. Current routes are usable reference evidence, not proof of doorstep compliance."},
+        "interaction_contract": interaction,
         "context": context.model_dump(mode="json"),
         "current_source_clauses": list(enumerate(source_clauses(message))),
         **({} if native else {"response_schema": wire_model.model_json_schema()}),
@@ -211,6 +214,8 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
         packet["singapore_datetime"] = datetime.now(ZoneInfo("Asia/Singapore")).isoformat()
         packet["context"]["preferences"] = model_state_view(tools.state)
         packet["route_capabilities"] = route_capabilities(tools.state, admitted=allow_commute)
+        from api.domain.reference_dialogue import reference_dialogue_policy
+        packet["reference_dialogue_policy"] = reference_dialogue_policy(tools.state, tools.observations).model_dump(mode="json")
         packet["context"]["journey"] = tools.journey.model_dump(mode="json") if tools.journey else None
         packet["context"]["notes"] = [n.model_dump(mode="json") for n in tools.notes.values()
                                       if n.status == "unverified"]
@@ -423,7 +428,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                         result_preference_revision=tools.state.revision)
                     tools.sources[source_id] = {"tool": name, "tool_run_id": str(tool_id),
                         "authority": "user_report" if isinstance(call, UpdatePreferences) else "retrieved_source"}
-                    rows = result.get("listings", [])
+                    rows = [*result.get("listings", []), *result.get("candidate_index", [])]
                     if result.get("listing"):
                         rows = [result["listing"]]
                     tools.source_listing_ids[source_id] = {UUID(r["listing_id"]) for r in rows}
@@ -478,6 +483,8 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                     reviewed = runtime_class(bounded_release).generate_structured(role="rental_intake", prompt_role="rental_answer_review",
                         messages=[{"role": "user", "content": encode({
                             "current_user_message": message,
+                            "interaction_contract": interaction,
+                            "reference_dialogue_policy": reference_dialogue_policy(tools.state, tools.observations).model_dump(mode="json"),
                             "singapore_datetime": datetime.now(ZoneInfo("Asia/Singapore")).isoformat(),
                             "route_freshness_authority": "Use server freshness_at_read and timezone-aware expires_at; never infer expiry from a UTC calendar date alone.",
                             "recent_dialogue": [] if tools.context_reset else list(context.recent_dialogue[-6:]),

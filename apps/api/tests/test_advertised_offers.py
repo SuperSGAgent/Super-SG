@@ -86,3 +86,38 @@ def test_conflicting_projection_and_offer_prices_do_not_reappear_as_display_pric
     doc = SimpleNamespace(listing_type="room", monthly_rent_sgd=None, field_statuses={})
     assert advertised_snapshot(snapshot(), facts, "room").evidence["monthly_rent_sgd"].field_status == FieldStatus.AMBIGUOUS
     assert verified_advisor_monthly_price(doc, ListingSearchRequest(), facts) is None
+
+
+@pytest.mark.parametrize("text,people,amount", [
+    ("1人1房 = $850；无访客；1个月房租和1个月押金", 1, 850),
+    ("Only single occupancy = $850 (No visitors)\nOne month rent and one month deposit", 1, 850),
+    ("两个人租1200；一个月房租，一个月押金", 2, 1200),
+])
+def test_single_coherent_offer_uses_document_rent_period_with_exact_proof(text, people, amount):
+    offers = advertised_offers(text)
+    assert unique_offer_price(offers, people) == Decimal(amount)
+    contextual = next(o for o in offers if o.monthly_total is not None)
+    assert contextual.period_basis == "document_monthly_context"
+    assert [text[a:b] for a, b in contextual.source_spans] == [contextual.text, contextual.period_context]
+
+
+@pytest.mark.parametrize("text", [
+    "单人850；押金一个月",  # deposit period alone says nothing about rent
+    "单人850-1000；一个月房租和一个月押金",
+    "两人600 per person；一个月房租和一个月押金",
+    "单人850；单人1000；一个月房租和一个月押金",
+    "单人850；两人1200；一个月房租和一个月押金",
+    "单人850；另有daily room；一个月房租和一个月押金",
+    "not for couple $1200; one month rent and one month deposit",
+    "$1200 ordinary room; single occupancy $850; one month rent and one month deposit",
+])
+def test_context_does_not_make_ambiguous_deposit_or_per_person_prices_executable(text):
+    assert not any(o.monthly_total is not None for o in advertised_offers(text))
+
+
+def test_contextual_period_is_rejected_for_multiple_premises():
+    assert advertised_offers("单人850；一个月房租和一个月押金", multiple_addresses=True) == ()
+
+
+def test_explicit_other_deposit_amount_is_not_another_rent_offer():
+    assert unique_offer_price(advertised_offers("单人$850；押金$1000；一个月房租"), 1) == Decimal(850)

@@ -287,6 +287,33 @@ def test_pg_reference_provider_failure_preserves_state_and_no_fabricated_cache(c
     assert before == snapshot(case)
 
 
+def test_pg_compares_two_source_origins_keeps_both_proofs_and_chooses_measured_mean(case, monkeypatch):
+    from api.domain.reference_points import ReferencePoint
+    from api.services import reference_commutes
+
+    set_anchor(case)
+    source_reference(case)
+    points = (ReferencePoint("Jurong East MRT", "Jurong East MRT", "advertised_station", "title"),
+              ReferencePoint("Chinatown MRT", "Chinatown MRT", "advertised_station", "description"),
+              ReferencePoint("Lavender MRT", "Lavender MRT", "advertised_station", "description"))
+    monkeypatch.setattr(reference_commutes, "load_bundles", lambda *a: {})
+    monkeypatch.setattr(reference_commutes, "origin_reference_points", lambda *a, **kw: points)
+    base = address_provider()
+    def resolve(query):
+        result = base.resolve(query)
+        return result.model_copy(update={"latitude": 1.3009 if "CHINATOWN" in query else 1.33})
+    provider = FixtureProvider()
+    before = snapshot(case)
+    result = run(case, provider, SimpleNamespace(resolve=resolve))
+    assert provider.calls == 2
+    assert result["origin_reference"]["label"] == "Chinatown MRT"
+    assert result["route"]["comparison"]["mean_minutes"] == 10
+    assert len(result["origin_measurements"]) == 2
+    assert result["other_origin_references_not_compared"] == ["Lavender MRT"]
+    assert result["origin_comparison"]["measured_reference_count"] == 2
+    assert result["verified_route"] is False and before == snapshot(case)
+
+
 @pytest.mark.parametrize("field", ["title", "description"])
 def test_pg_title_or_description_station_reaches_actual_route_without_geo_writes(case, field):
     set_anchor(case)
