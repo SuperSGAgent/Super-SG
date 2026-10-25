@@ -13,7 +13,8 @@ from pydantic import (
     model_validator,
 )
 
-Category = Literal["chair", "desk", "computer", "bicycle", "appliance", "other"]
+Category = Annotated[Literal["chair", "desk", "computer", "bicycle", "appliance", "other"], Field(
+    description="Exact product classes, not nearest synonyms: chair=seating chairs; desk=work/study desks only; computer=computers; bicycle=bicycles; appliance=household appliances; other=products outside these classes. Preserve the actual user/source product noun in query/title; never force an unsupported product into a nearby class.")]
 Condition = Literal["new", "like_new", "good", "fair", "unknown"]
 
 

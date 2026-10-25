@@ -62,7 +62,13 @@ def grounding_schema(model, *, sources=(), listing_ids=()):
             continue
         allowed=sorted({str(value) for value in values})
         if allowed:
-            prop.setdefault("items",{})["enum"]=allowed
+            if field == "listing_ids" and len(allowed) > 24:
+                # Discovery already carries these UUIDs. Avoid repeating a large
+                # catalog in every response schema; UUID shape and the exact
+                # observed/current/source runtime checks remain mandatory.
+                prop["description"] = "Only exact listing_id UUIDs from observed candidate_index/listings. Server validates current search, visibility and cited source ownership."
+            else:
+                prop.setdefault("items",{})["enum"]=allowed
         else:
             prop["maxItems"]=0
     return schema

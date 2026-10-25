@@ -257,3 +257,44 @@ def test_review_compaction_retains_one_full_child_and_does_not_mutate_raw_eviden
     assert view["source-2-route-1"]["route"]["itineraries"][0]["total_seconds"] == 1800
     assert view["source-2-route-1"]["route"]["itineraries"][0]["legs"][0]["route_name"] == "95"
     assert "start_time" not in view["source-2-route-1"]["route"]["itineraries"][0]["legs"][0]
+
+
+def test_large_index_schema_does_not_relax_runtime_observation_fences(inventory):
+    from api.domain.conversation_agent import AgentStep
+    from api.services.conversation_agent import validate_answer
+    t = ConversationTools(ConversationContext(preferences=PreferenceState()), message="看房", message_id="schema-fence")
+    with Session(inventory) as session:
+        t.execute(SearchHomes(tool="listings.search"), session=session, explicit_selection=True)
+    source = "source-1"
+    t.sources[source] = {}
+    t.source_listing_ids[source] = set(t.observed_listing_ids)
+    unknown = AgentStep(action="answer", reply="广告线索", citations=(source,), listing_ids=(uuid4(),))
+    with pytest.raises(ValueError, match="LISTING_NOT_OBSERVED"):
+        validate_answer(unknown, t)
+    visible = next(iter(t.observed_listing_ids))
+    answer = unknown.model_copy(update={"listing_ids": (visible,)})
+    validate_answer(answer, t)
+    t.observed_listing_ids.remove(visible)
+    with pytest.raises(ValueError, match="LISTING_NOT_SHOWN_TO_MODEL"):
+        validate_answer(answer, t)
+
+
+def test_provider_failure_retains_state_identity_and_is_not_retried_by_closure(inventory, monkeypatch):
+    from api.commute.providers import RouteProviderError
+    from api.domain.conversation_agent import AgentStep
+    from api.domain.preference_identity import state_identity
+    from api.services import conversation_commutes
+    from api.services.selection_commutes import selected_commute_coverage
+    t = ConversationTools(ConversationContext(preferences=PreferenceState()), message="看通勤", message_id="failed-current", allow_commute=True)
+    def fail(*a, **kw):
+        raise RouteProviderError("ROUTE.PROVIDER_UNAVAILABLE")
+    monkeypatch.setattr(conversation_commutes, "check_candidate_commute", fail)
+    with Session(inventory) as session:
+        t.execute(SearchHomes(tool="listings.search"), session=session, explicit_selection=True)
+        selected = (t.search_result.listings[0].listing_id,)
+        result = t.execute(CompareCommutes(tool="commute.compare", listing_ids=selected), session=session)
+    child = result["route_observations"][0]
+    assert child["preference_identity"] == state_identity(t.state)
+    t.observations["source-1-route-1"] = {"tool": "commute.check", **child}
+    answer = AgentStep(action="answer", reply="此次查询失败", listing_ids=selected)
+    assert selected_commute_coverage(answer, t) == {str(selected[0]): "unavailable:ROUTE.PROVIDER_UNAVAILABLE"}

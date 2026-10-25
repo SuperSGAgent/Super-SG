@@ -289,6 +289,11 @@ class ConversationTools:
             result = compare_candidates(candidates, check, offset=call.offset, limit=call.limit,
                 seconds=self.comparison_seconds_budget,
                 goal=next((v.value for v in self.state.values if v.field == PreferenceField.COMMUTE_MAX_MINUTES), None))
+            for child in result["route_observations"]:
+                # Failures are attempts in THIS owned state too. Without this
+                # identity the selection closer mistakes a provider failure for
+                # an unchecked candidate and repeats it in the same request.
+                child["preference_identity"] = state_identity(self.state)
             result["listings"] = [r["listing"] for r in result["route_observations"]]
             result["selection_scope"] = "explicit_observed_ids" if call.listing_ids else "ranked_pool_batch"
             result["selected_ids"] = [str(i) for i in call.listing_ids]
