@@ -42,3 +42,10 @@ def test_compact_view_keeps_alternative_coverage_not_full_duplicate_graphs():
     assert view["other_origin_references_not_compared"] == ["Lavender MRT"]
     assert view["origin_comparison"] == raw["origin_comparison"]
     assert "origin_measurements" not in view and "origin_measurements" in raw
+
+
+def test_explicit_station_outside_catalog_retains_source_without_second_alias_lookup():
+    from api.domain.reference_points import origin_reference_points
+    points = origin_reference_points(None, {}, description="近站点 (Future Garden MRT)，步行前往。")
+    assert any(p.query == "Future Garden MRT" and p.label == "Future Garden MRT" for p in points)
+    assert all(p.basis == "advertised_station" for p in points)

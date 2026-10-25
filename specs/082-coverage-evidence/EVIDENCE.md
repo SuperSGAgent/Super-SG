@@ -86,3 +86,21 @@ Private evidence:super-sg-evidence-091: frozen manifests/first replies, original
 counterfactual, offer/ID/route ledgers, old-row hashes, replay/isolation, raw gates,
 performance observations. Final-headCI/protected receipt and serving3300 verification
 are separate delivery evidence, not inferred from these candidate tests.
+
+## Follow-up: complete-corpus deployment gate
+
+PR150 merged, but the local switch was rolled back to the previous healthy serving
+revision when full projection backfill exposed6 unregistered explicit station-name
+round-trip errors outside the scored search subset. No raw data/schema was changed;
+the failed derived-cache transaction rolled back. The prior Web process was kept.
+This is preserved as a delivery failure, not a successful first deployment.
+
+The follow-up retains the already parsed station identity instead of re-resolving
+its bare alias. Cached reference validation now accepts both legacy four-field and
+current six-field source/access records; corrupt numeric/unknown fields still
+invalidate a cache. Original six failures are retained privately. All915 cloned
+source documents now precompute, all915 read as HOT with zero misses (902 contain
+origin references), and every cached payload equals a direct source reparse. Source,
+task, history, media and release hashes remain unchanged. Full Backend1755 passes.
+Prior end-to-end performance observations are NOT measurements of this final cache
+fix; hot coverage establishes cache validity, not a production latency SLA.

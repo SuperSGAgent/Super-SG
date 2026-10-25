@@ -6,15 +6,16 @@ unknown/conflicting/multiple-offer facts are not promoted to verified inventory.
 """
 import hashlib
 import json
-from dataclasses import asdict
+from dataclasses import asdict, fields
 from datetime import UTC, datetime
+from math import isfinite
 from pathlib import Path
 
 from pydantic import ValidationError
 from sqlalchemy import inspect, select
 from sqlalchemy.dialects.postgresql import insert
 
-from api.domain.reference_points import origin_reference_points
+from api.domain.reference_points import ReferencePoint, origin_reference_points
 from api.domain.rental_candidate_evidence import CandidateEvidence, inspect_candidate
 from api.persistence.models import (
     ListingEvidenceProjection,
@@ -26,6 +27,25 @@ _DOMAIN = Path(__file__).parents[1] / "domain"
 _PARSER_INPUTS = ("rental_candidate_evidence.py", "reference_points.py", "location_catalog.py",
     "room_offer.py", "advertised_offers.py", "listing_scope.py", "data/rail_names.json")
 PARSER_VERSION = "candidate-v1:" + hashlib.sha256(Path(__file__).read_bytes() + b"".join((_DOMAIN / f).read_bytes() for f in _PARSER_INPUTS)).hexdigest()
+
+
+def valid_origin_points(points):
+    """Read legacy four-field and current source/access reference projections."""
+    if not isinstance(points, list):
+        return False
+    required = {"query", "label", "basis", "source_field"}
+    allowed = {f.name for f in fields(ReferencePoint)}
+    for point in points:
+        if not isinstance(point, dict) or not required <= point.keys() <= allowed:
+            return False
+        if not all(isinstance(point[k], str) for k in required):
+            return False
+        access = point.get("advertised_access_minutes")
+        if access is not None and (isinstance(access, bool) or not isinstance(access, (int, float)) or not isfinite(access) or access < 0):
+            return False
+        if point.get("source_quote") is not None and not isinstance(point["source_quote"], str):
+            return False
+    return True
 
 
 def inputs(document, observation):
@@ -79,8 +99,7 @@ def load_bundles(session, documents):
             CandidateEvidence.model_validate(bundle["facts"])
             if not isinstance(bundle["location_texts"], list) or not isinstance(bundle["origin_points"], list):
                 raise TypeError("invalid projection")
-            if any(not isinstance(p,dict) or set(p) != {"query","label","basis","source_field"}
-                   or not all(isinstance(v,str) for v in p.values()) for p in bundle["origin_points"]):
+            if not valid_origin_points(bundle["origin_points"]):
                 raise TypeError("invalid reference projection")
         except (KeyError, TypeError, ValueError, ValidationError):
             bundle, valid = parse(value, include_origin=False), False

@@ -99,10 +99,10 @@ def origin_reference_points(
                     continue
                 matches.append((match.start(), match.group(), area))
         for _, span, area in sorted(matches, key=lambda m: m[0]):
-            ref = station_reference(area.aliases[0])
-            if ref.query not in seen:
+            query = f"{area.station_name} MRT STATION"
+            if query not in seen:
                 points.append(ReferencePoint(span, area.station_name.title() + " MRT", "advertised_station", field))
-                seen.add(ref.query)
+                seen.add(query)
     # Revisit prose with role and access context, including station lists sharing
     # one MRT suffix. Keep exact source quotes; no geocoding or nearest inference.
     by_query = {p.query: p for p in points}
@@ -121,7 +121,10 @@ def origin_reference_points(
                     mentions.append((group.start(1) + part.start(), part.group().strip(), ref.area))
         for start, span, area in mentions:
             prefix = text[max(0, start - 70):start]
-            ref = station_reference(area.aliases[0])
+            # An explicit provider-resolvable station may be outside the local
+            # alias catalog. Keep its already parsed identity, do not look up its
+            # bare name a second time and assume a reference exists.
+            query = f"{area.station_name} MRT STATION"
             if reachable_destination(prefix) or re.search(r"不近|不靠近|远离|not near|far from", prefix[-12:], re.IGNORECASE):
                 by_query = {q: p for q, p in by_query.items()
                             if not (p.source_field == field and p.label == area.station_name.title() + " MRT")}
@@ -134,7 +137,7 @@ def origin_reference_points(
             if old is None or old.basis == "area_station" or (access is not None and old.advertised_access_minutes is None):
                 if old_key is not None:
                     del by_query[old_key]
-                by_query[ref.query] = ReferencePoint(span, area.station_name.title() + " MRT", "advertised_station", field,
+                by_query[query] = ReferencePoint(span, area.station_name.title() + " MRT", "advertised_station", field,
                     access, text[max(0, start - 45):start + len(span)])
     return tuple(sorted(by_query.values(), key=lambda p: (
         p.basis != "advertised_address", p.basis == "area_station",
