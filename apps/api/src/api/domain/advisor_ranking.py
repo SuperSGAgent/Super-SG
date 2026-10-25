@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from api.domain.search import ListingSearchResult, SearchListing
 
 
-RANKING_VERSION = "advisor-ranking-v2"
+RANKING_VERSION = "advisor-ranking-v3"
 SCORE_VERSION = "advisor-ordinal-v1"
 WEIGHTS = {"primary": 3, "important": 2, "nice_to_have": 1}
 ALIASES = {
@@ -100,7 +100,7 @@ def evaluate_screened_candidate(
         )
     location = preferences.get(F.LOCATION_AREA)
     if location is not None:
-        codes = {r.code for r in listing.match_reasons}
+        codes = {r.code for r in getattr(listing, "match_reasons", ())}
         result = (
             "pass"
             if codes & {"LOCATION_MATCHED", "SOFT_LOCATION_MATCHED"}
@@ -317,6 +317,24 @@ def explicit_price_component(
     )
 
 
+def proximity_tier(listing):
+    codes = {r.code for r in getattr(listing, "match_reasons", ())}
+    if codes & {"DESTINATION_PRECISE_NEARBY", "DESTINATION_REFERENCE_NEARBY"}:
+        return 0
+    if codes & {"DESTINATION_COARSE_HINT", "DESTINATION_REFERENCE_REACHABLE"}:
+        return 1
+    return 2
+
+
+def prioritize_proximity(state):
+    destinations = [v for v in state.values if v.field in {F.DESTINATION_FREQUENT, F.DESTINATION_SCHOOL, F.DESTINATION_WORKPLACE}]
+    if not destinations:
+        return False
+    strongest = max(WEIGHTS[v.importance.value] for v in destinations)
+    other_priority = next((v for v in state.values if v.field==F.PRIORITY and v.value in {"price", "comfort"}), None)
+    return not other_priority or strongest > WEIGHTS[other_priority.importance.value]
+
+
 def rank_search_result(
     state: PreferenceState, result: ListingSearchResult
 ) -> ListingSearchResult:
@@ -353,7 +371,7 @@ def rank_search_result(
         ranked.append(
             (
                 {"primary": 0, "alternative": 1, "pending": 2}[group],
-                not any(r.code in {"DESTINATION_COARSE_HINT", "DESTINATION_PRECISE_NEARBY"} for r in listing.match_reasons),
+                not any(r.code in {"DESTINATION_COARSE_HINT", "DESTINATION_PRECISE_NEARBY", "DESTINATION_REFERENCE_NEARBY", "DESTINATION_REFERENCE_REACHABLE"} for r in listing.match_reasons),
                 -utility,
                 -timestamp.timestamp(),
                 str(listing.listing_id),
@@ -379,7 +397,17 @@ def rank_search_result(
         # Proximity to the budget ceiling is never a quality reward.
         item = (*item[:3], value_key(listing, economy=economy), *item[3:])
         priced.append(item)
-    ordered = tuple(item[-1] for item in sorted(priced, key=lambda row: row[:-1]))
+    def demand_key(row):
+        listing = row[-1]
+        if prioritize_proximity(state):
+            # No hard conflict survives evaluation. This is exploration among
+            # compatible/pending leads, not promotion of unknown prices/facts.
+            period_conflict = bool(listing.advisor_evidence and listing.advisor_evidence.monthly_status == "conflict")
+            return (period_conflict, proximity_tier(listing), *row[:-1])
+        # Explicit economy/comfort priority wins over a default locality hint;
+        # accepted hard evidence groups and utility are still preserved.
+        return (row[0], row[2], row[3], row[1], *row[4:-1])
+    ordered = tuple(item[-1] for item in sorted(priced, key=demand_key))
     return result.model_copy(
         update={
             "listings": ordered,

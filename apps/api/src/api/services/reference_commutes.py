@@ -157,7 +157,9 @@ def reference_candidate_commute(
 
     try:
         point, origin, origin_attempts = resolve_origin_reference(points, lookup)
-        destination = DestinationLookup(lookup).resolve(anchor)
+        from api.services.dynamic_places import OwnedPlaceLookup
+        destination = OwnedPlaceLookup(session, user_id=user_id, task_id=task_id,
+            provider=DestinationLookup(lookup)).resolve(anchor)
     except AddressProviderError as exc:
         return {
             "status": "unavailable",

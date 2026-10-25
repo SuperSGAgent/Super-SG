@@ -110,13 +110,16 @@ def comparison_ids(answer, tools):
         return ()
     attempted = route_ledger(tools)
     # Existing model-ranked source evidence remains the ordering authority.
-    eligible = [r for r in rows if not r.hard_failure_reasons and r.listing_id in tools.observed_listing_ids]
+    eligible = [r for r in rows if not r.hard_failure_reasons and r.listing_id in tools.observed_listing_ids
+                and getattr(getattr(r, "advisor_evidence", None), "monthly_status", None) != "conflict"]
     def locality(row):
-        return any(reason.code in {"DESTINATION_COARSE_HINT", "DESTINATION_PRECISE_NEARBY"}
+        return any(reason.code in {"DESTINATION_COARSE_HINT", "DESTINATION_PRECISE_NEARBY", "DESTINATION_REFERENCE_NEARBY", "DESTINATION_REFERENCE_REACHABLE"}
                    for reason in getattr(row, "match_reasons", ()))
     # Exploration uses source-linked destination hints ahead of remote known
     # prices. This neither verifies travel nor drops unknown/remote candidates.
-    preferred = sorted(eligible, key=lambda r: (not locality(r), not comparable(r)))
+    from api.domain.advisor_ranking import prioritize_proximity, proximity_tier
+    alternate_priority = any(v.field.value == "priority" and v.value in {"price", "comfort"} for v in tools.state.values)
+    preferred = sorted(eligible, key=lambda r: (proximity_tier(r), not comparable(r))) if prioritize_proximity(tools.state) or not alternate_priority else eligible
     ordered = list(dict.fromkeys([*answer.listing_ids, *(r.listing_id for r in preferred)]))
     from api.domain.room_quality import comfort_key, comparable_monthly
     economy = any(v.field.value == "priority" and v.value == "price" for v in tools.state.values)

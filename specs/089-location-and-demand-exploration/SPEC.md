@@ -1,0 +1,18 @@
+# SPEC089 — Dynamic place resolution and demand-led exploration
+
+Authorized user4706: implement first the shared dynamic place resolver and rental candidate exploration/ranking. Baseline main443a524 and read-onlyAudit105: rawuTown unresolved,16 attempted candidates/0 measurements; broad386/339 pool but12 detail cards. Preserve originals.
+
+## Boundaries
+Modular monolith. Reuse OneMap, task-scoped CommuteDestination, provider cache, existing typed actions and original model/tool/deadline budgets. No added agent/provider/infrastructure, no model scope expansion. No hardcodedUTown alias registry patch. Place evidence is not a property coordinate or accepted user need. Source/title/description party-price guards remain. Original data and histories are immutable.
+
+## Stage1
+Extend existing places.lookup with at most2 model-proposed full-name search alternatives, retaining original query. Generic resolver prefers exact existing reference, then searches alternatives and precisely re-resolves source-returned building/address. Reject unsupported identity expansions, competing distinct entities, incidental substring/address matches and untrusted coordinates. Campus/complex reference must disclose selected concrete building rather than claim exact user entrance. Persist only trusted owner/task-scoped observations, reuse same entity for search/reference routes with original task/revision fences; no semantic preference edit. Failures/ambiguity never become valid cache. New unregistered aliases must work via the same protocol; specific endpoint evidence wins over broad defaults.
+
+## Stage2
+Hard conflicts excluded first. Rental-owned multi-objective discovery uses source-supported location hints and verified geographic reference distance before superficial completeness when a user explicitly wants proximity. No residential hard filter from destination. Exact known route evidence remains authoritative; station/straight-line indicators only determine exploration order and never establish doorstep minutes. Prefer positive same-offer comfort within budget, not cheapest nor maximum spending. Preserve economical, comfort and near-location alternatives without arbitrary new lower-budget filter. For uncertain tradeoffs ask one high-value question while advancing useful search. All ranked candidates remain pageable; source-backed points/title/description support discovery, not property geo. Current/pending/failed route statuses stay distinct; repeated common unresolved endpoint yields explicit repair instruction.
+
+## Gates
+Meaningful tests: aliases not registered, provider ambiguity/error/wrong unrelated expansion, exact-address guards, owner/task/revision/expiry reuse, changed destination, native+typed tool registry, replay; near unknown-price vs remote known-price, explicit price/comfort priorities, single->double offer binding, candidate outside first12/96, no-budget-floor and hard conflicts, cross-business isolation. Full PG/backend+contacts/Ruff including migrations/Web/lint/build. Full915 source/cache preflight if parser inputs change. Freeze new real first-submit journeys after development repairs, manually compare to full inventory, route measurements and final IDs. All original failures retained. Final-head four CI/protected merge/backup/3300 data-preserving deployment plus isolated browser acceptance. Never resize shared user context.
+
+## Out of scope
+Generic semantic final-review redesign is subsequent work; this phase improves lookup and ranking, not unlimited regeneration or promised perfect matches. Truthful partial/unresolved remains allowed but cannot be counted as proximity completed. No latency SLA.

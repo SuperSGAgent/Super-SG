@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -77,6 +77,7 @@ class CommuteBatchToolInput(BaseModel):
 class PlaceInformationToolInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     query: str = Field(min_length=1, max_length=120)
+    search_queries: tuple[Annotated[str, Field(min_length=1, max_length=120)], ...] = Field(default=(), max_length=2)
 
 
 class ListingCommuteToolInput(BaseModel):

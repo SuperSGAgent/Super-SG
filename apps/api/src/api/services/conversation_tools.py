@@ -137,7 +137,7 @@ class ConversationTools:
         if isinstance(call, SearchHomes):
             return {"offset": call.offset, "request": search_request_for_preferences(self.state, infer_legacy_evidence=False).model_dump(mode="json")}
         if isinstance(call, LookupPlace):
-            return {"query": place_search_name(call.query)}
+            return {"query": place_search_name(call.query), "search_queries": list(call.search_queries)}
         if isinstance(call, CheckCommute):
             return {"listing_id": str(call.listing_id), "destination": call.destination}
         return {"listing_id": str(call.listing_id)}
@@ -446,12 +446,33 @@ class ConversationTools:
                     "nearby_evidence": nearby,
                     "limitation": "Amenity distances are straight-line, not travel times. Missing/stale coverage is unknown, not zero."}
         if isinstance(call, LookupPlace):
+            from api.services.dynamic_places import (
+                DynamicPlaceLookup,
+                OwnedPlaceLookup,
+                record_place,
+            )
             from api.services.location_references import StationReferenceLookup
-            resolution = StationReferenceLookup(provider).resolve(place_search_name(call.query))
+            actual_provider = provider or address_provider()
+            if isinstance(actual_provider, OneMapAddressProvider):
+                actual_provider = OneMapAddressProvider(token=actual_provider.token, timeout_seconds=0.6)
+                from api.services.provider_cache import CachedAddressProvider
+                actual_provider = CachedAddressProvider(actual_provider, bind=session.get_bind(), user_id=self.user_id)
+            lookup = DynamicPlaceLookup(actual_provider, call.search_queries)
+            owned = OwnedPlaceLookup(session, user_id=self.user_id, task_id=self.task_id, provider=lookup)
+            resolution = owned.resolve(call.query)
+            saved = record_place(session, user_id=self.user_id, task_id=self.task_id,
+                revision=self.original.revision, raw=call.query, resolution=resolution)
+            # A prior search without the resolved endpoint must not remain the
+            # discovery authority after lookup succeeds in the same turn.
+            if saved is not None:
+                self.search_identity = None
             return {"status": "succeeded", "query": call.query, "provider": "OneMap",
                     "observed_at": datetime.now(UTC).isoformat(),
                     "resolution": resolution.model_dump(mode="json"),
-                    "limitation": "Location reference only; multiple campus/building candidates are not a chosen route endpoint."}
+                    "resolution_status": "resolved_reference" if StationReferenceLookup._trusted(resolution) else "unresolved",
+                    "attempted_queries": lookup.attempts,
+                    "shared_task_reference": saved,
+                    "limitation": "Provider-verified public reference point, not a property coordinate or a user-confirmed entrance. Name the selected building/address; unknown remains unresolved. If search preceded this resolution, search again before selecting commute candidates."}
         raise ValueError("UNKNOWN_TOOL")
 
     def search_page(self, call, *, background_routes=True):
@@ -477,6 +498,9 @@ class ConversationTools:
         return {**discovery, **automatic, "status": "succeeded", "executed_criteria": request.model_dump(mode="json"),
                 "route_capabilities": route_capabilities(self.state, admitted=self.allow_commute),
                 "retrieval_reference": locality.disclosure() if locality else None,
+                "destination_resolution": {"queries": list(request.destination_anchors),
+                    "status": "resolved_reference" if locality and locality.reference_address else "not_resolved",
+                    "instruction": "If unresolved, call places.lookup with the ORIGINAL destination query and up to2 full-name search_queries, then search again. Do not repeat candidate route attempts against the same unresolved endpoint."} if request.destination_anchors else None,
                 "locality_coverage": locality_diagnostics,
                 "offer_assumption": ("尚未明确房型，先比较独享房间及待核实房间线索，不将搭房/床位报价当作独享房间；这是可修改的比较默认值，不是已确认需求。" if offer_default else None),
                 "total": result.total, "eligible": result.eligible_total,
