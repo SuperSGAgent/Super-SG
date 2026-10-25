@@ -835,9 +835,14 @@ def test_empty_recovery_is_not_consumed_or_falsely_reported_saved(agent,monkeypa
         {"action":"answer","reply":"入住调整尚未保存。"}])
     result=post(agent,"继续",revision=first["preference_revision"]).json()
     assert not result["preference_state"]["values"]
-    assert any("RECOVERY.EMPTY_REQUIREMENT_DELTA" in e for e in result["conversation_agent"]["errors"])
+    assert "TOOL.INVALID_TYPED_PROPOSAL" in result["conversation_agent"]["errors"]
     with agent.factory() as session:
         context=load_conversation_context(session,user_id=USER_ID,task_id=agent.task)
         assert context.pending_input.source_message_id==mid
-        events=list(session.scalars(select(RentalWorkflowEvent).where(RentalWorkflowEvent.event_type=="input.recovered")))
+        rejected=list(session.scalars(select(RentalWorkflowEvent).where(
+            RentalWorkflowEvent.event_type=="agent.tool_rejected",
+            RentalWorkflowEvent.run_id.in_(select(RentalWorkflowRun.id).where(RentalWorkflowRun.task_id==agent.task)))))
+        assert any("RECOVERY.EMPTY_REQUIREMENT_DELTA" in str(e.payload.get("issues")) for e in rejected)
+        events=list(session.scalars(select(RentalWorkflowEvent).where(RentalWorkflowEvent.event_type=="input.recovered",
+            RentalWorkflowEvent.run_id.in_(select(RentalWorkflowRun.id).where(RentalWorkflowRun.task_id==agent.task)))))
         assert not events
