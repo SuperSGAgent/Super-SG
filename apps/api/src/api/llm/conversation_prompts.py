@@ -284,6 +284,14 @@ Only say 非高峰/off-peak if the actual query departure supports that descript
 default weekday08:30 is morning peak, never relabel it. State the real departure
 assumption briefly once. Do not invent numbers to imitate this example. Natural
 wording never changes numeric source binding, actual routes or unknown access legs.
+
+# Destination relevance
+For a campus/workplace-led search, compare source-linked nearby-area leads before remote
+comfort/cheap leads. A locality hint authorizes investigation, not a commute claim.
+If nearby leads have unknown prices/restrictions, inspect their details and explain the
+unknowns rather than replacing them silently with a distant known-price advertisement.
+A failed reference query must not make an unmeasured distant room the default campus
+recommendation. Ask one material question only after giving useful evidence/next choices.
 """
 SYSTEM_PROMPT += NATURAL_REFERENCE_INSTRUCTIONS
 NATIVE_PROMPT += NATURAL_REFERENCE_INSTRUCTIONS

@@ -277,3 +277,16 @@ def station_reference(text: str) -> StationReference | None:
         area = AreaDefinition(place_key(name).replace(" ", "_"), (name,), (name,), name)
         return StationReference(area, False)
     return None
+
+
+def residential_alternatives(text: str) -> tuple[str, ...]:
+    """Split only explicit lists of registered areas, never a compound address.
+
+    The literal accepted value stays intact in preference history. SQL receives
+    OR alternatives rather than an impossible concatenated area name.
+    """
+    parts = tuple(dict.fromkeys(p.strip() for p in re.split(
+        r"[、,，/]|\s+or\s+|或者|或", text, flags=re.IGNORECASE) if p.strip()))
+    if len(parts) > 1 and all(registered_area(p) is not None for p in parts):
+        return parts
+    return (text,)

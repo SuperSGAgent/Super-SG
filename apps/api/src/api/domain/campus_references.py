@@ -3,7 +3,7 @@ from api.domain.location_catalog import place_key
 
 NUS_ALIASES = frozenset(place_key(s) for s in (
     "NUS", "National University of Singapore", "新加坡国立大学",
-    "NUS Kent Ridge", "NUS Kent Ridge campus", "NUS Kent Ridge主校区",
+    "NUS主校区", "NUS 主校区", "NUS main campus", "NUS Kent Ridge", "NUS Kent Ridge campus", "NUS Kent Ridge主校区",
     "NUS Kent Ridge校区", "新加坡国立大学肯特岗校区",
 ))
 NUS_QUERY = "NATIONAL UNIVERSITY OF SINGAPORE (UNIVERSITY HALL)"

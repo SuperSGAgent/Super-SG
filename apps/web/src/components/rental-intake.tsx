@@ -58,6 +58,26 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
     setSearchSession(value);
   }, []);
   const initialSent = useRef(false);
+  const chatCardRef = useRef<HTMLElement | null>(null);
+  const historyRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const card = chatCardRef.current;
+    if (!card || !hydrated) return;
+    const measure = () => {
+      const top = Math.max(0, Math.round(card.getBoundingClientRect().top + window.scrollY));
+      const value = `${top}px`;
+      if (card.style.getPropertyValue("--rental-chat-top") !== value) card.style.setProperty("--rental-chat-top", value);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    if (card.parentElement?.parentElement) observer.observe(card.parentElement.parentElement);
+    window.addEventListener("resize", measure);
+    return () => { observer.disconnect(); window.removeEventListener("resize", measure); };
+  }, [hydrated]);
+  useEffect(() => {
+    const history = historyRef.current;
+    if (history) history.scrollTop = history.scrollHeight;
+  }, [messages, sending, searchSession]);
   const taskRef = useRef<UserTask<RentalTaskState> | null>(null);
 
   function snapshot(overrides: Partial<RentalTaskState> = {}): RentalTaskState {
@@ -200,6 +220,7 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
           saveTaskCache("find_home", remote.state, remote);
         } catch { /* Keep the original chat error. */ }
       }
+      setInput(text); // Keep the failed text for explicit retry, never auto-resubmit409.
       setError(cause instanceof Error ? cause.message : "暂时无法连接租房顾问。");
       setPendingConversation(null);
       setSending(false);
@@ -244,14 +265,14 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
     <div className="mb-5"><RenterMemoryPanel key={task?.id ?? "new"} task={task} /></div>
     <TaskFeedbackPanel task={task} onChanged={onFeedbackChanged} onBusy={setFeedbackBusy} />
     {task && task.feedbackRevision > 0 && !searchSession && <div role="status" className="mb-5 space-y-2 rounded-lg border p-3 text-sm"><p>房源反馈已保存。旧推荐已停止展示；如愿意，可说明原因。不会自动改动其他需求或长期记忆。</p><Button type="button" variant="outline" size="sm" disabled={sending || feedbackBusy} onClick={() => void sendMessage(undefined, "请按当前需求重新匹配并推荐房源")}>按当前需求重新匹配</Button></div>}
-    <div className="grid min-w-0 gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <Card className="overflow-hidden">
-        <CardHeader className="border-b bg-muted/20"><div className="flex items-start justify-between gap-3"><div><CardTitle className="flex items-center gap-2"><Bot className="size-5 text-primary" />租房顾问</CardTitle><CardDescription className="mt-1">可以用中文、英文或中英混合描述，不需要填写表格。</CardDescription></div><div className="flex gap-2"><Link href="/tasks" className={buttonVariants({ variant: "ghost", size: "sm" })}><History />记录</Link><Button type="button" variant="outline" size="sm" onClick={() => void startNewTask()} disabled={sending || feedbackBusy}><Plus />新任务</Button></div></div></CardHeader>
-        <CardContent className="flex min-h-[34rem] flex-col gap-4 p-4 sm:p-6">
-          <div className="flex-1 space-y-4" aria-live="polite">
+    <div className="rental-workspace grid min-w-0 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_clamp(16rem,22vw,22rem)]">
+      <Card ref={chatCardRef} className="rental-chat-card min-w-0 overflow-hidden">
+        <CardHeader className="shrink-0 border-b bg-muted/20"><div className="flex items-start justify-between gap-3"><div><CardTitle className="flex items-center gap-2"><Bot className="size-5 text-primary" />租房顾问</CardTitle><CardDescription className="mt-1">可以用中文、英文或中英混合描述，不需要填写表格。</CardDescription></div><div className="flex gap-2"><Link href="/tasks" className={buttonVariants({ variant: "ghost", size: "sm" })}><History />记录</Link><Button type="button" variant="outline" size="sm" onClick={() => void startNewTask()} disabled={sending || feedbackBusy}><Plus />新任务</Button></div></div></CardHeader>
+        <CardContent className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden p-4 sm:p-6">
+          <div ref={historyRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain" aria-label="租房对话记录" role="log" aria-live="polite" tabIndex={0}>
             {messages.map((message) => <div key={message.id} className={`flex gap-3 ${message.role === "user" ? "justify-end" : "justify-start"}`}>
               {message.role === "assistant" && <div className="mt-1 flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><Bot className="size-4" /></div>}
-              <div className={`max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-6 ${message.role === "user" ? "rounded-br-md bg-primary text-primary-foreground" : "rounded-bl-md bg-muted"}`}>{message.text}</div>
+              <div className={`min-w-0 max-w-[85%] whitespace-pre-wrap break-words rounded-2xl px-4 py-3 text-sm leading-6 ${message.role === "user" ? "rounded-br-md bg-primary text-primary-foreground" : "rounded-bl-md bg-muted"}`}>{message.text}</div>
               {message.role === "user" && <div className="mt-1 flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary"><UserRound className="size-4" /></div>}
             </div>)}
             {sending && <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle className="size-4 animate-spin" />{progressLabel}</div>}
@@ -299,10 +320,10 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
           <div className="flex flex-wrap gap-2">
             {["我是 NUS 学生，想找合租", "我是上班族，在 Paya Lebar 工作", "一家三口想整租两房"].map((prompt) => <Button key={prompt} type="button" variant="outline" size="sm" onClick={() => sendMessage(undefined, prompt)} disabled={sending || feedbackBusy}>{prompt}</Button>)}
           </div>
-          <form onSubmit={sendMessage} className="flex gap-2"><input value={input} onChange={(event) => setInput(event.target.value)} placeholder="例如：我想在 NUS 附近租房，预算 2000…" aria-label="发送租房需求" className="min-w-0 flex-1 rounded-xl border border-input bg-background px-4 py-3 text-sm shadow-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/25" /><VoiceInputButton disabled={sending || feedbackBusy} onError={setError} onTranscript={(text) => sendMessage(undefined, text)} /><Button type="submit" size="icon-lg" aria-label="发送" disabled={!input.trim() || sending || feedbackBusy}>{sending ? <LoaderCircle className="animate-spin" /> : <Send />}</Button></form>
+          <form onSubmit={sendMessage} className="flex shrink-0 gap-2"><input value={input} onChange={(event) => setInput(event.target.value)} placeholder="例如：我想在 NUS 附近租房，预算 2000…" aria-label="发送租房需求" className="min-w-0 flex-1 rounded-xl border border-input bg-background px-4 py-3 text-sm shadow-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/25" /><VoiceInputButton disabled={sending || feedbackBusy} onError={setError} onTranscript={(text) => sendMessage(undefined, text)} /><Button type="submit" size="icon-lg" aria-label="发送" disabled={!input.trim() || sending || feedbackBusy}>{sending ? <LoaderCircle className="animate-spin" /> : <Send />}</Button></form>
         </CardContent>
       </Card>
-      <Card className="h-fit"><CardHeader><CardTitle>已确认的需求</CardTitle><CardDescription>{constraints.length ? "会随着聊天自动更新" : "还没有提取到条件"}</CardDescription></CardHeader><CardContent className="space-y-3">{constraints.length ? constraints.map((item) => <div key={item.field ?? `${item.kind}:${item.label}`} className="flex items-start gap-2 rounded-lg border p-3 text-sm"><Check className="mt-0.5 size-4 shrink-0 text-emerald-600" /><div><p className="font-medium">{item.label}</p><p className="text-muted-foreground">{rentalValueLabel(item.value)}</p></div></div>) : <p className="text-sm text-muted-foreground">你说出预算、区域、房型后，我会在这里整理出来。</p>}<div className="border-t pt-3 text-xs text-muted-foreground"><ArrowRight className="mr-1 inline size-3" />条件确认后会在聊天中展示匹配房源</div></CardContent></Card>
+      <Card className="min-w-0 xl:max-h-[calc(100dvh-10rem)] xl:overflow-y-auto"><CardHeader><CardTitle>已确认的需求</CardTitle><CardDescription>{constraints.length ? "会随着聊天自动更新" : "还没有提取到条件"}</CardDescription></CardHeader><CardContent className="space-y-3">{constraints.length ? constraints.map((item) => <div key={item.field ?? `${item.kind}:${item.label}`} className="flex items-start gap-2 rounded-lg border p-3 text-sm"><Check className="mt-0.5 size-4 shrink-0 text-emerald-600" /><div><p className="font-medium">{item.label}</p><p className="text-muted-foreground">{rentalValueLabel(item.value)}</p></div></div>) : <p className="text-sm text-muted-foreground">你说出预算、区域、房型后，我会在这里整理出来。</p>}<div className="border-t pt-3 text-xs text-muted-foreground"><ArrowRight className="mr-1 inline size-3" />条件确认后会在聊天中展示匹配房源</div></CardContent></Card>
     </div>
   </>;
 }

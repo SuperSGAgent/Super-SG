@@ -395,3 +395,17 @@ def test_furnishing_whitespace_and_unicode_are_normalized_without_losing_evidenc
     state = fallback_state("prefer fully  furnished")
     assert state.values[0].evidence_text == "prefer fully  furnished"
     assert state.values[0].strength == "soft"
+
+
+def test_registered_residence_alternatives_are_or_queries_not_one_concatenated_name():
+    from api.domain.campus_references import NUS_QUERY, campus_query
+    from api.domain.location_catalog import residential_alternatives
+    for raw in ["金文泰、女皇镇", "Clementi or Queenstown"]:
+        value = preference("location.area", raw, "hard")
+        request = request_for(value)
+        assert request.locations == residential_alternatives(raw)
+        assert len(request.locations) == 2
+        assert value.value == raw
+    assert residential_alternatives("18 Penhas Road, Singapore 208182") == ("18 Penhas Road, Singapore 208182",)
+    assert residential_alternatives("金文泰、未知街道") == ("金文泰、未知街道",)
+    assert campus_query("NUS 主校区") == NUS_QUERY
