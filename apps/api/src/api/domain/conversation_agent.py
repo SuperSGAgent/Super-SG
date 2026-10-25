@@ -57,6 +57,7 @@ class ConversationContext(AgentModel):
     authority: Literal["user_reports_not_verified_property_facts"] = "user_reports_not_verified_property_facts"
     preferences: PreferenceState
     pending_input: PendingInput | None = None
+    search_paused: bool = False
     epoch_start_turn: int = Field(default=0, ge=0)
     recent_dialogue: tuple[dict[str, str], ...] = Field(default=(), max_length=24)
     notes: tuple[ContextNote, ...] = Field(default=(), max_length=30)
@@ -115,6 +116,7 @@ class QuotedAcknowledgement(AgentModel):
 
 
 class UpdatePreferences(AgentModel):
+    save_only_quote: str | None = Field(default=None, max_length=500, description="Exact current user instruction to save only / pause housing search. A condition answer is NOT pause consent.")
     recover_source_message_id: str | None = None
     recovery_confirmation_quote: str | None = None
     tool: Literal["preferences.propose"]
@@ -202,7 +204,7 @@ class AgentStep(AgentModel):
     calls: tuple[ToolCall, ...] = Field(default=(), max_length=4)
     reply: str = Field(default="", max_length=4000)
     intent: Literal["ask", "advise", "preview", "recommend", "no_suitable_candidates", "update"] = Field(default="advise",
-        description="For a pure requirement edit without search/comparison request, set update on the FIRST tools step, not just the final answer. Preview/search requests retain their normal intent.")
+        description="Use update only for an explicitly paused/save-only edit. An answer to a housing clarification continues the existing task; use preview with update and search.")
     # The read tool exposes up to 8 rows; the presentation layer displays 3.
     # A harmless oversize display selection must not abort a valid transaction.
     listing_ids: tuple[UUID, ...] = Field(default=(), max_length=8)
@@ -224,7 +226,7 @@ class AgentStep(AgentModel):
 class FinalAnswer(AgentModel):
     reply: str = Field(min_length=1, max_length=4000)
     intent: Literal["ask", "advise", "preview", "recommend", "no_suitable_candidates", "update"] = Field(default="advise",
-        description="For a pure requirement edit without search/comparison request, set update on the FIRST tools step, not just the final answer. Preview/search requests retain their normal intent.")
+        description="Use update only for an explicitly paused/save-only edit. An answer to a housing clarification continues the existing task; use preview with update and search.")
     listing_ids: tuple[UUID, ...] = Field(default=(), max_length=8)
     citations: tuple[str, ...] = Field(default=(), max_length=8,
         description="Only current observation handles such as source-1. NEVER listing UUIDs or URLs. Selected listing provenance is also bound by the server.")

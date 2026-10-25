@@ -12,6 +12,11 @@ from api.services.search_locality import default_locality
 
 
 def test_institution_defaults_are_separate_from_explicit_campuses_and_area_hints():
+    assert campus_query("NTU") == "NANYANG TECHNOLOGICAL UNIVERSITY (ADMINISTRATION BUILDING)"
+    assert campus_query("南洋理工大学") == campus_query("NTU 主校区")
+    assert campus_query("NTU Novena campus") is None
+    assert "jurong west" in campus_search_terms("NTU")
+    assert "bras basah" not in campus_search_terms("NTU")
     assert campus_query("SIM") == "461 CLEMENTI ROAD SIM HEADQUARTERS SINGAPORE 599491"
     assert campus_query("SIM Academy") == "41 NAMLY AVENUE SIM MANAGEMENT HOUSE SINGAPORE 267616"
     assert campus_query("SIM unknown department") is None

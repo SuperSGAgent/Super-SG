@@ -31,6 +31,13 @@ EXPLICIT_CAMPUS_QUERIES = {
 # Source-linked institution defaults are data, not intent-routing branches.
 # Explicitly named campuses/buildings always resolve before broad defaults.
 CAMPUS_REFERENCES = (
+    # Official contact address; exact named building was also resolved uniquely
+    # by OneMap. The broad street/postal query has multiple campus buildings.
+    {"aliases": frozenset(place_key(s) for s in ("NTU", "Nanyang Technological University", "南洋理工大学", "南洋理工大學", "NTU主校区", "NTU 主校区", "NTU main campus")),
+     "query": "NANYANG TECHNOLOGICAL UNIVERSITY (ADMINISTRATION BUILDING)",
+     "disclosure": "未指定院系时，先按NTU云南园主校区行政楼（50 Nanyang Avenue）计算；不是实际教学楼入口，可随时更换。",
+     "terms": ("jurong west", "裕廊西", "pioneer", "先驱", "boon lay", "文礼", "nanyang", "南洋"),
+     "source": "https://www.ntu.edu.sg/about-us/contact-us"},
     {"aliases": NUS_ALIASES, "query": NUS_QUERY, "disclosure": NUS_DISCLOSURE,
      "terms": ("clementi", "金文泰", "buona vista", "west coast", "queenstown", "女皇镇", "commonwealth", "dover", "pasir panjang", "one-north", "kent ridge"),
      "source": "https://nus.edu.sg/"},
