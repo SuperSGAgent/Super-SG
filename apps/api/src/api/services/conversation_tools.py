@@ -93,6 +93,7 @@ class ConversationTools:
         self.context_reset = False
         self.comparison_providers = None
         self.comparison_seconds_budget = 25.0
+        self.comparison_history = context.comparison_history
         # Context was loaded through the owned task/epoch fence. Historical IDs
         # authorize revalidation, never bypass the current search or publication.
         self.historical_listing_ids = {UUID(r["listing_id"])
@@ -222,6 +223,11 @@ class ConversationTools:
                         del notes[key]
                 if len(notes) > 30:
                     raise ValueError("CONTEXT_NOTE_LIMIT")
+            if {n.quote for n in self.notes.values() if n.status == "unverified"} != {n.quote for n in notes.values() if n.status == "unverified"}:
+                # New user clarifications can change who an offer suits even
+                # when no canonical field exists yet (for example occupant sex).
+                # Old work remains auditable, but must not hide newly useful IDs.
+                self.comparison_history = ()
             self.patch, self.profile, self.state, self.notes = patch, profile, transition.state, notes
             if call.reset_search:
                 self.context_reset = True
@@ -297,6 +303,8 @@ class ConversationTools:
             result["listings"] = [r["listing"] for r in result["route_observations"]]
             result["selection_scope"] = "explicit_observed_ids" if call.listing_ids else "ranked_pool_batch"
             result["selected_ids"] = [str(i) for i in call.listing_ids]
+            result["catalog_revision"] = self.search_result.projection.catalog_revision if self.search_result.projection else None
+            result["preference_identity"] = state_identity(self.state)
             from api.commute.capabilities import route_capabilities
             result["route_capabilities"] = route_capabilities(self.state, admitted=self.allow_commute)
             if refreshed is not None:
@@ -450,7 +458,7 @@ class ConversationTools:
     @staticmethod
     def card(row, detail=False):
         fields = {"listing_id", "title", "address", "monthly_rent_sgd", "bedrooms",
-                  "max_occupants", "rental_mode", "utilities_included", "cooking_allowed",
+                  "max_occupants", "rental_mode", "landlord_resident", "utilities_included", "cooking_allowed",
                   "private_bathroom", "eligibility", "missing_fields", "hard_failure_reasons",
                   "advisor_group", "source_url", "observation_id",
                   "fact_observed_at", "two_occupants_allowed", "two_occupant_rent_sgd",

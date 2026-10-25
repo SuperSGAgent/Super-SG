@@ -532,7 +532,7 @@ def test_planner_context_carries_current_reply_language_and_fact_authority(agent
     assert packet["context"]["preferences"]["values"]==[]
 
 
-def test_selected_commute_closure_uses_reserved_author_and_replay_is_idempotent(agent, monkeypatch):
+def test_comparison_pool_precedes_final_selection_and_replay_is_idempotent(agent, monkeypatch):
     from dataclasses import replace
 
     from test_advisor_ranking import inventory
@@ -569,7 +569,9 @@ def test_selected_commute_closure_uses_reserved_author_and_replay_is_idempotent(
     attempted = []
     def check(*a, **kwargs):
         attempted.append(kwargs["listing_id"])
-        return {"status": "needs_origin", "reason": "missing_source_reference"}
+        return {"status": "needs_origin", "reason": "missing_source_reference",
+            "binding": {"task_id": str(agent.task), "listing_id": str(kwargs["listing_id"]),
+                "catalog_revision": "fixture-catalog"}}
     monkeypatch.setattr(conversation_commutes, "check_candidate_commute", check)
     agent.actions.extend([
         {"action": "tools", "calls": [{"tool": "listings.search"}]},
@@ -580,9 +582,40 @@ def test_selected_commute_closure_uses_reserved_author_and_replay_is_idempotent(
     assert first.status_code == 200, first.text
     body = first.json()
     assert body["conversation_agent"]["final_answer_valid"]
-    assert body["conversation_agent"]["model_calls"] == 3
-    assert attempted == list(selected_ids)
+    assert body["conversation_agent"]["model_calls"] == 2
+    expected_pool = [row.listing_id for row in rows]
+    assert attempted == expected_pool
+    from api.services.conversation_context import load_conversation_context
+    with agent.factory() as session:
+        context = load_conversation_context(session, user_id=USER_ID, task_id=agent.task)
+        assert set(context.comparison_history[0].listing_ids) == set(expected_pool)
+        assert context.comparison_history[0].catalog_revision == "fixture-catalog"
+    # An all-address-failure batch still has owned state/catalog work identity,
+    # even though no child reached the property binding stage.
+    from api.persistence.models import RentalWorkflowToolRun
+    with agent.factory.begin() as session:
+        tool = session.scalar(select(RentalWorkflowToolRun).where(
+            RentalWorkflowToolRun.task_id == agent.task,
+            RentalWorkflowToolRun.tool_name == "commute.compare"))
+        payload = dict(tool.result)
+        payload["catalog_revision"] = "failed-batch-catalog"
+        payload["route_observations"] = [dict(c, binding={}) for c in payload["route_observations"]]
+        tool.result = payload
+    with agent.factory() as session:
+        context = load_conversation_context(session, user_id=USER_ID, task_id=agent.task)
+        assert set(context.comparison_history[0].listing_ids) == set(expected_pool)
+        assert context.comparison_history[0].catalog_revision == "failed-batch-catalog"
     assert all(v == "unavailable:missing_source_reference" for v in body["conversation_agent"]["selected_commute_coverage"].values())
     replay = post(agent, "请比较去NUS的这两套线索", message_id=mid)
     assert replay.status_code == 200 and replay.json()["replayed"]
-    assert attempted == list(selected_ids)
+    assert attempted == expected_pool
+    agent.actions.extend([
+        {"action": "tools", "calls": [{"tool": "preferences.propose", "notes": ["The occupant is female"]}]},
+        {"action": "answer", "reply": "The clarification is retained; the saved price and destination stay unchanged.", "intent": "advise"},
+    ])
+    clarification = post(agent, "The occupant is female", revision=body["preference_revision"])
+    assert clarification.status_code == 200
+    assert clarification.json()["preference_state"]["values"] == body["preference_state"]["values"]
+    with agent.factory() as session:
+        context = load_conversation_context(session, user_id=USER_ID, task_id=agent.task)
+        assert context.comparison_history == ()  # old exclusions cannot hide newly relevant candidates

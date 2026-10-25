@@ -8,6 +8,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from api.commute.answer_contracts import ItineraryReference, RoutePlan, TravelReference
+from api.domain.candidate_discovery import ComparisonHistory
 from api.domain.commute_selection import CommuteSelection
 from api.domain.journeys import JourneyState, PlanJourney
 from api.domain.preferences import (
@@ -57,6 +58,7 @@ class ConversationContext(AgentModel):
     notes: tuple[ContextNote, ...] = Field(default=(), max_length=30)
     journey: JourneyState | None = None
     historical_candidate_refs: tuple[dict[str, str], ...] = Field(default=(), max_length=5)
+    comparison_history: tuple[ComparisonHistory, ...] = Field(default=(), max_length=12)
 
 
 class AgentTurnTrace(AgentModel):

@@ -2,9 +2,17 @@
 
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 INDEX_SIZE = 96
+
+
+class ComparisonHistory(BaseModel):
+    """Owned prior work, not reusable current route facts or changed needs."""
+    model_config = ConfigDict(extra="forbid")
+    preference_identity: str
+    catalog_revision: str
+    listing_ids: tuple[UUID, ...] = Field(max_length=96)
 
 
 class CandidateHint(BaseModel):
