@@ -6,6 +6,14 @@ def selected_comparison_call(answer, tools):
     """Prepare an observed comparison pool, not a first-choice confirmation loop."""
     from api.commute.capabilities import route_capabilities
     from api.domain.conversation_agent import CompareCommutes
+    from api.domain.rental_dialogue import rental_dialogue_policy
+    if answer.intent == "ask":
+        return None
+    if (not answer.listing_ids and answer.intent != "preview"
+            and not rental_dialogue_policy(tools.state).automatic_comparison_ready):
+        # Explicit observed selections/tools remain possible without a budget.
+        # Only suppress unsolicited expansion of an unbounded search result.
+        return None
     if not tools.allow_commute or not tools.search_request or len(tools.search_request.destination_anchors) != 1:
         return None
     if not route_capabilities(tools.state)["requested_scenario_supported"]:
@@ -34,18 +42,3 @@ def selected_commute_coverage(answer, tools):
             # A search/detail read is NOT a route attempt.
             selected[listing] = "unavailable:" + str(observation.get("reason") or observation.get("status") or "unknown")
     return selected
-
-
-def disclose_unchecked_selection(answer, tools):
-    if not tools.allow_commute or not tools.search_request or not tools.search_request.destination_anchors:
-        return answer
-    statuses = selected_commute_coverage(answer, tools)
-    unchecked = [str(i + 1) for i, listing in enumerate(answer.listing_ids) if statuses[str(listing)] == "unchecked"]
-    if not unchecked:
-        return answer
-    # Deterministic evidence disclosure, not a new semantic decision or a claim
-    # that unmeasured leads are unsuitable. Existing exact spans remain intact.
-    chinese = any('\u3400' <= c <= '\u9fff' for c in tools.message)
-    disclosure = ("候选" + "、".join(unchecked) + "的通勤本轮尚未计算，不代表不合适。" if chinese else
-                  "Commutes for options " + ", ".join(unchecked) + " were not measured this turn; this does not make them unsuitable.")
-    return answer.model_copy(update={"reply": answer.reply + "\n" + disclosure})

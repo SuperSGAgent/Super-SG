@@ -214,6 +214,8 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
         packet = json.loads(messages[0]["content"])
         packet["singapore_datetime"] = datetime.now(ZoneInfo("Asia/Singapore")).isoformat()
         packet["context"]["preferences"] = model_state_view(tools.state)
+        from api.domain.rental_dialogue import rental_dialogue_policy
+        packet["rental_dialogue_policy"] = rental_dialogue_policy(tools.state).model_dump(mode="json")
         from api.services.candidate_pool import assessment
         pool = assessment(tools)
         packet["candidate_pool_assessment"] = pool.model_dump(mode="json") if pool else None
@@ -461,7 +463,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                 # recommendation. Execute through the same registered/owned tool
                 # path, counting against the same turn and provider budgets.
                 from api.services.selection_commutes import selected_comparison_call
-                pool_call = selected_comparison_call(AgentStep(action="answer", reply="Prepare comparison pool", intent="advise"), tools)
+                pool_call = selected_comparison_call(AgentStep(action="answer", reply="Prepare comparison pool", intent=step.intent), tools)
                 if pool_call is not None:
                     pending_calls.append(pool_call)
                     with session_factory.begin() as session:
@@ -497,6 +499,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
         with session_factory.begin() as session:
             workflows,run=_owned_run(session,user_id,run_id,lease_owner)
             workflows.append_event(run,"agent.final_composition_recovery",{"no_new_tools":True,"within_original_call_budget":True})
+    from api.services.selection_commutes import selected_commute_coverage
     review_status = "not_called"
     # A second model author is not an execution/grounding authority. Explicit
     # release qualification may avoid rewriting an already validated answer;
@@ -532,6 +535,8 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                             "route_freshness_authority": "Use server freshness_at_read and timezone-aware expires_at; never infer expiry from a UTC calendar date alone.",
                             "recent_dialogue": [] if tools.context_reset else list(context.recent_dialogue[-6:]),
                             "accepted_preferences": model_state_view(tools.state),
+                            "rental_dialogue_policy": rental_dialogue_policy(tools.state).model_dump(mode="json"),
+                            "selected_candidate_commute_coverage": selected_commute_coverage(answer, tools),
                             "unverified_user_notes": [n.model_dump(mode="json") for n in tools.notes.values()
                                                       if n.status == "unverified"],
                             "candidate_pool_assessment": assessment(tools).model_dump(mode="json") if assessment(tools) else None,
@@ -607,12 +612,8 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             "I could not complete this turn. Your existing requirements are unchanged and this turn's edits were not saved. Unverified homes or routes will not be treated as facts."))
     with session_factory.begin() as session:
         workflows, run = _owned_run(session, user_id, run_id, lease_owner)
-        from api.services.selection_commutes import (
-            disclose_unchecked_selection,
-            selected_commute_coverage,
-        )
+        from api.services.selection_commutes import selected_commute_coverage
         answer = answer.model_copy(update={"listing_ids": answer.listing_ids[:3]})
-        answer = disclose_unchecked_selection(answer, tools)
         response = RentalPreferenceService(session).commit(user_id=user_id, task_id=task_id,
             client_message_id=message_id, base_revision=prepared.state.revision,
             message=message, digest=prepared.request_hash, patch=tools.patch,
