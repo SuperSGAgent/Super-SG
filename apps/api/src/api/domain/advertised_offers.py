@@ -104,9 +104,9 @@ def contextual_monthly_offer(text: str) -> AdvertisedOffer | None:
         before = text[max(0, price.start()-24):price.start()]
         after = text[price.end():price.end()+20]
         expense = re.search(r"(?:押金|水电|网费|deposit|utilities|wifi)\s*[:：]?\s*$", before, re.IGNORECASE)
-        if not expense and not re.match(r"\s*(?:押金|deposit)", after, re.IGNORECASE):
-            if Decimal(price.group(1).replace(",", "")) != amount:
-                return None
+        if (not expense and not re.match(r"\s*(?:押金|deposit)", after, re.IGNORECASE)
+                and Decimal(price.group(1).replace(",", "")) != amount):
+            return None
     return AdvertisedOffer(occupants=count, monthly_total=amount,
         text=match.group(), period_basis="document_monthly_context",
         period_context=context.group(), source_spans=(match.span(), context.span()))

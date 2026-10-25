@@ -51,7 +51,9 @@ def run_model_loop(*, runtime, module, adapter, budget, record_event):
     messages = adapter.messages()
     if not messages or messages[0]["role"] != "system":
         messages.insert(0, {"role": "system", "content": "You are Super."})
-    system_context = messages[0]["content"]
+    system_context = messages[0]["content"] + "\n" + json.dumps({
+        "interaction_contract": module.interaction_contract().model_dump(mode="json"),
+    }, ensure_ascii=False, separators=(",", ":"))
     outcome = LoopResult()
     while budget.allow_model():
         last = budget.model_calls == budget.max_model_calls - 1

@@ -2,15 +2,25 @@
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 
 from api.platform.workflow_contracts import ToolRegistry
 
 
 class CapabilityUnavailable(ValueError):
     pass
+
+
+class InteractionContract(BaseModel):
+    """Describes an admitted interface; never grants permissions or new tools."""
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    module: str
+    accepted_inputs: tuple[Literal["text", "image", "audio"], ...] = ("text",)
+    executable_tools: tuple[str, ...] = ()
+    instruction: str = ("Offer only the declared current inputs/tools. Do not invite image/audio/file uploads "
+        "or promise analysis/actions absent from this interface. This contract does not grant execution rights.")
 
 
 @dataclass(frozen=True)
@@ -24,6 +34,11 @@ class CapabilityModule:
     model_role: str
     version: str = "1"
     adapter_factory: Callable[..., Any] | None = None
+    accepted_inputs: tuple[Literal["text", "image", "audio"], ...] = ("text",)
+
+    def interaction_contract(self):
+        return InteractionContract(module=self.name, accepted_inputs=self.accepted_inputs,
+            executable_tools=tuple(sorted(self.tools.definitions)))
 
 
 class CapabilityRegistry:

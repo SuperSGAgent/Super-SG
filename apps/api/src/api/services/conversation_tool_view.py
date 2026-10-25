@@ -3,6 +3,8 @@ from copy import deepcopy
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
+from api.commute.display import duration_display_hints
+
 
 def listing_view(row):
     keys = {"listing_id", "observation_id", "title", "address", "monthly_rent_sgd",
@@ -58,6 +60,8 @@ def model_tool_view(payload, *, now=None):
                     row["offer_price_basis"].pop("instruction", None)
     for child in ([out] if "route" in out else []) + out.get("route_observations", []):
         route_freshness_view(child.get("route", {}), now)
+        if child.get("route", {}).get("itineraries"):
+            child["route"]["display_hints"] = duration_display_hints(child["route"])
         listing = child.get("listing", {})
         # Full cards already occur in the search list or batch top-level list.
         child["listing"] = {k: listing[k] for k in ("listing_id", "observation_id", "title", "address") if k in listing}

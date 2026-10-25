@@ -8,6 +8,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from api.commute.answer_validation import validate_travel_answer
+from api.commute.display import duration_display_hints
 from api.domain.capability_conversation import (
     JourneyAnswer,
     JourneyWireAnswer,
@@ -94,6 +95,8 @@ class JourneyAdapter:
 
     def observation(self, value):
         view = deepcopy(value)
+        if view.get("route", {}).get("itineraries"):
+            view["route"]["display_hints"] = duration_display_hints(view["route"])
         view.pop("binding", None)
         for itinerary in view.get("route", {}).get("itineraries", []):
             itinerary.pop("total_distance_meters", None)
