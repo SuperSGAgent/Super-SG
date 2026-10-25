@@ -473,7 +473,7 @@ class ConversationTools:
                 "multiple_addresses": row.advisor_evidence.multiple_addresses,
                 "privacy_conflict": row.advisor_evidence.privacy_conflict,
                 "source_offers": [o.model_dump(mode="json") for o in row.advisor_evidence.advertised_offers],
-                "instruction": "Use source_offers party/period evidence, not bare numbers. document_monthly_context is a contextual advertised monthly interpretation, not an explicitly linked price-period or current owner confirmation. Other unqualified numbers are not comparable party totals. Source ads do not verify vacancy."}
+                "instruction": "Use source_offers party/period evidence, not bare numbers. document_monthly_context is a contextual advertised monthly interpretation, not an explicitly linked price-period or current owner confirmation. Describe an offer as within the monthly budget only when that exact room and party have a comparable monthly total within the accepted cap. If party, room, billing period or price association is unresolved, explicitly say budget fit is unknown; never call a mixed group within budget just because raw numbers are below the cap. Other unqualified numbers are not comparable party totals. Source ads do not verify vacancy."}
         if not detail and row.description:
             # Bounded source text helps the adviser detect contradictory prices
             # or room scope without another model round-trip. Still an untrusted
