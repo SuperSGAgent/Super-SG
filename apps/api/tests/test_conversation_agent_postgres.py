@@ -650,3 +650,56 @@ def test_nus_introduction_stages_needs_then_asks_without_inventory_or_route_work
     count = len(agent.calls)
     replay = post(agent, "我是 NUS 学生，想找合租", message_id=mid)
     assert replay.json()["replayed"] and len(agent.calls) == count
+
+
+def test_expired_route_tool_returns_grounded_answer_and_commits_valid_need_once(agent, monkeypatch):
+    from dataclasses import replace
+    from datetime import UTC, datetime, timedelta
+
+    from api.domain.conversation_agent import CheckCommute
+    from api.persistence.models import RentalWorkflowToolRun
+    from api.services.conversation_tools import ConversationTools
+
+    resolver = rental_chat.resolve_agent_release_plan
+    def route_release(*args, **kwargs):
+        selected = resolver(*args, **kwargs)
+        return replace(selected, served=replace(selected.served, policy={**selected.served.policy,
+            "conversation_route_tool_enabled": True}))
+    monkeypatch.setattr(rental_chat, "resolve_agent_release_plan", route_release)
+    original = ConversationTools.execute
+    def execute(self, call, **kwargs):
+        if isinstance(call, CheckCommute):
+            # Deterministically simulate network elapsed time, not an8s sleep.
+            with agent.factory.begin() as session:
+                tool = session.scalar(select(RentalWorkflowToolRun).where(
+                    RentalWorkflowToolRun.task_id == agent.task,
+                    RentalWorkflowToolRun.tool_name == "commute.check"))
+                tool.started_at = datetime.now(UTC) - timedelta(seconds=8)
+            return {"status": "succeeded", "late_measurement": "must be discarded"}
+        return original(self, call, **kwargs)
+    monkeypatch.setattr(ConversationTools, "execute", execute)
+    agent.actions.extend([
+        {"action": "tools", "calls": [
+            {"tool": "preferences.propose", "operations": [
+                {"f": "budget.max_monthly_sgd", "v": 1500, "s": "hard", "q": "预算1500"}]},
+            {"tool": "commute.check", "listing_id": str(uuid4())}]},
+        {"action": "answer", "intent": "ask", "reply": "预算已记下。这次路线查询超时，暂时还没有通勤结果。"},
+    ])
+    mid = str(uuid4())
+    first = post(agent, "预算1500，请查通勤", message_id=mid)
+    assert first.status_code == 200, first.text
+    body = first.json()
+    assert body["conversation_agent"]["final_answer_valid"]
+    assert body["preference_state"]["values"][0]["value"] == 1500
+    with agent.factory() as session:
+        tool = session.scalar(select(RentalWorkflowToolRun).where(
+            RentalWorkflowToolRun.task_id == agent.task,
+            RentalWorkflowToolRun.tool_name == "commute.check"))
+        assert tool.status == "failed" and tool.error_code == "TOOL.EXECUTION_TIMEOUT"
+        assert "late_measurement" not in tool.result
+        run = session.get(RentalWorkflowRun, tool.run_id)
+        assert run.status == "completed"
+    count = len(agent.calls)
+    replay = post(agent, "预算1500，请查通勤", message_id=mid)
+    assert replay.status_code == 200 and replay.json()["replayed"]
+    assert len(agent.calls) == count

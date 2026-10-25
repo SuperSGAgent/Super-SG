@@ -389,6 +389,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                     proposal_id=f"agent-{index}-{tools_used}", parameters=parameters,
                     permissions=permissions, expected_preference_revision=prepared.state.revision)
                 tool_id = tool.id
+            route_state_before = (dict(tools.route_refs), tools.search_result)
             try:
                 # Read-only DB session, no row locks. Provider calls use fixed endpoint.
                 with timed(phases, "tool_database_and_provider", tool=name), session_factory() as session:
@@ -429,6 +430,17 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                         "search_matches_staged_state": tools.search_identity == state_identity(tools.state),
                         "detail_status": result["status"],
                     })
+                from api.services.conversation_tool_deadlines import (
+                    bounded_route_result,
+                )
+                bounded_result = bounded_route_result(run, tool, result)
+                if bounded_result is not result:
+                    tools.route_refs, tools.search_result = route_state_before
+                    errors.append(bounded_result["code"])
+                    if isinstance(call, CheckCommute):
+                        bounded_result["listing"] = {"listing_id": str(call.listing_id)}
+                        bounded_result["reason"] = bounded_result["code"]
+                result = bounded_result
                 if result["status"] == "failed":
                     workflows.fail_sync_tool(run, tool, code=result["code"])
                 else:

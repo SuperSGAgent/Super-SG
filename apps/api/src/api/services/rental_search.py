@@ -178,8 +178,9 @@ def search_request_for_preferences(state: PreferenceState, *, infer_legacy_evide
                     kind=kind, type="move_in.date_range",
                     target=window.model_dump(mode="json", exclude_none=True)))
         elif item.field == PreferenceField.LOCATION_AREA:
-            (locations if kind == CriterionKind.HARD else soft_locations).append(
-                str(item.value)
+            from api.domain.location_catalog import residential_alternatives
+            (locations if kind == CriterionKind.HARD else soft_locations).extend(
+                residential_alternatives(str(item.value))
             )
         elif item.field in {
             PreferenceField.DESTINATION_SCHOOL,

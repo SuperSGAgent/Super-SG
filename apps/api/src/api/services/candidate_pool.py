@@ -111,11 +111,16 @@ def comparison_ids(answer, tools):
     attempted = route_ledger(tools)
     # Existing model-ranked source evidence remains the ordering authority.
     eligible = [r for r in rows if not r.hard_failure_reasons and r.listing_id in tools.observed_listing_ids]
-    preferred = sorted(eligible, key=lambda r: not comparable(r))
+    def locality(row):
+        return any(reason.code in {"DESTINATION_COARSE_HINT", "DESTINATION_PRECISE_NEARBY"}
+                   for reason in getattr(row, "match_reasons", ()))
+    # Exploration uses source-linked destination hints ahead of remote known
+    # prices. This neither verifies travel nor drops unknown/remote candidates.
+    preferred = sorted(eligible, key=lambda r: (not locality(r), not comparable(r)))
     ordered = list(dict.fromkeys([*answer.listing_ids, *(r.listing_id for r in preferred)]))
     from api.domain.room_quality import comfort_key, comparable_monthly
     economy = any(v.field.value == "priority" and v.value == "price" for v in tools.state.values)
-    if preferred and not economy:
+    if preferred and not economy and not locality(preferred[0]):
         comfort = min(preferred, key=comfort_key)
         if comfort_key(comfort) < comfort_key(preferred[0]):
             # Discovery only: an unpriced comfort lead is still price-unknown,
@@ -123,7 +128,7 @@ def comparison_ids(answer, tools):
             ordered.insert(len(answer.listing_ids), comfort.listing_id)
             ordered = list(dict.fromkeys(ordered))
     comparable_rows = [r for r in preferred if comparable_monthly(r) is not None]
-    if comparable_rows and len(ordered) >= COMPARISON_BATCH:
+    if comparable_rows and len(ordered) >= COMPARISON_BATCH and not any(locality(r) for r in preferred[:COMPARISON_BATCH]):
         economical = min(comparable_rows, key=comparable_monthly)
         if economical.listing_id not in ordered[:COMPARISON_BATCH]:
             ordered.insert(max(len(answer.listing_ids), COMPARISON_BATCH - 1), economical.listing_id)

@@ -156,3 +156,16 @@ def test_new_user_clarification_reopens_prior_work_without_changing_requirements
     tools.comparison_history = history
     tools.execute(UpdatePreferences(tool="preferences.propose", notes=("The occupant is female",)))
     assert tools.comparison_history == history  # repeating the same report is not a new requirement
+
+
+def test_nearby_source_leads_get_route_exploration_before_remote_price_and_comfort():
+    tools, rows = fixture_pool(8)
+    for row in rows[4:]:
+        row.monthly_rent_sgd = None
+        row.match_reasons = (SimpleNamespace(code="DESTINATION_COARSE_HINT"),)
+    answer = SimpleNamespace(listing_ids=())
+    assert comparison_ids(answer, tools) == tuple(r.listing_id for r in rows[4:])
+    answer.listing_ids = (rows[0].listing_id,)
+    assert comparison_ids(answer, tools) == (rows[0].listing_id, *(r.listing_id for r in rows[4:7]))
+    rows[4].hard_failure_reasons = ("occupancy_conflict",)
+    assert rows[4].listing_id not in comparison_ids(answer, tools)

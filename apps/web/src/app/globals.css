@@ -137,3 +137,13 @@
 @layer utilities {
   .page-grid { @apply grid gap-5 lg:grid-cols-2; }
 }
+
+/* Use the measured layout top, not a fixed conversation height or browser width. */
+.rental-chat-card {
+  display: flex;
+  flex-direction: column;
+  height: max(22rem, calc(100dvh - var(--rental-chat-top, 17rem) - 5.5rem));
+}
+@media (min-width: 768px) {
+  .rental-chat-card { height: max(22rem, calc(100dvh - var(--rental-chat-top, 17rem) - 1rem)); }
+}
