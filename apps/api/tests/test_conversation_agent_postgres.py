@@ -532,7 +532,8 @@ def test_planner_context_carries_current_reply_language_and_fact_authority(agent
     assert packet["context"]["preferences"]["values"]==[]
 
 
-def test_comparison_pool_precedes_final_selection_and_replay_is_idempotent(agent, monkeypatch):
+@pytest.mark.parametrize("direct_compose", [False, True])
+def test_comparison_pool_precedes_final_selection_and_replay_is_idempotent(agent, monkeypatch, direct_compose):
     from dataclasses import replace
 
     from test_advisor_ranking import inventory
@@ -549,7 +550,8 @@ def test_comparison_pool_precedes_final_selection_and_replay_is_idempotent(agent
     def resolver(*a, **kw):
         selected = original_resolver(*a, **kw)
         return replace(selected, served=replace(selected.served, policy={**selected.served.policy,
-            "conversation_route_tool_enabled": True, "conversation_review_mode": "on_rejection"}))
+            "conversation_route_tool_enabled": True, "conversation_review_mode": "on_rejection",
+            "conversation_prompt_payload_mode": "compact_schema_v1" if direct_compose else "full_schema"}))
     monkeypatch.setattr(rental_chat, "resolve_agent_release_plan", resolver)
     with agent.factory.begin() as session:
         task = session.get(UserTask, agent.task)
@@ -583,6 +585,10 @@ def test_comparison_pool_precedes_final_selection_and_replay_is_idempotent(agent
     body = first.json()
     assert body["conversation_agent"]["final_answer_valid"]
     assert body["conversation_agent"]["model_calls"] == 2
+    if direct_compose:
+        assert agent.calls[-1]["schema_name"] == "rental_agent_answer_review"
+        assert len(agent.actions) == 1  # No optional second planner/detail request.
+        agent.actions.clear()  # The unexecuted mock planner answer is not a later user action.
     expected_pool = [row.listing_id for row in rows]
     assert attempted == expected_pool
     from api.services.conversation_context import load_conversation_context

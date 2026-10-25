@@ -470,6 +470,22 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                             "listing_ids": [str(i) for i in pool_call.listing_ids],
                             "policy": "bounded_observed_comparison_pool_v1",
                             "same_registered_tool_and_original_budget": True})
+        pool = assessment(tools)
+        if (compact and release.policy.get("conversation_review_mode") == "on_rejection"
+                and pool and pool.checked_routes and not rejected_update and not errors
+                and answer is None and calls_used < max_calls):
+            # The qualified compact release already reserves a final author.
+            # Once the bounded factual pool is ready, use that author directly,
+            # not another planner pass with the growing transcript and optional
+            # detail requests. No extra calls/quotas, no discarded observations.
+            answer = AgentStep(action="answer", reply="Compose bounded comparison", intent="preview")
+            answer_requires_review = True
+            with session_factory.begin() as session:
+                workflows, run = _owned_run(session, user_id, run_id, lease_owner)
+                workflows.append_event(run, "agent.pool_ready_for_composition", {
+                    "checked_routes": pool.checked_routes, "no_new_tools": True,
+                    "existing_compact_repair_policy": True})
+            break
         if selection_closure:
             break  # compose once from the chosen candidates' actual observations
     if (answer is None and tools.sources and not rejected_update and calls_used < max_calls

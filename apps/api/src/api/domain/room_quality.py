@@ -1,0 +1,117 @@
+"""Read-only room comfort evidence. Never a need editor or price-as-quality proxy."""
+from __future__ import annotations
+
+import re
+from decimal import Decimal
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict
+
+POLICY = "room-value-v1"
+
+
+class RoomFeature(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    feature: Literal["private_bathroom", "window", "room_area_sqm"]
+    value: bool | Decimal
+    field: str
+    quote: str
+    span: tuple[int, int] | None = None
+    observation_id: str
+
+
+class RoomQuality(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    policy: str = POLICY
+    features: tuple[RoomFeature, ...] = ()
+    scope: str = "advertised_single_room_not_current_confirmation"
+    instruction: str = (
+        "Budget is a ceiling, not cheapest-first or a spending target. Compare evidenced "
+        "comfort upgrades and economical alternatives. Unknown is not absent; do not "
+        "infer room area from unit area, en-suite from master-room labels, or quality "
+        "from higher price. Existing user priorities and hard conditions win."
+    )
+
+
+def room_quality(row) -> RoomQuality:
+    evidence = getattr(row, "advisor_evidence", None)
+    if (not evidence or evidence.multiple_addresses or evidence.privacy_conflict
+            or evidence.privacy != "private_room"):
+        return RoomQuality()
+    offers = {(o.monthly_total, o.occupants) for o in evidence.advertised_offers
+              if o.monthly_total is not None}
+    # A feature must belong to this room, not another room in the same advert.
+    text = f"{row.title or ''}\n{row.description or ''}"
+    if len(offers) > 1 or re.search(
+        r"另有|另外|还有|also available|(?:普通房|common room).{0,60}(?:主人房|master room)|"
+        r"(?:主人房|master room).{0,60}(?:普通房|common room)", text, re.IGNORECASE
+    ):
+        return RoomQuality()
+    features = []
+    for feature, positive, negative in (
+        ("private_bathroom", r"独立(?:卫生间|卫浴|浴室)|独卫|attached bathroom|en[ -]?suite|private bathroom",
+         r"无(?:独卫|独立卫生间|独立卫浴)|没有(?:独卫|独立卫生间|独立卫浴)|共用(?:卫生间|卫浴|浴室)|shared bathroom|no (?:private|attached) bathroom|not en[ -]?suite"),
+        ("window", r"有窗(?:户)?|带窗|with (?:a )?window|has (?:a )?window",
+         r"无窗|没(?:有)?窗|无(?:对外)?窗|windowless|no windows?|without (?:a )?window"),
+    ):
+        matches = []
+        for field in ("title", "description"):
+            source = getattr(row, field) or ""
+            for polarity, pattern in ((True, positive), (False, negative)):
+                for match in re.finditer(pattern, source, re.IGNORECASE):
+                    # Drop a positive substring inside a longer negative phrase.
+                    if polarity and any(m.start() <= match.start() and m.end() >= match.end()
+                                        for m in re.finditer(negative, source, re.IGNORECASE)):
+                        continue
+                    prefix = source[max(0, match.start()-5):match.start()]
+                    if polarity and re.search(r"无|没|不带|没有|\bno\s|not\s", prefix, re.IGNORECASE):
+                        continue
+                    clause = re.split(r"[，,。；;\n]", source[:match.start()])[-1]
+                    # Shared-space facilities and future wishes are not room facts.
+                    if re.search(r"客厅|厨房|走廊|楼道|阳台|living room|kitchen|corridor|balcony|希望|可加装|计划|if you want", clause, re.IGNORECASE):
+                        continue
+                    if not polarity and re.search(r"不是|并非|not\s", prefix, re.IGNORECASE):
+                        continue
+                    matches.append(RoomFeature(feature=feature, value=polarity, field=field,
+                        quote=match.group(), span=match.span(), observation_id=str(row.observation_id)))
+        if len({m.value for m in matches}) == 1:
+            features.append(matches[0])
+        elif not matches and feature == "private_bathroom" and row.private_bathroom is not None:
+            features.append(RoomFeature(feature=feature, value=row.private_bathroom,
+                field="private_bathroom", quote="normalized_advertisement_field",
+                observation_id=str(row.observation_id)))
+    areas = []
+    for field in ("title", "description"):
+        for match in re.finditer(r"(?:房间面积|房間面積|room area)\s*[:：]?\s*(\d+(?:\.\d+)?)\s*(?:平方米|平米|m²|sqm)(?![a-z])", getattr(row, field) or "", re.IGNORECASE):
+            area = Decimal(match.group(1))
+            if 0 < area <= 100:
+                areas.append(RoomFeature(feature="room_area_sqm", value=area, field=field,
+                    quote=match.group(), span=match.span(), observation_id=str(row.observation_id)))
+    if len({a.value for a in areas}) == 1:
+        features.append(areas[0])
+    return RoomQuality(features=tuple(features))
+
+
+def comfort_key(row):
+    features = {f.feature: f.value for f in room_quality(row).features}
+    # Positive evidence only; unknown is never described as a failed amenity.
+    return (-sum(v is True for v in features.values()),
+            -int(features.get("private_bathroom") is True),
+            -features.get("room_area_sqm", Decimal(0)))
+
+
+def comparable_monthly(row):
+    evidence = getattr(row, "advisor_evidence", None)
+    return (row.monthly_rent_sgd if evidence and evidence.monthly_status == "verified"
+            and not row.hard_failure_reasons else None)
+
+
+def value_key(row, *, economy=False):
+    evidence = getattr(row, "advisor_evidence", None)
+    if evidence is None or evidence.privacy != "private_room":
+        return (False, 0, 0, Decimal(0), Decimal(0))
+    price = comparable_monthly(row)
+    # An unknown-period amount cannot outrank a qualified comparable upgrade.
+    priced = (price is None, price if price is not None else Decimal(0))
+    comfort = comfort_key(row)
+    return (*priced, *comfort) if economy else (price is None, *comfort, priced[1])
