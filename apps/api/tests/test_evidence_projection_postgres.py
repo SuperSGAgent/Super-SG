@@ -85,3 +85,29 @@ def test_corrupt_projection_falls_back_to_same_source_without_rewriting_it(inven
         assert "invented_field" not in result[doc.listing_id]["facts"]
         assert row.payload == {"facts": {"invented_field": True}}
         session.rollback()
+
+
+def test_source_access_projection_is_a_hot_read_not_a_silent_cache_miss(inventory, monkeypatch):
+    from api.domain.reference_points import ReferencePoint
+    point = ReferencePoint("Bendemeer MRT", "Bendemeer MRT", "advertised_station", "description", 8.0, "8分钟到明地迷亚站")
+    monkeypatch.setattr(projection, "origin_reference_points", lambda *a, **kw: (point,))
+    with Session(inventory) as session:
+        docs = list(session.scalars(select(ListingSearchDocument).limit(3)))
+        projection.precompute(session)
+        monkeypatch.setattr(projection, "parse", lambda *a, **kw: (_ for _ in ()).throw(AssertionError("valid reference cache reparsed")))
+        hot = projection.load_bundles(session, docs)
+        assert session.info["evidence_projection_stats"] == {"hits": 3, "misses": 0}
+        for bundle in hot.values():
+            assert bundle["origin_points"][0]["advertised_access_minutes"] == 8.0
+            assert bundle["origin_points"][0]["source_quote"] == point.source_quote
+        session.rollback()
+
+
+def test_reference_projection_compatibility_rejects_corrupt_access_evidence():
+    old = {"query": "A MRT", "label": "A", "basis": "advertised_station", "source_field": "description"}
+    assert projection.valid_origin_points([old])
+    assert projection.valid_origin_points([old | {"advertised_access_minutes": 8, "source_quote": "source"}])
+    for value in ("8", True, -1, float("inf"), float("nan")):
+        assert not projection.valid_origin_points([old | {"advertised_access_minutes": value}])
+    assert not projection.valid_origin_points([old | {"source_quote": 123}])
+    assert not projection.valid_origin_points([old | {"unknown": "field"}])
