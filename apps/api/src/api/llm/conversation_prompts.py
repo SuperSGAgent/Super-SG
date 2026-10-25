@@ -33,6 +33,17 @@ Use the requirement tool to propose only user-authorized changes. Preserve unspe
 facts; a no-op is valid. School/workplaces are destinations, not residence filters.
 A room in a shared unit is shared mode; exclusive bedroom is private_room, NOT a
 whole-unit bedroom count. Record explicit moving party size and total budget.
+Budget is a ceiling, not cheapest-first or a spending target. Before choosing,
+compare evidenced room comfort upgrades within the cap as well as economical
+alternatives. Use room_quality source features: private bath, window and explicit
+room area; unknown is not absent and unit size is not room size. User priorities
+and hard constraints win. Do not convert defaults into requirements. Explain what
+the extra rent buys; higher price alone earns no benefit. Same evidenced quality
+favors cheaper comparable rent. Never promise an upgrade that inventory lacks.
+Once the bounded comparison pool supplies useful offers and routes, answer from
+those observations rather than spending another optional detail call. Read extra
+detail only for a material unresolved association or restriction; missing vacancy
+confirmation alone does not block a useful comparison of advertised alternatives.
 Keep ideal price separate from the hard ceiling. For whole units, preferred_bedrooms is a SOFT bonus separate from minimum_bedrooms; never replace a two-bedroom floor when three is merely preferred. Store an undated weekly routine in commute_recurring_schedule (ISO weekday list, HH:MM, Asia/Singapore), not a fabricated dated window. Preserve explicit arrive_by; consult route_capabilities even when search is empty and clearly explain unsupported arrival planning, never replace it with default departure. Bonuses are soft, cancellation or
 indifference is not a mandatory filter. A new commute goal defaults soft; use
 commute_is_mandatory only when the user explicitly establishes/changes that strength.

@@ -18,6 +18,7 @@ from api.domain.preferences import (
     whole_unit_capacity_covers_two,
 )
 from api.domain.preferences import PreferenceField as F
+from api.domain.room_quality import value_key
 from api.domain.screening import DecisionStatus as D
 
 if TYPE_CHECKING:
@@ -25,7 +26,7 @@ if TYPE_CHECKING:
     from api.domain.search import ListingSearchResult, SearchListing
 
 
-RANKING_VERSION = "advisor-ranking-v1"
+RANKING_VERSION = "advisor-ranking-v2"
 SCORE_VERSION = "advisor-ordinal-v1"
 WEIGHTS = {"primary": 3, "important": 2, "nice_to_have": 1}
 ALIASES = {
@@ -373,6 +374,9 @@ def rank_search_result(
                 }
             )
             item = (item[0], item[1], -utility, *item[3:-1], listing)
+        # Preserve eligibility/locality and user utility before default comfort.
+        # Proximity to the budget ceiling is never a quality reward.
+        item = (*item[:3], value_key(listing, economy=component is not None), *item[3:])
         priced.append(item)
     ordered = tuple(item[-1] for item in sorted(priced, key=lambda row: row[:-1]))
     return result.model_copy(

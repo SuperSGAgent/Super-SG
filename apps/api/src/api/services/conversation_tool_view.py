@@ -9,8 +9,12 @@ from api.commute.display import duration_display_hints
 def listing_view(row):
     keys = {"listing_id", "observation_id", "title", "address", "monthly_rent_sgd",
             "source_url", "offer_price_basis", "criterion_evidence", "max_occupants", "landlord_resident",
-            "two_occupants_allowed", "two_occupant_rent_sgd", "locality_evidence"}
+            "two_occupants_allowed", "two_occupant_rent_sgd", "locality_evidence", "room_quality",
+            "private_bathroom"}
     out = {k: deepcopy(v) for k, v in row.items() if k in keys}
+    if isinstance(out.get("room_quality"), dict):
+        # Policy lives once in the prompt, not once per repeated detail card.
+        out["room_quality"].pop("instruction", None)
     if row.get("source_excerpt"):
         out["source_excerpt"] = row["source_excerpt"][:650]
         out["excerpt_is_partial"] = True

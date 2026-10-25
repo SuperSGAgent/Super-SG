@@ -466,6 +466,8 @@ class ConversationTools:
         if detail:
             fields |= {"description", "field_statuses"}
         value = row.model_dump(mode="json", include=fields)
+        from api.domain.room_quality import room_quality
+        value["room_quality"] = room_quality(row).model_dump(mode="json")
         value["locality_evidence"] = [reason.model_dump(mode="json") for reason in row.match_reasons
             if reason.code in {"DESTINATION_COARSE_HINT", "DESTINATION_PRECISE_NEARBY"}]
         value["claim_assessment"] = assess_listing_claims(row).model_dump(mode="json")
