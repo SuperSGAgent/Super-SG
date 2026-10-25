@@ -103,3 +103,19 @@ def test_destination_entry_uses_generic_resolution_without_model_tool_choice():
     broad=AddressResolution(query_text='uTown',precision='area',ambiguous=True,candidates=[a.candidates[0]])
     result=DestinationReferenceLookup(SimpleNamespace(resolve=lambda q:broad if q=='uTown' else a)).resolve('uTown')
     assert result.latitude==a.latitude and result.query_text=='uTown'
+
+
+def test_confirmed_destination_wins_over_older_alias_cache(case):
+    from api.persistence.models import OwnedProviderResult
+    from api.services.commutes import CommuteService
+    OwnedProviderResult.__table__.create(case.engine,checkfirst=True)
+    with Session(case.engine)as s:
+        cached=point().model_copy(update={"query_text":"uTown"})
+        record_place(s,user_id=case.owner,task_id=case.task_id,revision=1,raw="uTown",resolution=cached)
+        chosen=point('UTOWN CHOSEN BUILDING',lat=1.306).model_copy(update={"query_text":"uTown"})
+        row=CommuteService(s).resolve_destination(user_id=case.owner,task_id=case.task_id,
+            preference_revision=1,kind="custom",raw_text="uTown",provider=SimpleNamespace(resolve=lambda q:chosen))
+        row.confirmed_by_user=True;s.commit()
+        result=OwnedPlaceLookup(s,user_id=case.owner,task_id=case.task_id,
+            provider=SimpleNamespace(resolve=lambda q:None)).resolve('uTown')
+        assert result.latitude==chosen.latitude and result.standardized_address==chosen.standardized_address

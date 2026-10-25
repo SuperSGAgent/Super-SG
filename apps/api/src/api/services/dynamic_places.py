@@ -92,6 +92,16 @@ class OwnedPlaceLookup:
         task = service._owned_task(self.user_id, self.task_id)
         if task.status != "active":
             raise ValueError("PLACE.ACTIVE_TASK_REQUIRED")
+        current = service.current_destinations(user_id=self.user_id, task_id=self.task_id)
+        for row in sorted(current, key=lambda r: (not r.confirmed_by_user, -r.revision)):
+            if row.raw_text != raw or row.expires_at <= now:
+                continue
+            result = AddressResolution(query_text=raw, standardized_address=row.standardized_address,
+                postal_code=row.postal_code, latitude=row.latitude, longitude=row.longitude,
+                precision=row.precision, ambiguous=row.ambiguous, candidates=row.candidates or [],
+                provider=row.provider, provider_version=row.provider_version)
+            if StationReferenceLookup._trusted(result):
+                return result
         row = (self.session.get(OwnedProviderResult, reference_key(self.user_id, self.task_id, raw))
                if inspect(self.session.connection()).has_table("owned_provider_results") else None)
         if row and row.owner_user_id == self.user_id and row.kind == "task-place:common-elastic-v2" and row.expires_at and row.expires_at > now and row.payload:
@@ -100,15 +110,6 @@ class OwnedPlaceLookup:
             except ValueError:
                 result = None
             if result is not None and result.query_text == raw and StationReferenceLookup._trusted(result):
-                return result
-        for row in service.current_destinations(user_id=self.user_id, task_id=self.task_id):
-            if row.raw_text != raw or row.expires_at <= now:
-                continue
-            result = AddressResolution(query_text=raw, standardized_address=row.standardized_address,
-                postal_code=row.postal_code, latitude=row.latitude, longitude=row.longitude,
-                precision=row.precision, ambiguous=row.ambiguous, candidates=row.candidates or [],
-                provider=row.provider, provider_version=row.provider_version)
-            if StationReferenceLookup._trusted(result):
                 return result
         return self.provider.resolve(raw)
 
