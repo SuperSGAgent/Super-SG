@@ -66,6 +66,12 @@ def room_quality(row) -> RoomQuality:
                     prefix = source[max(0, match.start()-5):match.start()]
                     if polarity and re.search(r"无|没|不带|没有|\bno\s|not\s", prefix, re.IGNORECASE):
                         continue
+                    clause = re.split(r"[，,。；;\n]", source[:match.start()])[-1]
+                    # Shared-space facilities and future wishes are not room facts.
+                    if re.search(r"客厅|厨房|走廊|楼道|阳台|living room|kitchen|corridor|balcony|希望|可加装|计划|if you want", clause, re.IGNORECASE):
+                        continue
+                    if not polarity and re.search(r"不是|并非|not\s", prefix, re.IGNORECASE):
+                        continue
                     matches.append(RoomFeature(feature=feature, value=polarity, field=field,
                         quote=match.group(), span=match.span(), observation_id=str(row.observation_id)))
         if len({m.value for m in matches}) == 1:

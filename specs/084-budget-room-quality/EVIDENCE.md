@@ -5,7 +5,7 @@ Starting main9b64460. Private originals and frozen input/reply/tool/state traces
 edited, no new ports, schema or credential scope. The existing evidence-first
 ranker/Pydantic library is reused; shared capability execution remains untouched.
 
-- Final local API Ruff over the complete CI scope; Backend1775 + separately guarded
+- Pre-source-scope-hardening API Ruff over the complete CI scope; Backend1775 + separately guarded
   Contacts7 pass. Web162, ESLint and isolated checkout production build pass.
 - Read-only full search exhaustion:915-document catalog,91 candidates over2pages;
   rank took7.87ms in this observation (not end-to-end speedup).9 candidates had
@@ -35,3 +35,8 @@ ranker/Pydantic library is reused; shared capability execution remains untouched
 
 CI, protected merge and serving verification must be recorded separately below;
 these local results do not establish deployed status.
+
+Final source hardening also excludes shared-space window claims, future wishes
+and double negatives from room-quality bonuses. A new four-turn frozen cohort and
+the final full-suite log are retained separately in `095/final` and
+`095/backend-last.log`; they do not replace the six-turn cohort's first results.

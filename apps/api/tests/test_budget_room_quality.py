@@ -78,6 +78,11 @@ def test_private_bathroom_unknown_not_inferred_from_master_label():
     assert room_quality(row).features[0].field == "private_bathroom"
 
 
+def test_common_space_windows_and_future_wishes_are_not_room_quality():
+    for text in ("客厅有窗", "kitchen with a window", "希望有独立卫生间", "计划有窗", "不是没有窗"):
+        assert not room_quality(room(1400, text)).features
+
+
 def test_comparison_contains_upgrade_and_economical_choice_without_quota_expansion():
     from api.domain.preference_identity import state_identity
     rows = list(ordered(room(1480, "有窗独卫"), room(1400, "有窗独卫"),
