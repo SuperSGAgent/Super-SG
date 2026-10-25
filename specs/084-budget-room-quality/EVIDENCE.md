@@ -40,3 +40,14 @@ Final source hardening also excludes shared-space window claims, future wishes
 and double negatives from room-quality bonuses. A new four-turn frozen cohort and
 the final full-suite log are retained separately in `095/final` and
 `095/backend-last.log`; they do not replace the six-turn cohort's first results.
+
+The four-turn cohort retained another continuation token-budget failure. The
+late execution fix uses the existing qualified compact/on-rejection policy to
+compose directly from a ready bounded pool with the existing final author. No
+new quota/configuration or weaker grounding. A PostgreSQL parameterized contract
+checks both legacy planner behavior and direct composition, including same-ID
+replay and occupant-note invalidation. Initial mocked-action queue failures are
+retained; explicit policy selection and removal of the deliberately unexecuted
+mock planner response fixed the test setup. The new36-case subset passes.
+`composition-dev` reuses the failed inputs only as development recovery, not blind
+acceptance. Final new inputs/results and source hashes are separate private proof.

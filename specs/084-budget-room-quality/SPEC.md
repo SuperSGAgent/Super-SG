@@ -25,6 +25,12 @@ The author explains the marginal benefit and remaining unknowns naturally, witho
 inventing room sizes, en-suite status or target spending. Source-backed metadata
 must reach the compact model view, not only the persisted full tool result.
 
+For the existing immutable compact/on-rejection release policy only, once a bounded
+comparison pool is observed, use the reserved final author directly rather than
+another planner/tool cycle. Preserve all observations and final evidence checks,
+the same call/token/time budget, repair after rejection, and the legacy policy's
+execution behavior. Failed/rejected user updates never qualify for this shortcut.
+
 Verification: higher price alone cannot win; same qualities choose cheaper;
 evidenced upgrades under cap are explored; explicit economy and amenities win;
 unknown price/bathroom, negations, mixed rooms/addresses, unit versus room size,
