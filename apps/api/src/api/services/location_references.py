@@ -91,4 +91,5 @@ class DestinationReferenceLookup(StationReferenceLookup):
         registered_query = campus_query(raw_text)
         if registered_query is not None:
             return self.provider.resolve(registered_query).model_copy(update={"query_text": raw_text})
-        return super().resolve(raw_text)
+        from api.services.dynamic_places import DynamicPlaceLookup
+        return DynamicPlaceLookup(self.provider).resolve(raw_text)

@@ -30,7 +30,7 @@ NATIVE_TOOLS = {
     'read_listing': ('listings.detail', ReadHome,
         'Read a current search candidate description, facts and available nearby evidence.'),
     'lookup_place': ('places.lookup', LookupPlace,
-        'Look up an exact place using OneMap. Multiple building results do not choose a campus or establish travel time.'),
+        'Resolve the ORIGINAL saved place query using OneMap. For an abbreviation supply up to2 search_queries with plausible full names, not coordinates. The provider validates names/addresses; trusted results are shared with housing retrieval and routes. Do this BEFORE search for an unfamiliar/unresolved destination. Multiple distinct campuses remain ambiguous.'),
     'plan_journey': ('journey.plan', PlanJourney, 'Calculate a temporary point-to-point trip without listing IDs, saved rental destinations or a housing search. Reuse previous trip endpoints when omitted. Quote user evidence for normalized names/confirmations. Do not modify rental requirements. Ground itinerary descriptions and minutes in returned evidence.'),
     'compare_commutes': ('commute.compare', CompareCommutes, 'Compare up to four exact observed listing_ids that you intend to display. Choose compatible party/price offers first. Empty listing_ids instead scans ranked pool using offset/next_offset. Each observation has its own source; unexamined is not unsuitable. Defaults: NUS Kent Ridge University Hall reference and public transport, unless explicitly overridden.'),
     'check_commute': ('commute.check', CheckCommute,

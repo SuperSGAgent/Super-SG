@@ -162,6 +162,7 @@ class ReadHome(AgentModel):
 class LookupPlace(AgentModel):
     tool: Literal["places.lookup"]
     query: str = Field(min_length=1, max_length=120)
+    search_queries: tuple[Annotated[str, Field(min_length=1, max_length=120)], ...] = Field(default=(), max_length=2)
 
     @field_validator("query")
     @classmethod

@@ -5,11 +5,11 @@ only current precise property geo can support straight-line proximity.
 """
 
 from dataclasses import dataclass
-from math import asin, cos, radians, sin, sqrt
 
 from sqlalchemy import select
 
 from api.domain.campus_references import campus_search_terms
+from api.domain.geo_math import distance_m
 from api.domain.location_catalog import place_key, station_reference
 from api.enrichment.geo_evidence import precise_geo_predicate
 from api.persistence.models import Listing, PropertyGeoFact, Unit
@@ -24,6 +24,7 @@ class SearchLocality:
     radius_m: int = 3000
     reference_address: str | None = None
     reference_disclosure: str | None = None
+    station_points: tuple[tuple[str, float, float], ...] = ()
 
     def disclosure(self):
         ref = station_reference(self.anchor)
@@ -56,8 +57,22 @@ def candidate_location_texts(session, documents):
     if not all(d.listing_id in bundles for d in documents):
         from api.services.evidence_projection import load_bundles
         bundles = load_bundles(session, documents)
-    return {d.listing_id: tuple(bundles[d.listing_id]["location_texts"])
-            if d.listing_id in bundles else (d.address or "",) for d in documents}
+    result = {}
+    from api.domain.reference_points import origin_reference_points
+    for d in documents:
+        bundle = bundles.get(d.listing_id, {})
+        texts = list(bundle.get("location_texts", (d.address or "",)))
+        points = bundle.get("origin_points")
+        if points is None:
+            points = [p.__dict__ for p in origin_reference_points(d.address,
+                {"source_details": {"mrt": ";".join(texts)}}, title=d.title, description=d.description)]
+        for point in points:
+            ref = station_reference(point["query"])
+            if ref:
+                texts.append(ref.query)
+        result[d.listing_id] = tuple(texts)
+    return result
+
 
 
 def precise_locations(session, documents):
@@ -73,13 +88,6 @@ def precise_locations(session, documents):
     return {row[0]: (float(row[1]), float(row[2])) for row in rows}
 
 
-def distance_m(a, b):
-    lat1, lon1, lat2, lon2 = map(radians, (*a, *b))
-    h = (
-        sin((lat2 - lat1) / 2) ** 2
-        + cos(lat1) * cos(lat2) * sin((lon2 - lon1) / 2) ** 2
-    )
-    return 6371008.8 * 2 * asin(sqrt(min(1, h)))
 
 
 def text_matches(terms, texts):
@@ -100,12 +108,53 @@ def locality_match(locality, texts, point):
             )
         # Precise evidence wins over a broad district label.
         return None
+    if locality.latitude is not None and locality.longitude is not None:
+        distances = [distance_m((locality.latitude, locality.longitude), (lat, lon))
+                     for query, lat, lon in locality.station_points if place_key(query) in {place_key(t) for t in texts}]
+        if distances:
+            closest = min(distances)
+            if closest <= locality.radius_m * 2:
+                return ("DESTINATION_REFERENCE_NEARBY" if closest <= locality.radius_m else "DESTINATION_REFERENCE_REACHABLE",
+                    f"广告所述公共参考站点与目的地参考点直线距离约{round(closest)}米；仅用于探索排序，不是房源坐标、接驳或公共交通时间。")
     if text_matches(locality.terms, texts):
         return (
             "DESTINATION_COARSE_HINT",
             "来源地址/MRT标签关联目标区域，尚未核实实际距离或通勤；不代表位于默认半径内。",
         )
     return None
+
+
+def owned_station_points(session, user_id, provider):
+    import hashlib
+    import re
+    from datetime import UTC, datetime
+
+    from sqlalchemy import inspect
+
+    from api.enrichment.domain import AddressResolution
+    from api.enrichment.providers import OneMapAddressProvider
+    from api.persistence.models import OwnedProviderResult
+    from api.services.location_references import StationReferenceLookup
+    if not isinstance(provider, OneMapAddressProvider) or not inspect(session.connection()).has_table("owned_provider_results"):
+        return ()
+    namespace = "address:onemap-common-elastic-v2:" + hashlib.sha256(provider.token.encode()).hexdigest()
+    rows = session.scalars(select(OwnedProviderResult).where(OwnedProviderResult.owner_user_id==user_id,
+        OwnedProviderResult.kind==namespace, OwnedProviderResult.expires_at>datetime.now(UTC),
+        OwnedProviderResult.payload.is_not(None)))
+    points = {}
+    for row in rows:
+        try:
+            result = AddressResolution.model_validate(row.payload)
+        except ValueError:
+            continue
+        if not StationReferenceLookup._trusted(result):
+            continue
+        for candidate in result.candidates:
+            name = re.sub(r"\([^)]*\)", "", candidate.building or "").strip()
+            ref = station_reference(name)
+            if ref and place_key(candidate.address)==place_key(result.standardized_address or ""):
+                points[ref.query] = (ref.query, result.latitude, result.longitude)
+    return tuple(sorted(points.values()))
 
 
 def resolve_owned_locality(
@@ -117,14 +166,19 @@ def resolve_owned_locality(
 
     from api.enrichment.providers import AddressProviderError
     from api.services.commutes import CommuteService
+    from api.services.dynamic_places import OwnedPlaceLookup
     from api.services.location_references import (
         DestinationReferenceLookup,
         StationReferenceLookup,
     )
 
     locality = default_locality(request)
-    if locality is None or not user_id or not task_id:
+    if not user_id or not task_id:
         return locality
+    if locality is None:
+        if len(request.destination_anchors) != 1:
+            return None
+        locality = SearchLocality(request.destination_anchors[0], ())
     if locality.anchor not in request.destination_anchors:
         # Residential MRT reference: read-only provider evidence, not a private commute destination.
         try:
@@ -168,7 +222,8 @@ def resolve_owned_locality(
                 kind="custom",
                 raw_text=locality.anchor,
                 preference_revision=preference_revision,
-                provider=DestinationReferenceLookup(provider),
+                provider=OwnedPlaceLookup(
+                    session, user_id=user_id, task_id=task_id, provider=DestinationReferenceLookup(provider)),
             )
             session.commit()  # observational only; user's staged need updates remain uncommitted
         except AddressProviderError:
@@ -182,5 +237,6 @@ def resolve_owned_locality(
         latitude=float(destination.latitude),
         longitude=float(destination.longitude),
         reference_address=destination.standardized_address,
+        station_points=owned_station_points(session, user_id, provider),
         reference_disclosure=("采用用户已确认的具体端点，不以默认MRT替换。" if destination.confirmed_by_user else None),
     )
