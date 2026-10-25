@@ -122,3 +122,20 @@ def test_model_view_preserves_known_and_unknown_landlord_facts_without_family_in
     assert result["listings"][0]["landlord_resident"] is None
     assert result["listings"][1]["landlord_resident"] is False
     assert payload["listings"][0]["landlord_resident"] is None
+
+
+def test_reference_qualifier_is_not_an_address_edit_or_arbitrary_centroid():
+    from api.enrichment.domain import AddressResolution
+    from api.services.location_references import DestinationReferenceLookup
+    calls = []
+    def resolve(query):
+        calls.append(query)
+        return AddressResolution(query_text=query, precision="unresolved", ambiguous=False, provider="onemap", provider_version="common-elastic-v2")
+    lookup = DestinationReferenceLookup(SimpleNamespace(resolve=resolve))
+    for original in ["City Hall MRT附近", "Novena一带", "Bugis MRT nearby"]:
+        result = lookup.resolve(original)
+        assert result.query_text == original
+        assert "附近" not in calls[-1] and "一带" not in calls[-1] and "nearby" not in calls[-1]
+    for original in ["18 Penhas Road附近", "City Hall MRT附近的9号楼", "未知小区附近"]:
+        lookup.resolve(original)
+        assert calls[-1] == original

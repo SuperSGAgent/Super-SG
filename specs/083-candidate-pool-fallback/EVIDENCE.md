@@ -31,14 +31,34 @@ disposable name; the guarded separate contacts database run is recorded separate
 
 ## Engineering gates
 
-Final implementation: Backend1764 plus Contacts7 pass; Web162, full API Ruff
+Final implementation: Backend1765 plus Contacts7 pass; Web162, full API Ruff
 including migrations, Web lint and isolated production build pass. Targeted50
 tests cover expanded pools, source-only authorization, prior failure handling,
 counterfactual/stale/reset fences, bounded continuation, empty/over-goal/unknown/
 known-conflict distinctions, atomic PostgreSQL ownership and replay invariants.
 No platform capability engine, Web source, provider config or model scope changed.
 
-## Real-provider and delivery gates
+## Final first-submit qualification
+
+The final-v5 six-turn set completed with6 valid answers and no rejection/recovery.
+The first turn examined four candidate routes before model selection, presenting
+roughly19-minute and50-minute references as different tradeoffs rather than two
+full matches. Continuation inspected new IDs rather than repeating the first batch.
+An explicit360 ceiling and mandatory20-minute goal remained unchanged through
+fallback discussion; unpriced leads and unmeasured work remained pending. Male-only
+party, female-only/couple-only exclusions, household versus owner residence, exact
+room/party pricing, independent travel and empty bicycle catalog were audited.
+Reference-route positive diagnostic also measured four candidates to SMU, separate
+from the failed and independent cohorts. No chosen successful rerun replaces a
+first result. Final waiting remains non-SLA and performance admission is not passed.
+
+The source-linked area-reference resolver now handles a conversational suffix on
+an already registered/explicit station (for example MRT附近), retaining the literal
+saved user text and rejecting arbitrary precise-address/unknown-area reinterpretation.
+The direct query versus reference-name counterfactual is preserved. This changes
+only route lookup, not source parsing or property coordinates/cache schemas.
+
+## Delivery gates
 
 Frozen final six-turn first-submit records, source-offer/candidate-route audit,
 per-clause requirements, replay/foreign-owner proof, original-data hashes and any

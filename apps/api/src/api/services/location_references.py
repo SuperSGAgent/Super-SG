@@ -82,6 +82,12 @@ class DestinationReferenceLookup(StationReferenceLookup):
     """Only route endpoints use the reversible campus assumption, not place facts."""
     def resolve(self, raw_text):
         from api.domain.campus_references import campus_query
+        # A conversational area qualifier is not part of a station/building
+        # search name. Resolve only a registered/explicit reference, retaining
+        # the user's literal report; never trim an arbitrary precise address.
+        reference = re.sub(r"(?:附近|一带|一帶|周边|周邊|\s+nearby)\s*$", "", raw_text.strip(), flags=re.IGNORECASE).strip()
+        if reference != raw_text.strip() and (station_reference(reference) or campus_query(reference)):
+            return self.resolve(reference).model_copy(update={"query_text": raw_text})
         registered_query = campus_query(raw_text)
         if registered_query is not None:
             return self.provider.resolve(registered_query).model_copy(update={"query_text": raw_text})
