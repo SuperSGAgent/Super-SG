@@ -509,15 +509,19 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                             "listing_ids": [str(i) for i in pool_call.listing_ids],
                             "policy": "bounded_observed_comparison_pool_v1",
                             "same_registered_tool_and_original_budget": True})
-        if (search_paused and step.intent == "update" and len(step.calls)==1 and isinstance(step.calls[0],UpdatePreferences)
+        if (search_paused and any(isinstance(c,UpdatePreferences) for c in step.calls)
+                and all(isinstance(c,UpdatePreferences) or (paused_this_turn and isinstance(c,(SearchHomes,ReadHome,CheckCommute,CompareCommutes))) for c in step.calls)
                 and not rejected_update and not errors
                 and release.policy.get("conversation_review_mode")=="on_rejection"):
             from api.services.requirement_receipts import (
                 has_saved_delta,
                 requirement_receipt,
             )
-            if has_saved_delta(tools):
+            if has_saved_delta(tools) or tools.notes != {n.id:n for n in context.notes} or paused_this_turn:
                 answer = requirement_receipt(tools)
+                if tools.notes != {n.id:n for n in context.notes}:
+                    answer=answer.model_copy(update={"reply":answer.reply+"补充偏好已记录。"})
+                answer=answer.model_copy(update={"reply":answer.reply+"找房仍暂停；需要时可以继续。"})
                 with session_factory.begin() as session:
                     workflows, run = _owned_run(session,user_id,run_id,lease_owner)
                     workflows.append_event(run,"agent.requirements_receipt",{"existing_review_policy":True,"no_second_model_needed":True})
@@ -645,6 +649,18 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                         "issues": list(exc.validation_issues) if isinstance(exc,LLMRuntimeError) else [],
                         "unverified_completion": exc.generation.content if isinstance(exc,LLMRuntimeError) and exc.generation is not None else None,
                         "candidate_answer": final.model_dump(mode="json") if isinstance(final, AgentStep) else None})
+                if (isinstance(exc,LLMRuntimeError) and exc.code.value=="LLM.TIMEOUT"
+                        and review_attempt==0 and calls_used<max_calls and tools.observations
+                        and release.policy.get("conversation_review_mode")=="on_rejection"
+                        and token_total+6000<settings.RENTAL_AGENT_MAX_TOTAL_TOKENS
+                        and (deadline-datetime.now(UTC)).total_seconds()>=12):
+                    # Retry only the read-only final author, once, inside the
+                    # original call/token/deadline budget. No tools or edits are
+                    # replayed; the failed attempt remains in the audit trace.
+                    with session_factory.begin() as session:
+                        workflows,run=_owned_run(session,user_id,run_id,lease_owner)
+                        workflows.append_event(run,"agent.final_author_retry",{"reason":"transient_timeout","no_new_tools":True,"original_budget":True})
+                    continue
                 if (isinstance(exc, ValueError) and not isinstance(exc, ValidationError)
                         and review_attempt == 0
                         and calls_used < max_calls):

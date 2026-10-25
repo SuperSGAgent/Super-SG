@@ -949,3 +949,50 @@ def test_followthrough_model_timeout_preserves_answered_need_not_false_completio
     assert not result['conversation_agent']['final_answer_valid']
     assert any(v['field']=='cooking.required' and v['value'] is False for v in result['preference_state']['values'])
     assert '未能完成' in result['reply']
+
+
+def test_explicit_pause_does_not_depend_on_model_intent_or_execute_proposed_search(agent,monkeypatch):
+    repair_only_review(monkeypatch)
+    agent.actions.append({'action':'tools','intent':'advise','calls':[
+        {'tool':'preferences.propose','save_only_quote':'先不要继续找房','operations':[
+            {'f':'budget.max_monthly_sgd','v':1380,'s':'hard','q':'预算1380'}]},
+        {'tool':'listings.search'}]})
+    response=post(agent,'先不要继续找房，预算1380').json()
+    assert response['conversation_agent']['final_answer_valid']
+    assert response['conversation_agent']['model_calls']==1
+    assert '暂停' in response['reply']
+    with agent.factory() as s:
+        from api.persistence.models import RentalWorkflowToolRun
+        assert not list(s.scalars(select(RentalWorkflowToolRun).where(
+            RentalWorkflowToolRun.task_id==agent.task,RentalWorkflowToolRun.tool_name=='listings.search')))
+
+
+def test_final_author_timeout_retries_only_composition_inside_original_budget(agent,monkeypatch):
+    repair_only_review(monkeypatch)
+    original=rental_chat.AgentRuntime
+    class TransientReview(original):
+        attempts=0
+        def generate_structured(self,**kwargs):
+            if kwargs.get('schema_name')=='rental_agent_answer_review':
+                type(self).attempts+=1
+                if self.attempts==1:
+                    agent.calls.append(kwargs)
+                    raise LLMRuntimeError(LLMErrorCode.TIMEOUT)
+                return SimpleNamespace(value=AgentStep(action='answer',reply='预算已保存；未核实的路线不会当作匹配。'),
+                    generation=GenerationResult(content='{}',model='mock-agent',usage=GenerationUsage(input_tokens=100,output_tokens=20,total_tokens=120)),fallback_used=False)
+            return super().generate_structured(**kwargs)
+    monkeypatch.setattr(rental_chat,'AgentRuntime',TransientReview)
+    agent.actions.extend([{'action':'tools','calls':[{'tool':'preferences.propose','operations':[
+        {'f':'budget.max_monthly_sgd','v':1400,'s':'hard','q':'预算1400'}]}]},
+        {'action':'answer','reply':'到学校约17分钟。'}])
+    result=post(agent,'预算1400').json()
+    assert result['conversation_agent']['final_answer_valid']
+    assert result['conversation_agent']['model_calls']==4
+    assert result['conversation_agent']['tool_calls']==1
+    assert 'LLM.TIMEOUT' in result['conversation_agent']['errors']
+    assert TransientReview.attempts==2
+    with agent.factory() as s:
+        events=list(s.scalars(select(RentalWorkflowEvent).where(
+            RentalWorkflowEvent.run_id.in_(select(RentalWorkflowRun.id).where(RentalWorkflowRun.task_id==agent.task)),
+            RentalWorkflowEvent.event_type=='agent.final_author_retry')))
+        assert len(events)==1 and events[0].payload['no_new_tools']
