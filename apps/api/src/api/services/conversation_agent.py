@@ -677,7 +677,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             and not tools.state.pending_clarifications and "LLM.TIMEOUT" in errors):
         from api.services.rental_evidence_preview import observed_preview
         try:
-            preview = observed_preview(tools)
+            preview = observed_preview(tools, listing_ids=comparison_pool_ids if selection_closure_used else None)
             if preview is not None:
                 preview = bind_execution_evidence(preview, tools)
                 validate_answer(preview, tools)

@@ -11,7 +11,7 @@ from api.domain.preference_identity import state_identity
 from api.services.candidate_pool import route_ledger
 
 
-def observed_preview(tools):
+def observed_preview(tools, *, listing_ids=None):
     identity = state_identity(tools.state)
     if tools.search_result is None or tools.search_identity != identity:
         return None
@@ -22,7 +22,10 @@ def observed_preview(tools):
              'I checked your current requirements. These are advertisement leads with measured reference travel:\n')
     ids, refs, plans, citations = [], [], [], []
     assumptions = []
+    allowed = None if listing_ids is None else set(listing_ids)
     for row in tools.search_result.listings:
+        if allowed is not None and row.listing_id not in allowed:
+            continue
         key = str(row.listing_id)
         source = ledger.get(key)
         if (row.hard_failure_reasons or row.listing_id not in tools.observed_listing_ids

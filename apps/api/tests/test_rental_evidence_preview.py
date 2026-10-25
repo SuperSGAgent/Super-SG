@@ -66,3 +66,12 @@ def test_multi_option_preview_recomputes_mean_not_advertised_or_cached_number():
     answer=bind_execution_evidence(observed_preview(t),t);validate_answer(answer,t)
     assert answer.reply.count('大概29分钟')==2
     assert all(r.kind=='route_mean' and r.minutes==29 for r in answer.travel_references)
+
+
+def test_fallback_cannot_replace_the_already_selected_comparison_ids():
+    t,rows=measured_pool()
+    selected=(rows[1].listing_id,)
+    answer=bind_execution_evidence(observed_preview(t,listing_ids=selected),t)
+    validate_answer(answer,t)
+    assert answer.listing_ids==selected and len(answer.travel_references)==1
+    assert observed_preview(t,listing_ids=(uuid4(),)) is None
