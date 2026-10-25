@@ -298,13 +298,17 @@ NATIVE_PROMPT += NATURAL_REFERENCE_INSTRUCTIONS
 REVIEW_PROMPT += NATURAL_REFERENCE_INSTRUCTIONS
 
 RELIABLE_UPDATES = """
-For a pure requirement update with no request for recommendations/search/comparison,
-put TOP-LEVEL "intent":"update" ON THE FIRST action:"tools" step with ONE
-preferences.propose call, not only on a later answer step. For example a pure
-move-in change starts {"action":"tools","intent":"update","calls":[...]}.
-Do not emit a second answer step for this classified update. The server can produce a grounded
-saved-needs receipt without another model call under the admitted receipt policy.
-A request to find/compare homes is NOT update-only; use normal search intent/tools.
+A condition update or answer to your last question is NOT completion of the renter's
+existing housing request. After a cooking/budget/date answer, preserve accepted needs
+and continue search/comparison; do not stop at "已记下" or ask permission to search again.
+Use preview with preferences.propose then listings.search when useful. Existing
+budgets/time still apply; explain real gaps instead of pretending the task is finished.
+Only if the user explicitly asks to save only / not search now, supply save_only_quote
+with their exact current pause instruction and top-level intent=update. The server may
+then give a single-call receipt. A cooking answer is not a pause quote. Inherited
+context.search_paused means preserve that pause for later pure updates; explicit new
+housing search resumes it. Independent factual/travel questions do not resume housing.
+Never let a save-only optimization cancel the unfinished goal from the dialogue.
 For early/mid/late month use move_in_window.approximate={year_month:YYYY-MM,part:early|middle|late|end}
 with earliest/latest null. Preserve the user's precision; never widen a month part
 to the whole month or invent day bounds. Exact dates remain exact bounds.

@@ -75,6 +75,7 @@ class RentalNeedArgumentError(ValueError):
 
 
 class RentalNeedChanges(AgentModel):
+    save_only_quote: str | None = Field(default=None, max_length=500, description="Exact current user request to only save / not search now. Never use a cooking/budget/date answer as pause evidence.")
     recover_source_message_id: str | None = Field(default=None, max_length=128,
         description="Only the supplied owned pending_input source; literal continuation consent required. This does NOT replay any prior patch. In this SAME call supply actual reinterpreted business values from pending_input.message, e.g. move_in_window.approximate for its month part. Empty recovery is rejected.")
     recovery_confirmation_quote: str | None = Field(default=None,max_length=100)
@@ -212,7 +213,7 @@ class RentalNeedChanges(AgentModel):
             operations.append({"f": FIELDS[key], "v": value, "s": strength, "q": quote})
         for field in sorted(clears):
             operations.append({"f": field, "o": "remove", "q": message})
-        return UpdatePreferences(tool="preferences.propose", operations=operations,
+        return UpdatePreferences(tool="preferences.propose", operations=operations, save_only_quote=self.save_only_quote,
             recover_source_message_id=self.recover_source_message_id, recovery_confirmation_quote=self.recovery_confirmation_quote,
             note_clauses=self.context_clause_indices, profile=self.profile,
             withdraw_notes=self.withdraw_context_ids,

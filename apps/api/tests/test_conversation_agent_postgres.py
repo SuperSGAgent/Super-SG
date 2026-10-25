@@ -712,11 +712,11 @@ def test_expired_route_tool_returns_grounded_answer_and_commits_valid_need_once(
     assert len(agent.calls) == count
 
 
-def test_update_only_receipt_uses_one_model_call_and_no_search(agent,monkeypatch):
+def test_explicit_save_only_receipt_uses_one_model_call_and_no_search(agent,monkeypatch):
     repair_only_review(monkeypatch)
     agent.actions.append({"action":"tools","intent":"update","calls":[
-        {"tool":"preferences.propose","operations":[{"f":"budget.max_monthly_sgd","v":1400,"s":"hard","q":"预算上限1400"}]}]})
-    r=post(agent,"预算上限1400")
+        {"tool":"preferences.propose","save_only_quote":"先不找房","operations":[{"f":"budget.max_monthly_sgd","v":1400,"s":"hard","q":"预算上限1400"}]}]})
+    r=post(agent,"预算上限1400，先不找房")
     assert r.status_code==200,r.text
     b=r.json()
     assert b['preference_state']['values'][0]['value']==1400
@@ -739,13 +739,14 @@ def test_failed_original_input_recovers_with_original_provenance_once(agent,monk
     agent.actions.append({'action':'tools','intent':'update','calls':[
         {'tool':'preferences.propose','recover_source_message_id':mid,'recovery_confirmation_quote':'继续',
          'operations':[{'f':'move_in.date_range','v':{'approximate':approximate_move_in(original,today=singapore_today())},'s':'hard','q':original}]}]})
+    agent.actions.append({'action':'answer','reply':'已记下11月中旬入住，具体日期未定。'})
     newmid=uuid4().hex
     result=post(agent,'继续',revision=first['preference_revision'],message_id=newmid)
     assert result.status_code==200,result.text
     b=result.json();value=b['preference_state']['values'][0]
     assert value['field']=='move_in.date_range' and value['source_message_id']==mid and value['evidence_text']==original
     assert value['value']['earliest'] is None and value['value']['latest'] is None
-    assert '中旬' in b['reply'] and b['conversation_agent']['model_calls']==1
+    assert '中旬' in b['reply'] and b['conversation_agent']['model_calls']==2
     from api.services.rental_search import search_request_for_preferences
     assert not search_request_for_preferences(PreferenceState.model_validate(b['preference_state'])).criteria
     with agent.factory() as s:
@@ -761,8 +762,8 @@ def test_new_accepted_requirement_invalidates_uncommitted_old_input(agent,monkey
     agent.actions.append(LLMRuntimeError(LLMErrorCode.TIMEOUT))
     first=post(agent,'预计下个月中入住').json()
     agent.actions.append({'action':'tools','intent':'update','calls':[{'tool':'preferences.propose',
-        'operations':[{'f':'budget.max_monthly_sgd','v':1300,'s':'hard','q':'最多1300'}]}]})
-    changed=post(agent,'最多1300',revision=first['preference_revision'])
+        'save_only_quote':'先不找房','operations':[{'f':'budget.max_monthly_sgd','v':1300,'s':'hard','q':'最多1300'}]}]})
+    changed=post(agent,'最多1300，先不找房',revision=first['preference_revision'])
     assert changed.status_code==200
     with agent.factory() as s:
         assert load_conversation_context(s,user_id=USER_ID,task_id=agent.task).pending_input is None
@@ -854,9 +855,97 @@ def test_cancel_unsaved_date_invalidates_pending_even_when_values_stay_empty(age
     agent.actions.append(LLMRuntimeError(LLMErrorCode.TIMEOUT))
     first=post(agent,"预计下个月中入住").json()
     agent.actions.append({"action":"tools","intent":"update","calls":[{"tool":"preferences.propose",
-        "operations":[{"o":"remove","f":"move_in.date_range","q":"先取消入住日期要求"}]}]})
-    result=post(agent,"先取消入住日期要求",revision=first["preference_revision"])
+        "save_only_quote":"先不找房","operations":[{"o":"remove","f":"move_in.date_range","q":"先取消入住日期要求"}]}]})
+    result=post(agent,"先取消入住日期要求，先不找房",revision=first["preference_revision"])
     assert result.status_code==200,result.text
     assert not result.json()["preference_state"]["values"]
     with agent.factory() as session:
         assert load_conversation_context(session,user_id=USER_ID,task_id=agent.task).pending_input is None
+
+
+def test_clarification_answer_continues_existing_search_not_receipt(agent,monkeypatch):
+    from api.domain.conversation_agent import SearchHomes
+    from api.services.conversation_tools import ConversationTools
+    repair_only_review(monkeypatch)
+    observed=[]
+    original=ConversationTools.execute
+    def execute(self,call,**kwargs):
+        if isinstance(call,SearchHomes):observed.append({v.field.value:v.value for v in self.state.values})
+        return original(self,call,**kwargs)
+    monkeypatch.setattr(ConversationTools,'execute',execute)
+    agent.actions.extend([
+        {'action':'tools','intent':'ask','calls':[{'tool':'preferences.propose','operations':[
+            {'f':'budget.max_monthly_sgd','v':1500,'s':'hard','q':'预算1500'},
+            {'f':'destination.school','v':'NTU','s':'hard','q':'NTU'}]}]},
+        {'action':'answer','intent':'ask','reply':'你需要在家做饭吗？'}])
+    first=post(agent,'在NTU读书，预算1500，想租房间').json()
+    agent.actions.extend([
+        {'action':'tools','intent':'update','calls':[{'tool':'preferences.propose','operations':[
+            {'f':'cooking.required','v':False,'s':'hard','q':'也可以接受不做饭'}]}]},
+        {'action':'answer','intent':'advise','reply':'已用新的做饭条件重新检查候选，报价和到校路程仍需核对。'}])
+    mid=uuid4().hex
+    result=post(agent,'偶尔小煮，也可以接受不做饭',revision=first['preference_revision'],message_id=mid)
+    assert result.status_code==200,result.text
+    b=result.json();assert b['conversation_agent']['final_answer_valid']
+    assert observed and observed[-1]['cooking.required'] is False
+    assert b['conversation_agent']['model_calls']>=2
+    with agent.factory() as session:
+        runs=select(RentalWorkflowRun.id).where(RentalWorkflowRun.task_id==agent.task,RentalWorkflowRun.client_message_id==mid)
+        events=list(session.scalars(select(RentalWorkflowEvent).where(RentalWorkflowEvent.run_id.in_(runs))))
+        assert any(e.event_type=='agent.followthrough_search' for e in events)
+        assert not any(e.event_type=='agent.requirements_receipt' for e in events)
+    count=len(agent.calls)
+    replay=post(agent,'偶尔小煮，也可以接受不做饭',revision=first['preference_revision'],message_id=mid)
+    assert replay.json()['replayed'] and len(agent.calls)==count
+
+
+def test_pause_survives_update_and_factual_question_then_explicit_search_resumes(agent,monkeypatch):
+    from api.services.conversation_context import load_conversation_context
+    repair_only_review(monkeypatch)
+    agent.actions.append({'action':'tools','intent':'update','calls':[{'tool':'preferences.propose',
+        'save_only_quote':'先不找房','operations':[{'f':'budget.max_monthly_sgd','v':1400,'s':'hard','q':'最多1400'}]}]})
+    first=post(agent,'最多1400，先不找房').json()
+    agent.actions.append({'action':'tools','intent':'update','calls':[{'tool':'preferences.propose',
+        'operations':[{'f':'cooking.required','v':False,'s':'hard','q':'不用做饭'}]}]})
+    updated=post(agent,'不用做饭',revision=first['preference_revision']).json()
+    assert updated['conversation_agent']['model_calls']==1 and updated['conversation_agent']['tool_calls']==1
+    agent.actions.append({'action':'answer','reply':'NUS是新加坡国立大学。'})
+    factual=post(agent,'NUS是什么大学？',revision=updated['preference_revision']).json()
+    assert factual['preference_state']['values']==updated['preference_state']['values']
+    with agent.factory() as s:assert load_conversation_context(s,user_id=USER_ID,task_id=agent.task).search_paused
+    agent.actions.extend([{'action':'tools','intent':'preview','calls':[{'tool':'listings.search'}]},
+        {'action':'answer','reply':'已按现有条件查看库存，未知报价和空房仍需核实。'}])
+    resumed=post(agent,'现在开始帮我找房',revision=factual['preference_revision']).json()
+    assert resumed['conversation_agent']['final_answer_valid']
+    with agent.factory() as s:assert not load_conversation_context(s,user_id=USER_ID,task_id=agent.task).search_paused
+
+
+def test_reset_clears_search_pause_without_erasing_history(agent,monkeypatch):
+    from api.services.conversation_context import load_conversation_context
+    repair_only_review(monkeypatch)
+    agent.actions.append({'action':'tools','intent':'update','calls':[{'tool':'preferences.propose',
+        'save_only_quote':'先不找房','operations':[{'f':'budget.max_monthly_sgd','v':1400,'s':'hard','q':'最多1400'}]}]})
+    first=post(agent,'最多1400，先不找房').json()
+    agent.actions.extend([{'action':'tools','calls':[{'tool':'preferences.propose',
+        'reset_search':True,'reset_quote':'重新开始'}]},
+        {'action':'answer','reply':'已重新开始，想找什么样的住处？'}])
+    reset=post(agent,'重新开始',revision=first['preference_revision'])
+    assert reset.status_code==200,reset.text
+    with agent.factory() as s:
+        assert not load_conversation_context(s,user_id=USER_ID,task_id=agent.task).search_paused
+        assert len(list(s.scalars(select(RentalPreferenceTurn.id).where(RentalPreferenceTurn.task_id==agent.task))))==2
+
+
+def test_followthrough_model_timeout_preserves_answered_need_not_false_completion(agent,monkeypatch):
+    repair_only_review(monkeypatch)
+    agent.actions.extend([{'action':'tools','calls':[{'tool':'preferences.propose','operations':[
+        {'f':'budget.max_monthly_sgd','v':1500,'s':'hard','q':'预算1500'},
+        {'f':'destination.school','v':'NTU','s':'hard','q':'NTU'}]}]},
+        {'action':'answer','reply':'需要在家做饭吗？'}])
+    first=post(agent,'NTU读书，预算1500').json()
+    agent.actions.extend([{'action':'tools','intent':'update','calls':[{'tool':'preferences.propose','operations':[
+        {'f':'cooking.required','v':False,'s':'hard','q':'不需要做饭'}]}]},LLMRuntimeError(LLMErrorCode.TIMEOUT)])
+    result=post(agent,'不需要做饭',revision=first['preference_revision']).json()
+    assert not result['conversation_agent']['final_answer_valid']
+    assert any(v['field']=='cooking.required' and v['value'] is False for v in result['preference_state']['values'])
+    assert '未能完成' in result['reply']

@@ -189,6 +189,8 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
         messages.append({"role": "tool", "tool_call_id": call_id, "content": encoded}
                         if native and call_id else {"role": "user", "content": encoded})
 
+    search_paused = context.search_paused
+    paused_this_turn = False
     calls_used = token_total = tools_used = 0
     model_name = release.primary.model
     answer = None
@@ -214,6 +216,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
         packet = json.loads(messages[0]["content"])
         packet["singapore_datetime"] = datetime.now(ZoneInfo("Asia/Singapore")).isoformat()
         packet["context"]["preferences"] = model_state_view(tools.state)
+        packet["context"]["search_paused"] = search_paused
         from api.domain.rental_dialogue import rental_dialogue_policy
         packet["rental_dialogue_policy"] = rental_dialogue_policy(tools.state).model_dump(mode="json")
         from api.services.candidate_pool import assessment
@@ -337,6 +340,10 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
         if index == planning_calls - 1 and not selection_closure:
             errors.append("AGENT.ANSWER_BUDGET_EXHAUSTED")
             break
+        from api.domain.rental_followthrough import explicit_save_only
+        for proposal in step.calls:
+            if isinstance(proposal, UpdatePreferences) and explicit_save_only(proposal.save_only_quote, message):
+                search_paused = paused_this_turn = True
         pending_calls = list(step.calls)
         for call_index, call in enumerate(pending_calls):
             call_id = tool_call_ids[call_index] if native and not selection_closure and call_index < len(tool_call_ids) else None
@@ -347,6 +354,11 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             tools_used += 1
             source_id = f"source-{tools_used}"
             name = "preferences.propose" if isinstance(call, UpdatePreferences) else call.tool
+            if paused_this_turn and isinstance(call, (SearchHomes, ReadHome, CheckCommute, CompareCommutes)):
+                observation({"tool_skipped":"HOUSING.EXPLICITLY_PAUSED","instruction":"Save valid needs; do not perform housing discovery against the user's explicit pause."}, call_id)
+                continue
+            if isinstance(call, SearchHomes) and not paused_this_turn:
+                search_paused = False
             if isinstance(call, (CheckCommute, CompareCommutes, PlanJourney)) and not allow_commute:
                 code = "TOOL.ROUTE_NOT_ADMITTED_BY_RELEASE"
                 errors.append(code)
@@ -465,6 +477,19 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             model_result = model_tool_view(result) if compact else result
             observation({"tool_result_data": {"source_id": source_id, "tool": name, **model_result}}, call_id)
             tools.observations[source_id] = {"tool": name, **result}
+            if (isinstance(call, UpdatePreferences) and result.get("status") == "staged_not_committed"
+                    and tools.context_reset):
+                search_paused = paused_this_turn
+            if (isinstance(call, UpdatePreferences) and result.get("status") == "staged_not_committed"
+                    and len(step.calls)==1
+                    and context.recent_dialogue and not search_paused and not errors
+                    and rental_dialogue_policy(tools.state).automatic_comparison_ready
+                    and tools_used < max_tools and calls_used < max_calls
+                    and (deadline-datetime.now(UTC)).total_seconds()>=12):
+                pending_calls.append(SearchHomes(tool="listings.search"))
+                with session_factory.begin() as session:
+                    workflows, run = _owned_run(session,user_id,run_id,lease_owner)
+                    workflows.append_event(run,"agent.followthrough_search",{"reason":"clarification_updates_existing_housing_task","same_registered_tools_and_budget":True})
             if (isinstance(call, SearchHomes) and result.get("status") == "succeeded"
                     and tools_used + len(pending_calls) - call_index - 1 < max_tools
                     and calls_used < max_calls
@@ -484,7 +509,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                             "listing_ids": [str(i) for i in pool_call.listing_ids],
                             "policy": "bounded_observed_comparison_pool_v1",
                             "same_registered_tool_and_original_budget": True})
-        if (step.intent == "update" and len(step.calls)==1 and isinstance(step.calls[0],UpdatePreferences)
+        if (search_paused and step.intent == "update" and len(step.calls)==1 and isinstance(step.calls[0],UpdatePreferences)
                 and not rejected_update and not errors
                 and release.policy.get("conversation_review_mode")=="on_rejection"):
             from api.services.requirement_receipts import (
@@ -700,6 +725,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
         # Do not pass final prose through legacy extraction/advisor rendering.
         response = RentalPreferenceService(session).add_response_data(workflow_run_id=run_id,
                                                                      additions=additions)
+        workflows.append_event(run,"assistance.search_mode",{"paused":search_paused,"source_message_id":message_id})
         if unresolved_source is not None:
             workflows.append_event(run,"input.pending",{"source_message_id":unresolved_source})
         if tools.recovered_input is not None:

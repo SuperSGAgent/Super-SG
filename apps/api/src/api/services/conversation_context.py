@@ -6,7 +6,11 @@ from api.domain.conversation_agent import ContextNote, ConversationContext
 from api.domain.journeys import JourneyState
 from api.domain.preference_identity import state_identity
 from api.domain.preferences import PreferenceState
-from api.persistence.models import RentalPreferenceTurn, RentalWorkflowToolRun
+from api.persistence.models import (
+    RentalPreferenceTurn,
+    RentalWorkflowEvent,
+    RentalWorkflowToolRun,
+)
 from api.services.rental_preferences import RentalPreferenceService
 
 
@@ -98,8 +102,27 @@ def load_conversation_context(session, *, user_id, task_id):
         for catalog, ids in groups.items():
             history.append(ComparisonHistory(preference_identity=identity,
                 catalog_revision=catalog, listing_ids=tuple(dict.fromkeys(ids))[:96]))
+    paused = False
+    selected_ids = [t.workflow_run_id for t in selected]
+    mode = session.scalar(select(RentalWorkflowEvent).where(
+        RentalWorkflowEvent.run_id.in_(selected_ids),
+        RentalWorkflowEvent.event_type=="assistance.search_mode").order_by(RentalWorkflowEvent.created_at.desc()).limit(1))
+    if mode is not None:
+        paused = mode.payload.get("paused", False)
+    else:
+        # Read legacy explicit control without rewriting past turns. A prior
+        # actual search supersedes an older pause; factual interruptions do not.
+        from api.domain.rental_followthrough import explicit_save_only
+        for turn in selected:
+            if not turn.response_payload.get("conversation_agent", {}).get("final_answer_valid", False):
+                continue
+            if turn.response_payload.get("search_result") is not None:
+                break
+            if explicit_save_only(turn.user_message, turn.user_message):
+                paused = True
+                break
     from api.services.rental_continuation import pending_rental_input
-    return ConversationContext(pending_input=pending_rental_input(session, task, current), journey=journey, preferences=current, epoch_start_turn=epoch,
+    return ConversationContext(search_paused=paused, pending_input=pending_rental_input(session, task, current), journey=journey, preferences=current, epoch_start_turn=epoch,
                                recent_dialogue=recent, notes=notes,
                                comparison_history=tuple(history[:12]),
                                historical_candidate_refs=historical_refs)
