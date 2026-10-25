@@ -846,3 +846,17 @@ def test_empty_recovery_is_not_consumed_or_falsely_reported_saved(agent,monkeypa
         events=list(session.scalars(select(RentalWorkflowEvent).where(RentalWorkflowEvent.event_type=="input.recovered",
             RentalWorkflowEvent.run_id.in_(select(RentalWorkflowRun.id).where(RentalWorkflowRun.task_id==agent.task)))))
         assert not events
+
+
+def test_cancel_unsaved_date_invalidates_pending_even_when_values_stay_empty(agent,monkeypatch):
+    from api.services.conversation_context import load_conversation_context
+    repair_only_review(monkeypatch)
+    agent.actions.append(LLMRuntimeError(LLMErrorCode.TIMEOUT))
+    first=post(agent,"预计下个月中入住").json()
+    agent.actions.append({"action":"tools","intent":"update","calls":[{"tool":"preferences.propose",
+        "operations":[{"o":"remove","f":"move_in.date_range","q":"先取消入住日期要求"}]}]})
+    result=post(agent,"先取消入住日期要求",revision=first["preference_revision"])
+    assert result.status_code==200,result.text
+    assert not result.json()["preference_state"]["values"]
+    with agent.factory() as session:
+        assert load_conversation_context(session,user_id=USER_ID,task_id=agent.task).pending_input is None

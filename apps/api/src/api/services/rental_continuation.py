@@ -19,7 +19,11 @@ def pending_rental_input(session, task, state):
         trace=turn.response_payload.get("conversation_agent",{})
         # A failed recommendation with an applied validated delta is already
         # saved. Only an uncommitted input is eligible for reinterpretation.
-        if trace.get("final_answer_valid",True) or turn.patch.get("operations") or turn.patch.get("acknowledgements"):
+        if turn.patch.get("operations") or turn.patch.get("acknowledgements"):
+            # Explicit cancellation of an unsaved field can leave values equal;
+            # it still supersedes any older unresolved input.
+            return None
+        if trace.get("final_answer_valid",True):
             continue
         pending_event = session.scalar(select(RentalWorkflowEvent).where(
             RentalWorkflowEvent.run_id==turn.workflow_run_id,
