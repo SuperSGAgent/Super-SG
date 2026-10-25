@@ -320,6 +320,12 @@ class ConversationTools:
                     "listing":{"listing_id":str(call.listing_id),
                                "observation_id":detail["listing"]["observation_id"]}}
         if isinstance(call, SearchHomes):
+            if (call.offset and self.search_result is not None
+                    and self.search_identity == state_identity(self.state)
+                    and self.search_offer_default == (not explicit_selection and private_room_default(self.state))):
+                from api.services.search import _projection_metadata
+                if self.search_result.projection and _projection_metadata(session).catalog_revision == self.search_result.projection.catalog_revision:
+                    return self.search_page(call, background_routes=background_routes)
             request = search_request_for_preferences(self.state, infer_legacy_evidence=False)
             rejected = self.state.consultation.listing_feedback.rejected_listing_ids
             place_provider = provider or address_provider()
@@ -358,32 +364,11 @@ class ConversationTools:
                     task_id=self.task_id, state=self.state, refs=self.route_refs,
                     pending_base_revision=self.original.revision)
                 self.search_result = result = apply_route_evidence(self.state, result, rows, estimated=True)
-            page = result.listings[call.offset:call.offset + 12]
-            self.observed_listing_ids.update(r.listing_id for r in page)
             locality_diagnostics["retrieved_pages"] = page_count
-            locality_diagnostics["retrieved_unique_candidates"] = len({r.listing_id for r in candidates})
-            automatic = {}
-            # Choose useful compatible observed leads BEFORE paying for routes.
-            # The model submits their IDs explicitly; ranked-pool batches remain
-            # available for exploration, never mistaken for the final selection.
-            if self.allow_commute and background_routes and result.listings and request.destination_anchors:
-                automatic = {"commute_next_offset": 0,
-                    "commute_instruction": "Select useful compatible observed listing IDs, then call commute.compare with listing_ids before displaying them. Search has NOT queried routes. Other inventory is not unsuitable merely because it remains unmeasured."}
-            from api.commute.capabilities import route_capabilities
-            return {**automatic, "status": "succeeded", "executed_criteria": request.model_dump(mode="json"),
-                    "route_capabilities": route_capabilities(self.state, admitted=self.allow_commute),
-                    "retrieval_reference": locality.disclosure() if locality else None,
-                    "locality_coverage": locality_diagnostics,
-                    "offer_assumption": ("尚未明确房型，先比较独享房间及待核实房间线索，不将搭房/床位报价当作独享房间；这是可修改的比较默认值，不是已确认需求。" if offer_default else None),
-                    "total": result.total, "eligible": result.eligible_total,
-                    "unknown_dimensions": result.unavailable_dimensions,
-                    "failure_summary": [s.model_dump(mode="json") for s in result.hard_failure_summary],
-                    "listings": [self.card(r) for r in page],
-                    "inspected_rows": len(page),
-                    "model_page_offset": call.offset,
-                    "next_offset": call.offset + len(page) if call.offset + len(page) < len(result.listings) else None,
-                    "comparison_candidates": len(result.listings),
-                    "limitation": "Search scope is bounded. Destinations alone do not prove proximity or commute; source reports are not independently verified."}
+            self.search_diagnostics = locality_diagnostics
+            self.search_locality = locality
+            self.search_offer_default = offer_default
+            return self.search_page(call, background_routes=background_routes)
         if isinstance(call, ReadHome):
             refresh = None
             if self.search_result is None or self.search_identity != state_identity(self.state):
@@ -421,6 +406,41 @@ class ConversationTools:
                     "resolution": resolution.model_dump(mode="json"),
                     "limitation": "Location reference only; multiple campus/building candidates are not a chosen route endpoint."}
         raise ValueError("UNKNOWN_TOOL")
+
+    def search_page(self, call, *, background_routes=True):
+        request, result = self.search_request, self.search_result
+        locality_diagnostics = dict(self.search_diagnostics)
+        locality, offer_default = self.search_locality, self.search_offer_default
+        if call.offset > len(result.listings):
+            raise ValueError("SEARCH.DISCOVERY_OFFSET_OUT_OF_RANGE")
+        from api.domain.candidate_discovery import discovery_index
+        discovery = discovery_index(result.listings, offset=call.offset)
+        self.observed_listing_ids.update(UUID(r["listing_id"]) for r in discovery["candidate_index"])
+        page = result.listings[call.offset:call.offset + 12]
+        self.observed_listing_ids.update(r.listing_id for r in page)
+        locality_diagnostics["retrieved_unique_candidates"] = len({r.listing_id for r in result.listings})
+        automatic = {}
+        # Choose useful compatible observed leads BEFORE paying for routes.
+        # The model submits their IDs explicitly; ranked-pool batches remain
+        # available for exploration, never mistaken for the final selection.
+        if self.allow_commute and background_routes and result.listings and request.destination_anchors:
+            automatic = {"commute_next_offset": 0,
+                "commute_instruction": "Select useful compatible observed listing IDs, then call commute.compare with listing_ids before displaying them. Search has NOT queried routes. Other inventory is not unsuitable merely because it remains unmeasured."}
+        from api.commute.capabilities import route_capabilities
+        return {**discovery, **automatic, "status": "succeeded", "executed_criteria": request.model_dump(mode="json"),
+                "route_capabilities": route_capabilities(self.state, admitted=self.allow_commute),
+                "retrieval_reference": locality.disclosure() if locality else None,
+                "locality_coverage": locality_diagnostics,
+                "offer_assumption": ("尚未明确房型，先比较独享房间及待核实房间线索，不将搭房/床位报价当作独享房间；这是可修改的比较默认值，不是已确认需求。" if offer_default else None),
+                "total": result.total, "eligible": result.eligible_total,
+                "unknown_dimensions": result.unavailable_dimensions,
+                "failure_summary": [s.model_dump(mode="json") for s in result.hard_failure_summary],
+                "listings": [self.card(r) for r in page],
+                "inspected_rows": len(page),
+                "model_page_offset": call.offset,
+                "next_offset": call.offset + len(page) if call.offset + len(page) < len(result.listings) else None,
+                "comparison_candidates": len(result.listings),
+                "limitation": "Search scope is bounded. Destinations alone do not prove proximity or commute; source reports are not independently verified."}
 
     @staticmethod
     def card(row, detail=False):

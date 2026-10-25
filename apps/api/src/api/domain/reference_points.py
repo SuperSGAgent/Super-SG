@@ -13,6 +13,25 @@ class ReferencePoint:
     label: str
     basis: str
     source_field: str
+    advertised_access_minutes: float | None = None
+    source_quote: str | None = None
+
+
+def reachable_destination(prefix):
+    """A ride-to destination in an advert is not a nearby departure station."""
+    return bool(re.search(
+        r"(?:\d+|[一二两三四五六七八九十]+)\s*(?:个)?\s*"
+        r"(?:地铁站|站地铁|mrt\s*(?:stations?|stops?)|bus\s*stops?|stops?)"
+        r".{0,16}(?:可到|到达|就到|到|\bto\b)\s*$",
+        prefix, re.IGNORECASE))
+
+
+def advertised_access(prefix):
+    # An advertised approach estimate is not a measured walking leg.
+    match = re.search(r"(\d{1,2})\s*(?:分钟|minutes?|mins?)\s*(?:步行|walk(?:ing)?)?\s*(?:到|至|to|from)?[^\d。;；\n]{0,18}$", prefix, re.IGNORECASE)
+    if not match or re.search(r"巴士|公交|地铁|bus|train|drive", match.group(), re.IGNORECASE):
+        return None
+    return float(match.group(1))
 
 
 @lru_cache(maxsize=1)
@@ -84,4 +103,39 @@ def origin_reference_points(
             if ref.query not in seen:
                 points.append(ReferencePoint(span, area.station_name.title() + " MRT", "advertised_station", field))
                 seen.add(ref.query)
-    return tuple(points)
+    # Revisit prose with role and access context, including station lists sharing
+    # one MRT suffix. Keep exact source quotes; no geocoding or nearest inference.
+    by_query = {p.query: p for p in points}
+    for text, field in ((title, "title"), (description, "description")):
+        if not isinstance(text, str):
+            continue
+        mentions = []
+        for pattern, area in station_patterns():
+            for match in pattern.finditer(text):
+                mentions.append((match.start(), match.group(), area))
+        groups = re.finditer(r"(?:[(（]|\d+\s*(?:minutes?|mins?|分钟)\s*(?:步行)?\s*(?:到|至|to)?\s*)([^。；;\n()（）]{1,120}?(?:MRT|地铁站))", text, re.IGNORECASE)
+        for group in groups:
+            for part in re.finditer(r"[^,/，、&]+", group.group(1)):
+                ref = station_reference(part.group().strip())
+                if ref:
+                    mentions.append((group.start(1) + part.start(), part.group().strip(), ref.area))
+        for start, span, area in mentions:
+            prefix = text[max(0, start - 70):start]
+            ref = station_reference(area.aliases[0])
+            if reachable_destination(prefix) or re.search(r"不近|不靠近|远离|not near|far from", prefix[-12:], re.IGNORECASE):
+                by_query = {q: p for q, p in by_query.items()
+                            if not (p.source_field == field and p.label == area.station_name.title() + " MRT")}
+                continue
+            access = advertised_access(prefix)
+            old_key = next((q for q, p in by_query.items() if p.label == area.station_name.title() + " MRT"), None)
+            old = by_query.get(old_key)
+            if old and old.basis == "advertised_address":
+                continue
+            if old is None or old.basis == "area_station" or (access is not None and old.advertised_access_minutes is None):
+                if old_key is not None:
+                    del by_query[old_key]
+                by_query[ref.query] = ReferencePoint(span, area.station_name.title() + " MRT", "advertised_station", field,
+                    access, text[max(0, start - 45):start + len(span)])
+    return tuple(sorted(by_query.values(), key=lambda p: (
+        p.basis != "advertised_address", p.basis == "area_station",
+        p.advertised_access_minutes is None, p.advertised_access_minutes or 0)))

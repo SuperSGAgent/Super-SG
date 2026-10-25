@@ -423,7 +423,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                         result_preference_revision=tools.state.revision)
                     tools.sources[source_id] = {"tool": name, "tool_run_id": str(tool_id),
                         "authority": "user_report" if isinstance(call, UpdatePreferences) else "retrieved_source"}
-                    rows = result.get("listings", [])
+                    rows = [*result.get("listings", []), *result.get("candidate_index", [])]
                     if result.get("listing"):
                         rows = [result["listing"]]
                     tools.source_listing_ids[source_id] = {UUID(r["listing_id"]) for r in rows}

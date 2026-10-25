@@ -41,6 +41,8 @@ def test_full_search_pagination_and_model_continuation(inventory, monkeypatch):
         assert first["locality_coverage"]["retrieved_pages"] == 2
         assert len(t.search_result.listings) == 60
         assert len(first["listings"]) == 12 and first["next_offset"] == 12
+        assert len(first["candidate_index"]) == 60
+        assert first["discovery_coverage"]["index_complete"]
         seen = {r["listing_id"] for r in first["listings"]}
         for offset in (12, 24, 36, 48):
             page = t.execute(SearchHomes(tool="listings.search", offset=offset), session=session, explicit_selection=True)
@@ -178,9 +180,13 @@ def test_explicit_selection_routes_only_observed_ids_not_arbitrary_first_four(in
         assert result["selection_scope"] == "explicit_observed_ids"
         assert result["coverage"]["candidate_total"] == 2
         assert result["coverage"]["complete"]
+        # Metadata discovery now exposes IDs beyond the12 detailed cards. This
+        # does not authorize an arbitrary ID outside the observed current index.
+        later = t.search_result.listings[25].listing_id
+        t.execute(CompareCommutes(tool="commute.compare", listing_ids=(later,)), session=session)
         with pytest.raises(ValueError, match="NOT_SHOWN"):
-            t.execute(CompareCommutes(tool="commute.compare", listing_ids=(t.search_result.listings[25].listing_id,)), session=session)
-        assert attempted == list(selected)
+            t.execute(CompareCommutes(tool="commute.compare", listing_ids=(uuid4(),)), session=session)
+        assert attempted == [*selected, later]
     with pytest.raises(ValueError):
         CompareCommutes(tool="commute.compare", listing_ids=selected, offset=1)
 

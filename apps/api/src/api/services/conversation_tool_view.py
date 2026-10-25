@@ -63,7 +63,9 @@ def model_tool_view(payload, *, now=None):
         child["listing"] = {k: listing[k] for k in ("listing_id", "observation_id", "title", "address") if k in listing}
         child.pop("binding", None)
         child.pop("instruction", None)
-        child.pop("other_origin_references_not_compared", None)
+        # Full alternative graphs persist for audits; model keeps selected route
+        # plus comparison coverage/remaining origins, not repeated unbound paths.
+        child.pop("origin_measurements", None)
         for itinerary in child.get("route", {}).get("itineraries", []):
             itinerary.pop("total_distance_meters", None)
             for leg in itinerary.get("legs", []):
@@ -83,6 +85,8 @@ def model_observations_view(observations, *, selected_ids=None):
             rows = value["listings"]
             value["listings"] = [r for r in rows if str(r.get("listing_id")) in selected]
             value["review_scope"] = {"selection_frozen": True, "unselected_cards_omitted": len(rows) - len(value["listings"])}
+        if selected and "candidate_index" in value:
+            value["candidate_index"] = [r for r in value["candidate_index"] if str(r.get("listing_id")) in selected]
         if "route_observations" in value:
             value["route_observations"] = [
                 {key: row[key] for key in ("source_id", "status", "listing", "reference_minutes", "reference_goal_comparison", "hard_doorstep_compliance") if key in row}
