@@ -75,6 +75,9 @@ class RentalNeedArgumentError(ValueError):
 
 
 class RentalNeedChanges(AgentModel):
+    recover_source_message_id: str | None = Field(default=None, max_length=128,
+        description="Only the supplied owned pending_input source; literal continuation consent required. This does NOT replay any prior patch. In this SAME call supply actual reinterpreted business values from pending_input.message, e.g. move_in_window.approximate for its month part. Empty recovery is rejected.")
+    recovery_confirmation_quote: str | None = Field(default=None,max_length=100)
     ranking_priority: Literal["price", "comfort", "commute", "flexible"] | None = Field(default=None,
         description="User preference for comparison/ranking, not a mandatory property filter. Other needs and convenience concerns remain preserved.")
     budget_ceiling_sgd: float | None = Field(default=None, gt=0, le=100000, strict=True,
@@ -210,6 +213,7 @@ class RentalNeedChanges(AgentModel):
         for field in sorted(clears):
             operations.append({"f": field, "o": "remove", "q": message})
         return UpdatePreferences(tool="preferences.propose", operations=operations,
+            recover_source_message_id=self.recover_source_message_id, recovery_confirmation_quote=self.recovery_confirmation_quote,
             note_clauses=self.context_clause_indices, profile=self.profile,
             withdraw_notes=self.withdraw_context_ids,
             withdrawal_quote=message if self.withdraw_context_ids else None,
@@ -231,9 +235,9 @@ class ConversationWireStep(AgentStep):
     """JSON transport exposes the SAME business contract as native functions."""
     calls: tuple[BusinessCall, ...] = Field(default=(), max_length=4)
 
-    def canonical(self, message, *, prior_state=None):
+    def canonical(self, message, *, prior_state=None, pending_input=None):
         return AgentStep(**self.model_dump(exclude={"calls"}), calls=[
-            c.to_action(message,prior_state=prior_state) if isinstance(c, BusinessUpdate) else c for c in self.calls])
+            business_action(c, message, prior_state=prior_state, pending_input=pending_input) if isinstance(c, BusinessUpdate) else c for c in self.calls])
 
 
 LegacyBusinessCall = Annotated[BusinessUpdate | SearchHomes | ReadHome | LookupPlace,
@@ -243,3 +247,15 @@ LegacyBusinessCall = Annotated[BusinessUpdate | SearchHomes | ReadHome | LookupP
 class LegacyConversationWireStep(ConversationWireStep):
     """A release without route admission cannot advertise the route capability."""
     calls: tuple[LegacyBusinessCall, ...] = Field(default=(), max_length=4)
+
+
+def business_action(changes, message, *, prior_state=None, pending_input=None):
+    if changes.recover_source_message_id:
+        from datetime import UTC, datetime
+
+        from api.platform.continuation import validate_adoption
+        pending = validate_adoption(pending_input, source_id=changes.recover_source_message_id,
+            confirmation=changes.recovery_confirmation_quote, message=message,
+            revision=prior_state.revision,values=prior_state.model_dump(mode="json")["values"],now=datetime.now(UTC))
+        message=pending.message
+    return changes.to_action(message,prior_state=prior_state)

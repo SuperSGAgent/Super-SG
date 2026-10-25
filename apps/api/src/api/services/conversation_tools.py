@@ -76,6 +76,8 @@ class ConversationTools:
     def __init__(self, context, *, message, message_id, user_id=None, task_id=None, allow_commute=False):
         self.allow_commute = allow_commute
         self.user_id, self.task_id = user_id, task_id
+        self.pending_input = context.pending_input
+        self.recovered_input = None
         self.original = context.preferences
         self.state = context.preferences
         self.message, self.message_id = message, message_id
@@ -140,8 +142,32 @@ class ConversationTools:
             return {"listing_id": str(call.listing_id), "destination": call.destination}
         return {"listing_id": str(call.listing_id)}
 
+    def adoption(self, call):
+        if not call.recover_source_message_id:
+            return self.recovered_input
+        if call.reset_search or self.context_reset or (self.patch.operations and self.recovered_input is None):
+            raise ValueError("RECOVERY.CURRENT_UPDATE_PRECEDES_INPUT")
+        from api.platform.continuation import validate_adoption
+        return validate_adoption(self.pending_input,source_id=call.recover_source_message_id,
+            confirmation=call.recovery_confirmation_quote,message=self.message,
+            revision=self.original.revision,values=self.original.model_dump(mode="json")["values"],now=datetime.now(UTC))
+
+    def evidence(self, adopted=None):
+        adopted = adopted or self.recovered_input
+        if adopted is None:
+            return {}, {}
+        from zoneinfo import ZoneInfo
+        return ({adopted.source_message_id:adopted.message},
+                {adopted.source_message_id:adopted.reported_at.astimezone(ZoneInfo("Asia/Singapore")).date()})
+
     def proposed_patch(self, call):
-        current = call.patch(self.original.revision, self.message_id, self.message)
+        adopted = self.adoption(call)
+        recovering = adopted if call.recover_source_message_id else None
+        current = call.patch(self.original.revision,
+            recovering.source_message_id if recovering else self.message_id,
+            recovering.message if recovering else self.message)
+        if recovering and not (current.operations or current.acknowledgements):
+            raise ValueError("RECOVERY.EMPTY_REQUIREMENT_DELTA: re-interpret pending_input.message and submit its actual typed values; recovery flags alone do not restore anything")
         if len({op.field for op in current.operations}) != len(current.operations):
             raise ValueError("DUPLICATE_FIELD_PROPOSAL")
         prior = {v.field: v for v in self.state.values}
@@ -187,9 +213,12 @@ class ConversationTools:
     def execute(self, call, *, session=None, provider=None, explicit_selection=False, background_routes=True):
         if isinstance(call, UpdatePreferences):
             patch, profile = self.proposed_patch(call)
+            adopted = self.adoption(call)
+            evidence_messages, reference_dates = self.evidence(adopted)
             transition = apply_preference_patch(self.original, patch,
                 client_message_id=self.message_id, user_message=self.message,
-                proposed_profile=profile, strict_proposal=True)
+                proposed_profile=profile, strict_proposal=True,
+                evidence_messages=evidence_messages,reference_dates=reference_dates)
             fields = {v.field for v in transition.state.values}
             if PreferenceField.RENTAL_PRIVACY in fields and PreferenceField.RENTAL_MODE not in fields:
                 raise ValueError("PRIVACY_REQUIRES_EXPLICIT_RENTAL_MODE")
@@ -199,13 +228,15 @@ class ConversationTools:
             notes = dict(self.notes)
             if call.reset_search:
                 notes = {k: n.model_copy(update={"status": "withdrawn"}) for k, n in notes.items()}
-            for quote in call.note_quotes(self.message):
+            note_message = adopted.message if call.recover_source_message_id else self.message
+            note_source = adopted.source_message_id if call.recover_source_message_id else self.message_id
+            for quote in call.note_quotes(note_message):
                 if any(n.quote == quote and n.status == "unverified" for n in notes.values()):
                     continue
-                if not quote.strip() or len(quote) > 500 or quote not in self.message:
+                if not quote.strip() or len(quote) > 500 or quote not in note_message:
                     raise ValueError("NOTE_QUOTE_NOT_GROUNDED")
-                key = hashlib.sha256((self.message_id + quote).encode()).hexdigest()[:24]
-                notes[key] = ContextNote(id=key, source_message_id=self.message_id, quote=quote)
+                key = hashlib.sha256((note_source + quote).encode()).hexdigest()[:24]
+                notes[key] = ContextNote(id=key, source_message_id=note_source, quote=quote)
             if call.withdraw_notes:
                 if not call.withdrawal_quote or call.withdrawal_quote not in self.message:
                     raise ValueError("WITHDRAWAL_NOT_GROUNDED")
@@ -229,8 +260,11 @@ class ConversationTools:
                 # Old work remains auditable, but must not hide newly useful IDs.
                 self.comparison_history = ()
             self.patch, self.profile, self.state, self.notes = patch, profile, transition.state, notes
+            self.recovered_input = adopted
             if call.reset_search:
                 self.context_reset = True
+                self.pending_input = None
+                self.recovered_input = None
                 self.journey = None
                 self.user_reports = (self.message,)
                 self.route_refs.clear()

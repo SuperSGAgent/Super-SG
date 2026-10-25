@@ -49,10 +49,14 @@ class ContextNote(AgentModel):
     status: Literal["unverified", "withdrawn"] = "unverified"
 
 
+from api.platform.continuation import PendingInput
+
+
 class ConversationContext(AgentModel):
     version: Literal["conversation-context-v2"] = "conversation-context-v2"
     authority: Literal["user_reports_not_verified_property_facts"] = "user_reports_not_verified_property_facts"
     preferences: PreferenceState
+    pending_input: PendingInput | None = None
     epoch_start_turn: int = Field(default=0, ge=0)
     recent_dialogue: tuple[dict[str, str], ...] = Field(default=(), max_length=24)
     notes: tuple[ContextNote, ...] = Field(default=(), max_length=30)
@@ -111,6 +115,8 @@ class QuotedAcknowledgement(AgentModel):
 
 
 class UpdatePreferences(AgentModel):
+    recover_source_message_id: str | None = None
+    recovery_confirmation_quote: str | None = None
     tool: Literal["preferences.propose"]
     operations: tuple[QuotedOperation, ...] = Field(default=(), max_length=20)
     acknowledgements: tuple[QuotedAcknowledgement, ...] = Field(default=(), max_length=10)
@@ -195,7 +201,8 @@ class AgentStep(AgentModel):
     action: Literal["tools", "answer"]
     calls: tuple[ToolCall, ...] = Field(default=(), max_length=4)
     reply: str = Field(default="", max_length=4000)
-    intent: Literal["ask", "advise", "preview", "recommend", "no_suitable_candidates"] = "advise"
+    intent: Literal["ask", "advise", "preview", "recommend", "no_suitable_candidates", "update"] = Field(default="advise",
+        description="For a pure requirement edit without search/comparison request, set update on the FIRST tools step, not just the final answer. Preview/search requests retain their normal intent.")
     # The read tool exposes up to 8 rows; the presentation layer displays 3.
     # A harmless oversize display selection must not abort a valid transaction.
     listing_ids: tuple[UUID, ...] = Field(default=(), max_length=8)
@@ -216,7 +223,8 @@ class AgentStep(AgentModel):
 
 class FinalAnswer(AgentModel):
     reply: str = Field(min_length=1, max_length=4000)
-    intent: Literal["ask", "advise", "preview", "recommend", "no_suitable_candidates"] = "advise"
+    intent: Literal["ask", "advise", "preview", "recommend", "no_suitable_candidates", "update"] = Field(default="advise",
+        description="For a pure requirement edit without search/comparison request, set update on the FIRST tools step, not just the final answer. Preview/search requests retain their normal intent.")
     listing_ids: tuple[UUID, ...] = Field(default=(), max_length=8)
     citations: tuple[str, ...] = Field(default=(), max_length=8,
         description="Only current observation handles such as source-1. NEVER listing UUIDs or URLs. Selected listing provenance is also bound by the server.")

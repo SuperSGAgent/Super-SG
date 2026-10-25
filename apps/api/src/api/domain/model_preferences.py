@@ -19,7 +19,7 @@ from api.domain.preferences import (
 
 
 def apply_model_preference_patch(prior, patch, *, client_message_id, user_message,
-                                 proposed_profile, accepted_at=None):
+                                 proposed_profile, accepted_at=None, evidence_messages=None, reference_dates=None):
     if patch.base_revision != prior.revision:
         raise PreferencePatchError("stale preference revision", path="patch.base_revision", reason="stale_revision")
     values = {v.field: v for v in prior.values}
@@ -34,8 +34,13 @@ def apply_model_preference_patch(prior, patch, *, client_message_id, user_messag
     if len(updates) == 1 and linked_total_budgets(prior):
         operations.append(updates[0].model_copy(update={"field": next(iter(budgets - {updates[0].field}))}))
 
+    evidence_messages = evidence_messages or {}
+    reference_dates = reference_dates or {}
+    def source(item):
+        return user_message if item.source_message_id == client_message_id else evidence_messages.get(item.source_message_id)
     def grounded(item, path):
-        if item.source_message_id != client_message_id or item.evidence_text not in user_message:
+        text = source(item)
+        if text is None or item.evidence_text not in text:
             raise PreferencePatchError("source must be the current quoted user report",
                 path=path, reason="ungrounded_evidence", field=item.field)
 
@@ -56,13 +61,18 @@ def apply_model_preference_patch(prior, patch, *, client_message_id, user_messag
         if op.field in budgets | {PreferenceField.HOUSEHOLD_OCCUPANTS} and op.strength != PreferenceStrength.HARD:
             raise PreferencePatchError("a capacity floor or budget ceiling is a hard bound; use the target field for an ideal budget",
                 path=f"patch.operations.{i}.strength", reason="bound_requires_hard_strength", field=op.field)
-        start = user_message.find(op.evidence_text)
+        if op.field == PreferenceField.MOVE_IN_DATE_RANGE:
+            from api.domain.date_precision import validate_move_in_precision
+            from api.domain.requirement_semantics import singapore_today
+            validate_move_in_precision(op.value, op.evidence_text,
+                today=reference_dates.get(op.source_message_id) or singapore_today())
+        start = source(op).find(op.evidence_text)
         values[op.field] = PreferenceValue(field=op.field, value=op.value, strength=op.strength,
-            source_message_id=client_message_id, evidence_text=op.evidence_text,
+            source_message_id=op.source_message_id, evidence_text=op.evidence_text,
             importance=op.importance or (values[op.field].importance if op.field in values else "important"),
             updated_at=now, task_revision=prior.revision + 1,
             evidence_span=(start, start + len(op.evidence_text)),
-            importance_source_message_id=client_message_id if op.importance else None,
+            importance_source_message_id=op.source_message_id if op.importance else None,
             importance_evidence_text=op.evidence_text if op.importance else None)
     for i, clarification in enumerate(patch.clarifications):
         grounded(clarification, f"patch.clarifications.{i}")

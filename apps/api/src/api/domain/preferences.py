@@ -226,14 +226,20 @@ class RentalProfile(StrEnum):
     GENERAL = "general"
 
 
+from api.domain.date_precision import ApproximateMoveIn
+
+
 class DateRange(PreferenceModel):
     earliest: date | None = None
     latest: date | None = None
+    approximate: ApproximateMoveIn | None = None
 
     @model_validator(mode="after")
     def validate_range(self) -> DateRange:
-        if self.earliest is None and self.latest is None:
+        if self.earliest is None and self.latest is None and self.approximate is None:
             raise ValueError("date range requires a boundary")
+        if self.approximate is not None and (self.earliest is not None or self.latest is not None):
+            raise ValueError("approximate date cannot invent precise bounds")
         if self.earliest and self.latest and self.earliest > self.latest:
             raise ValueError("date range earliest exceeds latest")
         return self
@@ -278,7 +284,10 @@ def validate_preference_value(field: PreferenceField, value: Any) -> Any:
             raise ValueError("commute minutes are outside supported bounds")
         return round(float(value), 1)
     if field == PreferenceField.MOVE_IN_DATE_RANGE:
-        return DateRange.model_validate(value).model_dump(mode="json")
+        result = DateRange.model_validate(value).model_dump(mode="json")
+        if result["approximate"] is None:
+            result.pop("approximate")  # Keep the existing exact-date JSON shape.
+        return result
     if field == PreferenceField.RENTAL_MODE:
         if not isinstance(value, str) or value not in {
             "whole_unit",
@@ -446,7 +455,17 @@ def preference_value_schema(field: PreferenceField) -> dict[str, Any]:
     if field == PreferenceField.COMMUTE_MAX_MINUTES:
         return {"type": "number", "minimum": 1, "maximum": 240}
     if field == PreferenceField.MOVE_IN_DATE_RANGE:
-        return DateRange.model_json_schema()
+        schema = DateRange.model_json_schema()
+        definitions = schema.pop("$defs", {})
+        def inline(value):
+            if isinstance(value, dict):
+                if "$ref" in value:
+                    return inline(definitions[value["$ref"].split("/")[-1]])
+                return {key:inline(item) for key,item in value.items()}
+            if isinstance(value,list):
+                return [inline(item) for item in value]
+            return value
+        return inline(schema)
     if field == PreferenceField.COMMUTE_TIME_WINDOW:
         return CommuteTimeWindow.model_json_schema()
     if field == PreferenceField.COMMUTE_RECURRING_SCHEDULE:
@@ -654,6 +673,8 @@ def apply_preference_patch(
     proposed_profile: RentalProfile | None,
     accepted_at: datetime | None = None,
     strict_proposal: bool = False,
+    evidence_messages: dict[str, str] | None = None,
+    reference_dates: dict | None = None,
 ) -> PreferenceTransition:
     if strict_proposal:
         # Model-led consultation has a distinct authority contract. Its typed
@@ -662,7 +683,10 @@ def apply_preference_patch(
 
         return apply_model_preference_patch(prior, patch,
             client_message_id=client_message_id, user_message=user_message,
-            proposed_profile=proposed_profile, accepted_at=accepted_at)
+            proposed_profile=proposed_profile, accepted_at=accepted_at,
+            evidence_messages=evidence_messages, reference_dates=reference_dates)
+    if evidence_messages:
+        raise ValueError("recovered evidence requires model reducer")
     if patch.base_revision != prior.revision:
         raise PreferencePatchError(
             "stale preference revision",
