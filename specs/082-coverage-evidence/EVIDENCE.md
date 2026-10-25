@@ -104,3 +104,17 @@ origin references), and every cached payload equals a direct source reparse. Sou
 task, history, media and release hashes remain unchanged. Full Backend1755 passes.
 Prior end-to-end performance observations are NOT measurements of this final cache
 fix; hot coverage establishes cache validity, not a production latency SLA.
+
+## Follow-up: source-qualified budget expression
+
+Formal PR151 service/data/replay/owner/worker/media checks passed, but manual prose
+audit retained a failed claim: the reply called a mixed pair "within budget" even
+though one advertised number had no comparable monthly party-price evidence. The
+stored criterion remained unknown, not a falsely saved match. The rental adapter's
+existing shared offer instruction now explicitly distinguishes a comparable exact
+room/party monthly total from a bare amount and forbids group-wide budget claims
+when an association is unresolved. No text keyword router, prose rewrite, extra
+model pass, raised budget, schema or generic execution change was added. The exact
+failed input's development replay correctly leaves the1100 period unconfirmed and
+no longer labels the group within budget. First failed and corrected replies remain
+separate evidence; new independent first submissions qualify the final wording.
