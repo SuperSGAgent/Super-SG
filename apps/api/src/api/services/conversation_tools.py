@@ -298,6 +298,8 @@ class ConversationTools:
             result["listings"] = [r["listing"] for r in result["route_observations"]]
             result["selection_scope"] = "explicit_observed_ids" if call.listing_ids else "ranked_pool_batch"
             result["selected_ids"] = [str(i) for i in call.listing_ids]
+            result["catalog_revision"] = self.search_result.projection.catalog_revision if self.search_result.projection else None
+            result["preference_identity"] = state_identity(self.state)
             from api.commute.capabilities import route_capabilities
             result["route_capabilities"] = route_capabilities(self.state, admitted=self.allow_commute)
             if refreshed is not None:
@@ -451,7 +453,7 @@ class ConversationTools:
     @staticmethod
     def card(row, detail=False):
         fields = {"listing_id", "title", "address", "monthly_rent_sgd", "bedrooms",
-                  "max_occupants", "rental_mode", "utilities_included", "cooking_allowed",
+                  "max_occupants", "rental_mode", "landlord_resident", "utilities_included", "cooking_allowed",
                   "private_bathroom", "eligibility", "missing_fields", "hard_failure_reasons",
                   "advisor_group", "source_url", "observation_id",
                   "fact_observed_at", "two_occupants_allowed", "two_occupant_rent_sgd",

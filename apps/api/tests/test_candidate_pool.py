@@ -111,3 +111,14 @@ def test_all_known_conflicts_are_not_mislabelled_provider_failure_or_empty():
         row.hard_failure_reasons = ("occupancy_conflict",)
     assert assessment(tools).disposition == "known_conflicts"
     assert comparison_ids(SimpleNamespace(listing_ids=()), tools) == ()
+
+
+def test_model_view_preserves_known_and_unknown_landlord_facts_without_family_inference():
+    from api.services.conversation_tool_view import model_tool_view
+    payload = {"listings": [{"listing_id": "one", "landlord_resident": None,
+        "source_excerpt": "Living with a family and two children"},
+        {"listing_id": "two", "landlord_resident": False, "source_excerpt": "No landlord"}]}
+    result = model_tool_view(payload)
+    assert result["listings"][0]["landlord_resident"] is None
+    assert result["listings"][1]["landlord_resident"] is False
+    assert payload["listings"][0]["landlord_resident"] is None

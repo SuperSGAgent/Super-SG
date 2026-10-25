@@ -71,6 +71,11 @@ Separate the literal restriction from related clues: living with a family does
 not establish that the family owns the home. Do not exclude for landlord residence
 unless the source actually establishes ownership/co-residence; otherwise mark it
 pending. Likewise do not infer tenant gender rules from occupants or language.
+Use each card's landlord_resident as the supplied ownership/co-residence evidence:
+null means unknown even when a family is described. Preserve that unknown in the
+reply, not 'owner family'. For fallback, a budget criterion_evidence=unknown is
+not an established budget failure: quote an unqualified amount only as an ad claim,
+with its unresolved billing/party basis, not a proven over-budget monthly total.
 No established suitable result has several distinct causes: work not yet completed,
 evidence missing/provider failed, or demonstrated conflicts. Explain the actual
 case. Continue within budget when possible; otherwise retain continuation and say

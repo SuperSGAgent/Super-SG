@@ -81,11 +81,17 @@ def load_conversation_context(session, *, user_id, task_id):
             RentalWorkflowToolRun.task_id == task.id,
             RentalWorkflowToolRun.tool_name == "commute.compare",
             RentalWorkflowToolRun.status == "succeeded")):
-            for child in (tool.result or {}).get("route_observations", []):
+            result = tool.result or {}
+            for child in result.get("route_observations", []):
                 binding = child.get("binding", {})
-                catalog = binding.get("catalog_revision")
-                if catalog and binding.get("task_id") == str(task.id) and child.get("preference_identity") == identity:
-                    groups.setdefault(catalog, []).append(binding["listing_id"])
+                # Failed address queries may never reach a property binding.
+                # The enclosing registered tool is already task-owned; its
+                # explicit state/catalog fence still proves attempted work.
+                catalog = binding.get("catalog_revision") or result.get("catalog_revision")
+                owned = binding.get("task_id") == str(task.id) or (not binding and result.get("preference_identity") == identity)
+                listing_id = binding.get("listing_id") or child.get("listing", {}).get("listing_id")
+                if catalog and owned and listing_id and child.get("preference_identity") == identity:
+                    groups.setdefault(catalog, []).append(listing_id)
         for catalog, ids in groups.items():
             history.append(ComparisonHistory(preference_identity=identity,
                 catalog_revision=catalog, listing_ids=tuple(dict.fromkeys(ids))[:96]))

@@ -25,13 +25,13 @@ First SPEC083 independent set retained two failures: a family co-residence clue
 was treated as landlord residence; a later detail-heavy path consumed the token
 reserve before final authoring. The former received a general source-authority
 rule; the latter motivated preparing comparisons before another model roundtrip,
-not raising limits or disabling evidence checks. This set is development evidence,
+not raising limits or disabling evidence checks. Subsequent all-failure continuation audit found that failed children lacked catalog identity. The batch now retains state/catalog work identity even without a property binding; prior failures advance work without becoming current facts. The compact card also retains the existing nullable landlord-residence fact instead of omitting it. This set is development evidence,
 not a clean independent pass. Initial contact-suite local run used the wrong
 disposable name; the guarded separate contacts database run is recorded separately.
 
 ## Engineering gates
 
-Final implementation: Backend1763 plus Contacts7 pass; Web162, full API Ruff
+Final implementation: Backend1764 plus Contacts7 pass; Web162, full API Ruff
 including migrations, Web lint and isolated production build pass. Targeted50
 tests cover expanded pools, source-only authorization, prior failure handling,
 counterfactual/stale/reset fences, bounded continuation, empty/over-goal/unknown/

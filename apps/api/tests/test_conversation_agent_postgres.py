@@ -590,6 +590,21 @@ def test_comparison_pool_precedes_final_selection_and_replay_is_idempotent(agent
         context = load_conversation_context(session, user_id=USER_ID, task_id=agent.task)
         assert set(context.comparison_history[0].listing_ids) == set(expected_pool)
         assert context.comparison_history[0].catalog_revision == "fixture-catalog"
+    # An all-address-failure batch still has owned state/catalog work identity,
+    # even though no child reached the property binding stage.
+    from api.persistence.models import RentalWorkflowToolRun
+    with agent.factory.begin() as session:
+        tool = session.scalar(select(RentalWorkflowToolRun).where(
+            RentalWorkflowToolRun.task_id == agent.task,
+            RentalWorkflowToolRun.tool_name == "commute.compare"))
+        payload = dict(tool.result)
+        payload["catalog_revision"] = "failed-batch-catalog"
+        payload["route_observations"] = [dict(c, binding={}) for c in payload["route_observations"]]
+        tool.result = payload
+    with agent.factory() as session:
+        context = load_conversation_context(session, user_id=USER_ID, task_id=agent.task)
+        assert set(context.comparison_history[0].listing_ids) == set(expected_pool)
+        assert context.comparison_history[0].catalog_revision == "failed-batch-catalog"
     assert all(v == "unavailable:missing_source_reference" for v in body["conversation_agent"]["selected_commute_coverage"].values())
     replay = post(agent, "请比较去NUS的这两套线索", message_id=mid)
     assert replay.status_code == 200 and replay.json()["replayed"]

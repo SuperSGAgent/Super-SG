@@ -8,7 +8,7 @@ from api.commute.display import duration_display_hints
 
 def listing_view(row):
     keys = {"listing_id", "observation_id", "title", "address", "monthly_rent_sgd",
-            "source_url", "offer_price_basis", "criterion_evidence", "max_occupants",
+            "source_url", "offer_price_basis", "criterion_evidence", "max_occupants", "landlord_resident",
             "two_occupants_allowed", "two_occupant_rent_sgd", "locality_evidence"}
     out = {k: deepcopy(v) for k, v in row.items() if k in keys}
     if row.get("source_excerpt"):
