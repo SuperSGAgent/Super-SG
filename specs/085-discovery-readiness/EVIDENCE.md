@@ -1,0 +1,10 @@
+# SPEC085 evidence
+
+- Baseline: private098 captures actual2026-10-25 NUS/shared turn,391candidates, auto4/attempt2, finalthird unattempted and post-validation appended warning.
+- Changes confined to rental domain/readiness hints, rental planning/final-author packet and automatic comparison eligibility; generic capability executor unchanged. Existing typed intent preview authorizes explicit open-budget exploration. Explicit observed selections remain available without a budget. No new schema, tool, quota or account scope.
+- Removed deterministic user-prose suffix; per-final-ID machine ledger remains. Runtime references/freshness/source validation unchanged.
+- Targeted50pass. First targeted run retained3failures: newbudget test erroneouslyusedsoftbound, existingPGexplicitpreview fixture lackeditsintent. Corrected fixture strength/intent, no contract weakened.
+- First full run retained2migration failures(missingdev.venv executable path) and1contacts setup error(wrongdisposable database). Restoredtask-owneddevtoolinglink andsplitdedicatedcontactsDB. Complete same-checkout API1786pass +Contacts7pass; Web162pass,fullAPIruffincludingmigrations,ESLintandisolatedwebpackproductionbuildpass.
+- Development5realfirstsubmits on full current914published/915raw clone, sameimmutableGPTownerrelease/config/budgets:allvalid/errors[]. Original NUS introduction retainsliteralneeds, no namedproperty/noautomaticroute; stilloneunnecessarysearch. Factualquestion/hypotheticalbudgetpreserveacceptedvalues. Sourceprivacy/prices and travelproofchecked. Later recommendations stilllimitedboundedcoverage, notglobaloptimum; knowncross-turnrecency/window/availabilityissues097notclaimedfixed.
+- Newindependent5firstsubmits running:SMUintroduction,explicitopenbudgetpreview,1480/private refinement,independentjourney,emptysecondhand. Outcome pending; not deliveryqualifiedyet.
+- Formalmain3300stilla59f916/0053,914published1not-realprivatefixture. No live user messages altered. No browserclickacceptanceclaimed.

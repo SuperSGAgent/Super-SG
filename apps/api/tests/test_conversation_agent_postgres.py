@@ -576,7 +576,7 @@ def test_comparison_pool_precedes_final_selection_and_replay_is_idempotent(agent
                 "catalog_revision": "fixture-catalog"}}
     monkeypatch.setattr(conversation_commutes, "check_candidate_commute", check)
     agent.actions.extend([
-        {"action": "tools", "calls": [{"tool": "listings.search"}]},
+        {"action": "tools", "intent": "preview", "calls": [{"tool": "listings.search"}]},
         {"action": "answer", "reply": "两条待核实广告线索，缺少起点，尚无可用通勤。", "intent": "preview", "listing_ids": list(selected_ids)},
     ])
     mid = uuid4().hex
@@ -625,3 +625,28 @@ def test_comparison_pool_precedes_final_selection_and_replay_is_idempotent(agent
     with agent.factory() as session:
         context = load_conversation_context(session, user_id=USER_ID, task_id=agent.task)
         assert context.comparison_history == ()  # old exclusions cannot hide newly relevant candidates
+
+
+def test_nus_introduction_stages_needs_then_asks_without_inventory_or_route_work(agent):
+    agent.actions.extend([
+        {"action": "tools", "intent": "ask", "calls": [{"tool": "preferences.propose", "operations": [
+            {"f": "destination.school", "v": "NUS", "s": "hard", "q": "NUS"},
+            {"f": "rental_mode", "v": "shared", "s": "hard", "q": "想找合租"}]}]},
+        {"action": "answer", "intent": "ask", "reply": "可以，你每月预算大概多少？"},
+    ])
+    mid = str(uuid4())
+    first = post(agent, "我是 NUS 学生，想找合租", message_id=mid)
+    assert first.status_code == 200, first.text
+    body = first.json()
+    assert body["reply"] == "可以，你每月预算大概多少？"
+    assert not body["advisor"]["candidate_ids"]
+    assert {v["field"]: v["value"] for v in body["preference_state"]["values"]} == {
+        "destination.school": "NUS", "rental_mode": "shared"}
+    assert body["conversation_agent"]["tool_calls"] == 1
+    assert body["conversation_agent"]["selected_commute_coverage"] == {}
+    packet = json.loads(agent.calls[1]["messages"][0]["content"])
+    assert packet["rental_dialogue_policy"]["initial_scope_only"]
+    assert not packet["rental_dialogue_policy"]["automatic_comparison_ready"]
+    count = len(agent.calls)
+    replay = post(agent, "我是 NUS 学生，想找合租", message_id=mid)
+    assert replay.json()["replayed"] and len(agent.calls) == count

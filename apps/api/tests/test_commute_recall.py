@@ -196,7 +196,6 @@ def test_final_selection_ledger_is_per_id_and_current_identity_only():
     from api.domain.preference_identity import state_identity
     from api.domain.search import ListingSearchRequest
     from api.services.selection_commutes import (
-        disclose_unchecked_selection,
         selected_commute_coverage,
     )
     t = ConversationTools(ConversationContext(preferences=PreferenceState()), message="比较这些", message_id="ledger", allow_commute=True)
@@ -209,7 +208,7 @@ def test_final_selection_ledger_is_per_id_and_current_identity_only():
         "source-3": {"tool": "commute.check", "listing": {"listing_id": str(selected[2])}, "verified_route": True, "preference_identity": "old-context"},
     }
     assert list(selected_commute_coverage(answer, t).values()) == ["measured_reference_route", "unavailable:timeout", "unchecked"]
-    assert "候选3的通勤本轮尚未计算" in disclose_unchecked_selection(answer, t).reply
+    assert answer.reply == "以下是广告线索。"  # Ledger evidence does not rewrite user prose.
 
 
 def test_model_comparison_parameters_pass_the_real_workflow_registry_contract():
