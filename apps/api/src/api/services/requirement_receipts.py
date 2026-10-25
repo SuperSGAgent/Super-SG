@@ -10,7 +10,11 @@ def has_saved_delta(tools):
 def requirement_receipt(tools, *, incomplete=False):
     fields={o.field.value for o in tools.patch.operations}
     changed=[c for c in project_constraints(tools.state) if c.get("field") in fields]
-    labels=[f'{c["label"]}：{c["value"]}' for c in changed]
+    names = {
+        "rental_mode": {"shared": "合租（租房间）", "whole_unit": "整租", "any": "不限"},
+        "rental.privacy": {"private_room": "独享房间", "shared_room": "与人同住一间房", "bedspace": "床位", "any": "不限"},
+    }
+    labels=[f'{c["label"]}：{names.get(c["field"], {}).get(c["value"], c["value"])}' for c in changed]
     removed=[o.field.value for o in tools.patch.operations if o.op=="remove"]
     text="已记下："+"；".join(labels)+"。" if labels else "需求调整已保存。" if removed or tools.patch.acknowledgements else "你的原有需求保持不变。"
     if incomplete:
