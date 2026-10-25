@@ -996,3 +996,70 @@ def test_final_author_timeout_retries_only_composition_inside_original_budget(ag
             RentalWorkflowEvent.run_id.in_(select(RentalWorkflowRun.id).where(RentalWorkflowRun.task_id==agent.task)),
             RentalWorkflowEvent.event_type=='agent.final_author_retry')))
         assert len(events)==1 and events[0].payload['no_new_tools']
+
+
+def test_timed_out_author_preserves_measured_pool_without_extra_calls(agent,monkeypatch):
+    from dataclasses import replace
+
+    from test_advisor_ranking import inventory
+    from test_progressive_recommendations import _listing
+    from test_rental_constraint_fidelity import preference
+
+    from api.domain.conversation_agent import SearchHomes
+    from api.domain.preference_identity import state_identity
+    from api.domain.search import ListingSearchRequest
+    from api.services import conversation_commutes
+    from api.services.conversation_tools import ConversationTools
+    from api.services.search import _projection_metadata
+    original_resolver=rental_chat.resolve_agent_release_plan
+    def resolver(*a,**kw):
+        selected=original_resolver(*a,**kw)
+        return replace(selected,served=replace(selected.served,policy={**selected.served.policy,
+            'conversation_route_tool_enabled':True,'conversation_review_mode':'on_rejection',
+            'conversation_prompt_payload_mode':'compact_schema_v1'}))
+    monkeypatch.setattr(rental_chat,'resolve_agent_release_plan',resolver)
+    with agent.factory.begin() as s:
+        s.get(UserTask,agent.task).preference_state=PreferenceState(values=(preference('destination.school','NUS'),)).model_dump(mode='json')
+    rows=tuple(_listing(eligibility='needs_confirmation',rent=1200+i) for i in range(2))
+    original_execute=ConversationTools.execute
+    def execute(self,call,**kwargs):
+        if isinstance(call,SearchHomes):
+            self.search_request=ListingSearchRequest(destination_anchors=('NUS',))
+            self.search_result=inventory(*rows).model_copy(update={'projection':_projection_metadata(kwargs['session'])})
+            self.search_identity=state_identity(self.state)
+            self.observed_listing_ids.update(r.listing_id for r in rows)
+            return {'status':'succeeded','listings':[self.card(r) for r in rows]}
+        return original_execute(self,call,**kwargs)
+    monkeypatch.setattr(ConversationTools,'execute',execute)
+    def check(*a,**kw):
+        row=next(r for r in rows if r.listing_id==kw['listing_id'])
+        return {'status':'succeeded','measured_reference_route':True,'measurement_scope':'reference_endpoints_not_property_doorstep',
+            'binding':{'task_id':str(agent.task),'listing_id':str(row.listing_id),'observation_id':str(row.observation_id),
+                       'catalog_revision':kw['catalog_fence'],'preference_revision':0},
+            'origin_reference':{'label':'Station A'},'destination_reference':{'label':'NUS'},
+            'route':{'mode':'transit','travel_at':'2026-10-26T08:30:00+08:00','expires_at':'2099-01-01T00:00:00+00:00',
+                     'itineraries':[{'total_seconds':840,'walking_seconds':120,'transfers':0,'legs':[]}]}}
+    monkeypatch.setattr(conversation_commutes,'check_candidate_commute',check)
+    original_runtime=rental_chat.AgentRuntime
+    class FinalTimeout(original_runtime):
+        def generate_structured(self,**kwargs):
+            if kwargs.get('schema_name')=='rental_agent_answer_review':
+                agent.calls.append(kwargs)
+                raise LLMRuntimeError(LLMErrorCode.TIMEOUT)
+            return super().generate_structured(**kwargs)
+    monkeypatch.setattr(rental_chat,'AgentRuntime',FinalTimeout)
+    agent.actions.append({'action':'tools','intent':'preview','calls':[{'tool':'listings.search'}]})
+    mid=uuid4().hex
+    response=post(agent,'请比较去NUS的房间',message_id=mid)
+    assert response.status_code==200,response.text
+    body=response.json();trace=body['conversation_agent']
+    assert trace['final_answer_valid'] and trace['review_status']=='failed'
+    assert trace['model_calls']==3 and trace['tool_calls']==2 and 'LLM.TIMEOUT' in trace['errors']
+    assert body['fallback_used'] and body['advisor']['model_status']=='fallback'
+    assert body['reply'].count('大概14分钟')==2 and '完整比较尚未完成' in body['reply']
+    before_calls=len(agent.calls)
+    assert post(agent,'请比较去NUS的房间',message_id=mid).json()['replayed'] and len(agent.calls)==before_calls
+    with agent.factory() as s:
+        run=s.scalar(select(RentalWorkflowRun).where(RentalWorkflowRun.task_id==agent.task,RentalWorkflowRun.client_message_id==mid))
+        events=list(s.scalars(select(RentalWorkflowEvent).where(RentalWorkflowEvent.run_id==run.id,RentalWorkflowEvent.event_type=='agent.source_preview')))
+        assert len(events)==1 and events[0].payload['no_new_calls'] and events[0].payload['model_composition_failed']
