@@ -5,6 +5,7 @@ multiple premises and per-person quotes are not household price evidence.
 """
 import re
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
@@ -15,6 +16,9 @@ class AdvertisedOffer(BaseModel):
     monthly_total: Decimal | None = None
     occupant_limit: int | None = None
     text: str
+    period_basis: Literal["explicit_month", "document_monthly_context"] = "explicit_month"
+    period_context: str | None = None
+    source_spans: tuple[tuple[int, int], ...] = ()
 
 
 _PEOPLE = r"(?:单人|一(?:个|位)?人|两(?:个|位)?人|二(?:个|位)?人|[12]\s*(?:个?人|pax|persons?|people)|single(?: occupancy)?|two (?:people|persons?)|couple)"
@@ -26,7 +30,8 @@ def advertised_offers(text: str, *, multiple_addresses: bool = False) -> tuple[A
     if multiple_addresses:
         return ()
     offers = []
-    for clause in re.split(r"[。；;\n]", text):
+    for clause_span in re.finditer(r"[^。；;\n]+", text):
+        clause = clause_span.group()
         if re.search(r"不是|不接受|不出租|\bnot\b|\bno\b", clause, re.IGNORECASE):
             continue
         # Do not interpret ranges, nightly rents or per-person prices as totals.
@@ -59,10 +64,52 @@ def advertised_offers(text: str, *, multiple_addresses: bool = False) -> tuple[A
                 count = None
         if len(amounts) == 1:
             offers.append(AdvertisedOffer(occupants=count, monthly_total=amounts.pop(),
-                                          occupant_limit=limit, text=clause.strip()))
+                occupant_limit=limit, text=clause.strip(), source_spans=((
+                    clause_span.start() + len(clause) - len(clause.lstrip()),
+                    clause_span.end() - len(clause) + len(clause.rstrip())),)))
         elif limit is not None:
             offers.append(AdvertisedOffer(occupants=1, occupant_limit=limit, text=clause.strip()))
+    if not any(o.monthly_total is not None for o in offers):
+        contextual = contextual_monthly_offer(text)
+        if contextual is not None:
+            offers.append(contextual)
     return tuple(offers)
+
+
+def contextual_monthly_offer(text: str) -> AdvertisedOffer | None:
+    """A single party-price offer plus explicit rent-period context, not a guess.
+
+    Different offers, nightly/per-person/range prices and deposit-only periods
+    cannot supply a monthly household total. Raw observations remain unchanged.
+    """
+    context = re.search(r"(?:1|一|one)\s*(?:个)?\s*(?:月|month(?:'s)?)\s*(?:房租|租金|rent)(?![A-Za-z])", text, re.IGNORECASE)
+    if context is None or re.search(r"日租|周租|daily|nightly|/night|per\s+(?:day|week|night)", text, re.IGNORECASE):
+        return None
+    link = r"(?:\s|[,，:：=]|入住|住|租金|月租|租|总共|合计|总计|for|rent|total|SGD|S\$|\$|at|is|only|1\s*房|one room)*"
+    quotes = []
+    for match in re.finditer(rf"(?P<party>{_PEOPLE}){link}{_AMOUNT}", text, re.IGNORECASE):
+        before, after = text[max(0, match.start()-20):match.start()], text[match.end():match.end()+24]
+        if (re.search(r"(?:不是|不接受|不出租|not(?:\s+for)?|no|押金|水电|deposit|utilities)\s*$", before, re.IGNORECASE)
+                or re.match(r"\s*(?:[-~至到]\s*\d|(?:per\s+(?:person|pax)|/pax)|押金|deposit)", after, re.IGNORECASE)):
+            continue
+        count = 2 if re.match(r"两|二|2|two|couple", match.group("party"), re.IGNORECASE) else 1
+        quotes.append((count, Decimal(match.group("amount").replace(",", "")), match))
+    identities = {(count, amount) for count, amount, _ in quotes}
+    if len(identities) != 1:
+        return None
+    count, amount, match = quotes[0]
+    # A title or another sentence can quote a different rent without repeating
+    # the party size. Do not let one linked phrase erase that contradiction.
+    for price in re.finditer(r"(?:S\$|SGD|\$)\s*(\d[\d,]*(?:\.\d{1,2})?)", text, re.IGNORECASE):
+        before = text[max(0, price.start()-24):price.start()]
+        after = text[price.end():price.end()+20]
+        expense = re.search(r"(?:押金|水电|网费|deposit|utilities|wifi)\s*[:：]?\s*$", before, re.IGNORECASE)
+        if not expense and not re.match(r"\s*(?:押金|deposit)", after, re.IGNORECASE):
+            if Decimal(price.group(1).replace(",", "")) != amount:
+                return None
+    return AdvertisedOffer(occupants=count, monthly_total=amount,
+        text=match.group(), period_basis="document_monthly_context",
+        period_context=context.group(), source_spans=(match.span(), context.span()))
 
 
 def unique_offer_price(offers: tuple[AdvertisedOffer, ...], occupants: int | None) -> Decimal | None:

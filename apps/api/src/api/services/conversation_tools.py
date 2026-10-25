@@ -468,7 +468,7 @@ class ConversationTools:
                 "multiple_addresses": row.advisor_evidence.multiple_addresses,
                 "privacy_conflict": row.advisor_evidence.privacy_conflict,
                 "source_offers": [o.model_dump(mode="json") for o in row.advisor_evidence.advertised_offers],
-                "instruction": "A source number without explicit monthly period/party basis is only an unqualified advertised amount; do NOT label it monthly rent or compare it as a party total. Source offers are advertised, not current owner confirmation."}
+                "instruction": "Use source_offers party/period evidence, not bare numbers. document_monthly_context is a contextual advertised monthly interpretation, not an explicitly linked price-period or current owner confirmation. Other unqualified numbers are not comparable party totals. Source ads do not verify vacancy."}
         if not detail and row.description:
             # Bounded source text helps the adviser detect contradictory prices
             # or room scope without another model round-trip. Still an untrusted
