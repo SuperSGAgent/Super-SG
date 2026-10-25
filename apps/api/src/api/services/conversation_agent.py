@@ -536,6 +536,10 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             # detail requests. No extra calls/quotas, no discarded observations.
             answer = AgentStep(action="answer", reply="Compose bounded comparison", intent="preview")
             answer_requires_review = True
+            # The read-only final author needs the checked pool, not hundreds
+            # of unexamined index rows. Full observations stay authoritative.
+            comparison_pool_ids = tuple(UUID(c.listing_id) for c in pool.candidates)
+            selection_closure_used = True
             with session_factory.begin() as session:
                 workflows, run = _owned_run(session, user_id, run_id, lease_owner)
                 workflows.append_event(run, "agent.pool_ready_for_composition", {
@@ -668,6 +672,24 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                     continue
                 answer = None
                 review_status = "failed"
+    evidence_fallback = False
+    if (answer is None and not rejected_update and not search_paused
+            and not tools.state.pending_clarifications and "LLM.TIMEOUT" in errors):
+        from api.services.rental_evidence_preview import observed_preview
+        try:
+            preview = observed_preview(tools, listing_ids=comparison_pool_ids if selection_closure_used else None)
+            if preview is not None:
+                preview = bind_execution_evidence(preview, tools)
+                validate_answer(preview, tools)
+                answer, evidence_fallback = preview, True
+                with session_factory.begin() as session:
+                    workflows, run = _owned_run(session,user_id,run_id,lease_owner)
+                    workflows.append_event(run,"agent.source_preview",{
+                        "policy":"measured_partial_preview_v1","no_new_calls":True,
+                        "model_composition_failed":True,"listing_ids":[str(i) for i in answer.listing_ids]})
+        except (ValueError, TypeError):
+            # No relaxed grounding, stale route or rejected need may escape.
+            answer = None
     fallback = answer is None
     if fallback:
         # Persist only independently validated needs; never persist rejected edits
@@ -694,7 +716,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             message=message, digest=prepared.request_hash, patch=tools.patch,
             proposed_profile=tools.profile, proposed_ready=bool(answer.listing_ids),
             assistant_reply=answer.reply, model=model_name, release_id=release.id,
-            fallback_used=fallback, extraction_status="unparsed" if fallback else "model",
+            fallback_used=fallback or evidence_fallback, extraction_status="unparsed" if fallback else "model",
             workflow_run_id=run_id, agent_managed=True,
             recovered_source_id=tools.recovered_input.source_message_id if tools.recovered_input else None)
         presentation = ("advise" if answer.intent == "update" else "preview" if answer.listing_ids and answer.intent in {"ask", "advise"}
@@ -702,8 +724,8 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
         decision = AdvisorDecision(policy_version=AGENT_POLICY_VERSION, action=presentation,
             candidate_ids=tuple(str(i) for i in answer.listing_ids),
             preference_revision=response["preference_revision"], summary=answer.reply,
-            model_status="fallback" if fallback else "model",
-            reason_codes=("MODEL_LED_CONSULTATION",))
+            model_status="fallback" if fallback or evidence_fallback else "model",
+            reason_codes=(("VALIDATED_PARTIAL_SOURCE_PREVIEW",) if evidence_fallback else ("MODEL_LED_CONSULTATION",)))
         unresolved_source = None
         if fallback and context.pending_input is not None and not has_saved_delta(tools):
             from api.platform.continuation import validate_adoption
