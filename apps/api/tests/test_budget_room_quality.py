@@ -1,6 +1,7 @@
 from decimal import Decimal
 from types import SimpleNamespace
 
+import pytest
 from test_advisor_ranking import inventory
 from test_progressive_recommendations import _listing
 
@@ -35,9 +36,10 @@ def test_comfort_upgrade_beats_cheap_baseline_but_higher_price_alone_does_not():
     assert room_quality(cheap).features
 
 
-def test_explicit_economy_wins_without_changing_hard_ceiling_or_needs():
+@pytest.mark.parametrize("quote", ["价格优先", "能省则省", "Keep costs down"])
+def test_explicit_economy_wins_without_changing_hard_ceiling_or_needs(quote):
     state = PreferenceState(values=(PreferenceValue(field="priority", value="price",
-        strength="soft", source_message_id="u", evidence_text="价格优先"),))
+        strength="soft", source_message_id="u", evidence_text=quote),))
     cheap, upgrade = room(900), room(1450, "有窗，独卫")
     before = state.model_dump(mode="json")
     assert ordered(upgrade, cheap, state=state)[0].listing_id == cheap.listing_id

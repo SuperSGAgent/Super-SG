@@ -51,3 +51,10 @@ retained; explicit policy selection and removal of the deliberately unexecuted
 mock planner response fixed the test setup. The new36-case subset passes.
 `composition-dev` reuses the failed inputs only as development recovery, not blind
 acceptance. Final new inputs/results and source hashes are separate private proof.
+
+The late typed-economy guard uses the accepted `priority=price` for default value
+ordering instead of requiring the original quote to contain a second lexical
+priority keyword. Equivalent accepted Chinese/English economy quotes are covered
+by separate regression parameters. This does not change extraction or add a new
+intent classifier. Final same-runtime qualification for this guard is retained in
+`typed-economy-live`, separately from the preceding six-turn cohort.

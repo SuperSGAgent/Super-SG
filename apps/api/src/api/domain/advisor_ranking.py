@@ -361,6 +361,7 @@ def rank_search_result(
             )
         )
     priced = []
+    economy = any(v.field == F.PRIORITY and v.value == "price" for v in state.values)
     for item in ranked:
         listing = item[-1]
         peers = [entry[-1] for entry in ranked if entry[0] == item[0]]
@@ -376,7 +377,7 @@ def rank_search_result(
             item = (item[0], item[1], -utility, *item[3:-1], listing)
         # Preserve eligibility/locality and user utility before default comfort.
         # Proximity to the budget ceiling is never a quality reward.
-        item = (*item[:3], value_key(listing, economy=component is not None), *item[3:])
+        item = (*item[:3], value_key(listing, economy=economy), *item[3:])
         priced.append(item)
     ordered = tuple(item[-1] for item in sorted(priced, key=lambda row: row[:-1]))
     return result.model_copy(
