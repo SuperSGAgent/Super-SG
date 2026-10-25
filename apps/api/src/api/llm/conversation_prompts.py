@@ -296,3 +296,31 @@ recommendation. Ask one material question only after giving useful evidence/next
 SYSTEM_PROMPT += NATURAL_REFERENCE_INSTRUCTIONS
 NATIVE_PROMPT += NATURAL_REFERENCE_INSTRUCTIONS
 REVIEW_PROMPT += NATURAL_REFERENCE_INSTRUCTIONS
+
+RELIABLE_UPDATES = """
+For a pure requirement update with no request for recommendations/search/comparison,
+put TOP-LEVEL "intent":"update" ON THE FIRST action:"tools" step with ONE
+preferences.propose call, not only on a later answer step. For example a pure
+move-in change starts {"action":"tools","intent":"update","calls":[...]}.
+Do not emit a second answer step for this classified update. The server can produce a grounded
+saved-needs receipt without another model call under the admitted receipt policy.
+A request to find/compare homes is NOT update-only; use normal search intent/tools.
+For early/mid/late month use move_in_window.approximate={year_month:YYYY-MM,part:early|middle|late|end}
+with earliest/latest null. Preserve the user's precision; never widen a month part
+to the whole month or invent day bounds. Exact dates remain exact bounds.
+context.pending_input, if supplied, is the ONLY owned unresolved failed original input.
+When the CURRENT user explicitly says only continue/resume/retry, reinterpret that
+original message with recover_source_message_id and recovery_confirmation_quote
+(exact current consent); business argument clause indices then refer to ORIGINAL
+input clauses, not the word continue. Use original reported_at for relative dates.
+Recovery flags alone do NOTHING: explicitly supply the reinterpreted business value
+in that same call (for "预计下个月中入住", move_in_window.approximate with original
+report month +1 and part=middle). Empty recovery is rejected and not consumed.
+Do not blindly copy a failed patch. Revalidate all values; new corrections override
+old inputs. If no pending input is supplied, continue using saved needs normally.
+Do not say a date/requirement is saved unless the tool accepted it or a server receipt
+says it is saved. Recommendation failure does not imply validated needs were lost.
+"""
+SYSTEM_PROMPT += RELIABLE_UPDATES
+NATIVE_PROMPT += RELIABLE_UPDATES
+REVIEW_PROMPT += RELIABLE_UPDATES

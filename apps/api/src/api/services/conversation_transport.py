@@ -14,7 +14,11 @@ from api.domain.conversation_agent import (
     SearchHomes,
 )
 from api.domain.journeys import PlanJourney
-from api.domain.rental_need_changes import RentalNeedArgumentError, RentalNeedChanges
+from api.domain.rental_need_changes import (
+    RentalNeedArgumentError,
+    RentalNeedChanges,
+    business_action,
+)
 from api.llm.contracts import LLMErrorCode, LLMRuntimeError
 from api.llm.diagnostics import validation_issues
 
@@ -90,7 +94,7 @@ def native_tool_specs(*, final_only=False, allow_commute=False, observed_sources
     return specs
 
 
-def native_step(generation, *, message='', preference_state=None):
+def native_step(generation, *, message='', preference_state=None, pending_input=None):
     """Typed business arguments become canonical actions without language repair."""
     try:
         raw = json.loads(generation.content)
@@ -113,7 +117,7 @@ def native_step(generation, *, message='', preference_state=None):
                 if name == 'respond':
                     final = FinalAnswer.model_validate(data)
                 else:
-                    value = (RentalNeedChanges.model_validate(data).to_action(message,prior_state=preference_state)
+                    value = (business_action(RentalNeedChanges.model_validate(data),message,prior_state=preference_state,pending_input=pending_input)
                              if name == 'update_requirements'
                              else model.model_validate({**data, 'tool': tool}))
                     parsed.append(value)
@@ -140,10 +144,10 @@ def native_step(generation, *, message='', preference_state=None):
             generation=generation) from exc
 
 
-def json_step(generated, *, message, preference_state=None):
+def json_step(generated, *, message, preference_state=None, pending_input=None):
     from api.domain.rental_need_changes import ConversationWireStep
     try:
-        return (generated.value.canonical(message,prior_state=preference_state) if isinstance(generated.value, ConversationWireStep)
+        return (generated.value.canonical(message,prior_state=preference_state,pending_input=pending_input) if isinstance(generated.value, ConversationWireStep)
                 else AgentStep.model_validate(generated.value))
     except ValidationError as exc:
         raise LLMRuntimeError(LLMErrorCode.MALFORMED_RESPONSE,

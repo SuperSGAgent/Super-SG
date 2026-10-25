@@ -81,7 +81,7 @@ def frequent_travel_intent(text: str) -> bool:
 
 
 def approximate_date(clause: str) -> bool:
-    return bool(re.search(r"上旬|中旬|下旬|月底|月初|mid[- ](?:nov|dec|jan|feb|mar|apr|may|jun|jul|aug|sep|oct)|early next month|late next month", clause, re.IGNORECASE))
+    return bool(re.search(r"上旬|中旬|下旬|月底|月初|月中|mid[- ](?:nov|dec|jan|feb|mar|apr|may|jun|jul|aug|sep|oct)|early next month|late next month", clause, re.IGNORECASE))
 
 
 PUBLIC_MODES = r"(?:地铁|巴士|公交|MRT|bus|train)"

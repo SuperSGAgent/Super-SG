@@ -194,6 +194,7 @@ class RentalPreferenceService:
         extraction_status: ExtractionStatus = "model",
         workflow_run_id: UUID | None = None,
         agent_managed: bool = False,
+        recovered_source_id: str | None = None,
     ) -> dict[str, Any]:
         task = self._owned_task(user_id, task_id, lock=True)
         existing = self._existing_turn(task_id, client_message_id)
@@ -204,6 +205,17 @@ class RentalPreferenceService:
         state = self._state(task)
         if state.revision != base_revision or patch.base_revision != base_revision:
             raise RentalPreferenceRevisionConflictError
+        evidence_messages, reference_dates = {}, {}
+        if recovered_source_id:
+            from zoneinfo import ZoneInfo
+
+            from api.platform.continuation import validate_adoption
+            from api.services.rental_continuation import pending_rental_input
+            adopted = validate_adoption(pending_rental_input(self.session,task,state),
+                source_id=recovered_source_id,confirmation=message.strip(),message=message,
+                revision=state.revision,values=state.model_dump(mode="json")["values"],now=datetime.now(UTC))
+            evidence_messages = {adopted.source_message_id:adopted.message}
+            reference_dates = {adopted.source_message_id:adopted.reported_at.astimezone(ZoneInfo("Asia/Singapore")).date()}
         try:
             transition = apply_preference_patch(
                 state,
@@ -213,6 +225,7 @@ class RentalPreferenceService:
                 proposed_profile=proposed_profile,
                 accepted_at=datetime.now(UTC),
                 strict_proposal=agent_managed,
+                evidence_messages=evidence_messages, reference_dates=reference_dates,
             )
         except ValueError as exc:
             raise RentalPreferenceValidationError(str(exc)) from exc
@@ -625,6 +638,8 @@ def project_constraints(state: PreferenceState) -> list[dict[str, Any]]:
 
 
 def _date_range_label(window: DateRange) -> str:
+    if window.approximate is not None:
+        return window.approximate.label()
     if window.earliest == window.latest and window.earliest:
         return window.earliest.isoformat()
     return f"{window.earliest.isoformat() if window.earliest else '不限'} 至 {window.latest.isoformat() if window.latest else '不限'}"

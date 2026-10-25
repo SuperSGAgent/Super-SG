@@ -22,7 +22,12 @@ from api.llm.contracts import (
     LLMRuntimeError,
 )
 from api.main import app
-from api.persistence.models import RentalPreferenceTurn, RentalWorkflowRun, UserTask
+from api.persistence.models import (
+    RentalPreferenceTurn,
+    RentalWorkflowEvent,
+    RentalWorkflowRun,
+    UserTask,
+)
 from api.routes import rental_chat
 
 
@@ -226,7 +231,7 @@ def test_reset_starts_new_context_epoch_without_deleting_history(agent):
     assert question.json()["preference_revision"] == reset.json()["preference_revision"] + 1
 
 
-def test_provider_failure_after_staging_rolls_back_updates_and_has_failed_terminal(agent):
+def test_provider_failure_after_staging_saves_validated_updates_with_failed_recommendation(agent):
     agent.actions.extend([
         {"action": "tools", "calls": [{"tool": "preferences.propose", "operations": [
             {"f": "budget.max_monthly_sgd", "v": 1500, "s": "hard", "q": "预算最多1500"}]}]},
@@ -235,7 +240,8 @@ def test_provider_failure_after_staging_rolls_back_updates_and_has_failed_termin
     r = post(agent, "预算最多1500")
     assert r.status_code == 200, r.text
     b = r.json()
-    assert not b["preference_state"]["values"]
+    assert b["preference_state"]["values"][0]["value"] == 1500
+    assert "已记下" in b["reply"] and "房源对比" in b["reply"]
     assert not b["conversation_agent"]["final_answer_valid"]
     with agent.factory() as session:
         run = session.get(RentalWorkflowRun, b["workflow_run_id"])
@@ -366,7 +372,7 @@ def test_expired_lease_cannot_commit_even_a_completed_model_reply(agent, monkeyp
         assert not task.preference_state["values"]
 
 
-def test_final_review_failure_discards_staged_update(agent, monkeypatch):
+def test_final_review_failure_preserves_independently_validated_update(agent, monkeypatch):
     original = rental_chat.AgentRuntime
 
     class FailReview(original):
@@ -383,7 +389,8 @@ def test_final_review_failure_discards_staged_update(agent, monkeypatch):
     ])
     r = post(agent, "预算最多1500")
     assert r.status_code == 200, r.text
-    assert not r.json()["preference_state"]["values"]
+    assert r.json()["preference_state"]["values"][0]["value"] == 1500
+    assert "已记下" in r.json()["reply"]
     assert r.json()["conversation_agent"]["review_status"] == "failed"
     assert not r.json()["conversation_agent"]["final_answer_valid"]
 
@@ -703,3 +710,153 @@ def test_expired_route_tool_returns_grounded_answer_and_commits_valid_need_once(
     replay = post(agent, "预算1500，请查通勤", message_id=mid)
     assert replay.status_code == 200 and replay.json()["replayed"]
     assert len(agent.calls) == count
+
+
+def test_update_only_receipt_uses_one_model_call_and_no_search(agent,monkeypatch):
+    repair_only_review(monkeypatch)
+    agent.actions.append({"action":"tools","intent":"update","calls":[
+        {"tool":"preferences.propose","operations":[{"f":"budget.max_monthly_sgd","v":1400,"s":"hard","q":"预算上限1400"}]}]})
+    r=post(agent,"预算上限1400")
+    assert r.status_code==200,r.text
+    b=r.json()
+    assert b['preference_state']['values'][0]['value']==1400
+    assert b['conversation_agent']['model_calls']==1
+    assert b['conversation_agent']['tool_calls']==1
+    assert b['conversation_agent']['final_answer_valid']
+    assert '1400' in b['reply'] and '已记下' in b['reply']
+
+
+def test_failed_original_input_recovers_with_original_provenance_once(agent,monkeypatch):
+    from api.domain.date_precision import approximate_move_in
+    from api.domain.requirement_semantics import singapore_today
+    from api.services.conversation_context import load_conversation_context
+    repair_only_review(monkeypatch)
+    original='预计下个月中入住'
+    mid=uuid4().hex
+    agent.actions.append(LLMRuntimeError(LLMErrorCode.TIMEOUT))
+    first=post(agent,original,message_id=mid).json()
+    assert not first['conversation_agent']['final_answer_valid'] and not first['preference_state']['values']
+    agent.actions.append({'action':'tools','intent':'update','calls':[
+        {'tool':'preferences.propose','recover_source_message_id':mid,'recovery_confirmation_quote':'继续',
+         'operations':[{'f':'move_in.date_range','v':{'approximate':approximate_move_in(original,today=singapore_today())},'s':'hard','q':original}]}]})
+    newmid=uuid4().hex
+    result=post(agent,'继续',revision=first['preference_revision'],message_id=newmid)
+    assert result.status_code==200,result.text
+    b=result.json();value=b['preference_state']['values'][0]
+    assert value['field']=='move_in.date_range' and value['source_message_id']==mid and value['evidence_text']==original
+    assert value['value']['earliest'] is None and value['value']['latest'] is None
+    assert '中旬' in b['reply'] and b['conversation_agent']['model_calls']==1
+    from api.services.rental_search import search_request_for_preferences
+    assert not search_request_for_preferences(PreferenceState.model_validate(b['preference_state'])).criteria
+    with agent.factory() as s:
+        assert load_conversation_context(s,user_id=USER_ID,task_id=agent.task).pending_input is None
+    count=len(agent.calls)
+    replay=post(agent,'继续',revision=first['preference_revision'],message_id=newmid)
+    assert replay.status_code==200 and replay.json()['replayed'] and len(agent.calls)==count
+
+
+def test_new_accepted_requirement_invalidates_uncommitted_old_input(agent,monkeypatch):
+    from api.services.conversation_context import load_conversation_context
+    repair_only_review(monkeypatch)
+    agent.actions.append(LLMRuntimeError(LLMErrorCode.TIMEOUT))
+    first=post(agent,'预计下个月中入住').json()
+    agent.actions.append({'action':'tools','intent':'update','calls':[{'tool':'preferences.propose',
+        'operations':[{'f':'budget.max_monthly_sgd','v':1300,'s':'hard','q':'最多1300'}]}]})
+    changed=post(agent,'最多1300',revision=first['preference_revision'])
+    assert changed.status_code==200
+    with agent.factory() as s:
+        assert load_conversation_context(s,user_id=USER_ID,task_id=agent.task).pending_input is None
+
+
+def test_repeated_timeout_during_continue_keeps_original_pending_input(agent,monkeypatch):
+    from api.services.conversation_context import load_conversation_context
+    repair_only_review(monkeypatch)
+    mid=uuid4().hex
+    agent.actions.append(LLMRuntimeError(LLMErrorCode.TIMEOUT))
+    first=post(agent,"预计下个月中入住",message_id=mid).json()
+    agent.actions.append(LLMRuntimeError(LLMErrorCode.TIMEOUT))
+    again=post(agent,"继续",revision=first["preference_revision"]).json()
+    assert not again["conversation_agent"]["final_answer_valid"]
+    with agent.factory() as s:
+        pending=load_conversation_context(s,user_id=USER_ID,task_id=agent.task).pending_input
+        assert pending.source_message_id==mid and pending.message=="预计下个月中入住"
+
+
+def test_mid_month_update_survives_later_model_timeout_without_false_success(agent,monkeypatch):
+    from api.domain.date_precision import approximate_move_in
+    from api.domain.requirement_semantics import singapore_today
+    from api.services.conversation_context import load_conversation_context
+    repair_only_review(monkeypatch)
+    original="预计下个月中入住，继续帮我找房"
+    mid=uuid4().hex
+    agent.actions.extend([{"action":"tools","intent":"advise","calls":[
+        {"tool":"preferences.propose","operations":[{"f":"move_in.date_range",
+         "v":{"approximate":approximate_move_in(original,today=singapore_today())},"s":"hard","q":original}]}]},
+         LLMRuntimeError(LLMErrorCode.TIMEOUT)])
+    response=post(agent,original,message_id=mid).json()
+    assert not response["conversation_agent"]["final_answer_valid"]
+    value=response["preference_state"]["values"][0]
+    assert value["field"]=="move_in.date_range" and value["source_message_id"]==mid
+    assert value["value"]["approximate"]["part"]=="middle"
+    assert not value["value"]["earliest"] and not value["value"]["latest"]
+    assert "已记下" in response["reply"] and "未能完成" in response["reply"]
+    with agent.factory() as session:
+        assert load_conversation_context(session,user_id=USER_ID,task_id=agent.task).pending_input is None
+    count=len(agent.calls)
+    replay=post(agent,original,message_id=mid).json()
+    assert replay["replayed"] and replay["reply"]==response["reply"] and len(agent.calls)==count
+
+
+def test_reset_discards_failed_pending_original_without_erasing_history(agent,monkeypatch):
+    from api.services.conversation_context import load_conversation_context
+    repair_only_review(monkeypatch)
+    agent.actions.append(LLMRuntimeError(LLMErrorCode.TIMEOUT))
+    before=post(agent,"预计下个月中入住").json()
+    agent.actions.extend([{"action":"tools","calls":[{"tool":"preferences.propose",
+        "reset_search":True,"reset_quote":"重新开始"}]},
+        {"action":"answer","reply":"已重新开始，想找什么样的住处？"}])
+    response=post(agent,"重新开始",revision=before["preference_revision"])
+    assert response.status_code==200,response.text
+    with agent.factory() as session:
+        context=load_conversation_context(session,user_id=USER_ID,task_id=agent.task)
+        assert context.pending_input is None
+        assert len(list(session.scalars(select(RentalPreferenceTurn.id).where(RentalPreferenceTurn.task_id==agent.task))))==2
+
+
+def test_empty_recovery_is_not_consumed_or_falsely_reported_saved(agent,monkeypatch):
+    from api.services.conversation_context import load_conversation_context
+    repair_only_review(monkeypatch)
+    mid=uuid4().hex
+    agent.actions.append(LLMRuntimeError(LLMErrorCode.TIMEOUT))
+    first=post(agent,"预计下个月中入住",message_id=mid).json()
+    agent.actions.extend([{"action":"tools","calls":[{"tool":"preferences.propose",
+        "recover_source_message_id":mid,"recovery_confirmation_quote":"继续"}]},
+        {"action":"answer","reply":"入住调整尚未保存。"},
+        {"action":"answer","reply":"入住调整尚未保存。"}])
+    result=post(agent,"继续",revision=first["preference_revision"]).json()
+    assert not result["preference_state"]["values"]
+    assert "TOOL.INVALID_TYPED_PROPOSAL" in result["conversation_agent"]["errors"]
+    with agent.factory() as session:
+        context=load_conversation_context(session,user_id=USER_ID,task_id=agent.task)
+        assert context.pending_input.source_message_id==mid
+        rejected=list(session.scalars(select(RentalWorkflowEvent).where(
+            RentalWorkflowEvent.event_type=="agent.tool_rejected",
+            RentalWorkflowEvent.run_id.in_(select(RentalWorkflowRun.id).where(RentalWorkflowRun.task_id==agent.task)))))
+        assert any("RECOVERY.EMPTY_REQUIREMENT_DELTA" in str(e.payload.get("issues")) for e in rejected)
+        events=list(session.scalars(select(RentalWorkflowEvent).where(RentalWorkflowEvent.event_type=="input.recovered",
+            RentalWorkflowEvent.run_id.in_(select(RentalWorkflowRun.id).where(RentalWorkflowRun.task_id==agent.task)))))
+        assert not events
+
+
+def test_cancel_unsaved_date_invalidates_pending_even_when_values_stay_empty(agent,monkeypatch):
+    from api.services.conversation_context import load_conversation_context
+    repair_only_review(monkeypatch)
+    agent.actions.append(LLMRuntimeError(LLMErrorCode.TIMEOUT))
+    first=post(agent,"预计下个月中入住").json()
+    agent.actions.append({"action":"tools","intent":"update","calls":[{"tool":"preferences.propose",
+        "operations":[{"o":"remove","f":"move_in.date_range","q":"先取消入住日期要求"}]}]})
+    result=post(agent,"先取消入住日期要求",revision=first["preference_revision"])
+    assert result.status_code==200,result.text
+    assert not result.json()["preference_state"]["values"]
+    with agent.factory() as session:
+        assert load_conversation_context(session,user_id=USER_ID,task_id=agent.task).pending_input is None

@@ -253,13 +253,13 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                             observed_sources=tools.sources,observed_listing_ids=tools.observed_listing_ids),
                         tool_choice={"type": "function", "function": {"name": "respond"}} if last else "required",
                         max_output_tokens=800, temperature=0, timeout_seconds=timeout)
-                    step, native_message, tool_call_ids = native_step(generated.generation, message=message,preference_state=tools.state)
+                    step, native_message, tool_call_ids = native_step(generated.generation, message=message,preference_state=tools.state,pending_input=context.pending_input)
                 else:
                     generated = runtime.generate_structured(role="rental_intake", prompt_role="rental_answer_review" if index == planning_calls - 1 else "rental_conversation",
                         messages=messages, response_model=FinalAnswer if index == planning_calls - 1 else wire_model, schema_name="rental_agent_action",
                         max_output_tokens=800, temperature=0, timeout_seconds=timeout)
                     step = (AgentStep(action="answer", **generated.value.model_dump()) if isinstance(generated.value, FinalAnswer)
-                            else json_step(generated, message=message,preference_state=tools.state))
+                            else json_step(generated, message=message,preference_state=tools.state,pending_input=context.pending_input))
                     native_message = {"role": "assistant", "content": generated.value.model_dump_json()}
             usage = generated.generation.usage
             model_name = generated.generation.model
@@ -484,6 +484,19 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                             "listing_ids": [str(i) for i in pool_call.listing_ids],
                             "policy": "bounded_observed_comparison_pool_v1",
                             "same_registered_tool_and_original_budget": True})
+        if (step.intent == "update" and len(step.calls)==1 and isinstance(step.calls[0],UpdatePreferences)
+                and not rejected_update and not errors
+                and release.policy.get("conversation_review_mode")=="on_rejection"):
+            from api.services.requirement_receipts import (
+                has_saved_delta,
+                requirement_receipt,
+            )
+            if has_saved_delta(tools):
+                answer = requirement_receipt(tools)
+                with session_factory.begin() as session:
+                    workflows, run = _owned_run(session,user_id,run_id,lease_owner)
+                    workflows.append_event(run,"agent.requirements_receipt",{"existing_review_policy":True,"no_second_model_needed":True})
+                break
         pool = assessment(tools)
         if (compact and release.policy.get("conversation_review_mode") == "on_rejection"
                 and pool and pool.checked_routes and not rejected_update and not errors
@@ -616,9 +629,18 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                 review_status = "failed"
     fallback = answer is None
     if fallback:
-        # Never commit partial edits when no usable final answer was produced.
-        tools = ConversationTools(context, message=message, message_id=message_id, user_id=user_id, task_id=task_id)
-        answer = AgentStep(action="answer", reply=(
+        # Persist only independently validated needs; never persist rejected edits
+        # or unverified recommendation evidence after final-answer failure.
+        from api.services.requirement_receipts import (
+            has_saved_delta,
+            requirement_receipt,
+        )
+        needs_saved = has_saved_delta(tools) and not rejected_update and not tools.state.pending_clarifications
+        if needs_saved:
+            answer = requirement_receipt(tools,incomplete=True)
+        else:
+            tools = ConversationTools(context, message=message, message_id=message_id, user_id=user_id, task_id=task_id)
+            answer = AgentStep(action="answer", reply=(
             "这轮处理没有完成，已有找房条件保持不变，本轮修改尚未保存。请稍后继续，我不会把未查到的房源或路线当成事实。"
             if any('\u3400' <= ch <= '\u9fff' for ch in message) else
             "I could not complete this turn. Your existing requirements are unchanged and this turn's edits were not saved. Unverified homes or routes will not be treated as facts."))
@@ -632,14 +654,27 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             proposed_profile=tools.profile, proposed_ready=bool(answer.listing_ids),
             assistant_reply=answer.reply, model=model_name, release_id=release.id,
             fallback_used=fallback, extraction_status="unparsed" if fallback else "model",
-            workflow_run_id=run_id, agent_managed=True)
-        presentation = ("preview" if answer.listing_ids and answer.intent in {"ask", "advise"}
+            workflow_run_id=run_id, agent_managed=True,
+            recovered_source_id=tools.recovered_input.source_message_id if tools.recovered_input else None)
+        presentation = ("advise" if answer.intent == "update" else "preview" if answer.listing_ids and answer.intent in {"ask", "advise"}
             else "advise" if not answer.listing_ids and answer.intent == "preview" else answer.intent)
         decision = AdvisorDecision(policy_version=AGENT_POLICY_VERSION, action=presentation,
             candidate_ids=tuple(str(i) for i in answer.listing_ids),
             preference_revision=response["preference_revision"], summary=answer.reply,
             model_status="fallback" if fallback else "model",
             reason_codes=("MODEL_LED_CONSULTATION",))
+        unresolved_source = None
+        if fallback and context.pending_input is not None and not has_saved_delta(tools):
+            from api.platform.continuation import validate_adoption
+            try:
+                validate_adoption(context.pending_input,
+                    source_id=context.pending_input.source_message_id,
+                    confirmation=message.strip(), message=message,
+                    revision=prepared.state.revision,
+                    values=prepared.state.model_dump(mode="json")["values"], now=datetime.now(UTC))
+                unresolved_source = context.pending_input.source_message_id
+            except ValueError:
+                pass
         additions = {"advisor": decision.model_dump(mode="json"), "conversation_agent": {
             "version": AGENT_POLICY_VERSION, "context_version": context.version,
             "notes": [n.model_dump(mode="json") for n in tools.notes.values()],
@@ -665,6 +700,12 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
         # Do not pass final prose through legacy extraction/advisor rendering.
         response = RentalPreferenceService(session).add_response_data(workflow_run_id=run_id,
                                                                      additions=additions)
+        if unresolved_source is not None:
+            workflows.append_event(run,"input.pending",{"source_message_id":unresolved_source})
+        if tools.recovered_input is not None:
+            workflows.append_event(run,"input.recovered",{
+                "source_message_id":tools.recovered_input.source_message_id,
+                "current_message_id":message_id,"original_evidence_preserved":True})
         if answer.route_plans and not fallback:
             workflows.append_event(run, "agent.route_presentation", {
                 "policy": "route-comparison-v1",

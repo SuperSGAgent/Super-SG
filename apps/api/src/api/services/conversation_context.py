@@ -98,7 +98,8 @@ def load_conversation_context(session, *, user_id, task_id):
         for catalog, ids in groups.items():
             history.append(ComparisonHistory(preference_identity=identity,
                 catalog_revision=catalog, listing_ids=tuple(dict.fromkeys(ids))[:96]))
-    return ConversationContext(journey=journey, preferences=current, epoch_start_turn=epoch,
+    from api.services.rental_continuation import pending_rental_input
+    return ConversationContext(pending_input=pending_rental_input(session, task, current), journey=journey, preferences=current, epoch_start_turn=epoch,
                                recent_dialogue=recent, notes=notes,
                                comparison_history=tuple(history[:12]),
                                historical_candidate_refs=historical_refs)
