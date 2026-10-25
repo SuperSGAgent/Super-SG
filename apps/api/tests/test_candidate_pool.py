@@ -139,3 +139,20 @@ def test_reference_qualifier_is_not_an_address_edit_or_arbitrary_centroid():
     for original in ["18 Penhas Road附近", "City Hall MRT附近的9号楼", "未知小区附近"]:
         lookup.resolve(original)
         assert calls[-1] == original
+
+
+def test_new_user_clarification_reopens_prior_work_without_changing_requirements():
+    from api.domain.candidate_discovery import ComparisonHistory
+    from api.domain.conversation_agent import ConversationContext, UpdatePreferences
+    from api.services.conversation_tools import ConversationTools
+    state = PreferenceState()
+    history = (ComparisonHistory(preference_identity=state_identity(state),
+        catalog_revision="catalog", listing_ids=(uuid4(),)),)
+    tools = ConversationTools(ConversationContext(preferences=state, comparison_history=history),
+        message="The occupant is female", message_id="clarification")
+    tools.execute(UpdatePreferences(tool="preferences.propose", notes=("The occupant is female",)))
+    assert tools.comparison_history == ()
+    assert tools.state.values == state.values
+    tools.comparison_history = history
+    tools.execute(UpdatePreferences(tool="preferences.propose", notes=("The occupant is female",)))
+    assert tools.comparison_history == history  # repeating the same report is not a new requirement

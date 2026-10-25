@@ -609,3 +609,13 @@ def test_comparison_pool_precedes_final_selection_and_replay_is_idempotent(agent
     replay = post(agent, "请比较去NUS的这两套线索", message_id=mid)
     assert replay.status_code == 200 and replay.json()["replayed"]
     assert attempted == expected_pool
+    agent.actions.extend([
+        {"action": "tools", "calls": [{"tool": "preferences.propose", "notes": ["The occupant is female"]}]},
+        {"action": "answer", "reply": "The clarification is retained; the saved price and destination stay unchanged.", "intent": "advise"},
+    ])
+    clarification = post(agent, "The occupant is female", revision=body["preference_revision"])
+    assert clarification.status_code == 200
+    assert clarification.json()["preference_state"]["values"] == body["preference_state"]["values"]
+    with agent.factory() as session:
+        context = load_conversation_context(session, user_id=USER_ID, task_id=agent.task)
+        assert context.comparison_history == ()  # old exclusions cannot hide newly relevant candidates

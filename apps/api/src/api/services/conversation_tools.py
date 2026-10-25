@@ -223,6 +223,11 @@ class ConversationTools:
                         del notes[key]
                 if len(notes) > 30:
                     raise ValueError("CONTEXT_NOTE_LIMIT")
+            if {n.quote for n in self.notes.values() if n.status == "unverified"} != {n.quote for n in notes.values() if n.status == "unverified"}:
+                # New user clarifications can change who an offer suits even
+                # when no canonical field exists yet (for example occupant sex).
+                # Old work remains auditable, but must not hide newly useful IDs.
+                self.comparison_history = ()
             self.patch, self.profile, self.state, self.notes = patch, profile, transition.state, notes
             if call.reset_search:
                 self.context_reset = True

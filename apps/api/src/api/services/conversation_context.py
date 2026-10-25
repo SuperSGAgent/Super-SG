@@ -73,6 +73,9 @@ def load_conversation_context(session, *, user_id, task_id):
     for turn in selected:
         if not turn.response_payload.get("conversation_agent", {}).get("final_answer_valid"):
             continue
+        previous_notes = turn.response_payload.get("conversation_agent", {}).get("notes", ())
+        if {n["quote"] for n in previous_notes if n["status"] == "unverified"} != {n.quote for n in notes if n.status == "unverified"}:
+            continue
         if state_identity(PreferenceState.model_validate(turn.preference_state)) != identity:
             continue
         groups = {}

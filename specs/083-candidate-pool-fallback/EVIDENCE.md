@@ -31,7 +31,7 @@ disposable name; the guarded separate contacts database run is recorded separate
 
 ## Engineering gates
 
-Final implementation: Backend1765 plus Contacts7 pass; Web162, full API Ruff
+Final implementation: Backend1766 plus Contacts7 pass; Web162, full API Ruff
 including migrations, Web lint and isolated production build pass. Targeted50
 tests cover expanded pools, source-only authorization, prior failure handling,
 counterfactual/stale/reset fences, bounded continuation, empty/over-goal/unknown/
@@ -68,3 +68,16 @@ delivery is called complete. Budget failures and provider failures are not treat
 as full matches. Browser approval dialogs are unrelated and are not operated.
 Local staged/non-default named-owner scope and failed production performance
 admission remain unchanged; no SLA or exhaustive market coverage is claimed.
+
+## Clarification invalidation
+
+Active user-note changes invalidate reused work even when no canonical preference
+field changes. Two final first submissions changed the occupant from the reporting
+male user to his sister: prior female-only exclusions were reopened, source-backed
+female offers were compared again, and budget, destination, party size and privacy
+values remained exactly unchanged. The six-turn independent cohort predates only
+this guarded note-invalidation addition; its runtime files and the two additional
+working-tree requests are recorded separately, not falsely labelled one blind run.
+A full local rerun after restoring the expected test interpreter link passed1766;
+the earlier missing-executable migration-test failure is retained as environment
+failure/recovery, not a product fix.
