@@ -10,5 +10,5 @@ def explicit_save_only(quote, message):
     if re.search(r"不要只|别只|不只是|不能只|do not just|don't just", message, re.IGNORECASE):
         return False
     return bool(re.search(
-        r"只(?:帮我)?(?:记下|记录|保存|修改|更新)|先(?:记下|记录|保存)|(?:暂时?|先)(?:不|不用|别)(?:找|搜|查|比较)|(?:不用|不要|不需要|别)(?:找房|搜房|搜索|查房)|\bjust\s+(?:save|record|update)\b|\b(?:save|record|update)\b.{0,30}\bonly\b|\bonly\b.{0,30}\b(?:save|record|update)\b|\b(?:don't|do not|no)\s+search\b",
+        r"只(?:帮我)?(?:记下|记录|保存|修改|更新)|(?:暂时?|先)?(?:不要|不需要|不用|别|不)(?:再|继续)?(?:帮我|替我)?(?:找房|搜房|搜索|查房|找|搜|查|比较)|\bjust\s+(?:save|record|update)\b|\b(?:save|record|update)\b.{0,30}\bonly\b|\bonly\b.{0,30}\b(?:save|record|update)\b|\b(?:don't|do not|no)\s+search\b",
         quote, re.IGNORECASE))

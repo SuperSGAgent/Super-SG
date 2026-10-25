@@ -903,8 +903,8 @@ def test_pause_survives_update_and_factual_question_then_explicit_search_resumes
     from api.services.conversation_context import load_conversation_context
     repair_only_review(monkeypatch)
     agent.actions.append({'action':'tools','intent':'update','calls':[{'tool':'preferences.propose',
-        'save_only_quote':'先不找房','operations':[{'f':'budget.max_monthly_sgd','v':1400,'s':'hard','q':'最多1400'}]}]})
-    first=post(agent,'最多1400，先不找房').json()
+        'save_only_quote':'先不要继续找房','operations':[{'f':'budget.max_monthly_sgd','v':1400,'s':'hard','q':'最多1400'}]}]})
+    first=post(agent,'最多1400，先不要继续找房').json()
     agent.actions.append({'action':'tools','intent':'update','calls':[{'tool':'preferences.propose',
         'operations':[{'f':'cooking.required','v':False,'s':'hard','q':'不用做饭'}]}]})
     updated=post(agent,'不用做饭',revision=first['preference_revision']).json()
