@@ -803,7 +803,6 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             "dialogue_intent": answer.intent, "presentation_action": presentation,
             "context_epoch_start_turn": response["turn_sequence"] if tools.context_reset else context.epoch_start_turn,
             "selected_commute_coverage": selected_commute_coverage(answer, tools),
-            "rental_decision_summary": assessment(tools).model_dump(mode="json") if assessment(tools) else None,
         }}
         if tools.search_result is not None and tools.search_identity == state_identity(tools.state):
             # An empty displayed shortlist still carries the owned search context.
@@ -815,6 +814,9 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                 search_request=tools.search_request, search_result=tools.search_result, advisor=decision, observed_route_ids=tools.route_refs)
             additions.update(recommendation=experience.model_dump(mode="json"),
                              search_result=tools.search_result.model_dump(mode="json"))
+        pool_diagnostics = assessment(tools)
+        if pool_diagnostics is not None:
+            workflows.append_event(run, "agent.rental_decision_summary", pool_diagnostics.model_dump(mode="json"))
         # Do not pass final prose through legacy extraction/advisor rendering.
         response = RentalPreferenceService(session).add_response_data(workflow_run_id=run_id,
                                                                      additions=additions)

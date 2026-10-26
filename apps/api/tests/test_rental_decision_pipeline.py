@@ -120,6 +120,21 @@ def test_unknown_candidates_do_not_authorize_formal_no_suitable_disposition():
     validate_answer(AgentStep(action="answer", intent="preview", reply="已读线索缺报价证据，尚不能确认合适。"), t)
 
 
+def test_invalid_internal_diagnostics_cannot_be_persisted_as_a_successful_public_response():
+    from unittest.mock import MagicMock
+
+    from pydantic import ValidationError
+
+    from api.services.rental_preferences import RentalPreferenceService
+    session = MagicMock()
+    trace = {"model_calls": 1, "tool_calls": 0, "tool_attempts": 0, "total_tokens": 100,
+        "final_answer_valid": True, "rental_decision_summary": {"private_internal": True}}
+    with pytest.raises(ValidationError):
+        RentalPreferenceService(session).add_response_data(workflow_run_id=uuid4(), additions={"conversation_agent": trace})
+    session.scalar.assert_not_called()
+    session.flush.assert_not_called()
+
+
 def test_internal_price_evidence_does_not_break_legacy_persisted_search_readers():
     from test_progressive_recommendations import _listing
 
