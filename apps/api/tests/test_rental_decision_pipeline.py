@@ -66,6 +66,9 @@ def test_legacy_cooking_uses_same_aliases_and_cancellation_as_executed_search():
     ("继续找房", "如果继续找房会怎样？", False),
     ("核对刚才原文", "核对刚才原文，不要搜索", False),
     ("继续找房", "先暂停，再继续找房", False),
+    ("resume searching", "Please resume searching", True),
+    ("resume searching", "Do not resume searching", False),
+    ("resume searching", "If we resume searching tomorrow", False),
 ])
 def test_typed_resume_control_is_grounded_and_not_a_field_or_consultation(quote, message, valid):
     from api.domain.rental_followthrough import valid_resume_quote

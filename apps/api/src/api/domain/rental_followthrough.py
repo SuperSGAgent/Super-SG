@@ -67,7 +67,9 @@ def valid_resume_quote(quote, message):
     left = max((message.rfind(p, 0, start) for p in "，,。；;\n"), default=-1) + 1
     ends = [i for p in "，,。；;\n" if (i := message.find(p, start)) >= 0]
     scope = message[left:min(ends) if ends else len(message)]
-    if re.search(r"假设|如果|比如|例如|是否|为什么|[?？]", scope):
+    if re.search(r"假设|如果|比如|例如|是否|为什么|[?？]|\b(?:if|suppose|example|whether|why|should)\b", scope, re.IGNORECASE):
+        return False
+    if re.search(r"\b(?:do not|don't|never|not(?: to)?)\s+(?:resume|continue|start|restart|search|find|look|recommend|compare)\b", scope, re.IGNORECASE):
         return False
     polarity_scope = re.sub(r"不要只|别只|不只是|不能只", "", scope)
     if (re.search(r"(?:不要|别|不用|不需要|先不|不再)\s*(?:继续|恢复|开始|重新|接着|按|按照|用|依照)", polarity_scope)
