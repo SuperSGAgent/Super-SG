@@ -584,7 +584,8 @@ class ConversationTools:
 
     def decision(self, row):
         from api.domain.rental_decision import decision_evidence
-        return decision_evidence(row, self.state, reports=self.user_reports)
+        return decision_evidence(row, self.state, reports=self.user_reports,
+            context_quotes=tuple(n.quote for n in self.notes.values() if n.status != "withdrawn"))
 
     def decision_card(self, row, detail=False):
         return {**self.card(row, detail=detail), "rental_decision": self.decision(row).model_dump(mode="json")}
@@ -617,7 +618,7 @@ class ConversationTools:
                 "multiple_addresses": row.advisor_evidence.multiple_addresses,
                 "privacy_conflict": row.advisor_evidence.privacy_conflict,
                 "source_offers": [o.model_dump(mode="json") for o in row.advisor_evidence.advertised_offers],
-                "instruction": "Use source_offers party/period evidence, not bare numbers. rental_decision.advertised_fields separately retains source-recorded normalized amounts: these may be quoted as recorded prices with their unresolved party/period or negotiable-source conflict, never as confirmed monthly totals. Do not claim the record contains no price when it contains such an amount. document_monthly_context is a contextual advertised monthly interpretation, not an explicitly linked price-period or current owner confirmation. Describe an offer as within the monthly budget only when that exact room and party have a comparable monthly total within the accepted cap. If party, room, billing period or price association is unresolved, explicitly say budget fit is unknown; never call a mixed group within budget just because raw numbers are below the cap. Other unqualified numbers are not comparable party totals. Source ads do not verify vacancy."}
+                "instruction": "Use source_offers (rental_decision.offers in compact views) party/period evidence, not bare numbers. rental_decision.advertised_fields separately retains source-recorded normalized amounts: these may be quoted as recorded prices with their unresolved party/period or negotiable-source conflict, never as confirmed monthly totals. Do not claim the record contains no price when it contains such an amount. document_monthly_context is a contextual advertised monthly interpretation, not an explicitly linked price-period or current owner confirmation. Describe an offer as within the monthly budget only when that exact room and party have a comparable monthly total within the accepted cap. If party, room, billing period or price association is unresolved, explicitly say budget fit is unknown; never call a mixed group within budget just because raw numbers are below the cap. Other unqualified numbers are not comparable party totals. Source ads do not verify vacancy."}
         if not detail and row.description:
             # Bounded source text helps the adviser detect contradictory prices
             # or room scope without another model round-trip. Still an untrusted

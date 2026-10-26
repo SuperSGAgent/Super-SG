@@ -56,14 +56,25 @@ class RentalDecision(BaseModel):
     unknown_is_not_match: bool = True
 
 
-def reported_roommate(reports):
+def reported_roommate(reports, *, accepted=()):
     """Only literal occupant reports; no inference from names/landlords/examples."""
+    role_change = re.compile(r"(?:帮|替|给).{0,6}(?:妹妹|姐姐|弟弟|哥哥|朋友|父母|家人|同事).{0,6}(?:找|租|住)|不是我(?:自己|本人)?(?:入)?住|入住(?:人|者)(?:换|改)")
+    def changed(report):
+        return bool(role_change.search(report)
+            and not re.search(r"假设|如果|例如|比如|whether|suppose", report, re.IGNORECASE)
+            and (not re.search(r"[?？]", report) or re.search(r"更正|不是我|入住(?:人|者)(?:换|改)", report)))
+    changes = [i for i, report in enumerate(reports) if changed(report)]
+    target_only = bool(changes or any(changed(q) for q in accepted))
+    sources = tuple(reports[changes[-1]:]) if changes else tuple(reports) if target_only else (*reports, *accepted)
+    count = r"(?:(?:[12两一]个)|一位|两位|俩)?\s*"
+    target = rf"入住(?:人|者)(?:是|为)?\s*{count}"
+    subject = target if target_only else rf"(?:我(?:们)?\s*(?:是)?\s*{count}|{target}|我和(?:姐姐|妹妹|哥哥|弟弟|朋友|同事|室友|伴侣)(?:两个|两位|俩))"
     found = set()
-    for report in reports:
-        for clause in re.split(r"[。；;\n]", report):
+    for report in sources:
+        for clause in re.split(r"[，,。；;\n]", report):
             if re.search(r"假设|如果|要是|比如|例如|不是|并非|不确定|whether|suppose|if\b|[?？]", clause, re.IGNORECASE):
                 continue
-            for match in re.finditer(r"(?:我(?:们)?\s*(?:是)?\s*(?:(?:[12两一]个)|一位|两位|俩)?\s*|入住(?:人|者)是\s*)(女生|男生|女性|男性)", clause):
+            for match in re.finditer(subject + r"(女生|男生|女性|男性)", clause):
                 found.add("female" if match.group(1) in {"女生", "女性"} else "male")
     # Contradictory or changed reports require clarification, not a silent guess.
     return next(iter(found)) if len(found) == 1 else None
@@ -79,7 +90,8 @@ def explicit_conflict_inspection(message):
         and re.search(r"通勤|路程|路线|多久", message))
 
 
-def decision_evidence(row, state, *, reports=()):
+def decision_evidence(row, state, *, reports=(), context_quotes=()):
+    from api.domain.preferences import COOKING_ALLOWED_ALIASES, redundant_cooking_policy
     from api.domain.preferences import PreferenceField as F
     oid = str(getattr(row, "observation_id", "unknown"))
     restrictions = []
@@ -90,10 +102,11 @@ def decision_evidence(row, state, *, reports=()):
     cooking = prefs.get(F.COOKING_REQUIRED)
     policy = prefs.get(F.POLICY_COOKING)
     requires_cooking = bool(cooking and cooking.strength == "hard" and cooking.value is True) or bool(
-        policy and policy.strength == "hard" and str(policy.value) in {"allowed", "yes", "true"})
+        policy and not redundant_cooking_policy(state) and policy.strength == "hard"
+        and str(policy.value).strip().casefold() in COOKING_ALLOWED_ALIASES)
     # Accepted source evidence survives compact dialogue windows. Contradictory
     # reports still yield unknown; never guess the occupant from the landlord.
-    roommate = reported_roommate((*reports, *(p.evidence_text for p in state.values)))
+    roommate = reported_roommate(reports, accepted=(*(p.evidence_text for p in state.values), *context_quotes))
     full_cooking = requires_cooking and any(re.search(r"正常(?:做)?(?:晚饭|做饭)|炒菜|非仅|不只是|不是仅", p.evidence_text or "")
         for p in (cooking, policy) if p)
     facts = getattr(row, "advisor_evidence", None)

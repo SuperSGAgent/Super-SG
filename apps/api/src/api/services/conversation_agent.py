@@ -106,8 +106,6 @@ def validate_answer(answer, tools):
     values = {v.field.value: v.value for v in tools.state.values}
     validate_travel_answer(answer, tools, accepted_goal=values.get("commute.max_minutes"),
                            identity=state_identity(tools.state))
-    from api.services.candidate_pool import validate_priority_tradeoff
-    validate_priority_tradeoff(answer, tools)
     if answer.listing_ids:
         if tools.search_result is None or tools.search_identity != state_identity(tools.state):
             raise ValueError("SEARCH_CURRENT_PREFERENCES_FIRST")
@@ -133,9 +131,6 @@ def validate_answer(answer, tools):
                 raise ValueError("NOT_FULLY_QUALIFIED_USE_PREVIEW")
     elif answer.intent == "recommend":
         raise ValueError("SELECT_OBSERVED_CANDIDATES")
-    if answer.intent == "no_suitable_candidates" and tools.search_result is not None and any(
-        r.advisor_group == "pending" for r in tools.search_result.listings):
-        raise ValueError("RENTAL.UNRESOLVED_CANDIDATES_ARE_NOT_ABSENCE_USE_PREVIEW")
     if answer.intent == "no_suitable_candidates" and (
         tools.search_result is None or tools.search_identity != state_identity(tools.state)
         or any(r.advisor_group in {"primary", "alternative"} for r in tools.search_result.listings)
@@ -816,7 +811,10 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                              search_result=tools.search_result.model_dump(mode="json"))
         pool_diagnostics = assessment(tools)
         if pool_diagnostics is not None:
-            workflows.append_event(run, "agent.rental_decision_summary", pool_diagnostics.model_dump(mode="json"))
+            from api.services.candidate_pool import unaddressed_priority_tradeoffs
+            workflows.append_event(run, "agent.rental_decision_summary", {
+                **pool_diagnostics.model_dump(mode="json"),
+                "unaddressed_soft_tradeoff_ids": list(unaddressed_priority_tradeoffs(answer, tools))})
         # Do not pass final prose through legacy extraction/advisor rendering.
         response = RentalPreferenceService(session).add_response_data(workflow_run_id=run_id,
                                                                      additions=additions)

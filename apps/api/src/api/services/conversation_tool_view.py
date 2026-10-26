@@ -27,6 +27,17 @@ def listing_view(row):
             start = excerpt.index(text)
             basis.pop("text")
             basis["source_excerpt_span"] = [start, start + len(text)]
+    decision = out.get("rental_decision")
+    if isinstance(decision, dict):
+        # Parent IDs and global authority are already present; repeat neither
+        # in every decision nor once again for each normalized amount.
+        decision.pop("listing_id", None)
+        decision.pop("observation_id", None)
+        decision.pop("unknown_is_not_match", None)
+        for amount in decision.get("advertised_fields", []):
+            amount.pop("authority", None)
+        if isinstance(basis, dict) and decision.get("offers"):
+            basis.pop("source_offers", None)  # same quote/party/period, retained with offer IDs
     return out
 
 
@@ -82,7 +93,19 @@ def model_tool_view(payload, *, now=None, detail_limit=True):
                 if isinstance(row.get("offer_price_basis"), dict):
                     row["offer_price_basis"].pop("instruction", None)
     if "exploration_candidates" in out:
-        out["exploration_candidates"] = [listing_view(r) for r in out["exploration_candidates"]]
+        shortlist = [listing_view(r) for r in out["exploration_candidates"]]
+        shown = {r.get("listing_id") for r in out.get("listings", [])}
+        out["exploration_candidate_ids"] = [r.get("listing_id") for r in shortlist]
+        out["exploration_candidates"] = [r for r in shortlist if r.get("listing_id") not in shown]
+        # One policy per tool result, not one paragraph per repeated card.
+        cards = [*out.get("listings", []), *out["exploration_candidates"]]
+        instructions = {r.get("offer_price_basis", {}).get("instruction") for r in cards
+                        if isinstance(r.get("offer_price_basis"), dict)} - {None}
+        if len(instructions) == 1:
+            out.setdefault("offer_price_instruction", next(iter(instructions)))
+            for row in cards:
+                if isinstance(row.get("offer_price_basis"), dict):
+                    row["offer_price_basis"].pop("instruction", None)
     for child in ([out] if "route" in out else []) + out.get("route_observations", []):
         route_freshness_view(child.get("route", {}), now)
         if child.get("route", {}).get("itineraries"):
@@ -119,6 +142,9 @@ def model_observations_view(observations, *, selected_ids=None):
             rows = value["listings"]
             value["listings"] = [r for r in rows if str(r.get("listing_id")) in selected]
             value["review_scope"] = {"selection_frozen": True, "unselected_cards_omitted": len(rows) - len(value["listings"])}
+        if selected and "exploration_candidates" in value:
+            value["exploration_candidates"] = [r for r in value["exploration_candidates"] if str(r.get("listing_id")) in selected]
+            value["exploration_candidate_ids"] = [i for i in value.get("exploration_candidate_ids", []) if str(i) in selected]
         if "route_observations" in value:
             value["route_observations"] = [
                 {key: row[key] for key in ("source_id", "status", "listing", "reference_minutes", "reference_goal_comparison", "hard_doorstep_compliance") if key in row}

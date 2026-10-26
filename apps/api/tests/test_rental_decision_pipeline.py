@@ -48,6 +48,15 @@ def test_soft_cooking_and_multiple_room_policy_do_not_become_hard_exclusions():
     assert decision_evidence(room(description="不可煮"), cooking_state("soft")).automatic_route == "eligible_for_measurement"
 
 
+def test_legacy_cooking_uses_same_aliases_and_cancellation_as_executed_search():
+    legacy = PreferenceValue(field="policy.cooking", value="允许做饭", strength="hard",
+        source_message_id="old", evidence_text="必须允许做饭")
+    assert decision_evidence(room(description="不可煮"), PreferenceState(values=(legacy,))).automatic_route == "excluded_known_conflict"
+    cancelled = PreferenceValue(field="cooking.required", value=False, strength="soft",
+        source_message_id="new", evidence_text="不要求做饭")
+    assert decision_evidence(room(description="不可煮"), PreferenceState(values=(legacy, cancelled))).automatic_route == "eligible_for_measurement"
+
+
 @pytest.mark.parametrize("report", ["屋主是男生", "如果我是男生呢？", "假设我们是两个女生", "朋友说男生房便宜"])
 def test_occupant_report_does_not_infer_from_landlord_hypothesis_or_other_people(report):
     assert reported_roommate((report,)) is None
@@ -65,6 +74,22 @@ def test_confirmed_literal_roommate_report_prevents_wasting_measurement_on_known
 
 def test_contradictory_occupant_reports_remain_unknown_not_silent_identity_selection():
     assert reported_roommate(("我一个女生", "我是男生")) is None
+
+
+def test_poster_to_sibling_correction_does_not_keep_posters_attribute():
+    assert reported_roommate(("我是男生，自己住", "更正，是替妹妹找房")) is None
+    assert reported_roommate(("我是男生，自己住", "更正，是替妹妹找房", "实际入住者是一个女生"),
+        accepted=("我是男生，预算1400",)) == "female"
+    assert reported_roommate(("还有其他的吗",), accepted=("我是男生，预算1400", "替妹妹找房")) is None
+
+
+def test_hypothetical_helping_a_relative_does_not_change_current_occupant():
+    assert reported_roommate(("我是男生", "如果替妹妹找房需要什么条件？")) == "male"
+
+
+def test_explicit_two_female_occupants_are_not_inferred_from_kinship_alone():
+    assert reported_roommate(("我和妹妹两个女生共同住一间",)) == "female"
+    assert reported_roommate(("帮妹妹找房",)) is None
 
 
 def test_accepted_source_evidence_survives_compact_dialogue_window():
@@ -104,7 +129,7 @@ def test_same_scope_price_disagreement_is_conflict_not_merely_missing_price():
     assert d.advertised_fields[0].amount == 1500 and d.offers[0].monthly_total == 1200
 
 
-def test_unknown_candidates_do_not_authorize_formal_no_suitable_disposition():
+def test_no_confirmed_fit_keeps_unresolved_candidates_not_an_empty_inventory():
     from test_advisor_ranking import inventory
     from test_progressive_recommendations import _listing
 
@@ -115,8 +140,8 @@ def test_unknown_candidates_do_not_authorize_formal_no_suitable_disposition():
     t = ConversationTools(ConversationContext(preferences=PreferenceState()), message="有合适的吗", message_id="unknown")
     t.search_result = inventory(_listing(eligibility="needs_confirmation", rent=1300).model_copy(update={"advisor_group": "pending"}))
     t.search_identity = state_identity(t.state)
-    with pytest.raises(ValueError, match="UNRESOLVED_CANDIDATES"):
-        validate_answer(AgentStep(action="answer", intent="no_suitable_candidates", reply="未找到合适的。"), t)
+    validate_answer(AgentStep(action="answer", intent="no_suitable_candidates", reply="当前已读线索尚无已核实完全符合的，不代表市场无房。"), t)
+    assert assessment(t).total_candidates == 1 and assessment(t).remaining_unmeasured == 1
     validate_answer(AgentStep(action="answer", intent="preview", reply="已读线索缺报价证据，尚不能确认合适。"), t)
 
 
@@ -182,6 +207,19 @@ def test_all_retrieved_rows_can_supply_shortlist_not_only_first_twelve_or_ninety
     assert rows[100].listing_id not in comparison_ids(SimpleNamespace(listing_ids=()), tools)
 
 
+def test_soft_preference_change_and_more_request_advance_the_automatic_shortlist_too():
+    from api.domain.candidate_discovery import DiscoveryHistory, discovery_identity
+    tools, rows = fixture_pool(12)
+    tools.search_result.projection = SimpleNamespace(catalog_revision="current")
+    tools.discovery_advance = True
+    tools.discovery_history = (DiscoveryHistory(preference_identity=discovery_identity(tools.state),
+        catalog_revision="current", detailed_listing_ids=tuple(r.listing_id for r in rows[:8])),)
+    assert [r.listing_id for r in shortlist_rows(tools)] == [r.listing_id for r in rows[8:]]
+    assert comparison_ids(SimpleNamespace(listing_ids=()), tools) == tuple(r.listing_id for r in rows[8:])
+    tools.search_result.projection.catalog_revision = "changed"
+    assert shortlist_rows(tools)[0].listing_id == rows[0].listing_id
+
+
 def test_enough_measured_comparable_options_has_explicit_non_optimality_stop():
     tools, rows = fixture_pool(8)
     observed(tools, rows[0])
@@ -231,7 +269,36 @@ def test_compact_model_view_retains_price_authority_and_restriction_proof():
     r = room(description="不可煮")
     d = decision_evidence(r, cooking_state()).model_dump(mode="json")
     payload = {"exploration_candidates": [{"listing_id": str(r.listing_id), "rental_decision": d}]}
-    assert model_tool_view(payload)["exploration_candidates"][0]["rental_decision"] == d
+    compact = model_tool_view(payload)["exploration_candidates"][0]["rental_decision"]
+    assert compact["restrictions"] == d["restrictions"]
+    assert compact["automatic_route"] == d["automatic_route"]
+    assert payload["exploration_candidates"][0]["rental_decision"] == d
+
+
+def test_compact_shortlist_deduplicates_cards_not_price_or_restriction_evidence():
+    import json
+    from copy import deepcopy
+
+    from api.services.conversation_tool_view import model_tool_view
+    r = room(description="单人每月1200，不可煮")
+    r.advertised_price_fields = (AdvertisedPriceField(field="monthly_rent_sgd", amount=1500,
+        status="PRESENT", reference="observation:raw-price"),)
+    decision = decision_evidence(r, cooking_state()).model_dump(mode="json")
+    card = {"listing_id": str(r.listing_id), "observation_id": str(r.observation_id),
+        "rental_decision": decision, "offer_price_basis": {"source_offers": [{"monthly_total": "1200"}],
+            "instruction": "Source amounts are not automatically party-month prices."}}
+    raw = {"listings": [card], "exploration_candidates": [deepcopy(card)]}
+    original = deepcopy(raw)
+    view = model_tool_view(raw)
+    assert raw == original
+    assert view["exploration_candidates"] == []
+    assert view["exploration_candidate_ids"] == [str(r.listing_id)]
+    value = view["listings"][0]["rental_decision"]
+    assert value["advertised_fields"][0]["amount"] == "1500"
+    assert value["offers"] == decision["offers"]
+    assert value["restrictions"] == decision["restrictions"]
+    assert value["price_issues"] == decision["price_issues"]
+    assert len(json.dumps(view)) < len(json.dumps(raw))
 
 
 @pytest.mark.parametrize("message,allowed", [
@@ -336,10 +403,10 @@ def test_actual_search_view_exposes_full_pool_shortlist_with_owned_source_ids():
     assert best.listing_id in t.observed_listing_ids
 
 
-def test_near_priority_cannot_be_satisfied_by_a_batch_citation_that_hides_nearer_pending_offer():
+def test_nearer_pending_tradeoff_is_auditable_but_not_a_proven_dominance_rejection():
     from api.domain.conversation_agent import AgentStep
     from api.domain.preference_identity import state_identity
-    from api.services.candidate_pool import validate_priority_tradeoff
+    from api.services.candidate_pool import unaddressed_priority_tradeoffs
     tools, rows = fixture_pool(3)
     tools.state = PreferenceState(values=(PreferenceValue(field="priority", value="commute", strength="soft",
         source_message_id="priority", evidence_text="近学校最重要"),))
@@ -355,11 +422,10 @@ def test_near_priority_cannot_be_satisfied_by_a_batch_citation_that_hides_nearer
     assert a.stop_reason != "enough_comparable_reference_options"
     answer = AgentStep(action="answer", intent="preview", reply="先看较远的两套。",
         listing_ids=(rows[1].listing_id, rows[2].listing_id), citations=("whole-batch",))
-    with pytest.raises(ValueError, match="NEARER_PENDING_TRADEOFF"):
-        validate_priority_tradeoff(answer, tools)
-    validate_priority_tradeoff(answer.model_copy(update={"listing_ids": (rows[0].listing_id, rows[1].listing_id)}), tools)
+    assert unaddressed_priority_tradeoffs(answer, tools) == (str(rows[0].listing_id),)
+    assert unaddressed_priority_tradeoffs(answer.model_copy(update={"listing_ids": (rows[0].listing_id, rows[1].listing_id)}), tools) == ()
     # Alternatively the author can discuss the measured nearer lead without
     # pretending its unknown price is suitable; travel grounding runs first.
     from api.commute.answer_contracts import TravelReference
-    validate_priority_tradeoff(answer.model_copy(update={"travel_references": (TravelReference(
-        text="较近的参考约12分钟，但租价未明", kind="verified_measurement", minutes=12, source="near-child"),)}), tools)
+    assert unaddressed_priority_tradeoffs(answer.model_copy(update={"travel_references": (TravelReference(
+        text="较近的参考约12分钟，但租价未明", kind="verified_measurement", minutes=12, source="near-child"),)}), tools) == ()

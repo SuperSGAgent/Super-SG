@@ -64,3 +64,19 @@ protected merge receipt, backup/rollback and real3300/browser acceptance require
 No production/default promotion, credential or quota expansion. Old data remain
 unchanged; new QA tasks are labelled. Unsupported legacy code cannot be used to
 roll back newly persisted typed payloads without compatibility verification.
+
+## Validation versus utility
+
+Hard gates enforce ownership, source/amount/party binding and known requirement
+conflicts, not a mandatory preference winner. A nearer unknown-price reference
+cannot establish dominance over a priced alternative. Preserve those tradeoffs
+as review evidence without exhausting correction budget or aborting useful new
+options. Explicit more-options discovery excludes previous hard/catalog/epoch-
+fenced details AND exposed shortlists, including when soft preferences change.
+Poster attributes must not become occupant attributes after a role correction.
+
+Keep decision diagnostics in internal workflow events. Validate the established
+public trace contract before persisting a completed response; additive internal
+read metadata must not poison replay or break older public snapshot readers.
+Compact duplicate cards/policy paragraphs, retaining every unique price, party,
+period, source span and restriction. Never raise quotas to hide larger prompts.

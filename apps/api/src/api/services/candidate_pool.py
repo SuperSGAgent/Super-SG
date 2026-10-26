@@ -65,10 +65,9 @@ class PoolAssessment(BaseModel):
         "Unknown tenant attributes must not be inferred. State useful measured reference travel "
         "with endpoints and common assumptions once; missing access does not erase the measurement. "
         "No reference/price match certifies vacancy or doorstep compliance. Unmeasured/failed is not unsuitable. "
-        "When nearer_pending_ids is nonempty and commute is the user's priority, retain those nearer "
-        "unknown-price leads in the comparison: either select one explicitly as pending or discuss its "
-        "measured reference using that child's source and explain the missing price/condition. Do not "
-        "silently replace nearer pending evidence with farther priced options. "
+        "Consider nearer_pending_ids when commute is the user's priority, explaining useful tradeoffs "
+        "between nearer unknown-price leads and farther priced options. An unknown price cannot prove "
+        "dominance. A request for NEW alternatives need not repeat an already discussed pending lead. "
         "If incomplete, continue within budget or explain current coverage; never claim market-wide absence. "
         "If none fit, separate missing evidence from actual conflicts. Soft misses may rank lower without "
         "changing needs. Keep hard limits; offer only evidenced labelled near misses or ask one concrete "
@@ -95,8 +94,22 @@ def comparable(row):
 
 
 def admission(row, tools):
+    if hasattr(tools, "decision"):
+        return tools.decision(row)
     from api.domain.rental_decision import decision_evidence
     return decision_evidence(row, tools.state, reports=getattr(tools, "user_reports", ()))
+
+
+def previously_detailed_ids(tools):
+    """Exploration coverage survives soft changes; it is not suitability reuse."""
+    if not getattr(tools, "discovery_advance", False) or getattr(tools, "context_reset", False):
+        return set()
+    from api.domain.candidate_discovery import discovery_identity
+    projection = getattr(tools.search_result, "projection", None)
+    catalog = projection.catalog_revision if projection else None
+    return {str(i) for h in getattr(tools, "discovery_history", ())
+            if h.preference_identity == discovery_identity(tools.state) and h.catalog_revision == catalog
+            for i in h.detailed_listing_ids}
 
 
 def shortlist_rows(tools, *, limit=4):
@@ -105,9 +118,11 @@ def shortlist_rows(tools, *, limit=4):
     from api.domain.room_quality import comfort_key
     attempted = route_ledger(tools)
     prior = historical_ids(tools)
+    detailed = previously_detailed_ids(tools)
     safe = [r for r in tools.search_result.listings
             if admission(r, tools).automatic_route != "excluded_known_conflict"
             and getattr(getattr(r, "advisor_evidence", None), "monthly_status", None) != "conflict"
+            and str(r.listing_id) not in detailed
             and str(r.listing_id) not in attempted]
     rows = [r for r in safe if str(r.listing_id) not in prior] or safe
     near = prioritize_proximity(tools.state)
@@ -175,17 +190,17 @@ def assessment(tools):
         comparable_reference_options=useful, stop_reason=stop, nearer_pending_ids=nearer_pending)
 
 
-def validate_priority_tradeoff(answer, tools):
-    """A materially nearer unknown-price lead cannot silently disappear.
+def unaddressed_priority_tradeoffs(answer, tools):
+    """Audit a preference tradeoff; unknown-price options cannot prove dominance.
 
-    It need not be recommended: citing its current source and explaining a
-    price/condition tradeoff is sufficient. References are not doorstep times.
+    Never abort a useful response for omitting a pending alternative. Hard
+    validity/ownership/amount invariants are enforced separately.
     """
     if not answer.listing_ids or not any(p.field.value == "priority" and p.value == "commute" for p in tools.state.values):
-        return
+        return ()
     pool = assessment(tools)
     if pool is None or not pool.nearer_pending_ids:
-        return
+        return ()
     covered = {str(i) for i in answer.listing_ids}
     # A generic batch/search citation is not proof that its nearer member was
     # actually addressed. Bound measured reply occurrences are validated first.
@@ -193,8 +208,7 @@ def validate_priority_tradeoff(answer, tools):
         ids = tools.source_listing_ids.get(ref.source, ()) if ref.source else ()
         if len(ids) == 1:
             covered.update(str(i) for i in ids)
-    if not covered.intersection(pool.nearer_pending_ids):
-        raise ValueError("RENTAL.NEARER_PENDING_TRADEOFF_NOT_ADDRESSED")
+    return tuple(i for i in pool.nearer_pending_ids if i not in covered and i not in previously_detailed_ids(tools))
 
 
 def comparison_ids(answer, tools):
@@ -205,7 +219,9 @@ def comparison_ids(answer, tools):
         return ()
     attempted = route_ledger(tools)
     # Existing model-ranked source evidence remains the ordering authority.
+    detailed = previously_detailed_ids(tools)
     eligible = [r for r in rows if admission(r, tools).automatic_route != "excluded_known_conflict" and r.listing_id in tools.observed_listing_ids
+                and str(r.listing_id) not in detailed
                 and getattr(getattr(r, "advisor_evidence", None), "monthly_status", None) != "conflict"]
     def locality(row):
         return any(reason.code in {"DESTINATION_COARSE_HINT", "DESTINATION_PRECISE_NEARBY", "DESTINATION_REFERENCE_NEARBY", "DESTINATION_REFERENCE_REACHABLE"}
