@@ -2,22 +2,17 @@
 
 Local modular-monolith development environment for Super SG Agent.
 
-## Current development entry points
+## Documentation
 
-- Unified-controller migration: [SPEC069](specs/069-unified-advisor/SPEC.md), with [retirement and acceptance evidence](specs/069-unified-advisor/completion.md).
-- [GPT-only local owner configuration (SPEC070)](specs/070-gpt-only-local/SPEC.md)
-- Active adviser architecture: [model-led consultation ADR](docs/adr/0003-model-led-consultation.md).
-- Delivered continuity changes and limitations: [SPEC-067 evidence](specs/067-advisor-continuity/completion.md).
-- Adviser consistency implementation and acceptance: [SPEC-068](specs/068-advisor-presentation-evidence/SPEC.md), with scope and release status in its [completion record](specs/068-advisor-presentation-evidence/completion.md).
-- Current framework authority: [framework guide](docs/ai-development-framework.md),
-  `.ai/config.yaml` and `.ai/framework-freeze.json` (V0.3.13).
-- Local operator environment and recoverable archive: `~/projects/SUPER-SG-CURRENT.md`.
-  The preserved operator Web/API run on3300/8300; the3000/8000 commands below are
-  generic fresh-checkout examples, not instructions to replace the preserved environment.
+Start with the [documentation index](docs/README.md) and the
+[rental Agent development guide](docs/rental-assistant-development-handbook.md).
+[Current SPEC navigation](specs/README.md) links contracts to acceptance evidence;
+[historical documents](docs/archive/README.md) are retained separately, not live setup instructions.
 
-Keep historical SPECs and versioned runtime evidence as audit/reference material;
-read current configuration and the relevant completion/admission record before reuse.
-An archived local worktree or old test passing does not authorize a new release.
+The preserved local operator Web/API use **3300/8300**. Inspect the actual runtime
+and local operator entry `~/projects/SUPER-SG-CURRENT.md` before changing services.
+The 3000/8000 commands below are fresh-checkout examples, not replacement instructions.
+Local deployment is not production acceptance; SPEC093 retains failed timeout gates.
 
 ## Prerequisites
 
@@ -71,11 +66,13 @@ cd apps/api
 uv run python scripts/evaluate_rental_agent.py
 ```
 
-The suite covers student, professional, family, WFH room-rental, corrected-budget,
+This existing harness covers student, professional, family, WFH room-rental, corrected-budget,
 and explicit-photo-request journeys. It checks structured understanding, candidate
 fitness, media requirements, and conversational question load. The latest local
 report is written to `apps/api/reports/rental-agent-eval-latest.json` and the
-command exits non-zero below the quality gate (85 average or any failed scenario).
+command exits non-zero below its configured quality gate (85 average or any failed scenario).
+This legacy harness score does not replace current first-submit journeys, raw-source
+restriction checks, saved-state checks, or selected-ID commute verification.
 
 ## AI Development Framework
 
