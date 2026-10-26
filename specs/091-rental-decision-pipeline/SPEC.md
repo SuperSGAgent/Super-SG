@@ -80,3 +80,18 @@ public trace contract before persisting a completed response; additive internal
 read metadata must not poison replay or break older public snapshot readers.
 Compact duplicate cards/policy paragraphs, retaining every unique price, party,
 period, source span and restriction. Never raise quotas to hide larger prompts.
+
+## Execution control is separate from accepted housing facts
+
+Use a source-grounded transient resume proposal for explicit resumption, not an
+ordinary budget/date edit or a broad inferred intent. Current pause wins over a
+compound resume; hypothetical, negative and question clauses cannot authorize
+new discovery. Persist the execution decision in internal workflow events,
+without introducing a synthetic renter preference.
+
+While paused, an explicitly requested source consultation may read only already
+owned historical listing IDs through existing publication/current-state gates.
+It cannot discover new listings, measure routes, resume search or authorize a
+foreign listing. Verify actual controller execution and idempotent replay,
+not just recognition helpers. Preserve failed live cohorts when these controls
+were previously conflated, then qualify a fresh first-submit cohort.

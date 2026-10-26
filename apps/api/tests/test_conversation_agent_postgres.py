@@ -942,6 +942,97 @@ def test_pause_survives_update_and_factual_question_then_explicit_search_resumes
     with agent.factory() as s:assert not load_conversation_context(s,user_id=USER_ID,task_id=agent.task).search_paused
 
 
+def test_typed_resume_performs_search_without_editing_accepted_needs(agent, monkeypatch):
+    from api.persistence.models import RentalWorkflowToolRun
+    from api.services.conversation_context import load_conversation_context
+    repair_only_review(monkeypatch)
+    agent.actions.append({'action': 'tools', 'calls': [{'tool': 'preferences.propose',
+        'save_only_quote': '先暂停找房', 'operations': [
+            {'f': 'budget.max_monthly_sgd', 'v': 1500, 's': 'hard', 'q': '预算1500'},
+            {'f': 'destination.school', 'v': 'SMU', 's': 'hard', 'q': 'SMU'}]}]})
+    first = post(agent, '先暂停找房，预算1500，SMU上课').json()
+    agent.actions.extend([
+        {'action': 'tools', 'calls': [{'tool': 'preferences.propose',
+            'resume_search_quote': '接着挑选房间'}]},
+        {'action': 'answer', 'reply': '已按保存的条件查看库存，报价和通勤还需逐套核对。'}])
+    mid = uuid4().hex
+    result = post(agent, '接着挑选房间', revision=first['preference_revision'], message_id=mid)
+    assert result.status_code == 200, result.text
+    body = result.json()
+    assert body['conversation_agent']['final_answer_valid']
+    assert body['preference_state']['values'] == first['preference_state']['values']
+    with agent.factory() as s:
+        assert not load_conversation_context(s, user_id=USER_ID, task_id=agent.task).search_paused
+        runs = select(RentalWorkflowRun.id).where(RentalWorkflowRun.task_id == agent.task,
+            RentalWorkflowRun.client_message_id == mid)
+        assert s.scalar(select(RentalWorkflowToolRun).where(RentalWorkflowToolRun.run_id.in_(runs),
+            RentalWorkflowToolRun.tool_name == 'listings.search')) is not None
+        assert any(e.payload.get('quote') == '接着挑选房间' for e in s.scalars(
+            select(RentalWorkflowEvent).where(RentalWorkflowEvent.run_id.in_(runs),
+                RentalWorkflowEvent.event_type == 'agent.execution_control')))
+    count = len(agent.calls)
+    assert post(agent, '接着挑选房间', revision=first['preference_revision'], message_id=mid).json()['replayed']
+    assert len(agent.calls) == count
+
+
+def test_paused_old_source_consultation_reads_only_owned_detail_and_stays_paused(agent, monkeypatch):
+    from test_advisor_ranking import inventory
+    from test_progressive_recommendations import _listing
+
+    from api.domain.conversation_agent import ReadHome, SearchHomes
+    from api.domain.preference_identity import state_identity
+    from api.domain.search import ListingSearchRequest
+    from api.services.conversation_context import load_conversation_context
+    from api.services.conversation_tools import ConversationTools
+    repair_only_review(monkeypatch)
+    row = _listing(eligibility='needs_confirmation', rent=1200)
+    original = ConversationTools.execute
+    executed = []
+
+    def execute(self, call, **kwargs):
+        if isinstance(call, (SearchHomes, ReadHome)):
+            executed.append(call.tool)
+            if isinstance(call, ReadHome):
+                assert call.listing_id in self.historical_listing_ids
+            self.search_request = ListingSearchRequest()
+            self.search_result = inventory(row)
+            self.search_identity = state_identity(self.state)
+            self.observed_listing_ids.add(row.listing_id)
+            card = self.decision_card(row, detail=True)
+            return {'status': 'succeeded', **({'listing': card} if isinstance(call, ReadHome)
+                else {'listings': [card]})}
+        return original(self, call, **kwargs)
+
+    monkeypatch.setattr(ConversationTools, 'execute', execute)
+    agent.actions.extend([
+        {'action': 'tools', 'calls': [{'tool': 'listings.search'}]},
+        {'action': 'answer', 'reply': '这条广告先作待核实线索。',
+            'listing_ids': [str(row.listing_id)], 'citations': ['source-1']}])
+    first = post(agent, '先看一条广告线索，不限制预算').json()
+    agent.actions.append({'action': 'tools', 'calls': [{'tool': 'preferences.propose',
+        'save_only_quote': '先暂停找房', 'operations': [
+            {'f': 'budget.max_monthly_sgd', 'v': 1500, 's': 'hard', 'q': '预算1500'}]}]})
+    paused = post(agent, '先暂停找房，预算1500', revision=first['preference_revision']).json()
+    executed.clear()
+    agent.actions.extend([
+        {'action': 'tools', 'calls': [{'tool': 'listings.detail', 'listing_id': str(row.listing_id)}]},
+        {'action': 'answer', 'reply': '已核对原文，适用人数和月租口径还需确认。',
+            'citations': ['source-1']}])
+    message = '只核对刚才广告原文，不要新搜索'
+    mid = uuid4().hex
+    result = post(agent, message, revision=paused['preference_revision'], message_id=mid)
+    assert result.status_code == 200, result.text
+    body = result.json()
+    assert body['conversation_agent']['final_answer_valid']
+    assert executed == ['listings.detail']
+    assert body['preference_state']['values'] == paused['preference_state']['values']
+    with agent.factory() as s:
+        assert load_conversation_context(s, user_id=USER_ID, task_id=agent.task).search_paused
+    count = len(agent.calls)
+    assert post(agent, message, revision=paused['preference_revision'], message_id=mid).json()['replayed']
+    assert len(agent.calls) == count and executed == ['listings.detail']
+
+
 def test_reset_clears_search_pause_without_erasing_history(agent,monkeypatch):
     from api.services.conversation_context import load_conversation_context
     repair_only_review(monkeypatch)

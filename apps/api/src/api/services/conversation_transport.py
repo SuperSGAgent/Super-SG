@@ -24,11 +24,11 @@ from api.llm.diagnostics import validation_issues
 
 NATIVE_TOOLS = {
     'update_requirements': ('preferences.propose', RentalNeedChanges,
-        'Record ONLY this message\'s explicit rental needs/changes. Named business parameters: occupants, rental_mode, budget_ceiling_sgd, school/workplace, etc. Preserve all unspecified saved needs. Whole unit has no room_privacy. Use context_clause_indices for exact concerns such as quiet/night shifts. Questions/hypothetical prices do not edit requirements.'),
+        'Record ONLY this message\'s explicit rental needs/changes. Named business parameters: occupants, rental_mode, budget_ceiling_sgd, school/workplace, etc. Preserve unspecified needs. For an explicit restart/resume request use resume_search_quote; ordinary edits and source questions keep pause. Whole unit has no room_privacy. Use context_clause_indices for exact concerns. Hypothetical prices do not edit requirements.'),
     'search_listings': ('listings.search', SearchHomes,
         'Search real inventory using staged requirements, no arbitrary filters. A destination is not a verified proximity filter. Unknown facts are not satisfied.'),
     'read_listing': ('listings.detail', ReadHome,
-        'Read a current search candidate description, facts and available nearby evidence.'),
+        'Read a current search candidate description, facts and nearby evidence. While paused, an explicit request to check an old ad may read owned historical source IDs only, without new discovery or routes and without resuming search.'),
     'lookup_place': ('places.lookup', LookupPlace,
         'Resolve the ORIGINAL saved place query using OneMap. For an abbreviation supply up to2 search_queries with plausible full names, not coordinates. The provider validates names/addresses; trusted results are shared with housing retrieval and routes. Do this BEFORE search for an unfamiliar/unresolved destination. Multiple distinct campuses remain ambiguous.'),
     'plan_journey': ('journey.plan', PlanJourney, 'Calculate a temporary point-to-point trip without listing IDs, saved rental destinations or a housing search. Reuse previous trip endpoints when omitted. Quote user evidence for normalized names/confirmations. Do not modify rental requirements. Ground itinerary descriptions and minutes in returned evidence.'),

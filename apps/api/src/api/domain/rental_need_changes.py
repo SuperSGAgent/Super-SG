@@ -77,6 +77,8 @@ class RentalNeedArgumentError(ValueError):
 
 class RentalNeedChanges(AgentModel):
     save_only_quote: str | None = Field(default=None, max_length=500, description="Exact current user request to only save / not search now. Never use a cooking/budget/date answer as pause evidence.")
+    resume_search_quote: str | None = Field(default=None, max_length=500,
+        description="Exact current instruction to restart/resume finding homes. Leave null for ordinary edits, questions or old-ad consultation while paused.")
     response_request_quote: str | None = Field(default=None, max_length=500,
         description="When the user also asks for an explanation or asks you to ask a question after saving, quote that EXACT current clause here. This keeps search paused but reserves a normal response instead of a bare receipt. Omit for save-only updates.")
     recover_source_message_id: str | None = Field(default=None, max_length=128,
@@ -219,6 +221,7 @@ class RentalNeedChanges(AgentModel):
         for field in sorted(clears):
             operations.append({"f": field, "o": "remove", "q": message})
         return UpdatePreferences(tool="preferences.propose", operations=operations, save_only_quote=self.save_only_quote,
+            resume_search_quote=self.resume_search_quote,
             response_request_quote=self.response_request_quote,
             recover_source_message_id=self.recover_source_message_id, recovery_confirmation_quote=self.recovery_confirmation_quote,
             note_clauses=self.context_clause_indices, profile=self.profile,

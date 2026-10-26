@@ -168,6 +168,10 @@ class ConversationTools:
                 {adopted.source_message_id:adopted.reported_at.astimezone(ZoneInfo("Asia/Singapore")).date()})
 
     def proposed_patch(self, call):
+        if call.resume_search_quote is not None:
+            from api.domain.rental_followthrough import valid_resume_quote
+            if not valid_resume_quote(call.resume_search_quote, self.message):
+                raise ValueError("RESUME_CONTROL_QUOTE_NOT_GROUNDED")
         if call.response_request_quote is not None and (not call.response_request_quote.strip()
                 or call.response_request_quote not in self.message):
             raise ValueError('RESPONSE_REQUEST_QUOTE_NOT_GROUNDED')
@@ -586,6 +590,11 @@ class ConversationTools:
         from api.domain.rental_decision import decision_evidence
         return decision_evidence(row, self.state, reports=self.user_reports,
             context_quotes=tuple(n.quote for n in self.notes.values() if n.status != "withdrawn"))
+
+    def paused_source_read_allowed(self, call):
+        from api.domain.rental_followthrough import source_consultation_requested
+        return (isinstance(call, ReadHome) and call.listing_id in self.historical_listing_ids
+                and source_consultation_requested(self.message))
 
     def decision_card(self, row, detail=False):
         return {**self.card(row, detail=detail), "rental_decision": self.decision(row).model_dump(mode="json")}

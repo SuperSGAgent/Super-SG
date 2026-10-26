@@ -57,6 +57,47 @@ def test_legacy_cooking_uses_same_aliases_and_cancellation_as_executed_search():
     assert decision_evidence(room(description="不可煮"), PreferenceState(values=(legacy, cancelled))).automatic_route == "eligible_for_measurement"
 
 
+@pytest.mark.parametrize("quote,message,valid", [
+    ("恢复按刚才条件找", "恢复按刚才条件找", True),
+    ("接着挑选房间", "接着挑选房间", True),
+    ("继续找", "不要只保存继续找", True),
+    ("预算1500", "预算1500", False),
+    ("恢复按刚才条件找", "不要恢复按刚才条件找", False),
+    ("继续找房", "如果继续找房会怎样？", False),
+    ("核对刚才原文", "核对刚才原文，不要搜索", False),
+    ("继续找房", "先暂停，再继续找房", False),
+])
+def test_typed_resume_control_is_grounded_and_not_a_field_or_consultation(quote, message, valid):
+    from api.domain.rental_followthrough import valid_resume_quote
+    assert valid_resume_quote(quote, message) is valid
+
+
+def test_native_business_resume_control_reaches_the_actual_staged_adapter():
+    from api.domain.conversation_agent import ConversationContext
+    from api.domain.rental_need_changes import RentalNeedChanges, business_action
+    from api.services.conversation_tools import ConversationTools
+    message = "接着挑选房间"
+    call = business_action(RentalNeedChanges(resume_search_quote=message), message)
+    t = ConversationTools(ConversationContext(preferences=PreferenceState()), message=message, message_id="resume")
+    assert call.resume_search_quote == message
+    assert t.execute(call)["status"] == "staged_not_committed"
+    assert t.state.values == ()  # Execution control is not a renter fact.
+
+
+def test_pause_allows_only_requested_owned_old_source_reads_not_discovery():
+    from api.domain.conversation_agent import ConversationContext, ReadHome, SearchHomes
+    from api.services.conversation_tools import ConversationTools
+    old, other = uuid4(), uuid4()
+    context = ConversationContext(preferences=PreferenceState(), search_paused=True,
+        historical_candidate_refs=({"listing_id": str(old)},))
+    t = ConversationTools(context, message="只核对刚才广告原文，不要新搜索", message_id="source")
+    assert t.paused_source_read_allowed(ReadHome(tool="listings.detail", listing_id=old))
+    assert not t.paused_source_read_allowed(ReadHome(tool="listings.detail", listing_id=other))
+    assert not t.paused_source_read_allowed(SearchHomes(tool="listings.search"))
+    t.message = "先暂停，只保存预算1500，不要核对原文"
+    assert not t.paused_source_read_allowed(ReadHome(tool="listings.detail", listing_id=old))
+
+
 @pytest.mark.parametrize("report", ["屋主是男生", "如果我是男生呢？", "假设我们是两个女生", "朋友说男生房便宜"])
 def test_occupant_report_does_not_infer_from_landlord_hypothesis_or_other_people(report):
     assert reported_roommate((report,)) is None

@@ -221,6 +221,10 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
         packet["singapore_datetime"] = datetime.now(ZoneInfo("Asia/Singapore")).isoformat()
         packet["context"]["preferences"] = model_state_view(tools.state)
         packet["context"]["search_paused"] = search_paused
+        from api.domain.rental_followthrough import source_consultation_requested
+        packet["context"]["paused_source_consultation"] = {
+            "allowed": search_paused and bool(tools.historical_listing_ids) and source_consultation_requested(message),
+            "scope": "Only read owned historical source IDs requested now; no new discovery/routes and no resumption."}
         from api.domain.rental_dialogue import rental_dialogue_policy
         packet["rental_dialogue_policy"] = rental_dialogue_policy(tools.state).model_dump(mode="json")
         from api.services.candidate_pool import assessment
@@ -344,10 +348,16 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
         if index == planning_calls - 1 and not selection_closure:
             errors.append("AGENT.ANSWER_BUDGET_EXHAUSTED")
             break
-        from api.domain.rental_followthrough import explicit_save_only
+        from api.domain.rental_followthrough import (
+            explicit_save_only,
+            valid_resume_quote,
+        )
         for proposal in step.calls:
             if isinstance(proposal, UpdatePreferences) and explicit_save_only(proposal.save_only_quote, message):
                 search_paused = paused_this_turn = True
+            elif (isinstance(proposal, UpdatePreferences) and not paused_this_turn
+                    and valid_resume_quote(proposal.resume_search_quote, message)):
+                search_paused = False
         pending_calls = list(step.calls)
         for call_index, call in enumerate(pending_calls):
             call_id = tool_call_ids[call_index] if native and not selection_closure and call_index < len(tool_call_ids) else None
@@ -358,8 +368,9 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             tools_used += 1
             source_id = f"source-{tools_used}"
             name = "preferences.propose" if isinstance(call, UpdatePreferences) else call.tool
-            if search_paused and isinstance(call, (SearchHomes, ReadHome, CheckCommute, CompareCommutes)):
-                observation({"tool_skipped":"HOUSING.EXPLICITLY_PAUSED","instruction":"Save valid needs; do not perform housing discovery against the user's explicit pause."}, call_id)
+            if (search_paused and isinstance(call, (SearchHomes, ReadHome, CheckCommute, CompareCommutes))
+                    and not tools.paused_source_read_allowed(call)):
+                observation({"tool_skipped":"HOUSING.EXPLICITLY_PAUSED","instruction":"Keep pause for ordinary edits. To resume an explicit current discovery request, submit update_requirements with its exact resume_search_quote. Explicit old-ad consultation may read only owned historical IDs; it does not resume search."}, call_id)
                 continue
             if isinstance(call, (CheckCommute, CompareCommutes, PlanJourney)) and not allow_commute:
                 code = "TOOL.ROUTE_NOT_ADMITTED_BY_RELEASE"
@@ -465,6 +476,10 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                         child["source_id"] = f"{source_id}-route-{child_index + 1}"
                     workflows.succeed_sync_tool(run, tool, result=result,
                         result_preference_revision=tools.state.revision)
+                    if isinstance(call, UpdatePreferences) and call.resume_search_quote:
+                        workflows.append_event(run, "agent.execution_control", {
+                            "action": "resume", "quote": call.resume_search_quote,
+                            "source_message_id": message_id, "not_a_need_value": True})
                     tools.sources[source_id] = {"tool": name, "tool_run_id": str(tool_id),
                         "authority": "user_report" if isinstance(call, UpdatePreferences) else "retrieved_source"}
                     rows = [*result.get("listings", []), *result.get("candidate_index", []),
@@ -558,6 +573,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                     'quotes': requested_responses, 'housing_reads_allowed': False,
                     'within_original_call_budget': True})
         if (search_paused and any(isinstance(c,UpdatePreferences) for c in step.calls)
+                and not source_consultation_requested(message)
                 and not any(isinstance(c, UpdatePreferences) and c.response_request_quote for c in step.calls)
                 and all(isinstance(c,UpdatePreferences) or (search_paused and isinstance(c,(SearchHomes,ReadHome,CheckCommute,CompareCommutes))) for c in step.calls)
                 and not rejected_update and not errors
