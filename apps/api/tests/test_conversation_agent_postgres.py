@@ -726,6 +726,28 @@ def test_explicit_save_only_receipt_uses_one_model_call_and_no_search(agent,monk
     assert '1400' in b['reply'] and '已记下' in b['reply']
 
 
+def test_pause_saves_but_does_not_swallow_requested_clarification(agent, monkeypatch):
+    from api.persistence.models import RentalWorkflowToolRun
+    from api.services.conversation_context import load_conversation_context
+    repair_only_review(monkeypatch)
+    agent.actions.extend([
+        {'action':'tools', 'calls':[{'tool':'preferences.propose',
+            'response_request_quote':'先问我一个关键偏好',
+            'operations':[{'f':'budget.max_monthly_sgd','v':1400,'s':'hard','q':'预算上限1400'}]}]},
+        {'action':'answer','intent':'ask','reply':'预算已保存；你更看重房间大还是通勤短？'},
+    ])
+    r = post(agent, '预算上限1400，暂停找房，先问我一个关键偏好')
+    assert r.status_code == 200, r.text
+    b = r.json()
+    assert b['conversation_agent']['final_answer_valid']
+    assert b['conversation_agent']['model_calls'] == 2
+    assert '？' in b['reply'] and b['preference_state']['values'][0]['value'] == 1400
+    with agent.factory() as s:
+        assert load_conversation_context(s,user_id=USER_ID,task_id=agent.task).search_paused
+        tools=list(s.scalars(select(RentalWorkflowToolRun).where(RentalWorkflowToolRun.run_id==b['workflow_run_id'])))
+        assert [t.tool_name for t in tools] == ['preferences.propose']
+
+
 def test_failed_original_input_recovers_with_original_provenance_once(agent,monkeypatch):
     from api.domain.date_precision import approximate_move_in
     from api.domain.requirement_semantics import singapore_today
@@ -965,6 +987,61 @@ def test_explicit_pause_does_not_depend_on_model_intent_or_execute_proposed_sear
         from api.persistence.models import RentalWorkflowToolRun
         assert not list(s.scalars(select(RentalWorkflowToolRun).where(
             RentalWorkflowToolRun.task_id==agent.task,RentalWorkflowToolRun.tool_name=='listings.search')))
+
+
+def test_pause_without_model_control_quote_blocks_proposed_and_automatic_search(agent, monkeypatch):
+    repair_only_review(monkeypatch)
+    agent.actions.append({'action': 'tools', 'intent': 'advise', 'calls': [
+        {'tool': 'preferences.propose', 'operations': [
+            {'f': 'budget.max_monthly_sgd', 'v': 1450, 's': 'hard', 'q': '预算1450'}]},
+        {'tool': 'listings.search'}]})
+    response = post(agent, '先暂停找房，预算1450，别重新搜索')
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body['conversation_agent']['final_answer_valid']
+    assert body['conversation_agent']['model_calls'] == 1
+    assert body['preference_state']['values'][0]['value'] == 1450
+    with agent.factory() as s:
+        from api.persistence.models import RentalWorkflowToolRun
+        assert not list(s.scalars(select(RentalWorkflowToolRun).where(
+            RentalWorkflowToolRun.task_id == agent.task,
+            RentalWorkflowToolRun.tool_name.in_(['listings.search', 'commute.compare']))))
+
+
+def test_expired_detail_is_failed_observation_and_does_not_authorize_siblings(agent, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    from api.domain.conversation_agent import ReadHome
+    from api.persistence.models import RentalWorkflowToolRun
+    from api.services.conversation_tools import ConversationTools
+    repair_only_review(monkeypatch)
+    original = ConversationTools.execute
+    seen = []
+    def execute(self, call, **kwargs):
+        if isinstance(call, ReadHome):
+            seen.append(call.listing_id)
+            with agent.factory.begin() as s:
+                tool = s.scalar(select(RentalWorkflowToolRun).where(
+                    RentalWorkflowToolRun.task_id == agent.task,
+                    RentalWorkflowToolRun.status == 'running'))
+                tool.started_at = datetime.now(UTC) - timedelta(seconds=6)
+            return {'status': 'succeeded', 'listing': {'listing_id': str(call.listing_id),
+                'late_price': 900}}
+        return original(self, call, **kwargs)
+    monkeypatch.setattr(ConversationTools, 'execute', execute)
+    agent.actions.extend([{'action': 'tools', 'calls': [
+        {'tool': 'listings.detail', 'listing_id': str(uuid4())},
+        {'tool': 'listings.detail', 'listing_id': str(uuid4())}]},
+        {'action': 'answer', 'reply': '这次详情读取超时，暂时不能确认双人报价。'}])
+    result = post(agent, '请核对刚才房源的双人报价')
+    assert result.status_code == 200, result.text
+    assert result.json()['conversation_agent']['final_answer_valid']
+    assert len(seen) == 1
+    with agent.factory() as s:
+        tools = list(s.scalars(select(RentalWorkflowToolRun).where(RentalWorkflowToolRun.task_id == agent.task)))
+        assert len(tools) == 1 and tools[0].status == 'failed'
+        assert tools[0].completed_at is not None and 'listing' not in tools[0].result
+        assert s.get(RentalWorkflowRun, tools[0].run_id).status == 'completed'
 
 
 def test_final_author_timeout_retries_only_composition_inside_original_budget(agent,monkeypatch):

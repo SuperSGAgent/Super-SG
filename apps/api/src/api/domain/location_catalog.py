@@ -286,7 +286,7 @@ def residential_alternatives(text: str) -> tuple[str, ...]:
     OR alternatives rather than an impossible concatenated area name.
     """
     parts = tuple(dict.fromkeys(p.strip() for p in re.split(
-        r"[、,，/]|\s+or\s+|或者|或", text, flags=re.IGNORECASE) if p.strip()))
+        r"[、,，/]|\s+(?:or|and)\s+|或者|或|和|及", text, flags=re.IGNORECASE) if p.strip()))
     if len(parts) > 1 and all(registered_area(p) is not None for p in parts):
         return parts
     return (text,)

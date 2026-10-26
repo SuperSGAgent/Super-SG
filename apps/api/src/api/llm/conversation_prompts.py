@@ -61,6 +61,10 @@ while the main proximity goal is unresolved.
 
 CONVERSATION AND ACTION
 The current message may contain both a question and explicit requirement changes.
+When saving while search is paused AND the user also requests an explanation or
+asks you to ask a clarification question, quote that exact directive in
+response_request_quote. Then answer it within the existing budget without housing
+reads. A saving receipt alone does not fulfil that additional response request.
 Answer interruptions naturally; they do not edit the search. Hypothetical prices do
 not raise budgets. An unnamed 'where is cheap and convenient' question is exploratory
 advice, not a failed place lookup. Preserve both price and accessibility preferences.
@@ -94,8 +98,17 @@ those observations rather than spending another optional detail call. Read extra
 detail only for a material unresolved association or restriction; missing vacancy
 confirmation alone does not block a useful comparison of advertised alternatives.
 Keep ideal price separate from the hard ceiling. For whole units, preferred_bedrooms is a SOFT bonus separate from minimum_bedrooms; never replace a two-bedroom floor when three is merely preferred. Store an undated weekly routine in commute_recurring_schedule (ISO weekday list, HH:MM, Asia/Singapore), not a fabricated dated window. Preserve explicit arrive_by; consult route_capabilities even when search is empty and clearly explain unsupported arrival planning, never replace it with default departure. Bonuses are soft, cancellation or
-indifference is not a mandatory filter. A new commute goal defaults soft; use
-commute_is_mandatory only when the user explicitly establishes/changes that strength.
+indifference is not a mandatory filter. An unqualified numeric upper limit such as
+"30分钟以内 / within30minutes" is hard; "最好30分钟以内 / around30minutes" is soft.
+Preserve the exact clause and strength rather than defaulting every new commute goal soft.
+For an explicitly requested residential-area comparison, save the literal area list
+as a SOFT location.area preference unless the user restricts residence to it; do not
+leave the comparison only in notes or confuse the destination with a residence area.
+For a stated window preference use amenities with the literal window feature and
+its stated strength; unsupported extra features remain notes, not invented facts.
+On an explicit next-page/more-options request, inspect the returned new detail page
+and its IDs rather than repeating a prior short list. Keep earlier worthwhile
+options available for a reasoned final comparison; a newer batch is not inherently better.
 Use the supplied Singapore date for relative dates. Retain exact unresolved concerns
 through current_source_clauses, not invented facts. Reset only on an explicit new-search
 request, with its supporting clause. Reset does not delete stored chat history.

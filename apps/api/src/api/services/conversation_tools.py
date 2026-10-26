@@ -85,6 +85,7 @@ class ConversationTools:
         self.profile = None
         self.notes = {n.id: n for n in context.notes}
         self.search_request = self.search_result = self.search_identity = None
+        self.search_is_partial = False
         self.journey = context.journey
         self.user_reports = tuple(m["content"] for m in context.recent_dialogue if m["role"] == "user") + (message,)
         self.route_refs = {}
@@ -96,6 +97,9 @@ class ConversationTools:
         self.comparison_providers = None
         self.comparison_seconds_budget = 25.0
         self.comparison_history = context.comparison_history
+        self.discovery_history = context.discovery_history
+        from api.domain.rental_followthrough import explicit_more_options
+        self.discovery_advance = explicit_more_options(message)
         # Context was loaded through the owned task/epoch fence. Historical IDs
         # authorize revalidation, never bypass the current search or publication.
         self.historical_listing_ids = {UUID(r["listing_id"])
@@ -161,6 +165,9 @@ class ConversationTools:
                 {adopted.source_message_id:adopted.reported_at.astimezone(ZoneInfo("Asia/Singapore")).date()})
 
     def proposed_patch(self, call):
+        if call.response_request_quote is not None and (not call.response_request_quote.strip()
+                or call.response_request_quote not in self.message):
+            raise ValueError('RESPONSE_REQUEST_QUOTE_NOT_GROUNDED')
         adopted = self.adoption(call)
         recovering = adopted if call.recover_source_message_id else None
         current = call.patch(self.original.revision,
@@ -276,6 +283,7 @@ class ConversationTools:
                 self.search_request = self.search_result = self.search_identity = None
                 self.observed_listing_ids.clear()
                 self.historical_listing_ids.clear()
+                self.discovery_history = ()
             return {"status": "staged_not_committed", "preferences": model_state_view(self.state),
                     "context_reset": call.reset_search,
                     "notes": [n.model_dump(mode="json") for n in notes.values()
@@ -292,9 +300,16 @@ class ConversationTools:
             return {**result, "preference_identity": state_identity(self.state)}
         if isinstance(call, CompareCommutes):
             refreshed = None
-            if self.search_result is None or self.search_identity != state_identity(self.state):
+            if self.search_result is None or self.search_identity != state_identity(self.state) or self.search_is_partial:
                 refreshed = self.execute(SearchHomes(tool="listings.search"), session=session,
                     provider=provider, background_routes=False)
+            locality = getattr(self, 'search_locality', None)
+            if (hasattr(self, 'search_locality') and self.search_request.destination_anchors
+                    and (locality is None or not locality.reference_address)):
+                return {"status": "failed", "code": "ROUTE.DESTINATION_REFERENCE_UNRESOLVED",
+                    "destination": self.search_request.destination_anchors[0],
+                    "route_observations": [],
+                    "instruction": "Resolve this shared destination once using places.lookup with the original query and grounded full-name search_queries before retrying candidate routes. No per-listing route was attempted. Do not infer no suitable homes."}
             from api.commute.providers import OneMapRouteProvider
             from api.config import settings
             from api.services.commute_comparison import MemoProvider, compare_candidates
@@ -368,6 +383,7 @@ class ConversationTools:
                                "observation_id":detail["listing"]["observation_id"]}}
         if isinstance(call, SearchHomes):
             if (call.offset and self.search_result is not None
+                    and not self.search_is_partial
                     and self.search_identity == state_identity(self.state)
                     and self.search_offer_default == (not explicit_selection and private_room_default(self.state))):
                 from api.services.search import _projection_metadata
@@ -403,6 +419,7 @@ class ConversationTools:
             result = rank_search_result(self.state, result.model_copy(update={
                 "listings": tuple(candidates), "next_cursor": None}))
             self.search_request, self.search_result = request, result
+            self.search_is_partial = False
             self.search_identity = state_identity(self.state)
             if self.route_refs:
                 from api.commute.advisor_evaluation import apply_route_evidence
@@ -421,11 +438,21 @@ class ConversationTools:
             if self.search_result is None or self.search_identity != state_identity(self.state):
                 if call.listing_id not in self.historical_listing_ids:
                     raise ValueError("SEARCH_CURRENT_PREFERENCES_FIRST")
-                # One allowlisted bounded read: recompute matches, then inspect.
-                # The refresh evidence is returned/persisted with this tool run.
-                refreshed = self.execute(SearchHomes(tool="listings.search"), session=session, explicit_selection=True)
-                refresh = {k: refreshed[k] for k in
-                           ("executed_criteria", "total", "eligible", "inspected_rows")}
+                # Source inspection must not geocode/rerank the whole inventory.
+                # Revalidate the bounded owned references against the SAME live
+                # publication and requirement gates; this is not a discovery pool.
+                request = search_request_for_preferences(self.state, infer_legacy_evidence=False)
+                result = search_listings(session, request,
+                    excluded_listing_ids=self.state.consultation.listing_feedback.rejected_listing_ids,
+                    only_listing_ids=tuple(self.historical_listing_ids))
+                self.search_request, self.search_result = request, rank_search_result(self.state, result)
+                self.search_identity = state_identity(self.state)
+                self.search_is_partial = True
+                self.search_locality = None
+                refresh = {'scope': 'owned_historical_subset_not_inventory',
+                    'executed_criteria': request.model_dump(mode='json'),
+                    'total': result.total, 'inspected_rows': len(result.listings),
+                    'instruction': 'Current source revalidation only, not a complete search or inventory absence proof. Explicit new search/commute comparison requires full retrieval.'}
             row = next((r for r in self.search_result.listings if r.listing_id == call.listing_id), None)
             if row is None:
                 raise ValueError("LISTING_OUTSIDE_CURRENT_SEARCH")
@@ -442,6 +469,7 @@ class ConversationTools:
             except EnrichmentNotFoundError:
                 nearby = {"amenities": None, "geo_usable": False}
             return {"status": "succeeded", "listing": self.card(row, detail=True),
+                    "catalog_revision": self.search_result.projection.catalog_revision if self.search_result.projection else None,
                     "search_revalidation": refresh,
                     "nearby_evidence": nearby,
                     "limitation": "Amenity distances are straight-line, not travel times. Missing/stale coverage is unknown, not zero."}
@@ -479,12 +507,26 @@ class ConversationTools:
         request, result = self.search_request, self.search_result
         locality_diagnostics = dict(self.search_diagnostics)
         locality, offer_default = self.search_locality, self.search_offer_default
-        if call.offset > len(result.listings):
+        offset = call.offset
+        prior = set()
+        if not offset and self.discovery_advance and result.projection:
+            from api.domain.candidate_discovery import discovery_identity
+            prior = {key for history in self.discovery_history
+                if history.preference_identity == discovery_identity(self.state)
+                and history.catalog_revision == result.projection.catalog_revision
+                for key in history.detailed_listing_ids}
+            if prior:
+                offset = next((i for i, row in enumerate(result.listings) if row.listing_id not in prior), len(result.listings))
+        if offset > len(result.listings):
             raise ValueError("SEARCH.DISCOVERY_OFFSET_OUT_OF_RANGE")
         from api.domain.candidate_discovery import discovery_index
-        discovery = discovery_index(result.listings, offset=call.offset)
+        discovery = discovery_index(result.listings, offset=offset)
         self.observed_listing_ids.update(UUID(r["listing_id"]) for r in discovery["candidate_index"])
-        page = result.listings[call.offset:call.offset + 12]
+        remaining = [(i, row) for i, row in enumerate(result.listings[offset:], offset)
+                     if row.listing_id not in prior]
+        selected_page = remaining[:12]
+        page = [row for _, row in selected_page]
+        page_end = selected_page[-1][0] + 1 if selected_page else len(result.listings)
         self.observed_listing_ids.update(r.listing_id for r in page)
         locality_diagnostics["retrieved_unique_candidates"] = len({r.listing_id for r in result.listings})
         automatic = {}
@@ -496,6 +538,7 @@ class ConversationTools:
                 "commute_instruction": "Select useful compatible observed listing IDs, then call commute.compare with listing_ids before displaying them. Search has NOT queried routes. Other inventory is not unsuitable merely because it remains unmeasured."}
         from api.commute.capabilities import route_capabilities
         return {**discovery, **automatic, "status": "succeeded", "executed_criteria": request.model_dump(mode="json"),
+                "catalog_revision": result.projection.catalog_revision if result.projection else None,
                 "route_capabilities": route_capabilities(self.state, admitted=self.allow_commute),
                 "retrieval_reference": locality.disclosure() if locality else None,
                 "destination_resolution": {"queries": list(request.destination_anchors),
@@ -508,8 +551,9 @@ class ConversationTools:
                 "failure_summary": [s.model_dump(mode="json") for s in result.hard_failure_summary],
                 "listings": [self.card(r) for r in page],
                 "inspected_rows": len(page),
-                "model_page_offset": call.offset,
-                "next_offset": call.offset + len(page) if call.offset + len(page) < len(result.listings) else None,
+                "model_page_offset": offset,
+                "previously_read_candidates": len(prior),
+                "next_offset": page_end if page_end < len(result.listings) else None,
                 "comparison_candidates": len(result.listings),
                 "limitation": "Search scope is bounded. Destinations alone do not prove proximity or commute; source reports are not independently verified."}
 

@@ -36,6 +36,24 @@ def test_comfort_upgrade_beats_cheap_baseline_but_higher_price_alone_does_not():
     assert room_quality(cheap).features
 
 
+@pytest.mark.parametrize('literal', ['有窗', '有窗最好', '最好有窗', '有窗加分', 'prefer a window'])
+def test_explicit_window_preference_has_source_bound_pass_fail_unknown_and_hard_exclusion(literal):
+    from api.domain.advisor_ranking import evaluate_screened_candidate
+    state = PreferenceState(values=(PreferenceValue(field='amenities', value=literal,
+        strength='soft', source_message_id='u', evidence_text='有窗最好'),))
+    for description, expected in [('有窗', 'pass'), ('无窗', 'fail'), ('厨房有窗', 'unknown'), ('未说明', 'unknown')]:
+        listing = room(1200, description)
+        assessment = evaluate_screened_candidate(state, listing, catalog_revision='test')
+        criterion = next(c for c in assessment.criteria if c.criterion == 'amenities')
+        assert criterion.result == expected
+        assert len([c for c in assessment.criteria if c.criterion == 'amenities']) == 1
+        if expected != 'unknown':
+            assert str(listing.observation_id) in criterion.evidence_ref
+    hard = PreferenceState(values=(PreferenceValue(field='amenities', value='有窗',
+        strength='hard', source_message_id='u', evidence_text='必须有窗'),))
+    assert evaluate_screened_candidate(hard, room(1200, '无窗'), catalog_revision='test').group == 'excluded'
+
+
 @pytest.mark.parametrize("quote", ["价格优先", "能省则省", "Keep costs down"])
 def test_explicit_economy_wins_without_changing_hard_ceiling_or_needs(quote):
     state = PreferenceState(values=(PreferenceValue(field="priority", value="price",
@@ -117,3 +135,25 @@ def test_unpriced_comfort_lead_is_discovered_but_not_promoted_to_budget_match():
     ids = comparison_ids(SimpleNamespace(listing_ids=()), tools)
     assert pending.listing_id in ids and cheap[0].listing_id in ids and len(ids) == 4
     assert pending.advisor_evidence.monthly_status == "unknown"
+
+
+def test_native_window_preference_uses_existing_canonical_amenity_contract():
+    from api.domain.rental_need_changes import RentalNeedChanges
+    call = RentalNeedChanges(amenities_preference='有窗', soft_fields=['amenities_preference']).to_action('有窗最好')
+    op = call.patch(0, 'm', '有窗最好').operations[0]
+    assert op.field == 'amenities' and op.value == '有窗' and op.strength == 'soft'
+
+
+def test_response_request_is_grounded_execution_metadata_not_a_saved_amenity():
+    from api.domain.conversation_agent import ConversationContext
+    from api.domain.rental_need_changes import RentalNeedChanges
+    text = '只保存预算1400，先问我一个关键偏好'
+    call = RentalNeedChanges(budget_ceiling_sgd=1400,
+        response_request_quote='先问我一个关键偏好').to_action(text)
+    assert call.response_request_quote in text
+    t = ConversationTools(ConversationContext(
+        preferences=PreferenceState()), message=text, message_id='source')
+    patch, _ = t.proposed_patch(call)
+    assert [op.field for op in patch.operations] == ['budget.max_monthly_sgd']
+    with pytest.raises(ValueError, match='RESPONSE_REQUEST_QUOTE_NOT_GROUNDED'):
+        t.proposed_patch(call.model_copy(update={'response_request_quote': 'not supplied by this user'}))

@@ -9,6 +9,8 @@ def selected_comparison_call(answer, tools):
     from api.domain.rental_dialogue import rental_dialogue_policy
     if answer.intent == "ask":
         return None
+    if getattr(tools, 'search_is_partial', False):
+        return None  # Inspecting old source restrictions is not discovery consent.
     if (not answer.listing_ids and answer.intent != "preview"
             and not rental_dialogue_policy(tools.state).automatic_comparison_ready):
         # Explicit observed selections/tools remain possible without a budget.
@@ -20,6 +22,9 @@ def selected_comparison_call(answer, tools):
         return None
     if tools.search_result is None or tools.search_identity != state_identity(tools.state):
         return None
+    locality = getattr(tools, 'search_locality', None)
+    if hasattr(tools, 'search_locality') and (locality is None or not locality.reference_address):
+        return None  # Repair one shared endpoint before paying for candidate work.
     from api.services.candidate_pool import comparison_ids
     pending = comparison_ids(answer, tools)
     return CompareCommutes(tool="commute.compare", listing_ids=pending) if pending else None

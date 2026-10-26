@@ -52,6 +52,7 @@ FIELDS = {
     "furnishing": "furnishing",
     "property_type": "property.type",
     "mrt_preference": "transit.mrt",
+    "amenities_preference": "amenities",
     "lease_term": "lease.term",
     "move_in_month": "move_in.date_range",
     "move_in_date": "move_in.date_range",
@@ -61,7 +62,7 @@ FieldName = Literal["ranking_priority", "budget_ceiling_sgd", "ideal_budget_sgd"
     "rental_mode", "room_privacy", "minimum_bedrooms", "preferred_bedrooms", "residence_area", "school",
     "workplace", "frequent_destination", "visit_frequency", "commute_limit_minutes",
     "cooking_required", "private_bathroom_required", "utilities_included_required",
-    "landlord_cohabitation_accepted", "furnishing", "property_type", "mrt_preference",
+    "landlord_cohabitation_accepted", "furnishing", "property_type", "mrt_preference", "amenities_preference",
     "lease_term", "move_in_month", "move_in_date", "move_in_window",
     "commute_mode", "commute_time_semantics", "commute_time_window", "commute_recurring_schedule"]
 
@@ -76,6 +77,8 @@ class RentalNeedArgumentError(ValueError):
 
 class RentalNeedChanges(AgentModel):
     save_only_quote: str | None = Field(default=None, max_length=500, description="Exact current user request to only save / not search now. Never use a cooking/budget/date answer as pause evidence.")
+    response_request_quote: str | None = Field(default=None, max_length=500,
+        description="When the user also asks for an explanation or asks you to ask a question after saving, quote that EXACT current clause here. This keeps search paused but reserves a normal response instead of a bare receipt. Omit for save-only updates.")
     recover_source_message_id: str | None = Field(default=None, max_length=128,
         description="Only the supplied owned pending_input source; literal continuation consent required. This does NOT replay any prior patch. In this SAME call supply actual reinterpreted business values from pending_input.message, e.g. move_in_window.approximate for its month part. Empty recovery is rejected.")
     recovery_confirmation_quote: str | None = Field(default=None,max_length=100)
@@ -97,15 +100,17 @@ class RentalNeedChanges(AgentModel):
     preferred_bedrooms: int | None = Field(default=None, ge=1, le=20, strict=True,
         description="Whole-unit bedroom bonus, always soft. Preserve the separate minimum_bedrooms hard floor. Clear independently when withdrawn.")
     residence_area: str | None = Field(default=None, max_length=240,
-        description="Only explicitly chosen home area, NOT school/workplace or a factual question.")
+        description="Explicit home-area comparison list or restriction, NOT school/workplace or a factual question. Mark comparison/bonus areas soft; preserve the user's literal list.")
+    amenities_preference: str | None = Field(default=None, max_length=240,
+        description="Literal room amenity preference, e.g. 有窗. Use soft_fields for bonuses. Unknown advertisement evidence is not an absent feature.")
     school: str | None = Field(default=None, max_length=240, description="Chosen school, not a factual question. Copy the current literal place. For a street/postal address copy the WHOLE contiguous address including postal code/label/punctuation; do not prepend the old school. For a campus-only refinement the exact saved SAME-field name plus a space may prefix the current literal detail. No inferred country, translation or canonical address.")
     workplace: str | None = Field(default=None, max_length=240, description="User workplace literal. For a street/postal address copy the WHOLE contiguous user address including postal code/label/punctuation; do not prepend the old workplace or drop postal details. For a named-building-only refinement the exact saved SAME-field name plus a space may prefix the current literal detail. No inferred country, translation or geocoded canonical address.")
     frequent_destination: str | None = Field(default=None, max_length=240, description="User destination literal. Copy the WHOLE contiguous street/postal address including postal code/label/punctuation; do not prepend the old name or omit postal details. For a named-place-only refinement the exact saved SAME-field name plus a space may prefix the current detail. No inferred country, translation or geocoded canonical address.")
     visit_frequency: str | None = Field(default=None, max_length=240)
     commute_limit_minutes: float | None = Field(default=None, gt=0, le=240, strict=True,
-        description="User-stated numeric commute goal. SOFT by default; use commute_is_mandatory=true only for an explicit non-negotiable limit. Never invent minutes from near.")
+        description="User-stated numeric commute limit. Unqualified within/at most/以内/不超过 is a hard ceiling: set commute_is_mandatory=true. Preferably/about/最好/左右 is flexible: false. Never invent minutes from near.")
     commute_is_mandatory: bool | None = Field(default=None, strict=True,
-        description="True means a non-negotiable limit; false means a flexible goal. Omit to preserve an existing saved strength, or default a new goal to soft. Unchanged hard limits must not be relaxed.")
+        description="True for an unqualified numeric ceiling (within/at most/以内/不超过), false for qualified preferably/about/最好/左右 goals. Omit to preserve an unchanged strength; never relax a retained hard limit.")
     commute_mode: Literal["public_transport", "walk", "drive", "cycle"] | None = Field(default=None,
         description="Only user-specified travel mode, never the walking segment to MRT. Unsupported drive/cycle remain saved but do not become transit queries.")
     commute_time_semantics: Literal["depart_at", "arrive_by"] | None = Field(default=None,
@@ -214,6 +219,7 @@ class RentalNeedChanges(AgentModel):
         for field in sorted(clears):
             operations.append({"f": field, "o": "remove", "q": message})
         return UpdatePreferences(tool="preferences.propose", operations=operations, save_only_quote=self.save_only_quote,
+            response_request_quote=self.response_request_quote,
             recover_source_message_id=self.recover_source_message_id, recovery_confirmation_quote=self.recovery_confirmation_quote,
             note_clauses=self.context_clause_indices, profile=self.profile,
             withdraw_notes=self.withdraw_context_ids,

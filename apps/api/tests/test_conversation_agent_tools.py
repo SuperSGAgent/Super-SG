@@ -220,31 +220,21 @@ def test_historical_owned_detail_revalidates_current_conditions_once(monkeypatch
         historical_candidate_refs=[{'listing_id': str(key), 'title': 'prior candidate'}]),
         message='这套两个人多少钱', message_id='next')
     calls = []
-    result = SimpleNamespace(listings=[SimpleNamespace(listing_id=key)])
-    def search(session, request):
+    result = SimpleNamespace(listings=[SimpleNamespace(listing_id=key)], total=1, projection=None)
+    def search(session, request, **kwargs):
+        assert kwargs['only_listing_ids'] == (key,)
         calls.append(request)
         return result
     monkeypatch.setattr(module, 'search_listings', search)
     monkeypatch.setattr(module, 'rank_search_result', lambda state, rows: rows)
-    # Replace the search serialization only; execute actual detail branch against
-    # a successful current search object, preserving original guard behavior.
-    original = t.execute
-    def execute(call, **kwargs):
-        from api.domain.conversation_agent import SearchHomes
-        if isinstance(call, SearchHomes):
-            search(kwargs.get('session'), module.search_request_for_preferences(t.state))
-            t.search_result = result
-            t.search_identity = module.state_identity(t.state)
-            return {'executed_criteria': {'current': True}, 'total': 1, 'eligible': 0, 'inspected_rows': 1}
-        return original(call, **kwargs)
-    monkeypatch.setattr(t, 'execute', execute)
     monkeypatch.setattr(t, 'card', lambda row, detail=False: {'listing_id': str(row.listing_id)})
     def no_geo(*args):
         raise EnrichmentNotFoundError('missing')
     monkeypatch.setattr(EnrichmentService, 'listing_payload', no_geo)
     one = t.execute(ReadHome(tool='listings.detail', listing_id=key))
     two = t.execute(ReadHome(tool='listings.detail', listing_id=key))
-    assert one['search_revalidation']['executed_criteria'] == {'current': True}
+    assert one['search_revalidation']['executed_criteria']['advisor_policy']
+    assert one['search_revalidation']['scope'] == 'owned_historical_subset_not_inventory'
     assert two['search_revalidation'] is None
     assert len(calls) == 1
     with pytest.raises(ValueError, match='LISTING_OUTSIDE_CURRENT_SEARCH'):

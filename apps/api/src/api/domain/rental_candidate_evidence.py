@@ -62,9 +62,15 @@ def inspect_candidate(
     lease_term: str | None = None,
 ) -> CandidateEvidence:
     text = f"{title or ''}。{description or ''}"
+    # Remove only the negated offer phrase, not its affirmative neighbours.
+    # In particular, “没有床位/没有搭房” is evidence against a shared offer.
+    positive_text = re.sub(
+        r"(?:没有|不提供|非|不是|不出租|不接受|不支持)\s*(?:任何)?\s*(?:床位|搭房|共用卧室)|"
+        r"\b(?:no|not(?: a| an)?|without)\s+(?:bed\s*spaces?|bedspaces?|shared bedrooms?|sharing(?: (?:a )?room)?)\b",
+        " ", text, flags=re.IGNORECASE)
     # Drop explicit negated clauses before positive evidence extraction, rather than
     # treating 'not a bedspace' or 'not short-term' as positive classifications.
-    clauses = [x.strip() for x in re.split(r"[，,。；;\n]", text)]
+    clauses = [x.strip() for x in re.split(r"[，,。；;！!\n]", positive_text)]
     positive = "；".join(
         x
         for x in clauses

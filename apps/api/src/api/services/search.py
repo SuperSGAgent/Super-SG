@@ -502,7 +502,8 @@ def _media_for(
 
 
 def search_listings(
-    session: Session, request: ListingSearchRequest, *, excluded_listing_ids: tuple[UUID, ...] = (), locality=None, locality_diagnostics=None, default_private_rooms=False
+    session: Session, request: ListingSearchRequest, *, excluded_listing_ids: tuple[UUID, ...] = (), locality=None, locality_diagnostics=None, default_private_rooms=False,
+    only_listing_ids: tuple[UUID, ...] | None = None,
 ) -> ListingSearchResult:
     projection = _projection_metadata(session)
     resolution = resolve_search_locations(request.locations)
@@ -525,12 +526,16 @@ def search_listings(
         fingerprint = hashlib.sha256((fingerprint + repr(locality)).encode()).hexdigest()
     if excluded_listing_ids:
         fingerprint = hashlib.sha256((fingerprint + ":" + ",".join(sorted(str(v) for v in excluded_listing_ids))).encode()).hexdigest()
+    if only_listing_ids is not None:
+        fingerprint = hashlib.sha256((fingerprint + ':owned-subset:' + ','.join(sorted(map(str, only_listing_ids)))).encode()).hexdigest()
     offset = _decode_cursor(
         request.cursor,
         catalog_revision=projection.catalog_revision,
         fingerprint=fingerprint,
     )
     base = _base_statement(session, request, resolution)
+    if only_listing_ids is not None:
+        base = base.where(ListingSearchDocument.listing_id.in_(only_listing_ids))
     if excluded_listing_ids:
         base = base.where(ListingSearchDocument.listing_id.not_in(excluded_listing_ids))
     base_count = int(

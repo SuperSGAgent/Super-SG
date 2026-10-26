@@ -72,6 +72,50 @@ def test_tool_transport_and_workflow_share_bounded_expansions():
         LookupPlace(tool='places.lookup',query='KTPH',search_queries=['x'*121])
 
 
+@pytest.mark.parametrize('raw,child', [('NUS UTown', 'UTown'),
+    ('NUS University Town', 'University Town'),
+    ('National University of Singapore University Town', 'University Town')])
+def test_contextual_name_requires_child_address_and_independent_parent_nearness(raw, child):
+    from api.domain.campus_references import NUS_QUERY
+    good = point(child.upper() + ' (LECTURE HALL)')
+    generic = point(child.upper())
+    broad = AddressResolution(query_text=child, precision='area', ambiguous=True,
+        candidates=[generic.candidates[0], good.candidates[0]])
+    calls = []
+    def resolve(q):
+        calls.append(q)
+        if q == child:
+            return broad
+        if q in (good.standardized_address, NUS_QUERY):
+            return good
+        return AddressResolution(query_text=q, precision='unresolved', ambiguous=False)
+    lookup = DynamicPlaceLookup(SimpleNamespace(resolve=resolve))
+    result = lookup.resolve(raw)
+    assert result.latitude == good.latitude and result.query_text == raw
+    assert calls == [raw, child, good.standardized_address, NUS_QUERY]
+    assert len(lookup.attempts) <= 4
+
+
+def test_contextual_child_cannot_select_a_different_place_or_strip_precise_address():
+    from api.domain.campus_references import NUS_QUERY
+    good = point('UTOWN AUDITORIUM 1')
+    broad = AddressResolution(query_text='UTown', precision='area', ambiguous=True,
+        candidates=[good.candidates[0]])
+    def resolve(q):
+        if q == 'UTown':
+            return broad
+        if q == good.standardized_address:
+            return good
+        if q == NUS_QUERY:
+            return point('DIFFERENT CAMPUS', lat=1.45)
+        return AddressResolution(query_text=q, precision='unresolved', ambiguous=False)
+    assert DynamicPlaceLookup(SimpleNamespace(resolve=resolve)).resolve('NUS UTown').latitude is None
+    from api.services.dynamic_places import contextual_child
+    assert contextual_child('NUS 21 Lower Kent Ridge Road 119077') is None
+    assert compatible_expansion('NUS UTown', 'NUS University Town')
+    assert not compatible_expansion('NUS UTown', 'SMU University Town')
+
+
 def test_trusted_reference_is_owned_and_expired_or_foreign_cannot_be_reused(case):
     db,user,task=case.engine,case.owner,case.task_id
     from api.persistence.models import OwnedProviderResult

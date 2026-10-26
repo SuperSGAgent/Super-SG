@@ -16,12 +16,33 @@ from api.services.location_references import (
 )
 
 
+def contextual_child(raw):
+    """Use an existing institution reference as context, never strip an address.
+
+    No child-name registry: suffixes still need their own provider evidence and
+    must fall near the independently resolved institution reference.
+    """
+    from api.domain.campus_references import campus_reference
+    if re.search(r"\d", raw):
+        return None
+    words = raw.split()
+    for boundary in range(len(words) - 1, 0, -1):
+        parent = campus_reference(" ".join(words[:boundary]))
+        child = " ".join(words[boundary:])
+        if parent and len(place_key(child)) >= 5:
+            return child, parent["query"]
+    return None
+
+
 def compatible_expansion(raw, proposed):
     a, b = place_key(raw), place_key(proposed)
     if not a or not b:
         return False
     if a == b:
         return True
+    left, right = contextual_child(raw), contextual_child(proposed)
+    if left and right and left[1] == right[1]:
+        return compatible_expansion(left[0], right[0])
     # Generic initialisms (KTPH) and abbreviated prefixes (uTown), not aliases.
     words = re.findall(r"[a-z]+", b)
     compact = re.sub(r"\W", "", a)
@@ -38,15 +59,18 @@ class DynamicPlaceLookup:
 
     def resolve(self, raw):
         lookup = StationReferenceLookup(self.provider, max_candidate_attempts=1)
-        queries = [raw, *(q for q in self.alternatives if compatible_expansion(raw, q))]
+        queries = [(raw, None), *((q, None) for q in self.alternatives if compatible_expansion(raw, q))]
+        child = contextual_child(raw)
+        if child:
+            queries.insert(1, child)
         last = None
-        for query in dict.fromkeys(queries):
+        for query, parent_query in dict.fromkeys(queries):
             if len(self.attempts) >= 4:
                 break
             from api.domain.place_information import place_search_name
             result = lookup.resolve(place_search_name(query))
             self.attempts.append(query)
-            if StationReferenceLookup._trusted(result):
+            if StationReferenceLookup._trusted(result) and self.context_matches(result, query, parent_query):
                 return result.model_copy(update={"query_text": raw})
             last = result
             # A name may identify one public complex with several buildings.
@@ -54,19 +78,39 @@ class DynamicPlaceLookup:
             # not elect a building from arbitrary street/postal/partial results.
             candidates = result.candidates
             key = place_key(query)
-            if not candidates or not all(place_key(c.building or "").startswith(key + " ") for c in candidates):
+            if not candidates or not all(place_key(c.building or "") == key or place_key(c.building or "").startswith(key + " ") for c in candidates):
                 continue
             from api.domain.geo_math import distance_m
             if any(distance_m((c.latitude, c.longitude), (candidates[0].latitude, candidates[0].longitude)) > 600 for c in candidates):
                 continue
-            candidate = min(candidates, key=lambda c: (c.building or "", c.address))
+            candidate = min(candidates, key=lambda c: (place_key(c.building or "") == key, c.building or "", c.address))
             if len(self.attempts) >= 4:
                 continue
             precise = self.provider.resolve(candidate.address)
             self.attempts.append(candidate.address)
-            if StationReferenceLookup._trusted(precise) and place_key(precise.standardized_address or "") == place_key(candidate.address):
+            if (StationReferenceLookup._trusted(precise)
+                    and place_key(precise.standardized_address or "") == place_key(candidate.address)
+                    and self.context_matches(precise, query, parent_query)):
                 return precise.model_copy(update={"query_text": raw})
-        return last or AddressResolution(query_text=raw, precision="unresolved", ambiguous=False)
+        # A rejected contextual child must not escape as a trusted result.
+        if last and not StationReferenceLookup._trusted(last):
+            return last.model_copy(update={"query_text": raw})
+        return AddressResolution(query_text=raw, precision="unresolved", ambiguous=False)
+
+    def context_matches(self, result, child_query, parent_query):
+        if parent_query is None:
+            return True
+        key = place_key(child_query)
+        if not any(place_key(c.building or "") == key or place_key(c.building or "").startswith(key + " ") for c in result.candidates):
+            return False
+        if len(self.attempts) >= 4:
+            return False
+        parent = self.provider.resolve(parent_query)
+        self.attempts.append(parent_query)
+        if not StationReferenceLookup._trusted(parent):
+            return False
+        from api.domain.geo_math import distance_m
+        return distance_m((result.latitude, result.longitude), (parent.latitude, parent.longitude)) <= 4000
 
 
 def reference_key(user_id, task_id, raw):

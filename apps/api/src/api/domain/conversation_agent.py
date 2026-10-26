@@ -8,7 +8,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from api.commute.answer_contracts import ItineraryReference, RoutePlan, TravelReference
-from api.domain.candidate_discovery import ComparisonHistory
+from api.domain.candidate_discovery import ComparisonHistory, DiscoveryHistory
 from api.domain.commute_selection import CommuteSelection
 from api.domain.journeys import JourneyState, PlanJourney
 from api.domain.preferences import (
@@ -62,8 +62,9 @@ class ConversationContext(AgentModel):
     recent_dialogue: tuple[dict[str, str], ...] = Field(default=(), max_length=24)
     notes: tuple[ContextNote, ...] = Field(default=(), max_length=30)
     journey: JourneyState | None = None
-    historical_candidate_refs: tuple[dict[str, str], ...] = Field(default=(), max_length=5)
+    historical_candidate_refs: tuple[dict[str, str], ...] = Field(default=(), max_length=32)
     comparison_history: tuple[ComparisonHistory, ...] = Field(default=(), max_length=12)
+    discovery_history: tuple[DiscoveryHistory, ...] = Field(default=(), max_length=12)
 
 
 class AgentTurnTrace(AgentModel):
@@ -117,6 +118,8 @@ class QuotedAcknowledgement(AgentModel):
 
 class UpdatePreferences(AgentModel):
     save_only_quote: str | None = Field(default=None, max_length=500, description="Exact current user instruction to save only / pause housing search. A condition answer is NOT pause consent.")
+    response_request_quote: str | None = Field(default=None, max_length=500,
+        description="Exact current user clause requesting an explanation/question after saving. Preserve search pause but fulfil this response instead of only returning a receipt.")
     recover_source_message_id: str | None = None
     recovery_confirmation_quote: str | None = None
     tool: Literal["preferences.propose"]

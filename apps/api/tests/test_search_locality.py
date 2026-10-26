@@ -130,3 +130,17 @@ def test_only_explicit_residence_may_remove_otherwise_eligible_homes(inventory, 
             advisor_policy=True, limit=100, locations=("Toa Payoh",), **hints))
         assert residence.total == 5
         assert all("Toa Payoh" in r.address for r in residence.listings)
+
+
+def test_literal_multiple_area_comparisons_split_but_never_split_a_street_address():
+    from test_rental_constraint_fidelity import preference
+
+    from api.domain.location_catalog import residential_alternatives
+    from api.domain.preferences import PreferenceState
+    from api.services.rental_search import search_request_for_preferences
+    for literal in ['金文泰和女皇镇', '金文泰及女皇镇', 'Clementi and Queenstown']:
+        parts = residential_alternatives(literal)
+        assert len(parts) == 2
+        req = search_request_for_preferences(PreferenceState(values=(preference('location.area', literal, 'soft'),)))
+        assert not req.locations and req.soft_locations == parts
+    assert residential_alternatives('10 Clementi Road and 20 College Road') == ('10 Clementi Road and 20 College Road',)

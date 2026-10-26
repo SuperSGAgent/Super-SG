@@ -73,7 +73,7 @@ def historical_ids(tools):
 
 
 def assessment(tools):
-    if tools.search_result is None or tools.search_identity != state_identity(tools.state):
+    if getattr(tools, 'search_is_partial', False) or tools.search_result is None or tools.search_identity != state_identity(tools.state):
         return None
     ledger = route_ledger(tools)
     prior = historical_ids(tools)
