@@ -1,5 +1,6 @@
 from datetime import date
 
+import pytest
 from test_progressive_recommendations import _listing
 
 from api.domain.listing_claims import assess_listing_claims
@@ -71,3 +72,26 @@ def test_ambiguous_price_period_does_not_become_verified_monthly_rent():
     assessment=assess_listing_claims(listing(monthly="unknown"))
     assert not any("广告月租" in s for s in assessment.comparisons)
     assert any("月租计价依据仍待核实" in s for s in assessment.unknowns)
+
+
+@pytest.mark.parametrize('status', ['UNKNOWN', 'UNSUPPORTED'])
+def test_unknown_full_commute_does_not_claim_no_reference_measurements(status):
+    row = listing(field='commute.max_minutes', value=None, status=status)
+    before = row.model_dump_json()
+    claims = assess_listing_claims(row)
+    assert '房源到目的地的完整通勤仍待核实。' in claims.unknowns
+    assert not any('通勤尚无' in text for text in claims.unknowns)
+    assert row.model_dump_json() == before
+    assert claims.live_availability == 'not_checked'
+    assert all(text in RecommendationService._candidate(row, None).unknowns for text in claims.unknowns)
+
+
+def test_measured_scenario_comparison_is_preserved_without_promoting_doorstep_claim():
+    row = listing(field='commute.max_minutes', value=17, status='SOFT_MATCH')
+    decision = row.screening.decisions[0].model_copy(update={'rule_id': 'advisor.route-estimate.v1'})
+    row = row.model_copy(update={'screening': row.screening.model_copy(update={'decisions': (decision,)})})
+    before = row.model_dump_json()
+    claims = assess_listing_claims(row)
+    assert '参考通勤估算在期望范围内（非实时保证）' in claims.comparisons
+    assert not any('完整通勤' in text for text in claims.comparisons)
+    assert row.model_dump_json() == before

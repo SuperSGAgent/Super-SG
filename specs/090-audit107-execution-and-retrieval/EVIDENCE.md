@@ -89,3 +89,31 @@ are still pending. The delivery receipt, current-origin real calls/isolated brow
 submission, old-row hashes, replay/foreign denial, workers, media and exact serving
 SHA will be recorded in the external delivery report; pending gates are not claimed
 as passed here. Never resize the user's native browser context for acceptance.
+
+
+## Formal receipt and scoped claim follow-up
+
+PR163 merged as9216c65. Formal3300 five service calls and one actual browser post
+completed without correction. Original97 tasks,218 rental and34 capability turns,
+915 listings/1358 observations/1853 media,14 releases and30 capability states were
+unchanged row-for-row; replay/foreign denial, three workers and two real signed
+images passed. Browser owner grant/image responses were200, no console/page errors,
+and1440/390px had no horizontal overflow. Profile/admission/schema0054 unchanged.
+
+Visual inspection then found an unknown full-trip criterion presented as no
+commute data despite measured reference times in the chat. Follow-up changes only
+that unknown claim string to scope it to the complete property-to-destination trip;
+no facts, criteria, measured numbers, source IDs or DTOs change. Measured scenario
+comparison branches remain unchanged, and old replies/snapshots are not rewritten.
+Two actual saved cards were reprojected read-only without rematching and kept all
+source fields. A fresh real-model/provider single-room1480 development spot check
+completed without correction and retained a measured22-minute UTown reference.
+
+Follow-up complete Backend1896 and Ruff passed. Its first full run retained two
+fixture assertion failures: candidate cards legitimately append other warnings;
+assertions now require preservation of scoped claims instead of exact warning-list
+equality. Contacts7/Web166/lint/build remain applicable and unchanged. All915 cache
+entries remain hot and equal to the full source parse; no fingerprint change or
+backfill is required by this claim-only follow-up. Its own final-head four CI,
+protected merge and fresh current-web result are pending and must be recorded
+separately from PR163's already completed receipt.
