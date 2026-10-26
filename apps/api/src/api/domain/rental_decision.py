@@ -134,8 +134,13 @@ def decision_evidence(row, state, *, reports=()):
         issues.append("normalized_amount_with_negotiable_source_price")
     if multiple:
         issues.append("multiple_offer_association_unresolved")
+    for field in fields:
+        party = {2} if field.field == "two_occupant_rent_sgd" else {None, 1}
+        quoted = {o.monthly_total for o in offers if o.occupants in party and o.monthly_total is not None}
+        if not multiple and quoted and field.amount not in quoted:
+            issues.append("normalized_price_disagrees_with_same_scope_monthly_offer")
     return RentalDecision(listing_id=str(row.listing_id), observation_id=oid,
         automatic_route="excluded_known_conflict" if any(r.outcome == "conflict" for r in restrictions) else "eligible_for_measurement",
         restrictions=tuple(restrictions), advertised_fields=fields, offers=offers, price_issues=tuple(issues),
         comparable_monthly_total=comparable,
-        price_status="conflict" if facts and facts.monthly_status == "conflict" else "comparable" if comparable is not None else "party_or_period_unknown")
+        price_status="conflict" if (facts and facts.monthly_status == "conflict") or "normalized_price_disagrees_with_same_scope_monthly_offer" in issues else "comparable" if comparable is not None else "party_or_period_unknown")

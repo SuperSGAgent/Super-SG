@@ -133,6 +133,9 @@ def validate_answer(answer, tools):
                 raise ValueError("NOT_FULLY_QUALIFIED_USE_PREVIEW")
     elif answer.intent == "recommend":
         raise ValueError("SELECT_OBSERVED_CANDIDATES")
+    if answer.intent == "no_suitable_candidates" and tools.search_result is not None and any(
+        r.advisor_group == "pending" for r in tools.search_result.listings):
+        raise ValueError("RENTAL.UNRESOLVED_CANDIDATES_ARE_NOT_ABSENCE_USE_PREVIEW")
     if answer.intent == "no_suitable_candidates" and (
         tools.search_result is None or tools.search_identity != state_identity(tools.state)
         or any(r.advisor_group in {"primary", "alternative"} for r in tools.search_result.listings)

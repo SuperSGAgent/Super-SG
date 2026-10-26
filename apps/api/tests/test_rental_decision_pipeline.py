@@ -95,6 +95,31 @@ def test_normalized_price_is_retained_but_not_promoted_to_party_monthly_total():
     assert "normalized_amount_with_negotiable_source_price" in d.price_issues
 
 
+def test_same_scope_price_disagreement_is_conflict_not_merely_missing_price():
+    r = room(description="单人每月1200")
+    r.advertised_price_fields = (AdvertisedPriceField(field="monthly_rent_sgd", amount=1500,
+        status="PRESENT", reference="observation:monthly_rent_sgd"),)
+    d = decision_evidence(r, PreferenceState())
+    assert d.price_status == "conflict"
+    assert d.advertised_fields[0].amount == 1500 and d.offers[0].monthly_total == 1200
+
+
+def test_unknown_candidates_do_not_authorize_formal_no_suitable_disposition():
+    from test_advisor_ranking import inventory
+    from test_progressive_recommendations import _listing
+
+    from api.domain.conversation_agent import AgentStep, ConversationContext
+    from api.domain.preference_identity import state_identity
+    from api.services.conversation_agent import validate_answer
+    from api.services.conversation_tools import ConversationTools
+    t = ConversationTools(ConversationContext(preferences=PreferenceState()), message="有合适的吗", message_id="unknown")
+    t.search_result = inventory(_listing(eligibility="needs_confirmation", rent=1300).model_copy(update={"advisor_group": "pending"}))
+    t.search_identity = state_identity(t.state)
+    with pytest.raises(ValueError, match="UNRESOLVED_CANDIDATES"):
+        validate_answer(AgentStep(action="answer", intent="no_suitable_candidates", reply="未找到合适的。"), t)
+    validate_answer(AgentStep(action="answer", intent="preview", reply="已读线索缺报价证据，尚不能确认合适。"), t)
+
+
 def test_internal_price_evidence_does_not_break_legacy_persisted_search_readers():
     from test_progressive_recommendations import _listing
 
