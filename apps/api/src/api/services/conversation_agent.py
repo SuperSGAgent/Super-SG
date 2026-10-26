@@ -18,6 +18,7 @@ from api.domain.conversation_agent import (
     CheckCommute,
     CompareCommutes,
     FinalAnswer,
+    LookupPlace,
     ReadHome,
     SearchHomes,
     UpdatePreferences,
@@ -134,6 +135,10 @@ def validate_answer(answer, tools):
                 raise ValueError("NOT_FULLY_QUALIFIED_USE_PREVIEW")
     elif answer.intent == "recommend":
         raise ValueError("SELECT_OBSERVED_CANDIDATES")
+    from api.services.rental_completion import completion_gap
+    gap = completion_gap(answer, tools)
+    if gap:
+        raise ValueError(gap)
     if answer.intent == "no_suitable_candidates" and (
         tools.search_result is None or tools.search_identity != state_identity(tools.state)
         or any(r.advisor_group in {"primary", "alternative"} for r in tools.search_result.listings)
@@ -206,6 +211,9 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
     answer_requires_review = False
     selection_closure_used = False
     comparison_pool_ids = set()
+    place_repairs = set()
+    goal_blocked_reason = None
+    route_service_blocked = False
     configured = max(1, min(settings.RENTAL_AGENT_MAX_MODEL_CALLS, 6))
     max_calls = min(configured, int(release.policy.get("conversation_max_calls_per_turn")
         or (release.policy.get("max_calls_per_turn", 1) if release.managed else configured)))
@@ -230,6 +238,15 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             "scope": "Only read owned historical source IDs requested now; no new discovery/routes and no resumption."}
         from api.domain.rental_dialogue import rental_dialogue_policy
         packet["rental_dialogue_policy"] = rental_dialogue_policy(tools.state).model_dump(mode="json")
+        from api.services.rental_completion import readiness
+        packet["rental_readiness"] = readiness(tools).model_dump(mode="json")
+        packet["rental_goal_execution"] = (
+            "For personalized housing, first accept budget and occupant count (or explicit flexibility). "
+            "A destination must be resolved before choosing homes. If a school/department is not usable, "
+            "call places.lookup with the original name and a grounded full-name proposal, then search. "
+            "Do not ask for a teaching building merely for precision. Compare current selected IDs' "
+            "commutes before displaying personalized choices. Preview is not an exemption. "
+            "If work is blocked, state the actual missing step without pushing unmeasured homes.")
         from api.domain.cooking_need import quoted_cooking_minimum
         packet["current_cooking_minimum_report"] = quoted_cooking_minimum(message)
         packet["requirement_update_instruction"] = "An explicit cooking downgrade must submit cooking_minimum with its current literal quote, even when cooking_required stays true. Do not claim a change not in accepted state. Initial scope without budget: ask one useful question; skip inventory/routes unless user expressly requests an open-budget preview. Factual/hypothetical questions do not authorize search or edits."
@@ -325,6 +342,11 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
         messages.append(native_message if native_message is not None else
                         {"role": "assistant", "content": step.model_dump_json()})
         selection_closure = False
+        if step.action == "answer" and step.listing_ids:
+            from api.services.rental_completion import intake_answer, readiness
+            admission = readiness(tools)
+            if not admission.ready and not admission.explicit_browsing and not tools.search_is_partial:
+                step = intake_answer(tools)
         if step.action == "answer" and calls_used < max_calls and tools_used < max_tools and token_total + 6000 < settings.RENTAL_AGENT_MAX_TOTAL_TOKENS and (deadline - datetime.now(UTC)).total_seconds() >= 15:
             from api.services.selection_commutes import selected_comparison_call
             closure_call = selected_comparison_call(step, tools)
@@ -345,6 +367,17 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                         "uses_existing_tool_and_model_budget": True,
                     })
         if step.action == "answer":
+            from api.services.rental_completion import blocked_answer, completion_gap
+            gap = completion_gap(step, tools)
+            if (gap and tools.search_result is not None
+                    and tools.search_identity == state_identity(tools.state)
+                    and set(step.listing_ids) <= tools.observed_listing_ids):
+                goal_blocked_reason = gap
+                step = blocked_answer(tools, gap)
+                with session_factory.begin() as session:
+                    workflows, run = _owned_run(session, user_id, run_id, lease_owner)
+                    workflows.append_event(run, "agent.rental_goal_incomplete", {
+                        "reason": gap, "displayed_listing_ids": [], "new_calls": False})
             try:
                 with timed(phases, "answer_validation"):
                     step = bind_execution_evidence(step, tools)
@@ -376,8 +409,23 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                     and valid_resume_quote(proposal.resume_search_quote, message)):
                 search_paused = False
         pending_calls = list(step.calls)
+        intake_deferred = False
         for call_index, call in enumerate(pending_calls):
             call_id = tool_call_ids[call_index] if native and not selection_closure and call_index < len(tool_call_ids) else None
+            from api.services.rental_completion import readiness
+            admission = readiness(tools)
+            if (isinstance(call, (SearchHomes, CheckCommute, CompareCommutes)) and not search_paused
+                    and not rejected_update and not errors
+                    and not admission.ready and not admission.explicit_browsing):
+                intake_deferred = True
+                observation({"tool_skipped": "RENTAL.INTAKE_REQUIRED",
+                    "missing_fields": [f.value for f in admission.missing_fields],
+                    "instruction": "No inventory was searched. Ask the missing budget or occupant count; validated edits remain staged."}, call_id)
+                with session_factory.begin() as session:
+                    workflows, run = _owned_run(session, user_id, run_id, lease_owner)
+                    workflows.append_event(run, "agent.intake_required", {
+                        "tool_executed": False, "missing_fields": [f.value for f in admission.missing_fields]})
+                continue
             from api.services.selection_commutes import detail_slot_comparison
             reserved_comparison = detail_slot_comparison(call, step, tools,
                 tools_remaining=max_tools - tools_used,
@@ -551,6 +599,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                     and len(step.calls)==1
                     and context.recent_dialogue and not search_paused and not errors
                     and rental_dialogue_policy(tools.state).automatic_comparison_ready
+                    and (readiness(tools).ready or readiness(tools).explicit_browsing)
                     and tools_used < max_tools and calls_used < max_calls
                     and (deadline-datetime.now(UTC)).total_seconds()>=12):
                 pending_calls.append(SearchHomes(tool="listings.search"))
@@ -576,7 +625,33 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                             "listing_ids": [str(i) for i in pool_call.listing_ids],
                             "policy": "bounded_observed_comparison_pool_v1",
                             "same_registered_tool_and_original_budget": True})
-            if isinstance(call, CompareCommutes) and result.get("status") == "succeeded":
+                elif ((result.get("destination_resolution") or {}).get("status") == "not_resolved"
+                        and tools.search_request
+                        and len(tools.search_request.destination_anchors) == 1
+                        and tools.search_request.destination_anchors[0] not in place_repairs
+                        and readiness(tools).ready and not readiness(tools).explicit_browsing
+                        and tools_used + len(pending_calls) - call_index - 1 < max_tools - 1
+                        and not any(isinstance(c, LookupPlace) for c in pending_calls[call_index + 1:])):
+                    destination = tools.search_request.destination_anchors[0]
+                    place_repairs.add(destination)
+                    pending_calls.append(LookupPlace(tool="places.lookup", query=destination))
+                    with session_factory.begin() as session:
+                        workflows, run = _owned_run(session, user_id, run_id, lease_owner)
+                        workflows.append_event(run, "agent.shared_destination_repair", {
+                            "query": destination, "same_registered_tool_and_budget": True})
+            from api.services.rental_completion import destination_lookup_applies
+            if (isinstance(call, LookupPlace) and result.get("resolution_status") == "resolved_reference"
+                    and ((tools.search_result is not None and tools.search_identity is None)
+                        or (tools.patch.operations and destination_lookup_applies(tools.state, call.query)))
+                    and not search_paused and not rejected_update and not errors
+                    and readiness(tools).ready and tools_used < max_tools
+                    and (deadline - datetime.now(UTC)).total_seconds() >= 12
+                    and not any(isinstance(c, SearchHomes) for c in pending_calls[call_index + 1:])):
+                pending_calls.append(SearchHomes(tool="listings.search"))
+            if isinstance(call, CompareCommutes) and result.get("blocked_reason"):
+                route_service_blocked = True
+            if (isinstance(call, CompareCommutes) and result.get("status") == "succeeded"
+                    and not result.get("blocked_reason")):
                 # A successful route is not a completed housing comparison.
                 # At most one extra discovery batch uses the ORIGINAL budget;
                 # retain the final author reserve and never replay attempted IDs.
@@ -601,6 +676,15 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                             "original_budget_only": True})
                 elif pool_state:
                     tools.exploration_stop_reason = gate.reason
+        if intake_deferred and not rejected_update and not errors and not search_paused:
+            from api.services.rental_completion import intake_answer
+            answer = intake_answer(tools)
+            break
+        if route_service_blocked and not rejected_update and not search_paused:
+            from api.services.rental_completion import blocked_answer
+            goal_blocked_reason = "RENTAL.SELECTED_COMMUTE_UNAVAILABLE"
+            answer = blocked_answer(tools, goal_blocked_reason)
+            break
         requested_responses = [c.response_request_quote for c in step.calls
                                if isinstance(c, UpdatePreferences) and c.response_request_quote]
         if search_paused and requested_responses and not rejected_update and not errors:
@@ -630,7 +714,8 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                 break
         pool = assessment(tools)
         if (compact and release.policy.get("conversation_review_mode") == "on_rejection"
-                and pool and pool.checked_routes and not rejected_update and not errors
+                and pool and any(c.commute in {"measured", "within_reference_goal", "over_reference_goal"} for c in pool.candidates)
+                and not rejected_update and not errors
                 and answer is None and calls_used < max_calls):
             # The qualified compact release already reserves a final author.
             # Once the bounded factual pool is ready, use that author directly,
@@ -775,6 +860,20 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                 answer = None
                 review_status = "failed"
     evidence_fallback = False
+    if answer is not None:
+        from api.services.rental_completion import blocked_answer, completion_gap
+        gap = completion_gap(answer, tools)
+        if gap:
+            goal_blocked_reason = gap
+            answer = blocked_answer(tools, gap)
+            with session_factory.begin() as session:
+                workflows, run = _owned_run(session, user_id, run_id, lease_owner)
+                workflows.append_event(run, "agent.rental_goal_incomplete", {
+                    "reason": gap, "displayed_listing_ids": [], "new_calls": False})
+    elif any(e.startswith("RENTAL.") for e in errors):
+        from api.services.rental_completion import blocked_answer
+        goal_blocked_reason = next(e for e in reversed(errors) if e.startswith("RENTAL."))
+        answer = blocked_answer(tools, goal_blocked_reason)
     if (answer is None and not rejected_update and not search_paused
             and not tools.state.pending_clarifications and "LLM.TIMEOUT" in errors):
         from api.services.rental_evidence_preview import observed_preview
@@ -827,7 +926,8 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             candidate_ids=tuple(str(i) for i in answer.listing_ids),
             preference_revision=response["preference_revision"], summary=answer.reply,
             model_status="fallback" if fallback or evidence_fallback else "model",
-            reason_codes=(("VALIDATED_PARTIAL_SOURCE_PREVIEW",) if evidence_fallback else ("MODEL_LED_CONSULTATION",)))
+            reason_codes=((goal_blocked_reason,) if goal_blocked_reason else
+                ("VALIDATED_PARTIAL_SOURCE_PREVIEW",) if evidence_fallback else ("MODEL_LED_CONSULTATION",)))
         unresolved_source = None
         if fallback and context.pending_input is not None and not has_saved_delta(tools):
             from api.platform.continuation import validate_adoption

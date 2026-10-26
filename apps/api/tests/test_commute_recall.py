@@ -267,7 +267,7 @@ def test_review_compaction_retains_one_full_child_and_does_not_mutate_raw_eviden
 def test_large_index_schema_does_not_relax_runtime_observation_fences(inventory):
     from api.domain.conversation_agent import AgentStep
     from api.services.conversation_agent import validate_answer
-    t = ConversationTools(ConversationContext(preferences=PreferenceState()), message="看房", message_id="schema-fence")
+    t = ConversationTools(ConversationContext(preferences=PreferenceState()), message="先看看广告", message_id="schema-fence")
     with Session(inventory) as session:
         t.execute(SearchHomes(tool="listings.search"), session=session, explicit_selection=True)
     source = "source-1"

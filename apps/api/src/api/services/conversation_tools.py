@@ -515,7 +515,7 @@ class ConversationTools:
             from api.services.location_references import StationReferenceLookup
             actual_provider = provider or address_provider()
             if isinstance(actual_provider, OneMapAddressProvider):
-                actual_provider = OneMapAddressProvider(token=actual_provider.token, timeout_seconds=0.6)
+                actual_provider = OneMapAddressProvider(token=actual_provider.token, timeout_seconds=1.5)
                 from api.services.provider_cache import CachedAddressProvider
                 actual_provider = CachedAddressProvider(actual_provider, bind=session.get_bind(), user_id=self.user_id)
             lookup = DynamicPlaceLookup(actual_provider, call.search_queries)
@@ -526,12 +526,26 @@ class ConversationTools:
             # A prior search without the resolved endpoint must not remain the
             # discovery authority after lookup succeeds in the same turn.
             if saved is not None:
+                from api.services.dynamic_places import compatible_expansion
+                for value in self.state.values:
+                    if (value.field in {PreferenceField.DESTINATION_SCHOOL,
+                            PreferenceField.DESTINATION_WORKPLACE, PreferenceField.DESTINATION_FREQUENT}
+                            and value.value != call.query
+                            and compatible_expansion(str(value.value), call.query)):
+                        record_place(session, user_id=self.user_id, task_id=self.task_id,
+                            revision=self.original.revision, raw=str(value.value),
+                            resolution=resolution.model_copy(update={"query_text": str(value.value)}))
+                # Each registered tool uses its own session. Persist only the
+                # owned observational reference before closing this session;
+                # staged requirements remain in-memory until final validation.
+                session.commit()
                 self.search_identity = None
             return {"status": "succeeded", "query": call.query, "provider": "OneMap",
                     "observed_at": datetime.now(UTC).isoformat(),
                     "resolution": resolution.model_dump(mode="json"),
                     "resolution_status": "resolved_reference" if StationReferenceLookup._trusted(resolution) else "unresolved",
                     "attempted_queries": lookup.attempts,
+                    "rejected_search_queries": getattr(lookup, "rejected_alternatives", []),
                     "shared_task_reference": saved,
                     "limitation": "Provider-verified public reference point, not a property coordinate or a user-confirmed entrance. Name the selected building/address; unknown remains unresolved. If search preceded this resolution, search again before selecting commute candidates."}
         raise ValueError("UNKNOWN_TOOL")
@@ -541,16 +555,16 @@ class ConversationTools:
         locality_diagnostics = dict(self.search_diagnostics)
         locality, offer_default = self.search_locality, self.search_offer_default
         offset = call.offset
+        from api.domain.candidate_discovery import discovery_identity
+        read_before = {key for history in self.discovery_history
+            if history.preference_identity == discovery_identity(self.state)
+            and result.projection and history.catalog_revision == result.projection.catalog_revision
+            for key in history.detailed_listing_ids}
         prior = set()
         if not offset and self.discovery_advance and result.projection:
-            from api.domain.candidate_discovery import discovery_identity
-            prior = {key for history in self.discovery_history
-                if history.preference_identity == discovery_identity(self.state)
-                and history.catalog_revision == result.projection.catalog_revision
-                for key in history.detailed_listing_ids}
-            # Exposure is not suitability. Explicit novelty may exclude a past
-            # displayed source across changed hard needs, never reuse its facts.
-            prior.update(self.baseline_listing_ids)
+            # Model exposure is not user exposure. Do not discard every nearby
+            # alternative merely because a previous tool page contained it.
+            prior = set(self.baseline_listing_ids)
             if prior:
                 offset = next((i for i, row in enumerate(result.listings) if row.listing_id not in prior), len(result.listings))
         if offset > len(result.listings):
@@ -596,7 +610,7 @@ class ConversationTools:
                 "exploration_scope": "Full current ranked pool shortlist, not all inventory measured or all restrictions confirmed.",
                 "inspected_rows": len(page),
                 "model_page_offset": offset,
-                "previously_read_candidates": len(prior),
+                "previously_read_candidates": len(read_before),
                 "next_offset": page_end if page_end < len(result.listings) else None,
                 "comparison_candidates": len(result.listings),
                 "limitation": "Search scope is bounded. Destinations alone do not prove proximity or commute; source reports are not independently verified."}

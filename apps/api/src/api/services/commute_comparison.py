@@ -1,7 +1,7 @@
 """Bounded sequential coverage; reuse observations only inside this owned request."""
 from time import monotonic
 
-from api.commute.providers import RouteProviderError
+from api.commute.providers import RouteProviderAuthenticationError, RouteProviderError
 from api.enrichment.providers import AddressProviderError
 
 
@@ -10,6 +10,7 @@ class MemoProvider:
         self.provider, self.method, self.cache = provider, method, {}
         self.provider_calls = 0
         self.last_cache_hit = False
+        self.terminal_failure = None
         self.name = getattr(provider, "name", None)
         self.version = getattr(provider, "version", None)
 
@@ -19,13 +20,20 @@ class MemoProvider:
         return self.cache[query]
 
     def calculate(self, query):
+        if self.terminal_failure is not None:
+            raise self.terminal_failure
         key = query.model_dump_json()
         self.last_cache_hit = key in self.cache
         if key not in self.cache:
             before = getattr(self.provider,"provider_calls",0)
-            self.cache[key] = self.provider.calculate(query)
-            self.provider_calls += getattr(self.provider,"provider_calls",before+1) - before
-            self.last_cache_hit = getattr(self.provider,"last_cache_hit",False)
+            try:
+                self.cache[key] = self.provider.calculate(query)
+            except RouteProviderAuthenticationError as exc:
+                self.terminal_failure = exc  # Request-local only, never cache failed evidence.
+                raise
+            finally:
+                self.provider_calls += getattr(self.provider,"provider_calls",before+1) - before
+                self.last_cache_hit = getattr(self.provider,"last_cache_hit",False)
         return self.cache[key]
 
 
@@ -34,6 +42,7 @@ def compare_candidates(rows, check, *, offset=0, limit=4, seconds=25, goal=None,
         raise ValueError("ROUTE.COMPARISON_OFFSET_OUT_OF_RANGE")
     start = clock()
     observations = []
+    blocked_reason = None
     for row in rows[offset:offset + limit]:
         # Individual calls retain their existing bounded timeouts; leave room for one.
         if clock() - start > seconds - 7:
@@ -51,10 +60,13 @@ def compare_candidates(rows, check, *, offset=0, limit=4, seconds=25, goal=None,
             "no_goal" if goal is None else "within_reference_goal" if minutes <= goal else "over_reference_goal")
         value["hard_doorstep_compliance"] = "unknown"
         observations.append(value)
+        if value.get("reason") == "ROUTE.PROVIDER_AUTHENTICATION_FAILED":
+            blocked_reason = value["reason"]
+            break  # A shared credential failure cannot be fixed by trying other homes.
     end = offset + len(observations)
     measured = [v["listing"]["listing_id"] for v in observations
                 if v.get("verified_route") or v.get("measured_reference_route")]
-    return {"status": "succeeded", "route_observations": observations,
+    return {"status": "succeeded", "route_observations": observations, "blocked_reason": blocked_reason,
             "coverage": {"candidate_total": len(rows), "batch_offset": offset,
                          "attempted_ids": [v["listing"]["listing_id"] for v in observations],
                          "measured_ids": measured,
@@ -62,8 +74,8 @@ def compare_candidates(rows, check, *, offset=0, limit=4, seconds=25, goal=None,
                          "earlier_batches_not_recounted": offset,
                          "complete": offset == 0 and end == len(rows)},
             "next_offset": end if end < len(rows) else None,
-            "continuation": {"available": end < len(rows), "next_offset": end,
-                             "reason": "no_measured_routes_in_batch" if not measured else "more_candidates_unexamined",
+            "continuation": {"available": not blocked_reason and end < len(rows), "next_offset": end,
+                             "reason": blocked_reason or ("no_measured_routes_in_batch" if not measured else "more_candidates_unexamined"),
                              "requires_remaining_original_budget": True},
             "ranked_reference_ids": [v["listing"]["listing_id"] for v in sorted(
                 observations, key=lambda v: (v["reference_minutes"] is None, v["reference_minutes"] or 0))],

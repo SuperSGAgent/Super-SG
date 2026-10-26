@@ -285,7 +285,21 @@ def test_provider_failure_after_staging_saves_validated_updates_with_failed_reco
         assert run.lease_owner is None
 
 
+
+def seed_personalized_intake(agent):
+    """Existing search/failure tests are not incomplete-intake scenarios."""
+    from test_rental_constraint_fidelity import preference
+    with agent.factory.begin() as session:
+        task = session.get(UserTask, agent.task)
+        state = PreferenceState.model_validate(task.preference_state)
+        fields = {v.field.value for v in state.values}
+        additions = tuple(preference(f, v) for f, v in (
+            ("budget.max_monthly_sgd", 1500), ("household.occupants", 1)) if f not in fields)
+        task.preference_state = state.model_copy(update={"values": (*state.values, *additions)}).model_dump(mode="json")
+
+
 def test_actual_search_uses_current_staged_state_not_model_overrides(agent):
+    seed_personalized_intake(agent)
     agent.actions.extend([
         {"action": "tools", "calls": [{"tool": "preferences.propose", "operations": [
             {"f": "budget.max_monthly_sgd", "v": 1500, "s": "hard", "q": "预算最多1500"}]},
@@ -599,13 +613,14 @@ def test_comparison_pool_precedes_final_selection_and_replay_is_idempotent(agent
     monkeypatch.setattr(rental_chat, "resolve_agent_release_plan", resolver)
     with agent.factory.begin() as session:
         task = session.get(UserTask, agent.task)
-        task.preference_state = PreferenceState(values=(preference("destination.school", "NUS"),)).model_dump(mode="json")
+        task.preference_state = PreferenceState(values=(preference("destination.school", "NUS"), preference("budget.max_monthly_sgd", 1500), preference("household.occupants", 1))).model_dump(mode="json")
     rows = tuple(_listing(eligibility="needs_confirmation", rent=1200+i) for i in range(3))
     selected_ids = (rows[2].listing_id, rows[0].listing_id)
     original_execute = ConversationTools.execute
     def execute(self, call, **kwargs):
         if isinstance(call, SearchHomes):
             self.search_request = ListingSearchRequest(destination_anchors=("NUS",))
+            self.search_locality = SimpleNamespace(reference_address="verified fixture reference")
             self.search_result = inventory(*rows)
             self.search_identity = state_identity(self.state)
             self.observed_listing_ids.update(r.listing_id for r in rows)
@@ -634,9 +649,10 @@ def test_comparison_pool_precedes_final_selection_and_replay_is_idempotent(agent
     assert body["conversation_agent"]["final_answer_valid"]
     assert body["conversation_agent"]["model_calls"] == 2
     if direct_compose:
-        assert agent.calls[-1]["schema_name"] == "rental_agent_answer_review"
-        assert len(agent.actions) == 1  # No optional second planner/detail request.
-        agent.actions.clear()  # The unexecuted mock planner answer is not a later user action.
+        # All checks failed: a measured-pool final author is not warranted.
+        # The normal planner draft is replaced by an honest incomplete receipt.
+        assert agent.calls[-1]["schema_name"] != "rental_agent_answer_review"
+        assert not agent.actions
     expected_pool = [row.listing_id for row in rows]
     assert attempted == expected_pool
     from api.services.conversation_context import load_conversation_context
@@ -665,7 +681,9 @@ def test_comparison_pool_precedes_final_selection_and_replay_is_idempotent(agent
         context = load_conversation_context(session, user_id=USER_ID, task_id=agent.task)
         assert set(context.comparison_history[0].listing_ids) == set(expected_pool)
         assert context.comparison_history[0].catalog_revision == "failed-batch-catalog"
-    assert all(v == "unavailable:missing_source_reference" for v in body["conversation_agent"]["selected_commute_coverage"].values())
+    assert body["conversation_agent"]["selected_commute_coverage"] == {}
+    assert not body["recommendation"]["advisor"]["candidate_ids"]
+    assert "还没完成比较" in body["reply"]
     replay = post(agent, "请比较去NUS的这两套线索", message_id=mid)
     assert replay.status_code == 200 and replay.json()["replayed"]
     assert attempted == expected_pool
@@ -678,7 +696,7 @@ def test_comparison_pool_precedes_final_selection_and_replay_is_idempotent(agent
     assert clarification.json()["preference_state"]["values"] == body["preference_state"]["values"]
     with agent.factory() as session:
         context = load_conversation_context(session, user_id=USER_ID, task_id=agent.task)
-        assert context.comparison_history == ()  # old exclusions cannot hide newly relevant candidates
+        assert all(h.catalog_revision != "failed-batch-catalog" for h in context.comparison_history)  # A new active comparison may exist; old exclusions must not survive.
 
 
 def test_nus_introduction_stages_needs_then_asks_without_inventory_or_route_work(agent):
@@ -707,6 +725,7 @@ def test_nus_introduction_stages_needs_then_asks_without_inventory_or_route_work
 
 
 def test_expired_route_tool_returns_grounded_answer_and_commits_valid_need_once(agent, monkeypatch):
+    seed_personalized_intake(agent)
     from dataclasses import replace
     from datetime import UTC, datetime, timedelta
 
@@ -933,6 +952,7 @@ def test_cancel_unsaved_date_invalidates_pending_even_when_values_stay_empty(age
 
 
 def test_clarification_answer_continues_existing_search_not_receipt(agent,monkeypatch):
+    seed_personalized_intake(agent)
     from api.domain.conversation_agent import SearchHomes
     from api.services.conversation_tools import ConversationTools
     repair_only_review(monkeypatch)
@@ -990,6 +1010,7 @@ def test_pause_survives_update_and_factual_question_then_explicit_search_resumes
 
 
 def test_typed_resume_performs_search_without_editing_accepted_needs(agent, monkeypatch):
+    seed_personalized_intake(agent)
     from api.persistence.models import RentalWorkflowToolRun
     from api.services.conversation_context import load_conversation_context
     repair_only_review(monkeypatch)
@@ -1097,6 +1118,7 @@ def test_reset_clears_search_pause_without_erasing_history(agent,monkeypatch):
 
 
 def test_followthrough_model_timeout_preserves_answered_need_not_false_completion(agent,monkeypatch):
+    seed_personalized_intake(agent)
     repair_only_review(monkeypatch)
     agent.actions.extend([{'action':'tools','calls':[{'tool':'preferences.propose','operations':[
         {'f':'budget.max_monthly_sgd','v':1500,'s':'hard','q':'预算1500'},
@@ -1234,12 +1256,13 @@ def test_timed_out_author_preserves_measured_pool_without_extra_calls(agent,monk
             'conversation_prompt_payload_mode':'compact_schema_v1'}))
     monkeypatch.setattr(rental_chat,'resolve_agent_release_plan',resolver)
     with agent.factory.begin() as s:
-        s.get(UserTask,agent.task).preference_state=PreferenceState(values=(preference('destination.school','NUS'),)).model_dump(mode='json')
+        s.get(UserTask,agent.task).preference_state=PreferenceState(values=(preference('destination.school','NUS'), preference('budget.max_monthly_sgd',1500), preference('household.occupants',1))).model_dump(mode='json')
     rows=tuple(_listing(eligibility='needs_confirmation',rent=1200+i) for i in range(2))
     original_execute=ConversationTools.execute
     def execute(self,call,**kwargs):
         if isinstance(call,SearchHomes):
             self.search_request=ListingSearchRequest(destination_anchors=('NUS',))
+            self.search_locality=SimpleNamespace(reference_address='verified fixture reference')
             self.search_result=inventory(*rows).model_copy(update={'projection':_projection_metadata(kwargs['session'])})
             self.search_identity=state_identity(self.state)
             self.observed_listing_ids.update(r.listing_id for r in rows)
@@ -1278,3 +1301,89 @@ def test_timed_out_author_preserves_measured_pool_without_extra_calls(agent,monk
         run=s.scalar(select(RentalWorkflowRun).where(RentalWorkflowRun.task_id==agent.task,RentalWorkflowRun.client_message_id==mid))
         events=list(s.scalars(select(RentalWorkflowEvent).where(RentalWorkflowEvent.run_id==run.id,RentalWorkflowEvent.event_type=='agent.source_preview')))
         assert len(events)==1 and events[0].payload['no_new_calls'] and events[0].payload['model_composition_failed']
+
+
+def test_budget_without_party_defers_inventory_and_preserves_validated_budget(agent, monkeypatch):
+    from api.persistence.models import RentalWorkflowToolRun
+    repair_only_review(monkeypatch)
+    agent.actions.append({'action':'tools','calls':[
+        {'tool':'preferences.propose','operations':[
+            {'f':'budget.max_monthly_sgd','v':1200,'s':'hard','q':'预算1200'}]},
+        {'tool':'listings.search'}]})
+    mid=uuid4().hex
+    result=post(agent,'预算1200，有合适房源吗',message_id=mid).json()
+    assert result['conversation_agent']['final_answer_valid']
+    assert result['conversation_agent']['model_calls']==1
+    assert result['preference_state']['values'][0]['value']==1200
+    assert '几个人' in result['reply'] and result['recommendation'] is None
+    with agent.factory() as s:
+        tool_names=list(s.scalars(select(RentalWorkflowToolRun.tool_name).where(
+            RentalWorkflowToolRun.task_id==agent.task)))
+        assert tool_names==['preferences.propose']
+    count=len(agent.calls)
+    replay=post(agent,'预算1200，有合适房源吗',message_id=mid).json()
+    assert replay['replayed'] and replay['reply']==result['reply'] and len(agent.calls)==count
+
+
+def test_explicit_browse_can_query_ads_without_saving_an_invented_budget_or_party(agent, monkeypatch):
+    repair_only_review(monkeypatch)
+    agent.actions.extend([{'action':'tools','calls':[{'tool':'listings.search'}]},
+        {'action':'answer','reply':'先浏览现有广告，尚未按你的个人条件匹配。','intent':'advise'}])
+    result=post(agent,'先看看广告，预算和人数以后再确定').json()
+    assert result['conversation_agent']['final_answer_valid']
+    assert result['conversation_agent']['tool_calls']==1
+    assert not result['preference_state']['values']
+    assert result['recommendation'] is not None
+
+
+def test_direct_commute_request_cannot_bypass_missing_personalized_intake(agent, monkeypatch):
+    repair_only_review(monkeypatch)
+    agent.actions.append({'action':'tools','calls':[
+        {'tool':'preferences.propose','operations':[
+            {'f':'budget.max_monthly_sgd','v':1200,'s':'hard','q':'预算1200'}]},
+        {'tool':'commute.compare','listing_ids':[str(uuid4())]}]})
+    result=post(agent,'预算1200，帮我比较合适房源').json()
+    assert result['conversation_agent']['final_answer_valid']
+    assert result['conversation_agent']['tool_calls']==1 and '几个人' in result['reply']
+    assert result['recommendation'] is None
+
+
+def test_unresolved_school_preview_is_replaced_by_blocked_receipt_not_ads(agent, monkeypatch):
+    from test_advisor_ranking import inventory
+    from test_progressive_recommendations import _listing
+    from test_rental_constraint_fidelity import preference
+
+    from api.domain.conversation_agent import LookupPlace, SearchHomes
+    from api.domain.preference_identity import state_identity
+    from api.domain.search import ListingSearchRequest
+    from api.services.conversation_tools import ConversationTools
+    repair_only_review(monkeypatch)
+    seed_personalized_intake(agent)
+    with agent.factory.begin() as s:
+        task=s.get(UserTask,agent.task)
+        current=PreferenceState.model_validate(task.preference_state)
+        task.preference_state=current.model_copy(update={'values':(*current.values,preference('destination.school','NUS医学院'))}).model_dump(mode='json')
+    row=_listing(eligibility='needs_confirmation',rent=1000)
+    original=ConversationTools.execute
+    looked=[]
+    def execute(self,call,**kwargs):
+        if isinstance(call,SearchHomes):
+            self.search_request=ListingSearchRequest(destination_anchors=('NUS医学院',))
+            self.search_result=inventory(row);self.search_identity=state_identity(self.state)
+            self.search_locality=SimpleNamespace(reference_address=None)
+            self.observed_listing_ids.add(row.listing_id)
+            return {'status':'succeeded','destination_resolution':{'status':'not_resolved'},'listings':[self.card(row)]}
+        if isinstance(call,LookupPlace):
+            looked.append(call.query)
+            return {'status':'succeeded','resolution_status':'unresolved','attempted_queries':[call.query]}
+        return original(self,call,**kwargs)
+    monkeypatch.setattr(ConversationTools,'execute',execute)
+    agent.actions.extend([{'action':'tools','intent':'preview','calls':[{'tool':'listings.search'}]},
+        {'action':'answer','intent':'preview','reply':'这里有一套初步线索。','listing_ids':[str(row.listing_id)]}])
+    result=post(agent,'帮我找去学校方便的房源').json()
+    assert result['conversation_agent']['final_answer_valid']
+    assert looked==['NUS医学院']
+    assert not result['recommendation']['advisor']['candidate_ids']
+    assert result['recommendation']['advisor']['reason_codes']==['RENTAL.DESTINATION_UNRESOLVED']
+    assert '不需要具体楼栋' in result['reply'] and '不代表没有房源' in result['reply']
+    assert result['conversation_agent']['selected_commute_coverage']=={}

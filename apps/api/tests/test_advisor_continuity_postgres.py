@@ -104,7 +104,8 @@ def test_more_options_advances_actual_detail_ids_without_reusing_old_facts(inven
         assert len(previous) == 12
         history = DiscoveryHistory(preference_identity=state_identity(state),
             catalog_revision=page['catalog_revision'], detailed_listing_ids=previous)
-        next_tools = ConversationTools(ConversationContext(preferences=state, discovery_history=(history,)),
+        next_tools = ConversationTools(ConversationContext(preferences=state, discovery_history=(history,),
+            historical_candidate_refs=tuple({"listing_id":str(i),"previously_selected":"true"} for i in previous)),
             message='还有其他的吗，不要重复', message_id='next')
         new_page = next_tools.execute(SearchHomes(tool='listings.search'), session=s)
         assert new_page['model_page_offset'] == 12, (next_tools.discovery_advance,
@@ -115,7 +116,8 @@ def test_more_options_advances_actual_detail_ids_without_reusing_old_facts(inven
         assert not next_tools.route_refs  # Coverage is not a route-fact cache.
         changed = PreferenceState(values=(*state.values, PreferenceValue(field='priority', value='price',
             strength='soft', source_message_id='u', evidence_text='省钱优先')))
-        changed_tools = ConversationTools(ConversationContext(preferences=changed, discovery_history=(history,)),
+        changed_tools = ConversationTools(ConversationContext(preferences=changed, discovery_history=(history,),
+            historical_candidate_refs=tuple({"listing_id":str(i),"previously_selected":"true"} for i in previous)),
             message='还有其他的吗', message_id='changed')
         changed_page = changed_tools.execute(SearchHomes(tool='listings.search'), session=s)
         assert changed_page['previously_read_candidates'] == 12

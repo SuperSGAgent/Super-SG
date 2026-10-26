@@ -106,6 +106,25 @@ def comparable_monthly(row):
             and not row.hard_failure_reasons else None)
 
 
+def recorded_budget_risk(row, state):
+    """Soft exploration caution, never a verified price or hard exclusion.
+
+    Unknown-period advertisements remain unknown, but a recorded amount above
+    the budget should not outrank an otherwise similar nearby lead whose amount
+    is below it. No reward for spending up to the cap or for the lowest amount.
+    """
+    from api.domain.preferences import PreferenceField as F
+    values = {v.field: v.value for v in state.values}
+    cap = values.get(F.TWO_OCCUPANT_BUDGET) if values.get(F.HOUSEHOLD_OCCUPANTS) == 2 else None
+    cap = cap or values.get(F.BUDGET_MAX_MONTHLY_SGD) or values.get(F.BUDGET_TARGET_MONTHLY_SGD)
+    if cap is None:
+        return False
+    fields = getattr(row, "advertised_price_fields", ())
+    party_fields = [f for f in fields if f.field == "two_occupant_rent_sgd"] if values.get(F.HOUSEHOLD_OCCUPANTS) == 2 else []
+    amounts = [f.amount for f in (party_fields or fields) if f.status == "PRESENT"]
+    return bool(amounts) and min(amounts) > Decimal(str(cap))
+
+
 def value_key(row, *, economy=False):
     evidence = getattr(row, "advisor_evidence", None)
     if evidence is None or evidence.privacy != "private_room":
