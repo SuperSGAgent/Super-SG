@@ -84,6 +84,42 @@ def post(agent, message, revision=0, message_id=None, token=None):
               "base_preference_revision": revision, "message": message})
 
 
+def test_first_transport_timeout_recovers_once_without_tools_and_replay_is_inert(agent, monkeypatch):
+    repair_only_review(monkeypatch)
+    agent.actions.extend([LLMRuntimeError(LLMErrorCode.TIMEOUT),
+        {"action": "answer", "reply": "UTown是NUS的大学城，不会更改你的预算。"}])
+    mid = str(uuid4())
+    first = post(agent, "UTown是什么？只是提问，不改需求，不搜索。", message_id=mid)
+    assert first.status_code == 200, first.text
+    body = first.json()
+    assert body["conversation_agent"]["final_answer_valid"]
+    assert "LLM.TIMEOUT" in body["conversation_agent"]["errors"]
+    assert body["conversation_agent"]["model_calls"] == 3  # retry plus required rejection review
+    assert body["conversation_agent"]["tool_calls"] == 0
+    assert len(agent.calls) == 3
+    second = post(agent, "UTown是什么？只是提问，不改需求，不搜索。", message_id=mid)
+    assert second.status_code == 200 and second.json()["replayed"]
+    assert len(agent.calls) == 3
+    with agent.factory() as session:
+        owned_run = session.scalar(select(RentalWorkflowRun).where(
+            RentalWorkflowRun.task_id == agent.task, RentalWorkflowRun.client_message_id == mid))
+        events = list(session.scalars(select(RentalWorkflowEvent).where(
+            RentalWorkflowEvent.event_type == "agent.first_timeout_recovery",
+            RentalWorkflowEvent.run_id == owned_run.id)))
+        assert len(events) == 1
+
+
+def test_repeated_first_transport_failure_stops_without_claiming_completion(agent, monkeypatch):
+    repair_only_review(monkeypatch)
+    agent.actions.extend([LLMRuntimeError(LLMErrorCode.TIMEOUT), LLMRuntimeError(LLMErrorCode.TIMEOUT)])
+    response = post(agent, "UTown是什么？只提问，不搜索。")
+    assert response.status_code == 200, response.text
+    trace = response.json()["conversation_agent"]
+    assert not trace["final_answer_valid"]
+    assert trace["model_calls"] == 2 and trace["tool_calls"] == 0
+    assert len(agent.calls) == 2
+
+
 def test_question_noop_is_natural_and_replay_does_not_call_model_or_mutate(agent):
     agent.actions.append({"action": "answer", "reply": "NUS是新加坡国立大学。"})
     mid = str(uuid4())
@@ -540,7 +576,8 @@ def test_planner_context_carries_current_reply_language_and_fact_authority(agent
 
 
 @pytest.mark.parametrize("direct_compose", [False, True])
-def test_comparison_pool_precedes_final_selection_and_replay_is_idempotent(agent, monkeypatch, direct_compose):
+@pytest.mark.parametrize("with_optional_details", [False, True])
+def test_comparison_pool_precedes_final_selection_and_replay_is_idempotent(agent, monkeypatch, direct_compose, with_optional_details):
     from dataclasses import replace
 
     from test_advisor_ranking import inventory
@@ -583,7 +620,11 @@ def test_comparison_pool_precedes_final_selection_and_replay_is_idempotent(agent
                 "catalog_revision": "fixture-catalog"}}
     monkeypatch.setattr(conversation_commutes, "check_candidate_commute", check)
     agent.actions.extend([
-        {"action": "tools", "intent": "preview", "calls": [{"tool": "listings.search"}]},
+        {"action": "tools", "intent": "preview", "calls": (
+            [{"tool": "preferences.propose", "operations": []}, {"tool": "listings.search"},
+             {"tool": "listings.detail", "listing_id": str(rows[0].listing_id)},
+             {"tool": "listings.detail", "listing_id": str(rows[1].listing_id)}]
+            if with_optional_details else [{"tool": "listings.search"}])},
         {"action": "answer", "reply": "两条待核实广告线索，缺少起点，尚无可用通勤。", "intent": "preview", "listing_ids": list(selected_ids)},
     ])
     mid = uuid4().hex
@@ -603,6 +644,12 @@ def test_comparison_pool_precedes_final_selection_and_replay_is_idempotent(agent
         context = load_conversation_context(session, user_id=USER_ID, task_id=agent.task)
         assert set(context.comparison_history[0].listing_ids) == set(expected_pool)
         assert context.comparison_history[0].catalog_revision == "fixture-catalog"
+        if with_optional_details:
+            assert body["conversation_agent"]["tool_calls"] == 4
+            deferred = list(session.scalars(select(RentalWorkflowEvent).where(
+                RentalWorkflowEvent.run_id == body["workflow_run_id"],
+                RentalWorkflowEvent.event_type == "agent.optional_detail_deferred")))
+            assert len(deferred) == 1 and deferred[0].payload["tool_executed"] is False
     # An all-address-failure batch still has owned state/catalog work identity,
     # even though no child reached the property binding stage.
     from api.persistence.models import RentalWorkflowToolRun
@@ -755,7 +802,7 @@ def test_failed_original_input_recovers_with_original_provenance_once(agent,monk
     repair_only_review(monkeypatch)
     original='预计下个月中入住'
     mid=uuid4().hex
-    agent.actions.append(LLMRuntimeError(LLMErrorCode.TIMEOUT))
+    agent.actions.extend([LLMRuntimeError(LLMErrorCode.TIMEOUT), LLMRuntimeError(LLMErrorCode.TIMEOUT)])
     first=post(agent,original,message_id=mid).json()
     assert not first['conversation_agent']['final_answer_valid'] and not first['preference_state']['values']
     agent.actions.append({'action':'tools','intent':'update','calls':[
@@ -781,7 +828,7 @@ def test_failed_original_input_recovers_with_original_provenance_once(agent,monk
 def test_new_accepted_requirement_invalidates_uncommitted_old_input(agent,monkeypatch):
     from api.services.conversation_context import load_conversation_context
     repair_only_review(monkeypatch)
-    agent.actions.append(LLMRuntimeError(LLMErrorCode.TIMEOUT))
+    agent.actions.extend([LLMRuntimeError(LLMErrorCode.TIMEOUT), LLMRuntimeError(LLMErrorCode.TIMEOUT)])
     first=post(agent,'预计下个月中入住').json()
     agent.actions.append({'action':'tools','intent':'update','calls':[{'tool':'preferences.propose',
         'save_only_quote':'先不找房','operations':[{'f':'budget.max_monthly_sgd','v':1300,'s':'hard','q':'最多1300'}]}]})
@@ -795,9 +842,9 @@ def test_repeated_timeout_during_continue_keeps_original_pending_input(agent,mon
     from api.services.conversation_context import load_conversation_context
     repair_only_review(monkeypatch)
     mid=uuid4().hex
-    agent.actions.append(LLMRuntimeError(LLMErrorCode.TIMEOUT))
+    agent.actions.extend([LLMRuntimeError(LLMErrorCode.TIMEOUT), LLMRuntimeError(LLMErrorCode.TIMEOUT)])
     first=post(agent,"预计下个月中入住",message_id=mid).json()
-    agent.actions.append(LLMRuntimeError(LLMErrorCode.TIMEOUT))
+    agent.actions.extend([LLMRuntimeError(LLMErrorCode.TIMEOUT), LLMRuntimeError(LLMErrorCode.TIMEOUT)])
     again=post(agent,"继续",revision=first["preference_revision"]).json()
     assert not again["conversation_agent"]["final_answer_valid"]
     with agent.factory() as s:
@@ -833,7 +880,7 @@ def test_mid_month_update_survives_later_model_timeout_without_false_success(age
 def test_reset_discards_failed_pending_original_without_erasing_history(agent,monkeypatch):
     from api.services.conversation_context import load_conversation_context
     repair_only_review(monkeypatch)
-    agent.actions.append(LLMRuntimeError(LLMErrorCode.TIMEOUT))
+    agent.actions.extend([LLMRuntimeError(LLMErrorCode.TIMEOUT), LLMRuntimeError(LLMErrorCode.TIMEOUT)])
     before=post(agent,"预计下个月中入住").json()
     agent.actions.extend([{"action":"tools","calls":[{"tool":"preferences.propose",
         "reset_search":True,"reset_quote":"重新开始"}]},
@@ -850,7 +897,7 @@ def test_empty_recovery_is_not_consumed_or_falsely_reported_saved(agent,monkeypa
     from api.services.conversation_context import load_conversation_context
     repair_only_review(monkeypatch)
     mid=uuid4().hex
-    agent.actions.append(LLMRuntimeError(LLMErrorCode.TIMEOUT))
+    agent.actions.extend([LLMRuntimeError(LLMErrorCode.TIMEOUT), LLMRuntimeError(LLMErrorCode.TIMEOUT)])
     first=post(agent,"预计下个月中入住",message_id=mid).json()
     agent.actions.extend([{"action":"tools","calls":[{"tool":"preferences.propose",
         "recover_source_message_id":mid,"recovery_confirmation_quote":"继续"}]},
@@ -874,7 +921,7 @@ def test_empty_recovery_is_not_consumed_or_falsely_reported_saved(agent,monkeypa
 def test_cancel_unsaved_date_invalidates_pending_even_when_values_stay_empty(agent,monkeypatch):
     from api.services.conversation_context import load_conversation_context
     repair_only_review(monkeypatch)
-    agent.actions.append(LLMRuntimeError(LLMErrorCode.TIMEOUT))
+    agent.actions.extend([LLMRuntimeError(LLMErrorCode.TIMEOUT), LLMRuntimeError(LLMErrorCode.TIMEOUT)])
     first=post(agent,"预计下个月中入住").json()
     agent.actions.append({"action":"tools","intent":"update","calls":[{"tool":"preferences.propose",
         "save_only_quote":"先不找房","operations":[{"o":"remove","f":"move_in.date_range","q":"先取消入住日期要求"}]}]})

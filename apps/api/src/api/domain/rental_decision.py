@@ -107,8 +107,8 @@ def decision_evidence(row, state, *, reports=(), context_quotes=()):
     # Accepted source evidence survives compact dialogue windows. Contradictory
     # reports still yield unknown; never guess the occupant from the landlord.
     roommate = reported_roommate(reports, accepted=(*(p.evidence_text for p in state.values), *context_quotes))
-    full_cooking = requires_cooking and any(re.search(r"正常(?:做)?(?:晚饭|做饭)|炒菜|非仅|不只是|不是仅", p.evidence_text or "")
-        for p in (cooking, policy) if p)
+    from api.domain.cooking_need import CookingMinimum, effective_cooking_minimum
+    full_cooking = requires_cooking and effective_cooking_minimum(state) == CookingMinimum.NORMAL
     facts = getattr(row, "advisor_evidence", None)
     text = f"{getattr(row, 'title', '') or ''}\n{getattr(row, 'description', '') or ''}"
     multiple = bool(facts and (facts.multiple_addresses or facts.privacy_conflict)) or bool(re.search(
@@ -117,18 +117,27 @@ def decision_evidence(row, state, *, reports=(), context_quotes=()):
         source = getattr(row, field, None) or ""
         rules = []
         if requires_cooking:
-            rules.append(("cooking", r"不(?:可以|能|可|准|允许)?(?:煮饭|做饭|煮)|禁止(?:煮饭|做饭)|no cooking|cooking (?:is )?not allowed"))
+            rules.append(("cooking", r"不(?:可以|能|可|准|允许)?(?:煮饭|做饭|煮)|禁止(?:煮饭|做饭)|无煮(?![饭食]?(?:限制|要求))[饭食]?|no cooking|cooking (?:is )?not allowed"))
         if full_cooking:
             rules.append(("cooking", r"(?:只能|只可|仅可|仅限|只限)(?:以)?\s*(?:小煮|煮面(?:汤)?(?:类)?|加热)|不能(?:煎炒炸|炒菜)|light cooking only|only light cooking"))
         if roommate == "female":
-            rules.append(("roommate_occupant", r"(?:只(?:限|招|收|租)?|仅限|限|招)\s*(?:一(?:个|位)?|[1一])?\s*男(?:生|性|士)|\bmale(?: tenants?)? only\b"))
+            rules.append(("roommate_occupant", r"(?:只(?:限|招|收|租)?|仅限|限|招|租给?)\s*(?:(?:\d+|[一二两三四五六七八九十]+)(?:个|位|名)?)?\s*男(?:学生|生|性|士)|\bmale(?: tenants?)? only\b"))
         elif roommate == "male":
-            rules.append(("roommate_occupant", r"(?:只(?:限|招|收|租)?|仅限|限|招)\s*(?:一(?:个|位)?|[1一])?\s*女(?:生|性|士)|\bfemale(?: tenants?)? only\b"))
+            rules.append(("roommate_occupant", r"(?:只(?:限|招|收|租)?|仅限|限|招|租给?)\s*(?:(?:\d+|[一二两三四五六七八九十]+)(?:个|位|名)?)?\s*女(?:学生|生|性|士)|\bfemale(?: tenants?)? only\b"))
+        occupants = prefs.get(F.HOUSEHOLD_OCCUPANTS)
+        if occupants and occupants.value == 1:
+            rules.append(("roommate_occupant", r"(?:只限|仅限|只招|限)(?:夫妇|夫妻|情侣)"))
         for condition, pattern in rules:
             for match in re.finditer(pattern, source, re.IGNORECASE):
                 prefix = source[max(0, match.start()-8):match.start()]
                 if re.search(r"不是|并非|取消|不再|并不|不是说|not\s+$|不$", prefix, re.IGNORECASE):
                     continue
+                if condition == "cooking" and not full_cooking:
+                    # A local parenthetical exception qualifies THIS prohibition;
+                    # do not turn a different room's permission into this offer.
+                    suffix = re.split(r"[。；;\n]", source[match.end():match.end()+80])[0]
+                    if re.match(r"\s*[（(，,：:]*\s*(?:但|不过)?\s*(?:可以|可|允许|能)\s*小煮", suffix):
+                        continue
                 restrictions.append(RestrictionEvidence(condition=condition,
                     outcome="unknown" if multiple else "conflict", field=field,
                     quote=match.group(), span=match.span(), reference=f"observation:{oid}:{field}"))

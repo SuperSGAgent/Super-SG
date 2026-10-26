@@ -2,6 +2,16 @@
 from api.domain.preference_identity import state_identity
 
 
+def detail_slot_comparison(call, step, tools, *, tools_remaining, seconds_remaining,
+                           tokens_remaining, remaining_calls, control_allows_work):
+    """One optional detail may yield to a real route check, never extra quota."""
+    from api.domain.conversation_agent import CompareCommutes, ReadHome
+    if (not isinstance(call, ReadHome) or tools_remaining != 1
+            or not control_allows_work or seconds_remaining < 20 or tokens_remaining <= 6000):
+        return None
+    return next((c for c in remaining_calls if isinstance(c, CompareCommutes)), None) or selected_comparison_call(step, tools)
+
+
 def selected_comparison_call(answer, tools):
     """Prepare an observed comparison pool, not a first-choice confirmation loop."""
     from api.commute.capabilities import route_capabilities
