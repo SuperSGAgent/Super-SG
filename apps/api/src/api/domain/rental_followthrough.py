@@ -49,7 +49,7 @@ def source_consultation_requested(message):
         if re.search(r"(?:不要|不用|别|不需要)(?:再)?(?:读|读取|核对|核查|查看|对照)", clause):
             continue
         if (re.search(r"核对|核查|查看|读取|看看|对照|解释|说明", clause)
-                and re.search(r"原文|原始(?:广告|记录)|广告(?:的)?(?:原话|内容)|记录(?:的|里的)?(?:价格|标价)|报价(?:来源|依据)", clause)):
+                and re.search(r"原文|原始(?:广告|记录)|广告(?:的)?(?:原话|内容|做饭限制|入住限制)|(?:旧|刚才(?:那条|的)?|之前(?:那条|的)?)(?:广告|房源)|记录(?:的|里的)?(?:价格|标价)|报价(?:来源|依据)", clause)):
             return True
     return False
 
@@ -82,6 +82,6 @@ def valid_resume_quote(quote, message):
 
 def explicit_more_options(message):
     """Read-coverage control only; never adds or relaxes a housing condition."""
-    if re.search(r"不要更多|不用更多|不需要更多|no more|don't.{0,10}more", message, re.IGNORECASE):
+    if re.search(r"不要更多|不用更多|不需要更多|(?:不要|不用|不需要|不)(?:再)?(?:找|看|给我).{0,3}(?:其他|别的)|no more|don't.{0,10}more", message, re.IGNORECASE):
         return False
-    return bool(re.search(r"还有其他|还有别的|再看看|下一批|下一页|继续翻|别只重复|不要重复|more (?:options|homes|listings)|other (?:options|homes|listings)|next (?:page|batch)", message, re.IGNORECASE))
+    return bool(re.search(r"还有其他|还有别的|再看看|下一批|下一页|继续翻|别只重复|(?:不要|别|不再)(?:再|只)?重复|(?:给|找|看).{0,5}(?:其他|别的)(?:新)?(?:选择|选项|房源|房间|单间|广告)?|more (?:options|homes|listings)|other (?:options|homes|listings)|next (?:page|batch)", message, re.IGNORECASE))

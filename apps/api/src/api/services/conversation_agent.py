@@ -40,6 +40,7 @@ from api.llm.contracts import LLMRuntimeError
 from api.llm.diagnostics import validation_issues
 from api.services.commutes import CommuteError
 from api.services.conversation_context import load_conversation_context
+from api.services.conversation_input_view import input_context_view
 from api.services.conversation_metrics import encode_payload, timed
 from api.services.conversation_tools import (
     ConversationTools,
@@ -102,6 +103,8 @@ def bind_execution_evidence(answer, tools):
 
 
 def validate_answer(answer, tools):
+    from api.domain.cooking_need import validate_cooking_transition
+    validate_cooking_transition(getattr(tools, "original", tools.state), tools.state, getattr(tools, "message", ""))
     from api.commute.answer_validation import validate_travel_answer
     values = {v.field.value: v.value for v in tools.state.values}
     validate_travel_answer(answer, tools, accepted_goal=values.get("commute.max_minutes"),
@@ -176,7 +179,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                            "numeric_travel": "only_accepted_goal_or_successful_route_with_exact_reference",
                            "route_freshness": "Use server freshness_at_read and timezone-aware expires_at, not date-only comparison. Current routes are usable reference evidence, not proof of doorstep compliance."},
         "interaction_contract": interaction,
-        "context": context.model_dump(mode="json"),
+        "context": input_context_view(context.model_dump(mode="json")),
         "current_source_clauses": list(enumerate(source_clauses(message))),
         **({} if native else {"response_schema": wire_model.model_json_schema()}),
     })}, *context.recent_dialogue, {"role": "user", "content": message}]
@@ -227,6 +230,9 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             "scope": "Only read owned historical source IDs requested now; no new discovery/routes and no resumption."}
         from api.domain.rental_dialogue import rental_dialogue_policy
         packet["rental_dialogue_policy"] = rental_dialogue_policy(tools.state).model_dump(mode="json")
+        from api.domain.cooking_need import quoted_cooking_minimum
+        packet["current_cooking_minimum_report"] = quoted_cooking_minimum(message)
+        packet["requirement_update_instruction"] = "An explicit cooking downgrade must submit cooking_minimum with its current literal quote, even when cooking_required stays true. Do not claim a change not in accepted state. Initial scope without budget: ask one useful question; skip inventory/routes unless user expressly requests an open-budget preview. Factual/hypothetical questions do not authorize search or edits."
         from api.services.candidate_pool import assessment
         pool = assessment(tools)
         packet["candidate_pool_assessment"] = pool.model_dump(mode="json") if pool else None
@@ -298,6 +304,17 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                 workflows.append_event(run, "agent.model_failed", {"code": exc.code.value,
                     "issues": list(exc.validation_issues), "step": index + 1,
                     "unverified_completion": exc.generation.content if exc.generation is not None else None})
+            from api.services.conversation_input_view import first_timeout_retry_allowed
+            if (release.policy.get("conversation_review_mode") == "on_rejection"
+                and first_timeout_retry_allowed(step=index, code=exc.code.value,
+                    has_generation=exc.generation is not None, tools_used=tools_used,
+                    calls_used=calls_used, max_calls=max_calls,
+                    seconds_remaining=(deadline - datetime.now(UTC)).total_seconds())):
+                with session_factory.begin() as session:
+                    workflows, run = _owned_run(session, user_id, run_id, lease_owner)
+                    workflows.append_event(run, "agent.first_timeout_recovery", {
+                        "uses_existing_call_and_deadline_budget": True, "tools_replayed": False})
+                continue
             if exc.code.value != "LLM.MALFORMED_RESPONSE":
                 break
             messages.append({"role": "user", "content": json.dumps({"protocol_error":
@@ -361,6 +378,26 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
         pending_calls = list(step.calls)
         for call_index, call in enumerate(pending_calls):
             call_id = tool_call_ids[call_index] if native and not selection_closure and call_index < len(tool_call_ids) else None
+            from api.services.selection_commutes import detail_slot_comparison
+            reserved_comparison = detail_slot_comparison(call, step, tools,
+                tools_remaining=max_tools - tools_used,
+                seconds_remaining=(deadline - datetime.now(UTC)).total_seconds(),
+                tokens_remaining=settings.RENTAL_AGENT_MAX_TOTAL_TOKENS - token_total,
+                remaining_calls=pending_calls[call_index + 1:],
+                control_allows_work=not (search_paused or rejected_update or errors)
+                    and calls_used < max_calls)
+            if reserved_comparison is not None:
+                observation({"tool_skipped": "DETAIL.DEFERRED_FOR_COMMUTE_COMPARISON",
+                    "listing_id": str(call.listing_id),
+                    "instruction": "This optional detail was not executed. Current source cards remain available. The last registered tool slot is reserved for actual commute comparison, not extra calls."}, call_id)
+                if reserved_comparison not in pending_calls[call_index + 1:]:
+                    pending_calls.append(reserved_comparison)
+                with session_factory.begin() as session:
+                    workflows, run = _owned_run(session, user_id, run_id, lease_owner)
+                    workflows.append_event(run, "agent.optional_detail_deferred", {
+                        "listing_id": str(call.listing_id),
+                        "reason": "preserve_existing_commute_slot", "tool_executed": False})
+                continue
             if tools_used >= max_tools or (deadline - datetime.now(UTC)).total_seconds() < 0.5:
                 errors.append("AGENT.TOOL_BUDGET_EXHAUSTED")
                 observation({"tool_error": "AGENT.TOOL_BUDGET_EXHAUSTED"}, call_id)

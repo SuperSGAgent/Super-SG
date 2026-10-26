@@ -56,7 +56,10 @@ def load_conversation_context(session, *, user_id, task_id):
         for row in [*selected_rows, *rows[:5]]:
             if row["listing_id"] not in historical_refs and len(historical_refs) < 32:
                 historical_refs[row["listing_id"]] = {"listing_id": row["listing_id"],
+                    "previously_selected": "true" if row["listing_id"] in selected_ids else "false",
                     "title": (row.get("title") or "")[:200], "authority": "historical_reference_not_current_fact"}
+            elif row["listing_id"] in historical_refs and row["listing_id"] in selected_ids:
+                historical_refs[row["listing_id"]]["previously_selected"] = "true"
     journey = None
     for turn in selected:
         if not turn.response_payload.get("conversation_agent", {}).get("final_answer_valid", False):

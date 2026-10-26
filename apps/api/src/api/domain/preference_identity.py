@@ -5,6 +5,7 @@ import json
 
 
 def state_identity(state):
+    from api.domain.cooking_need import effective_cooking_minimum
     return hashlib.sha256(
         json.dumps(
             {
@@ -17,6 +18,8 @@ def state_identity(state):
                     v.model_dump(mode="json") for v in state.pending_clarifications
                 ],
                 "feedback": state.consultation.listing_feedback.model_dump(mode="json"),
+                **({"cooking_minimum": effective_cooking_minimum(state)}
+                   if effective_cooking_minimum(state) is not None else {}),
             },
             sort_keys=True,
             default=str,

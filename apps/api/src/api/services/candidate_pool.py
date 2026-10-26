@@ -107,7 +107,7 @@ def previously_detailed_ids(tools):
     from api.domain.candidate_discovery import discovery_identity
     projection = getattr(tools.search_result, "projection", None)
     catalog = projection.catalog_revision if projection else None
-    return {str(i) for h in getattr(tools, "discovery_history", ())
+    return {str(i) for i in getattr(tools, "baseline_listing_ids", ())} | {str(i) for h in getattr(tools, "discovery_history", ())
             if h.preference_identity == discovery_identity(tools.state) and h.catalog_revision == catalog
             for i in h.detailed_listing_ids}
 
@@ -128,13 +128,18 @@ def shortlist_rows(tools, *, limit=4):
     near = prioritize_proximity(tools.state)
     economy = any(p.field.value == "priority" and p.value == "price" for p in tools.state.values)
     order = {r.listing_id: i for i, r in enumerate(rows)}
-    return sorted(rows, key=lambda r: (
+    ranked = sorted(rows, key=lambda r: (
         proximity_tier(r) if near else 0,
         not comparable(r),
         r.monthly_rent_sgd if economy and comparable(r) else 0,
         comfort_key(r) if not economy else (),
         order[r.listing_id],
-    ))[:limit]
+    ))
+    # Re-read current sources; never reuse historical price/route measurements.
+    baseline = set(getattr(tools, "baseline_listing_ids", ()))
+    retained = ([r for r in safe if r.listing_id in baseline][:min(2, limit)]
+        if not getattr(tools, "discovery_advance", False) and not getattr(tools, "context_reset", False) else [])
+    return (retained + [r for r in ranked if r not in retained])[:limit]
 
 
 def historical_ids(tools):

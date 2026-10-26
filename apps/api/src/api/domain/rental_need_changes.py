@@ -46,6 +46,7 @@ FIELDS = {
     "commute_time_window": "commute.time_window",
     "commute_recurring_schedule": "commute.recurring_schedule",
     "cooking_required": "cooking.required",
+    "cooking_minimum": "cooking.required",
     "private_bathroom_required": "private_bathroom.required",
     "utilities_included_required": "utilities_included.required",
     "landlord_cohabitation_accepted": "landlord_resident.accepted",
@@ -61,7 +62,7 @@ FIELDS = {
 FieldName = Literal["ranking_priority", "budget_ceiling_sgd", "ideal_budget_sgd", "occupants", "pets",
     "rental_mode", "room_privacy", "minimum_bedrooms", "preferred_bedrooms", "residence_area", "school",
     "workplace", "frequent_destination", "visit_frequency", "commute_limit_minutes",
-    "cooking_required", "private_bathroom_required", "utilities_included_required",
+    "cooking_required", "cooking_minimum", "private_bathroom_required", "utilities_included_required",
     "landlord_cohabitation_accepted", "furnishing", "property_type", "mrt_preference", "amenities_preference",
     "lease_term", "move_in_month", "move_in_date", "move_in_window",
     "commute_mode", "commute_time_semantics", "commute_time_window", "commute_recurring_schedule"]
@@ -122,6 +123,8 @@ class RentalNeedChanges(AgentModel):
     commute_recurring_schedule: CommuteRecurringSchedule | None = Field(default=None,
         description="Undated recurring local routine: ISO weekdays 1=Monday...7=Sunday, HH:MM, Asia/Singapore. Combine with commute_time_semantics. No fabricated renter calendar date. Only explicit user timing; service dates remain assumptions.")
     cooking_required: bool | None = Field(default=None, strict=True)
+    cooking_minimum: Literal["light", "normal"] | None = Field(default=None,
+        description="Minimum cooking capability explicitly requested NOW: light=小煮 suffices; normal=regular meals/stir-frying. Submit again when downgraded even if cooking_required stays true. Never infer from cancellation or a hypothetical; current literal quote required. Keeps cooking permission required, not false.")
     private_bathroom_required: bool | None = Field(default=None, strict=True,
         description="False cancels; true+soft_fields makes a bonus, true alone is mandatory.")
     utilities_included_required: bool | None = Field(default=None, strict=True,
@@ -155,7 +158,8 @@ class RentalNeedChanges(AgentModel):
 
     def to_action(self, message, *, prior_state=None):
         if len(message) > 500 and any(k not in self.evidence_clauses
-                for k in FIELDS if getattr(self, k) is not None):
+                for k in FIELDS if getattr(self, k) is not None
+                and not (k == "cooking_required" and self.cooking_minimum is not None)):
             raise ValueError("LONG_MESSAGE_REQUIRES_FIELD_EVIDENCE_CLAUSES")
         clauses = source_clauses(message)
         reset_quote = message
@@ -170,6 +174,19 @@ class RentalNeedChanges(AgentModel):
         if self.commute_is_mandatory and "commute_limit_minutes" in self.soft_fields:
             raise RentalNeedArgumentError("STRICT_COMMUTE_CONFLICTS_WITH_SOFT", "soft_fields")
         operations = []
+        if self.cooking_minimum is not None:
+            from api.domain.cooking_need import quoted_cooking_minimum
+            if self.cooking_required is False or {"cooking_required", "cooking_minimum", "cooking.required"} & set(self.clear_fields):
+                raise RentalNeedArgumentError("COOKING_MINIMUM_REQUIRES_PERMISSION", "cooking_minimum")
+            indexes = {self.evidence_clauses[k] for k in ("cooking_minimum", "cooking_required") if k in self.evidence_clauses}
+            if len(indexes) > 1:
+                raise RentalNeedArgumentError("COOKING_ALIASES_REQUIRE_SAME_EVIDENCE", "cooking_minimum")
+            index = next(iter(indexes), None)
+            if index is not None and not 0 <= index < len(clauses):
+                raise RentalNeedArgumentError("CLAUSE_REFERENCE_OUT_OF_RANGE", "cooking_minimum")
+            quote = clauses[index] if index is not None and index < len(clauses) else message
+            if quoted_cooking_minimum(quote) != self.cooking_minimum:
+                raise RentalNeedArgumentError("COOKING_MINIMUM_REQUIRES_CURRENT_LITERAL", "cooking_minimum")
         present = {k for k in FIELDS if getattr(self, k) is not None}
         clears = {FIELDS.get(str(key), str(key)) for key in self.clear_fields}
         times = {"commute_time_window", "commute_recurring_schedule"} & present
@@ -185,15 +202,20 @@ class RentalNeedChanges(AgentModel):
             raise ValueError("FIELD_CANNOT_BE_SET_AND_CLEARED")
         if len({"move_in_month", "move_in_date", "move_in_window"} & present) > 1:
             raise ValueError("CHOOSE_MONTH_OR_EXACT_DATE_OR_WINDOW")
+        if self.cooking_minimum is not None:
+            present.add("cooking_required")
         if not set(self.soft_fields) <= present:
             raise RentalNeedArgumentError("SOFT_FIELDS_REQUIRE_A_VALUE_IN_THIS_DELTA", "soft_fields")
         if {"budget_ceiling_sgd", "occupants"} & set(self.soft_fields):
             raise ValueError("CEILING_AND_CAPACITY_ARE_HARD_BOUNDS")
         for key in [*FIELDS]:
             value = getattr(self, key)
-            if value is None:
+            if value is None or (key == "cooking_required" and self.cooking_minimum is not None):
                 continue
             index = self.evidence_clauses.get(key)
+            if key == "cooking_minimum":
+                value = True
+                index = self.evidence_clauses.get(key, self.evidence_clauses.get("cooking_required"))
             if index is not None and (index < 0 or index >= len(clauses)):
                 raise ValueError("CLAUSE_REFERENCE_OUT_OF_RANGE")
             quote = clauses[index] if index is not None else message
@@ -209,6 +231,8 @@ class RentalNeedChanges(AgentModel):
             elif key in {"move_in_window", "commute_time_window", "commute_recurring_schedule"}:
                 value = value.model_dump(mode="json", exclude_none=True)
             strength = "soft" if key in {"ideal_budget_sgd", "ranking_priority", "preferred_bedrooms"} or key in self.soft_fields else "hard"
+            if key == "cooking_minimum" and "cooking_required" in self.soft_fields:
+                strength = "soft"
             if key == "commute_limit_minutes":
                 if self.commute_is_mandatory is not None:
                     strength="hard" if self.commute_is_mandatory else "soft"

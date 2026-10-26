@@ -37,7 +37,9 @@ from api.services.search_locality import resolve_owned_locality
 
 def model_state_view(state):
     """Compact semantic read view; original provenance remains in PostgreSQL."""
+    from api.domain.cooking_need import effective_cooking_minimum
     return {"revision": state.revision, "profile": state.profile.value,
+        "effective_cooking_minimum": effective_cooking_minimum(state),
         "values": [{"field": v.field.value, "value": v.value, "strength": v.strength.value,
                     "importance": v.importance.value, "quote": v.evidence_text}
                    for v in state.values],
@@ -107,6 +109,8 @@ class ConversationTools:
         # authorize revalidation, never bypass the current search or publication.
         self.historical_listing_ids = {UUID(r["listing_id"])
                                        for r in context.historical_candidate_refs}
+        self.baseline_listing_ids = tuple(UUID(r["listing_id"])
+            for r in context.historical_candidate_refs if r.get("previously_selected") == "true")
 
     def journey_input(self, call):
         prior = self.journey or JourneyState()
@@ -185,6 +189,7 @@ class ConversationTools:
         if len({op.field for op in current.operations}) != len(current.operations):
             raise ValueError("DUPLICATE_FIELD_PROPOSAL")
         prior = {v.field: v for v in self.state.values}
+        from api.domain.cooking_need import cooking_evidence_changes
         # A repeated identical value is a no-op, not new current-turn evidence.
         # Do not reattribute its provenance or reject an otherwise valid delta
         # merely because the model echoed an already confirmed fact.
@@ -192,6 +197,7 @@ class ConversationTools:
             if not (op.op == "set" and op.field in prior
                     and not call.reset_search
                     and op.value == prior[op.field].value
+                    and not cooking_evidence_changes(op, prior[op.field])
                     and op.strength == prior[op.field].strength
                     and (op.importance is None or op.importance == prior[op.field].importance)))})
         # Entity provenance is literal, not geocoded inference. Query tools may
@@ -225,6 +231,9 @@ class ConversationTools:
         return patch, call.profile or (RentalProfile.GENERAL if call.reset_search else self.profile)
 
     def execute(self, call, *, session=None, provider=None, explicit_selection=False, background_routes=True):
+        if isinstance(call, (SearchHomes, CheckCommute, CompareCommutes)):
+            from api.domain.cooking_need import validate_cooking_transition
+            validate_cooking_transition(self.original, self.state, self.message)
         if isinstance(call, UpdatePreferences):
             patch, profile = self.proposed_patch(call)
             adopted = self.adoption(call)
@@ -539,6 +548,9 @@ class ConversationTools:
                 if history.preference_identity == discovery_identity(self.state)
                 and history.catalog_revision == result.projection.catalog_revision
                 for key in history.detailed_listing_ids}
+            # Exposure is not suitability. Explicit novelty may exclude a past
+            # displayed source across changed hard needs, never reuse its facts.
+            prior.update(self.baseline_listing_ids)
             if prior:
                 offset = next((i for i, row in enumerate(result.listings) if row.listing_id not in prior), len(result.listings))
         if offset > len(result.listings):
@@ -578,6 +590,9 @@ class ConversationTools:
                 "failure_summary": [s.model_dump(mode="json") for s in result.hard_failure_summary],
                 "listings": [self.decision_card(r) for r in page],
                 "exploration_candidates": [self.decision_card(r) for r in shortlist],
+                "comparison_baseline_ids": [str(r.listing_id) for r in shortlist
+                    if r.listing_id in self.baseline_listing_ids],
+                "comparison_baseline_instruction": "Previously selected leads were re-read against current needs, not confirmed matches. Compare useful baselines with upgrades, retaining unknowns. New higher prices alone prove no upgrade. Routes must be measured/revalidated this turn; do not copy historical minutes. Explicit new-options requests need not repeat old leads.",
                 "exploration_scope": "Full current ranked pool shortlist, not all inventory measured or all restrictions confirmed.",
                 "inspected_rows": len(page),
                 "model_page_offset": offset,
