@@ -1,52 +1,34 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Super SG Web
 
-## Getting Started
+Next.js + TypeScript 前端；共享开发入口见[项目README](../../README.md)，
+UI约束见[本目录AGENTS](AGENTS.md)。删除的默认Next.js教学模板不影响应用。
 
-First, run the development server:
+## 本地开发
 
 ```bash
+npm ci
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+这是新checkout的开发命令，通常使用3000；不是重启或替换当前3300服务的指令。
+当前入口、架构和运维说明见[文档索引](../../docs/README.md)。
 
-The Rental Intake search uses the backend when these local environment variables are configured:
+## 配置与认证
+
+- `NEXT_PUBLIC_API_BASE_URL` 必须对应目标API；不要混用旧测试后端。
+- `NEXT_PUBLIC_SUPABASE_URL`、`NEXT_PUBLIC_SUPABASE_ANON_KEY` 是客户端公开配置。
+- 所有业务调用使用当前Supabase会话；API独立校验权限。
+- 不在 `NEXT_PUBLIC_*` 放管理员JWT、服务密钥、模型或路线提供商令牌。
+- 管理权限由 `/api/v1/auth/session` 与服务端受控授权决定，不凭邮箱或用户可编辑metadata判断。
+- `/rentals` 使用实际任务对话与保存状态；不要照早期README假设页面仍是固定mock结果。
+
+## 验证
 
 ```bash
-NEXT_PUBLIC_API_BASE_URL=http://127.0.0.1:8000
-NEXT_PUBLIC_SUPABASE_URL=<your Supabase API URL>
-NEXT_PUBLIC_SUPABASE_ANON_KEY=<your Supabase public anonymous key>
+node --test src/lib/*.test.mjs
+npm run lint
+npm run build
 ```
 
-All browser API calls use the current Supabase session. Never bundle a shared
-administrator JWT in `NEXT_PUBLIC_*` configuration. Admin navigation and pages
-require capabilities verified by `/api/v1/auth/session`; the API independently
-checks each operation. Explicit administrator grants belong in server-managed
-`app_metadata.permissions`, never user-editable metadata or an email/name check.
-
-The Intake-to-Results path currently sends budget, bedroom, and move-in constraints to `POST /api/v1/listings/search`. Direct access to the results page still shows the deterministic mock dataset.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+不要在运行中的 `.next` 目录直接覆盖生产构建。
+固定尺寸浏览器验收使用隔离context，不改变用户正在使用的窗口视口。
