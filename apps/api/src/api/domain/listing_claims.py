@@ -66,7 +66,8 @@ def assess_listing_claims(listing) -> ListingClaimAssessment:
                 unknowns.append("该出行场景没有可用路线；其他时段或方式仍待核实。")
             continue
         if d.status.value in {"UNKNOWN", "UNSUPPORTED"}:
-            unknowns.append(label + "尚无可比较的明确资料。")
+            unknowns.append("房源到目的地的完整通勤仍待核实。"
+                if field == "commute.max_minutes" else label + "尚无可比较的明确资料。")
         elif d.status.value in {"HARD_PASS", "SOFT_MATCH"}:
             if field == "availability_date":
                 unknowns.append(

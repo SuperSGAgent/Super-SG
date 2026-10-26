@@ -30,3 +30,7 @@ Keep same-input development recovery distinct from a newly frozen multi-business
 ## Not claimed
 
 No global-optimality, vacancy, doorstep-travel, universal place-name coverage or production latency guarantee. No unbounded model self-review/regeneration. Deliver incomplete evidence truthfully and preserve admission failures.
+
+## Visual acceptance follow-up
+
+For an unknown/unsupported complete-trip criterion, scope the displayed gap to the complete property-to-destination commute rather than claiming no reference travel evidence exists. Preserve measured scenario comparisons, screening outcomes, facts, freshness and immutable historical replies. No reference estimate becomes doorstep compliance.
