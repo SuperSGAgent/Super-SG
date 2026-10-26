@@ -189,8 +189,10 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
         messages.append({"role": "tool", "tool_call_id": call_id, "content": encoded}
                         if native and call_id else {"role": "user", "content": encoded})
 
-    search_paused = context.search_paused
-    paused_this_turn = False
+    from api.domain.rental_followthrough import rental_search_control
+    control = rental_search_control(message)
+    search_paused = control == "pause" or (context.search_paused and control != "resume")
+    paused_this_turn = control == "pause"
     calls_used = token_total = tools_used = 0
     model_name = release.primary.model
     answer = None
@@ -354,11 +356,9 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             tools_used += 1
             source_id = f"source-{tools_used}"
             name = "preferences.propose" if isinstance(call, UpdatePreferences) else call.tool
-            if paused_this_turn and isinstance(call, (SearchHomes, ReadHome, CheckCommute, CompareCommutes)):
+            if search_paused and isinstance(call, (SearchHomes, ReadHome, CheckCommute, CompareCommutes)):
                 observation({"tool_skipped":"HOUSING.EXPLICITLY_PAUSED","instruction":"Save valid needs; do not perform housing discovery against the user's explicit pause."}, call_id)
                 continue
-            if isinstance(call, SearchHomes) and not paused_this_turn:
-                search_paused = False
             if isinstance(call, (CheckCommute, CompareCommutes, PlanJourney)) and not allow_commute:
                 code = "TOOL.ROUTE_NOT_ADMITTED_BY_RELEASE"
                 errors.append(code)
@@ -401,7 +401,9 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                     proposal_id=f"agent-{index}-{tools_used}", parameters=parameters,
                     permissions=permissions, expected_preference_revision=prepared.state.revision)
                 tool_id = tool.id
-            route_state_before = (dict(tools.route_refs), tools.search_result)
+            route_state_before = (dict(tools.route_refs), tools.search_result,
+                                  tools.search_request, tools.search_identity,
+                                  set(tools.observed_listing_ids), tools.search_is_partial)
             try:
                 # Read-only DB session, no row locks. Provider calls use fixed endpoint.
                 with timed(phases, "tool_database_and_provider", tool=name), session_factory() as session:
@@ -447,7 +449,8 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                 )
                 bounded_result = bounded_route_result(run, tool, result)
                 if bounded_result is not result:
-                    tools.route_refs, tools.search_result = route_state_before
+                    (tools.route_refs, tools.search_result, tools.search_request,
+                     tools.search_identity, tools.observed_listing_ids, tools.search_is_partial) = route_state_before
                     errors.append(bounded_result["code"])
                     if isinstance(call, CheckCommute):
                         bounded_result["listing"] = {"listing_id": str(call.listing_id)}
@@ -477,6 +480,15 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             model_result = model_tool_view(result) if compact else result
             observation({"tool_result_data": {"source_id": source_id, "tool": name, **model_result}}, call_id)
             tools.observations[source_id] = {"tool": name, **result}
+            if (isinstance(call, ReadHome) and result.get("status") == "failed"):
+                # Sibling detail proposals share the same current-search
+                # prerequisite. Feed the failure back before authorizing more.
+                with session_factory.begin() as session:
+                    workflows, run = _owned_run(session, user_id, run_id, lease_owner)
+                    workflows.append_event(run, "agent.dependent_calls_skipped", {
+                        "reason": result.get("code"),
+                        "remaining": len(pending_calls) - call_index - 1})
+                break
             if (isinstance(call, UpdatePreferences) and result.get("status") == "staged_not_committed"
                     and tools.context_reset):
                 search_paused = paused_this_turn
@@ -509,8 +521,17 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                             "listing_ids": [str(i) for i in pool_call.listing_ids],
                             "policy": "bounded_observed_comparison_pool_v1",
                             "same_registered_tool_and_original_budget": True})
+        requested_responses = [c.response_request_quote for c in step.calls
+                               if isinstance(c, UpdatePreferences) and c.response_request_quote]
+        if search_paused and requested_responses and not rejected_update and not errors:
+            with session_factory.begin() as session:
+                workflows, run = _owned_run(session, user_id, run_id, lease_owner)
+                workflows.append_event(run, 'agent.response_requested_after_save', {
+                    'quotes': requested_responses, 'housing_reads_allowed': False,
+                    'within_original_call_budget': True})
         if (search_paused and any(isinstance(c,UpdatePreferences) for c in step.calls)
-                and all(isinstance(c,UpdatePreferences) or (paused_this_turn and isinstance(c,(SearchHomes,ReadHome,CheckCommute,CompareCommutes))) for c in step.calls)
+                and not any(isinstance(c, UpdatePreferences) and c.response_request_quote for c in step.calls)
+                and all(isinstance(c,UpdatePreferences) or (search_paused and isinstance(c,(SearchHomes,ReadHome,CheckCommute,CompareCommutes))) for c in step.calls)
                 and not rejected_update and not errors
                 and release.policy.get("conversation_review_mode")=="on_rejection"):
             from api.services.requirement_receipts import (

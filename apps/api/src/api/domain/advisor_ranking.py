@@ -121,6 +121,19 @@ def evaluate_screened_candidate(
             )
         )
     covered = {row.criterion for row in rows}
+    window = preferences.get(F.AMENITIES)
+    from api.domain.preference_evidence_contract import window_requirement
+    if window and window_requirement(window.value):
+        from api.domain.room_quality import room_quality
+        feature = next((f for f in room_quality(listing).features if f.feature == 'window'), None)
+        rows = [row for row in rows if row.criterion != F.AMENITIES]
+        rows.append(CriterionEvaluation(criterion=F.AMENITIES,
+            result='unknown' if feature is None else 'pass' if feature.value else 'fail',
+            severity=window.strength.value, importance=window.importance,
+            evidence_ref=(f"observation:{listing.observation_id}:{feature.field}:{feature.span}:{feature.quote}" if feature else None),
+            reason_code='ROOM_WINDOW_SOURCE' if feature else 'ROOM_WINDOW_UNKNOWN',
+            fact_revision=str(listing.observation_id), freshness='current' if feature else 'unknown'))
+        covered.add(F.AMENITIES)
     for pref in state.values:
         inactive = pref.field in ROOM_BOOLEAN_FIELDS and (
             pref.value is True

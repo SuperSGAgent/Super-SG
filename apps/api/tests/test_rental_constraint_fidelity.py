@@ -409,3 +409,37 @@ def test_registered_residence_alternatives_are_or_queries_not_one_concatenated_n
     assert residential_alternatives("18 Penhas Road, Singapore 208182") == ("18 Penhas Road, Singapore 208182",)
     assert residential_alternatives("金文泰、未知街道") == ("金文泰、未知街道",)
     assert campus_query("NUS 主校区") == NUS_QUERY
+
+
+def current_model(message, field, value, strength):
+    patch = PreferencePatch(base_revision=0, operations=[{'op': 'set', 'field': field,
+        'value': value, 'strength': strength, 'source_message_id': 'm', 'evidence_text': message}])
+    return apply_preference_patch(PreferenceState(), patch, client_message_id='m',
+        user_message=message, proposed_profile=None, strict_proposal=True).state
+
+
+@pytest.mark.parametrize('message', ['公共交通30分钟以内', '通勤30分钟之内', 'within 30 minutes',
+    '我在SMU上课，一个人住，想找独享单间，最高1400。比较重视住得舒服，公共交通30分钟以内，能正常做晚饭是必须的。',
+    '最好有窗，公共交通30分钟以内'])
+def test_unqualified_commute_upper_limit_is_not_a_soft_preference(message):
+    good = current_model(message, 'commute.max_minutes', 30, 'hard')
+    assert good.values[0].strength == 'hard'
+    with pytest.raises(PreferencePatchError, match='strength'):
+        current_model(message, 'commute.max_minutes', 30, 'soft')
+
+
+@pytest.mark.parametrize('message', ['最好公共交通30分钟以内', '通勤30分钟左右', 'preferably within 30 minutes',
+    '必须可以做饭，通勤30分钟左右', '有窗是必须的，最好通勤30分钟以内'])
+def test_qualified_commute_target_remains_soft(message):
+    assert current_model(message, 'commute.max_minutes', 30, 'soft').values[0].strength == 'soft'
+
+
+@pytest.mark.parametrize('message', ['无所谓有窗', '不要求有窗', '无窗也可以', '有窗无所谓', 'a window is not required'])
+def test_window_indifference_cannot_become_a_positive_mandatory_filter(message):
+    with pytest.raises(PreferencePatchError):
+        current_model(message, 'amenities', '有窗', 'hard')
+
+
+@pytest.mark.parametrize('message', ['不要求独卫但有窗最好', 'no need for a private bathroom but prefer a window'])
+def test_other_feature_negation_does_not_cancel_window_bonus(message):
+    assert current_model(message, 'amenities', '有窗', 'soft').values[0].strength == 'soft'

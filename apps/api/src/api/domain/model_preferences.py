@@ -46,6 +46,10 @@ def apply_model_preference_patch(prior, patch, *, client_message_id, user_messag
 
     for i, op in enumerate(operations):
         grounded(op, f"patch.operations.{i}")
+        from api.domain.preference_evidence_contract import (
+            validate_requirement_evidence,
+        )
+        validate_requirement_evidence(op, i)
         pending.pop(op.field, None)
         acknowledgements.pop(op.field, None)
         if op.op == "remove":

@@ -173,6 +173,22 @@ def test_tool_registry_rejects_unknown_permission_phase_and_parameters(
             )
 
 
+def test_failed_parent_closes_running_children_and_releases_their_leases(postgres_engine: Engine) -> None:
+    with Session(postgres_engine) as session, session.begin():
+        task = _task(session)
+        run = _start(session, task.id)
+        service = RentalWorkflowService(session)
+        service.transition(run, WorkflowPhase.VALIDATING, reason='test')
+        tool = service.authorize_tool(run, tool_name='listings.detail', proposal_id='detail',
+            parameters={'listing_id': str(uuid4())}, permissions={'listing:search'},
+            expected_preference_revision=0)
+        assert tool.status == 'running'
+        service.transition(run, WorkflowPhase.FAILED, reason='WORKFLOW.BUDGET_EXHAUSTED')
+        assert tool.status == 'failed' and tool.completed_at is not None
+        assert tool.lease_owner is None and tool.lease_expires_at is None
+        assert tool.error_code == 'WORKFLOW.PARENT_TERMINATED' and not tool.retryable
+
+
 def test_tool_idempotency_and_call_budget(postgres_engine: Engine) -> None:
     with Session(postgres_engine) as session, session.begin():
         task = _task(session)

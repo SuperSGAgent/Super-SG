@@ -7,12 +7,27 @@ from pydantic import BaseModel, ConfigDict, Field
 INDEX_SIZE = 96
 
 
+def discovery_identity(state):
+    """Read coverage survives soft reranking; suitability never uses this key."""
+    from api.domain.preference_identity import state_identity
+    return state_identity(state.model_copy(update={
+        'values': tuple(v for v in state.values if v.strength == 'hard')}))
+
+
 class ComparisonHistory(BaseModel):
     """Owned prior work, not reusable current route facts or changed needs."""
     model_config = ConfigDict(extra="forbid")
     preference_identity: str
     catalog_revision: str
     listing_ids: tuple[UUID, ...] = Field(max_length=96)
+
+
+class DiscoveryHistory(BaseModel):
+    """Previously read IDs, not eligibility or reusable current offer facts."""
+    model_config = ConfigDict(extra="forbid")
+    preference_identity: str
+    catalog_revision: str
+    detailed_listing_ids: tuple[UUID, ...] = Field(max_length=256)
 
 
 class CandidateHint(BaseModel):

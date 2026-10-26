@@ -231,6 +231,8 @@ def test_closure_retains_current_selection_and_prepares_observed_comparison_pool
     with Session(inventory) as session:
         t.execute(SearchHomes(tool="listings.search"), session=session, explicit_selection=True)
     t.search_request = ListingSearchRequest(destination_anchors=("NUS",))
+    from api.services.search_locality import SearchLocality
+    t.search_locality = SearchLocality('NUS', (), reference_address='NUS University Hall')
     selected = tuple(t.search_result.listings[i].listing_id for i in (7, 9))
     answer = AgentStep(action="answer", reply="广告线索", listing_ids=selected)
     call = selected_comparison_call(answer, t)

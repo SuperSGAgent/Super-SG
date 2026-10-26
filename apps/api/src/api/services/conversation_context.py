@@ -1,7 +1,11 @@
 """Owner-scoped read view; original reports, not keyword-selected pseudo memory."""
 from sqlalchemy import select
 
-from api.domain.candidate_discovery import ComparisonHistory
+from api.domain.candidate_discovery import (
+    ComparisonHistory,
+    DiscoveryHistory,
+    discovery_identity,
+)
 from api.domain.conversation_agent import ContextNote, ConversationContext
 from api.domain.journeys import JourneyState
 from api.domain.preference_identity import state_identity
@@ -39,17 +43,20 @@ def load_conversation_context(session, *, user_id, task_id):
         {"role": "user", "content": t.user_message[:4000]},
         {"role": "assistant", "content": t.assistant_reply[:4000]},
     ))
-    historical_refs = ()
+    historical_refs = {}
     for turn in turns:
         if turn.sequence < epoch:
             break
         recommendation = turn.response_payload.get("recommendation") or {}
         rows = (recommendation.get("search_result") or {}).get("listings", [])
-        if rows:
-            historical_refs = tuple({"listing_id": row["listing_id"],
-                "title": (row.get("title") or "")[:200], "authority": "historical_reference_not_current_fact"}
-                for row in rows[:5])
-            break
+        selected_ids = set((recommendation.get("advisor") or {}).get("candidate_ids", []))
+        # Preserve selected sources across the epoch, not the first five rows
+        # of only the latest batch. This grants revalidation, not current facts.
+        selected_rows = [row for row in rows if row["listing_id"] in selected_ids]
+        for row in [*selected_rows, *rows[:5]]:
+            if row["listing_id"] not in historical_refs and len(historical_refs) < 32:
+                historical_refs[row["listing_id"]] = {"listing_id": row["listing_id"],
+                    "title": (row.get("title") or "")[:200], "authority": "historical_reference_not_current_fact"}
     journey = None
     for turn in selected:
         if not turn.response_payload.get("conversation_agent", {}).get("final_answer_valid", False):
@@ -73,6 +80,28 @@ def load_conversation_context(session, *, user_id, task_id):
             break
     current = service._state(task)
     identity = state_identity(current)
+    discovery_history = []
+    for turn in selected:
+        if (not turn.response_payload.get("conversation_agent", {}).get("final_answer_valid")
+                or discovery_identity(PreferenceState.model_validate(turn.preference_state)) != discovery_identity(current)):
+            continue
+        grouped = {}
+        projection = (turn.response_payload.get("search_result") or {}).get("projection") or {}
+        for tool in session.scalars(select(RentalWorkflowToolRun).where(
+                RentalWorkflowToolRun.run_id == turn.workflow_run_id,
+                RentalWorkflowToolRun.task_id == task.id,
+                RentalWorkflowToolRun.tool_name.in_(("listings.search", "listings.detail")),
+                RentalWorkflowToolRun.status == "succeeded")):
+            result = tool.result or {}
+            catalog = result.get("catalog_revision") or projection.get("catalog_revision")
+            if catalog:
+                rows = list(result.get("listings", []))
+                if result.get('listing'):
+                    rows.append(result['listing'])
+                grouped.setdefault(catalog, []).extend(row["listing_id"] for row in rows)
+        for catalog, ids in grouped.items():
+            discovery_history.append(DiscoveryHistory(preference_identity=discovery_identity(current),
+                catalog_revision=catalog, detailed_listing_ids=tuple(dict.fromkeys(ids))[:256]))
     history = []
     for turn in selected:
         if not turn.response_payload.get("conversation_agent", {}).get("final_answer_valid"):
@@ -125,4 +154,5 @@ def load_conversation_context(session, *, user_id, task_id):
     return ConversationContext(search_paused=paused, pending_input=pending_rental_input(session, task, current), journey=journey, preferences=current, epoch_start_turn=epoch,
                                recent_dialogue=recent, notes=notes,
                                comparison_history=tuple(history[:12]),
-                               historical_candidate_refs=historical_refs)
+                               discovery_history=tuple(discovery_history[:12]),
+                               historical_candidate_refs=tuple(historical_refs.values()))

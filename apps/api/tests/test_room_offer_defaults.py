@@ -26,6 +26,22 @@ def test_real_jurong_east_single_room_quote_is_not_a_verified_monthly_price():
     assert provisional_private_candidate(facts)
 
 
+@pytest.mark.parametrize('description', [
+    '单间1300月租，只限一位女生，没有搭房!!!没有床位!!!',
+    'private room 1300/month no bedspace, no sharing room',
+    '不是床位，是独享普通房，月租1300',
+    '没有床位，但有大普通房，1300一个月',
+])
+def test_negated_bed_or_sharing_is_not_a_positive_offer(description):
+    facts = inspect('单女普通房', '单间租房', description)
+    assert facts.privacy == 'private_room' and not facts.privacy_conflict
+
+
+def test_an_actual_bed_offer_is_not_removed_by_an_unrelated_no_cooking_clause():
+    facts = inspect('床位出租', '床位出租', '床位600/月，没有冷气，不可以煮饭')
+    assert facts.privacy == 'bedspace'
+
+
 @pytest.mark.parametrize(
     "title,category,expected",
     [

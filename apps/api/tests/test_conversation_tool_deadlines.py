@@ -31,3 +31,13 @@ def test_run_expiry_nonroute_and_in_time_results_keep_normal_workflow_guards():
     tool.tool_name = "commute.check"
     tool.started_at = now - timedelta(seconds=6)
     assert bounded_route_result(run, tool, result, now=now) is result
+
+
+def test_late_detail_and_search_are_failed_observations_without_late_facts():
+    now, run, tool = fixture()
+    for name in ['listings.detail', 'listings.search', 'places.lookup', 'commute.compare', 'journey.plan']:
+        tool.tool_name = name
+        result = {'status': 'succeeded', 'listing': {'price': 900}, 'listings': [{'price': 900}]}
+        out = bounded_route_result(run, tool, result, now=now)
+        assert out['status'] == 'failed'
+        assert 'listing' not in out and 'listings' not in out

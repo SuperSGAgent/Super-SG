@@ -264,6 +264,21 @@ class DurableWorkflowService:
             run.completed_at = datetime.now(UTC)
             run.lease_owner = None
             run.lease_expires_at = None
+        if target in {WorkflowPhase.FAILED, WorkflowPhase.CANCELLED}:
+            # A dead parent cannot authorize a still-running/queued child.
+            # Late workers retain normal status/revision rejection, not a lease.
+            children = self.session.scalars(select(self.models.tool).where(
+                self.models.tool.run_id == run.id,
+                self.models.tool.status.in_((ToolRunStatus.RUNNING.value,
+                    ToolRunStatus.QUEUED.value, ToolRunStatus.RETRYABLE.value))))
+            for child in children:
+                status = ToolRunStatus.FAILED if target == WorkflowPhase.FAILED else ToolRunStatus.CANCELLED
+                self._finish_tool(child, status)
+                child.error_code = "WORKFLOW.PARENT_TERMINATED"
+                child.retryable = False
+                self.append_event(run, "tool.terminated", {
+                    "tool_run_id": str(child.id), "tool": child.tool_name,
+                    "code": child.error_code, "reason": reason})
         self.append_event(
             run, "phase.changed", {"phase": target.value, "reason": reason}
         )
