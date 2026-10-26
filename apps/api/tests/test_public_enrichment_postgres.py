@@ -667,7 +667,7 @@ def test_preview_command_api_preserves_facts_when_model_proposal_fails(
             "task_id": str(task_id),
             "client_message_id": "preview-control",
             "base_preference_revision": 1,
-            "message": "先看初步候选",
+            "message": "先看看广告，不限制预算",
         },
     )
     assert response.status_code == 200, response.text

@@ -178,3 +178,81 @@ def test_generic_location_resolver_has_no_rental_search_dependency():
     tree=ast.parse(inspect.getsource(module))
     imports=[node.module or ''for node in ast.walk(tree)if isinstance(node,ast.ImportFrom)]
     assert not any('rental'in name or 'search'in name or 'candidate_pool'in name for name in imports)
+
+
+def test_registered_lookup_commits_owned_reference_across_real_tool_sessions(case):
+    from api.domain.conversation_agent import ConversationContext
+    from api.domain.preferences import PreferenceState
+    from api.domain.search import ListingSearchRequest
+    from api.persistence.models import OwnedProviderResult, UserTask
+    from api.services.conversation_tools import ConversationTools
+    from api.services.search_locality import resolve_owned_locality
+
+    OwnedProviderResult.__table__.create(case.engine, checkfirst=True)
+    good = point('KHOO TECK PUAT HOSPITAL')
+    def resolve(q):
+        if q == 'Khoo Teck Puat Hospital':
+            return good
+        return AddressResolution(query_text=q, precision='unresolved', ambiguous=False)
+    tools = ConversationTools(ConversationContext(preferences=PreferenceState(revision=1)),
+        message='KTPH', message_id='cross-session', user_id=case.owner, task_id=case.task_id)
+    with Session(case.engine) as s:
+        before = s.get(UserTask, case.task_id).preference_state
+        result = tools.execute(LookupPlace(tool='places.lookup', query='KTPH',
+            search_queries=('Khoo Teck Puat Hospital',)), session=s,
+            provider=SimpleNamespace(resolve=resolve))
+        assert result['resolution_status'] == 'resolved_reference'
+    with Session(case.engine) as s:
+        def never(q):
+            raise AssertionError('A separate search session must reuse the verified place, not lose it')
+        locality = resolve_owned_locality(s, ListingSearchRequest(destination_anchors=('KTPH',)),
+            user_id=case.owner, task_id=case.task_id, preference_revision=1,
+            provider=SimpleNamespace(resolve=never))
+        assert locality.reference_address == good.standardized_address
+        assert s.get(UserTask, case.task_id).preference_state == before
+    assert tools.state == PreferenceState(revision=1)
+
+
+def test_verified_model_expansion_is_reusable_under_literal_saved_goal_in_next_session(case):
+    from api.domain.conversation_agent import ConversationContext
+    from api.domain.preferences import PreferenceState
+    from api.persistence.models import OwnedProviderResult
+    from api.services.conversation_tools import ConversationTools
+
+    OwnedProviderResult.__table__.create(case.engine, checkfirst=True)
+    from test_rental_constraint_fidelity import preference
+    state=PreferenceState(revision=1,values=(preference('destination.school','NUS医学院'),))
+    tools=ConversationTools(ConversationContext(preferences=state),message='请继续比较',
+        message_id='expansion-session',user_id=case.owner,task_id=case.task_id)
+    good=point('YONG LOO LIN SCHOOL OF MEDICINE')
+    with Session(case.engine) as s:
+        result=tools.execute(LookupPlace(tool='places.lookup',query='NUS Yong Loo Lin School of Medicine'),
+            session=s,provider=SimpleNamespace(resolve=lambda q:good))
+        assert result['resolution_status']=='resolved_reference'
+    with Session(case.engine) as s:
+        def never(q):raise AssertionError('Verified translation should not be lost across tools')
+        resolved=OwnedPlaceLookup(s,user_id=case.owner,task_id=case.task_id,
+            provider=SimpleNamespace(resolve=never)).resolve('NUS医学院')
+        assert resolved.query_text=='NUS医学院' and resolved.standardized_address==good.standardized_address
+    assert tools.state==state
+
+
+def test_transient_literal_failure_can_try_admitted_expansion_without_more_attempts():
+    from api.enrichment.providers import AddressProviderAuthenticationError
+    calls = []
+    def resolve(q):
+        calls.append(q)
+        if q == 'KTPH':
+            raise AddressProviderError('ReadTimeout')
+        return point('KHOO TECK PUAT HOSPITAL')
+    lookup = DynamicPlaceLookup(SimpleNamespace(resolve=resolve), ('Khoo Teck Puat Hospital',))
+    result = lookup.resolve('KTPH')
+    assert result.latitude is not None and calls == lookup.attempts
+    assert calls == ['KTPH', 'Khoo Teck Puat Hospital']
+    calls.clear()
+    def unauthenticated(q):
+        calls.append(q)
+        raise AddressProviderAuthenticationError
+    with pytest.raises(AddressProviderAuthenticationError):
+        DynamicPlaceLookup(SimpleNamespace(resolve=unauthenticated), ('Khoo Teck Puat Hospital',)).resolve('KTPH')
+    assert calls == ['KTPH']

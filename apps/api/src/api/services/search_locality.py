@@ -49,6 +49,15 @@ def default_locality(request):
     anchor = anchors[0]
     ref = station_reference(anchor)
     terms = ref.area.search_terms if ref else campus_search_terms(anchor)
+    if not terms and request.destination_anchors:
+        # A department inherits coarse discovery context, never its parent's
+        # actual route endpoint. This also works without warm station caches.
+        from api.domain.campus_references import CAMPUS_REFERENCES
+        from api.services.dynamic_places import contextual_child
+        child = contextual_child(anchor)
+        if child:
+            parent = next((r for r in CAMPUS_REFERENCES if r["query"] == child[1]), None)
+            terms = parent["terms"] if parent else ()
     return SearchLocality(anchor, terms) if terms else None
 
 

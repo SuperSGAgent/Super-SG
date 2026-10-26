@@ -12,6 +12,12 @@ from api.services.rental_evidence_preview import observed_preview
 
 def measured_pool():
     t, rows = fixture_pool(2)
+    from test_rental_constraint_fidelity import preference
+
+    from api.domain.preference_identity import state_identity
+    from api.domain.preferences import PreferenceState
+    t.state=PreferenceState(values=(preference("budget.max_monthly_sgd",1500), preference("household.occupants",1)))
+    t.search_identity=state_identity(t.state)
     t.task_id=uuid4();t.original=deepcopy(t.state);t.message='不用做饭也可以';t.sources={};t.source_listing_ids={}
     t.search_result.projection=SimpleNamespace(catalog_revision='catalog-A')
     for index,row in enumerate(rows):

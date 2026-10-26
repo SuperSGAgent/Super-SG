@@ -129,8 +129,9 @@ def test_missing_data_cannot_be_selected_as_fully_qualified():
     with pytest.raises(ValueError, match="NOT_FULLY_QUALIFIED"):
         validate_answer(AgentStep(action="answer", reply="完全符合", intent="recommend",
                                   listing_ids=[key], citations=["source-1"]), t)
-    validate_answer(AgentStep(action="answer", reply="仅供初看，资料待核实", intent="preview",
-                              listing_ids=[key], citations=["source-1"]), t)
+    with pytest.raises(ValueError, match="RENTAL.INTAKE_REQUIRED"):
+        validate_answer(AgentStep(action="answer", reply="仅供初看，资料待核实", intent="preview",
+                                  listing_ids=[key], citations=["source-1"]), t)
 
 
 @pytest.mark.parametrize("reply", ["兀兰到学校约45–60分钟", "The commute takes 30 minutes.", "车程大约半小时", "a half hour away"])
@@ -181,7 +182,7 @@ def test_advice_can_reference_an_observed_candidate_without_invalidating_the_tur
     from uuid import uuid4
 
     from api.services.conversation_tools import state_identity
-    t = tools()
+    t = tools("先看看广告")
     key = uuid4()
     t.sources['source-1'] = {'tool': 'listings.search'}
     t.source_listing_ids['source-1'] = {key}

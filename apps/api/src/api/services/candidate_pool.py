@@ -112,27 +112,36 @@ def previously_detailed_ids(tools):
             for i in h.detailed_listing_ids}
 
 
+def previously_displayed_ids(tools):
+    """User novelty excludes shown choices, not a whole internal read page."""
+    if not getattr(tools, "discovery_advance", False) or getattr(tools, "context_reset", False):
+        return set()
+    return {str(i) for i in getattr(tools, "baseline_listing_ids", ())}
+
+
 def shortlist_rows(tools, *, limit=4):
     """Expose useful whole-pool alternatives, never route a hidden/foreign ID."""
     from api.domain.advisor_ranking import prioritize_proximity, proximity_tier
-    from api.domain.room_quality import comfort_key
+    from api.domain.room_quality import comfort_key, recorded_budget_risk
     attempted = route_ledger(tools)
     prior = historical_ids(tools)
-    detailed = previously_detailed_ids(tools)
+    displayed = previously_displayed_ids(tools)
     safe = [r for r in tools.search_result.listings
             if admission(r, tools).automatic_route != "excluded_known_conflict"
             and getattr(getattr(r, "advisor_evidence", None), "monthly_status", None) != "conflict"
-            and str(r.listing_id) not in detailed
+            and str(r.listing_id) not in displayed
             and str(r.listing_id) not in attempted]
-    rows = [r for r in safe if str(r.listing_id) not in prior] or safe
+    rows = safe
     near = prioritize_proximity(tools.state)
     economy = any(p.field.value == "priority" and p.value == "price" for p in tools.state.values)
     order = {r.listing_id: i for i, r in enumerate(rows)}
     ranked = sorted(rows, key=lambda r: (
         proximity_tier(r) if near else 0,
+        recorded_budget_risk(r, tools.state),
         not comparable(r),
         r.monthly_rent_sgd if economy and comparable(r) else 0,
         comfort_key(r) if not economy else (),
+        str(r.listing_id) in prior if not near else False,
         order[r.listing_id],
     ))
     # Re-read current sources; never reuse historical price/route measurements.
@@ -213,7 +222,7 @@ def unaddressed_priority_tradeoffs(answer, tools):
         ids = tools.source_listing_ids.get(ref.source, ()) if ref.source else ()
         if len(ids) == 1:
             covered.update(str(i) for i in ids)
-    return tuple(i for i in pool.nearer_pending_ids if i not in covered and i not in previously_detailed_ids(tools))
+    return tuple(i for i in pool.nearer_pending_ids if i not in covered and i not in previously_displayed_ids(tools))
 
 
 def comparison_ids(answer, tools):
@@ -224,9 +233,9 @@ def comparison_ids(answer, tools):
         return ()
     attempted = route_ledger(tools)
     # Existing model-ranked source evidence remains the ordering authority.
-    detailed = previously_detailed_ids(tools)
+    displayed = previously_displayed_ids(tools)
     eligible = [r for r in rows if admission(r, tools).automatic_route != "excluded_known_conflict" and r.listing_id in tools.observed_listing_ids
-                and str(r.listing_id) not in detailed
+                and str(r.listing_id) not in displayed
                 and getattr(getattr(r, "advisor_evidence", None), "monthly_status", None) != "conflict"]
     def locality(row):
         return any(reason.code in {"DESTINATION_COARSE_HINT", "DESTINATION_PRECISE_NEARBY", "DESTINATION_REFERENCE_NEARBY", "DESTINATION_REFERENCE_REACHABLE"}
@@ -261,4 +270,6 @@ def comparison_ids(answer, tools):
     room = COMPARISON_BATCH if getattr(tools, "exploration_extended", False) else max(0, COMPARISON_BATCH - checked)
     pending = tuple(i for i in ordered if i in safe and str(i) not in attempted)
     unseen = tuple(i for i in pending if str(i) not in historical_ids(tools))
+    if prioritize_proximity(tools.state):
+        return pending[:room]  # A checked but undisplayed near lead beats a fresh remote ad.
     return (unseen or pending)[:room]

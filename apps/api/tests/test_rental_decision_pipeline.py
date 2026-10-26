@@ -251,15 +251,15 @@ def test_all_retrieved_rows_can_supply_shortlist_not_only_first_twelve_or_ninety
     assert rows[100].listing_id not in comparison_ids(SimpleNamespace(listing_ids=()), tools)
 
 
-def test_soft_preference_change_and_more_request_advance_the_automatic_shortlist_too():
+def test_soft_preference_change_does_not_discard_internal_cards_that_user_never_saw():
     from api.domain.candidate_discovery import DiscoveryHistory, discovery_identity
     tools, rows = fixture_pool(12)
     tools.search_result.projection = SimpleNamespace(catalog_revision="current")
     tools.discovery_advance = True
     tools.discovery_history = (DiscoveryHistory(preference_identity=discovery_identity(tools.state),
         catalog_revision="current", detailed_listing_ids=tuple(r.listing_id for r in rows[:8])),)
-    assert [r.listing_id for r in shortlist_rows(tools)] == [r.listing_id for r in rows[8:]]
-    assert comparison_ids(SimpleNamespace(listing_ids=()), tools) == tuple(r.listing_id for r in rows[8:])
+    assert [r.listing_id for r in shortlist_rows(tools)] == [r.listing_id for r in rows[:4]]
+    assert comparison_ids(SimpleNamespace(listing_ids=()), tools) == tuple(r.listing_id for r in rows[:4])
     tools.search_result.projection.catalog_revision = "changed"
     assert shortlist_rows(tools)[0].listing_id == rows[0].listing_id
 
