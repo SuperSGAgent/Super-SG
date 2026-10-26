@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from api.config import settings
 from api.domain.location_catalog import AREA_CATALOG
 from api.domain.normalization import FieldStatus
+from api.domain.rental_decision import AdvertisedPriceField
 from api.domain.room_offer import provisional_private_candidate
 from api.domain.screening import (
     SUPPORTED_RULES,
@@ -772,6 +773,13 @@ def search_listings(
                     facts.get(item.document.listing_id),
                     two_person_search,
                 )
+            ),
+            advertised_price_fields=tuple(
+                AdvertisedPriceField(field=field, amount=getattr(item.document, field),
+                    status=str((item.document.field_statuses or {}).get(field, {}).get("status", "UNKNOWN")),
+                    reference=f"observation:{item.document.observation_id}:{field}")
+                for field in ("monthly_rent_sgd", "two_occupant_rent_sgd")
+                if getattr(item.document, field) is not None
             ),
             bedrooms=item.document.bedrooms,
             bathrooms=item.document.bathrooms,

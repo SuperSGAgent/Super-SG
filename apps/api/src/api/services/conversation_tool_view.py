@@ -10,7 +10,7 @@ def listing_view(row):
     keys = {"listing_id", "observation_id", "title", "address", "monthly_rent_sgd",
             "source_url", "offer_price_basis", "criterion_evidence", "max_occupants", "landlord_resident",
             "two_occupants_allowed", "two_occupant_rent_sgd", "locality_evidence", "room_quality",
-            "private_bathroom"}
+            "private_bathroom", "rental_decision"}
     out = {k: deepcopy(v) for k, v in row.items() if k in keys}
     if isinstance(out.get("room_quality"), dict):
         # Policy lives once in the prompt, not once per repeated detail card.
@@ -81,6 +81,8 @@ def model_tool_view(payload, *, now=None, detail_limit=True):
             for row in out["listings"]:
                 if isinstance(row.get("offer_price_basis"), dict):
                     row["offer_price_basis"].pop("instruction", None)
+    if "exploration_candidates" in out:
+        out["exploration_candidates"] = [listing_view(r) for r in out["exploration_candidates"]]
     for child in ([out] if "route" in out else []) + out.get("route_observations", []):
         route_freshness_view(child.get("route", {}), now)
         if child.get("route", {}).get("itineraries"):

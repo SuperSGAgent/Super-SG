@@ -106,6 +106,8 @@ def validate_answer(answer, tools):
     values = {v.field.value: v.value for v in tools.state.values}
     validate_travel_answer(answer, tools, accepted_goal=values.get("commute.max_minutes"),
                            identity=state_identity(tools.state))
+    from api.services.candidate_pool import validate_priority_tradeoff
+    validate_priority_tradeoff(answer, tools)
     if answer.listing_ids:
         if tools.search_result is None or tools.search_identity != state_identity(tools.state):
             raise ValueError("SEARCH_CURRENT_PREFERENCES_FIRST")
@@ -123,6 +125,8 @@ def validate_answer(answer, tools):
         # observed candidate. Conversation intent and shortlist presentation
         # are separate; a display label must not roll back valid requirements.
         if answer.intent == "recommend":
+            if any(tools.decision(available[i]).automatic_route == "excluded_known_conflict" for i in answer.listing_ids):
+                raise ValueError("KNOWN_RENTAL_CONFLICT_USE_EXPLICIT_INSPECTION")
             if tools.state.pending_clarifications or any(n.status == "unverified" for n in tools.notes.values()):
                 raise ValueError("UNVERIFIED_REQUIREMENTS_USE_PREVIEW")
             if any(available[i].advisor_group != "primary" for i in answer.listing_ids):
@@ -465,7 +469,8 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                         result_preference_revision=tools.state.revision)
                     tools.sources[source_id] = {"tool": name, "tool_run_id": str(tool_id),
                         "authority": "user_report" if isinstance(call, UpdatePreferences) else "retrieved_source"}
-                    rows = [*result.get("listings", []), *result.get("candidate_index", [])]
+                    rows = [*result.get("listings", []), *result.get("candidate_index", []),
+                            *result.get("exploration_candidates", [])]
                     if result.get("listing"):
                         rows = [result["listing"]]
                     tools.source_listing_ids[source_id] = {UUID(r["listing_id"]) for r in rows}
@@ -507,7 +512,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                     and calls_used < max_calls
                     and token_total + 6000 < settings.RENTAL_AGENT_MAX_TOTAL_TOKENS
                     and (deadline - datetime.now(UTC)).total_seconds() >= 20
-                    and not any(isinstance(c, CompareCommutes) for c in pending_calls)):
+                    and not any(isinstance(c, CompareCommutes) for c in pending_calls[call_index + 1:])):
                 # Prepare factual comparisons BEFORE the next model selects a
                 # recommendation. Execute through the same registered/owned tool
                 # path, counting against the same turn and provider budgets.
@@ -521,6 +526,31 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                             "listing_ids": [str(i) for i in pool_call.listing_ids],
                             "policy": "bounded_observed_comparison_pool_v1",
                             "same_registered_tool_and_original_budget": True})
+            if isinstance(call, CompareCommutes) and result.get("status") == "succeeded":
+                # A successful route is not a completed housing comparison.
+                # At most one extra discovery batch uses the ORIGINAL budget;
+                # retain the final author reserve and never replay attempted IDs.
+                pool_state = assessment(tools)
+                from api.services.candidate_pool import exploration_gate
+                gate = exploration_gate(pool_state, extended=tools.exploration_extended,
+                    tools_remaining=max_tools - tools_used,
+                    seconds_remaining=(deadline - datetime.now(UTC)).total_seconds(),
+                    tokens_remaining=settings.RENTAL_AGENT_MAX_TOTAL_TOKENS - token_total,
+                    final_author_available=calls_used < max_calls,
+                    control_allows_work=not (search_paused or rejected_update or errors)
+                        and call_index == len(pending_calls) - 1)
+                if gate.action == "advance":
+                    tools.exploration_extended = True
+                    # New shortlist cards carry the newly exposed source IDs;
+                    # then the existing search follow-through measures them.
+                    pending_calls.append(SearchHomes(tool="listings.search", offset=min(12, len(tools.search_result.listings))))
+                    with session_factory.begin() as session:
+                        workflows, run = _owned_run(session, user_id, run_id, lease_owner)
+                        workflows.append_event(run, "agent.rental_exploration_advanced", {
+                            "reason": "insufficient_comparable_reference_options",
+                            "original_budget_only": True})
+                elif pool_state:
+                    tools.exploration_stop_reason = gate.reason
         requested_responses = [c.response_request_quote for c in step.calls
                                if isinstance(c, UpdatePreferences) and c.response_request_quote]
         if search_paused and requested_responses and not rejected_update and not errors:
@@ -770,6 +800,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             "dialogue_intent": answer.intent, "presentation_action": presentation,
             "context_epoch_start_turn": response["turn_sequence"] if tools.context_reset else context.epoch_start_turn,
             "selected_commute_coverage": selected_commute_coverage(answer, tools),
+            "rental_decision_summary": assessment(tools).model_dump(mode="json") if assessment(tools) else None,
         }}
         if tools.search_result is not None and tools.search_identity == state_identity(tools.state):
             # An empty displayed shortlist still carries the owned search context.
