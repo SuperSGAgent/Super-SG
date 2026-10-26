@@ -123,6 +123,8 @@ def validate_answer(answer, tools):
         # observed candidate. Conversation intent and shortlist presentation
         # are separate; a display label must not roll back valid requirements.
         if answer.intent == "recommend":
+            if any(tools.decision(available[i]).automatic_route == "excluded_known_conflict" for i in answer.listing_ids):
+                raise ValueError("KNOWN_RENTAL_CONFLICT_USE_EXPLICIT_INSPECTION")
             if tools.state.pending_clarifications or any(n.status == "unverified" for n in tools.notes.values()):
                 raise ValueError("UNVERIFIED_REQUIREMENTS_USE_PREVIEW")
             if any(available[i].advisor_group != "primary" for i in answer.listing_ids):
@@ -219,6 +221,10 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
         packet["singapore_datetime"] = datetime.now(ZoneInfo("Asia/Singapore")).isoformat()
         packet["context"]["preferences"] = model_state_view(tools.state)
         packet["context"]["search_paused"] = search_paused
+        from api.domain.rental_followthrough import source_consultation_requested
+        packet["context"]["paused_source_consultation"] = {
+            "allowed": search_paused and bool(tools.historical_listing_ids) and source_consultation_requested(message),
+            "scope": "Only read owned historical source IDs requested now; no new discovery/routes and no resumption."}
         from api.domain.rental_dialogue import rental_dialogue_policy
         packet["rental_dialogue_policy"] = rental_dialogue_policy(tools.state).model_dump(mode="json")
         from api.services.candidate_pool import assessment
@@ -342,10 +348,16 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
         if index == planning_calls - 1 and not selection_closure:
             errors.append("AGENT.ANSWER_BUDGET_EXHAUSTED")
             break
-        from api.domain.rental_followthrough import explicit_save_only
+        from api.domain.rental_followthrough import (
+            explicit_save_only,
+            valid_resume_quote,
+        )
         for proposal in step.calls:
             if isinstance(proposal, UpdatePreferences) and explicit_save_only(proposal.save_only_quote, message):
                 search_paused = paused_this_turn = True
+            elif (isinstance(proposal, UpdatePreferences) and not paused_this_turn
+                    and valid_resume_quote(proposal.resume_search_quote, message)):
+                search_paused = False
         pending_calls = list(step.calls)
         for call_index, call in enumerate(pending_calls):
             call_id = tool_call_ids[call_index] if native and not selection_closure and call_index < len(tool_call_ids) else None
@@ -356,8 +368,9 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
             tools_used += 1
             source_id = f"source-{tools_used}"
             name = "preferences.propose" if isinstance(call, UpdatePreferences) else call.tool
-            if search_paused and isinstance(call, (SearchHomes, ReadHome, CheckCommute, CompareCommutes)):
-                observation({"tool_skipped":"HOUSING.EXPLICITLY_PAUSED","instruction":"Save valid needs; do not perform housing discovery against the user's explicit pause."}, call_id)
+            if (search_paused and isinstance(call, (SearchHomes, ReadHome, CheckCommute, CompareCommutes))
+                    and not tools.paused_source_read_allowed(call)):
+                observation({"tool_skipped":"HOUSING.EXPLICITLY_PAUSED","instruction":"Keep pause for ordinary edits. To resume an explicit current discovery request, submit update_requirements with its exact resume_search_quote. Explicit old-ad consultation may read only owned historical IDs; it does not resume search."}, call_id)
                 continue
             if isinstance(call, (CheckCommute, CompareCommutes, PlanJourney)) and not allow_commute:
                 code = "TOOL.ROUTE_NOT_ADMITTED_BY_RELEASE"
@@ -463,9 +476,14 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                         child["source_id"] = f"{source_id}-route-{child_index + 1}"
                     workflows.succeed_sync_tool(run, tool, result=result,
                         result_preference_revision=tools.state.revision)
+                    if isinstance(call, UpdatePreferences) and call.resume_search_quote:
+                        workflows.append_event(run, "agent.execution_control", {
+                            "action": "resume", "quote": call.resume_search_quote,
+                            "source_message_id": message_id, "not_a_need_value": True})
                     tools.sources[source_id] = {"tool": name, "tool_run_id": str(tool_id),
                         "authority": "user_report" if isinstance(call, UpdatePreferences) else "retrieved_source"}
-                    rows = [*result.get("listings", []), *result.get("candidate_index", [])]
+                    rows = [*result.get("listings", []), *result.get("candidate_index", []),
+                            *result.get("exploration_candidates", [])]
                     if result.get("listing"):
                         rows = [result["listing"]]
                     tools.source_listing_ids[source_id] = {UUID(r["listing_id"]) for r in rows}
@@ -507,7 +525,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                     and calls_used < max_calls
                     and token_total + 6000 < settings.RENTAL_AGENT_MAX_TOTAL_TOKENS
                     and (deadline - datetime.now(UTC)).total_seconds() >= 20
-                    and not any(isinstance(c, CompareCommutes) for c in pending_calls)):
+                    and not any(isinstance(c, CompareCommutes) for c in pending_calls[call_index + 1:])):
                 # Prepare factual comparisons BEFORE the next model selects a
                 # recommendation. Execute through the same registered/owned tool
                 # path, counting against the same turn and provider budgets.
@@ -521,6 +539,31 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                             "listing_ids": [str(i) for i in pool_call.listing_ids],
                             "policy": "bounded_observed_comparison_pool_v1",
                             "same_registered_tool_and_original_budget": True})
+            if isinstance(call, CompareCommutes) and result.get("status") == "succeeded":
+                # A successful route is not a completed housing comparison.
+                # At most one extra discovery batch uses the ORIGINAL budget;
+                # retain the final author reserve and never replay attempted IDs.
+                pool_state = assessment(tools)
+                from api.services.candidate_pool import exploration_gate
+                gate = exploration_gate(pool_state, extended=tools.exploration_extended,
+                    tools_remaining=max_tools - tools_used,
+                    seconds_remaining=(deadline - datetime.now(UTC)).total_seconds(),
+                    tokens_remaining=settings.RENTAL_AGENT_MAX_TOTAL_TOKENS - token_total,
+                    final_author_available=calls_used < max_calls,
+                    control_allows_work=not (search_paused or rejected_update or errors)
+                        and call_index == len(pending_calls) - 1)
+                if gate.action == "advance":
+                    tools.exploration_extended = True
+                    # New shortlist cards carry the newly exposed source IDs;
+                    # then the existing search follow-through measures them.
+                    pending_calls.append(SearchHomes(tool="listings.search", offset=min(12, len(tools.search_result.listings))))
+                    with session_factory.begin() as session:
+                        workflows, run = _owned_run(session, user_id, run_id, lease_owner)
+                        workflows.append_event(run, "agent.rental_exploration_advanced", {
+                            "reason": "insufficient_comparable_reference_options",
+                            "original_budget_only": True})
+                elif pool_state:
+                    tools.exploration_stop_reason = gate.reason
         requested_responses = [c.response_request_quote for c in step.calls
                                if isinstance(c, UpdatePreferences) and c.response_request_quote]
         if search_paused and requested_responses and not rejected_update and not errors:
@@ -530,6 +573,7 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                     'quotes': requested_responses, 'housing_reads_allowed': False,
                     'within_original_call_budget': True})
         if (search_paused and any(isinstance(c,UpdatePreferences) for c in step.calls)
+                and not source_consultation_requested(message)
                 and not any(isinstance(c, UpdatePreferences) and c.response_request_quote for c in step.calls)
                 and all(isinstance(c,UpdatePreferences) or (search_paused and isinstance(c,(SearchHomes,ReadHome,CheckCommute,CompareCommutes))) for c in step.calls)
                 and not rejected_update and not errors
@@ -781,6 +825,12 @@ def run_conversation_turn(*, session_factory, runtime_class, release, prepared,
                 search_request=tools.search_request, search_result=tools.search_result, advisor=decision, observed_route_ids=tools.route_refs)
             additions.update(recommendation=experience.model_dump(mode="json"),
                              search_result=tools.search_result.model_dump(mode="json"))
+        pool_diagnostics = assessment(tools)
+        if pool_diagnostics is not None:
+            from api.services.candidate_pool import unaddressed_priority_tradeoffs
+            workflows.append_event(run, "agent.rental_decision_summary", {
+                **pool_diagnostics.model_dump(mode="json"),
+                "unaddressed_soft_tradeoff_ids": list(unaddressed_priority_tradeoffs(answer, tools))})
         # Do not pass final prose through legacy extraction/advisor rendering.
         response = RentalPreferenceService(session).add_response_data(workflow_run_id=run_id,
                                                                      additions=additions)

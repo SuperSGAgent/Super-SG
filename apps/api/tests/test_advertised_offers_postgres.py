@@ -20,6 +20,34 @@ from api.services.search import search_listings
 __all__ = ["engine"]
 
 
+def test_unlinked_normalized_price_survives_as_advertised_not_comparable_monthly_total(engine):
+    from api.domain.preferences import PreferenceState
+    from api.domain.rental_decision import decision_evidence
+    with Session(engine) as session:
+        source = ListingSource(id=uuid4(), source_type="manual", name="SPEC091 synthetic")
+        session.add(source)
+        session.flush()
+        row = Listing(source_id=source.id, external_listing_id=str(uuid4()),
+            unit=Unit(property=Property(name="Boon Keng", address="Boon Keng", property_type="hdb_block")),
+            listing_type="room", status="active", publication_status="published", published_at=datetime.now(UTC),
+            observations=[ListingObservation(observed_at=datetime.now(UTC), title="普通房", description="可两人，租金面议",
+                asking_rent=Decimal(1650), currency="SGD", source_provenance="approved",
+                normalization_rule_set_version="spec-002-v1", normalization_metadata={"fields": {
+                    "monthly_rent_sgd": {"status": "PRESENT", "value": "1650", "rule_id": "source_field"}}})])
+        session.add(row)
+        session.flush()
+        result = search_listings(session, ListingSearchRequest(advisor_policy=True, rental_mode="shared", limit=100))
+        found = next(r for r in result.listings if r.listing_id == row.id)
+        assert found.monthly_rent_sgd is None
+        decision = decision_evidence(found, PreferenceState())
+        assert decision.advertised_fields[0].amount == 1650
+        assert decision.advertised_fields[0].reference.endswith(":monthly_rent_sgd")
+        assert decision.comparable_monthly_total is None
+        session.refresh(row.observations[0])
+        assert row.observations[0].asking_rent == 1650
+        session.rollback()
+
+
 def test_missing_canonical_couple_offer_is_searchable_at_correct_total_price(engine):
     with Session(engine) as session:
         source = ListingSource(id=uuid4(), source_type="manual", name="SPEC077 synthetic")

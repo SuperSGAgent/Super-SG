@@ -98,6 +98,9 @@ class ConversationTools:
         self.comparison_seconds_budget = 25.0
         self.comparison_history = context.comparison_history
         self.discovery_history = context.discovery_history
+        self.route_admission = {}
+        self.exploration_stop_reason = None
+        self.exploration_extended = False
         from api.domain.rental_followthrough import explicit_more_options
         self.discovery_advance = explicit_more_options(message)
         # Context was loaded through the owned task/epoch fence. Historical IDs
@@ -165,6 +168,10 @@ class ConversationTools:
                 {adopted.source_message_id:adopted.reported_at.astimezone(ZoneInfo("Asia/Singapore")).date()})
 
     def proposed_patch(self, call):
+        if call.resume_search_quote is not None:
+            from api.domain.rental_followthrough import valid_resume_quote
+            if not valid_resume_quote(call.resume_search_quote, self.message):
+                raise ValueError("RESUME_CONTROL_QUOTE_NOT_GROUNDED")
         if call.response_request_quote is not None and (not call.response_request_quote.strip()
                 or call.response_request_quote not in self.message):
             raise ValueError('RESPONSE_REQUEST_QUOTE_NOT_GROUNDED')
@@ -332,7 +339,7 @@ class ConversationTools:
                     preference_revision=self.original.revision, listing_id=row.listing_id,
                     address_provider=addresses, route_provider=routes, validated_state=self.state,
                     qualified_pool=pool, catalog_fence=self.search_result.projection.catalog_revision if self.search_result.projection else None)
-                return {**result, "listing": self.card(row), "preference_identity": state_identity(self.state)}
+                return {**result, "listing": self.decision_card(row), "preference_identity": state_identity(self.state)}
             candidates = self.search_result.listings
             if call.listing_ids:
                 by_id = {r.listing_id: r for r in candidates}
@@ -341,9 +348,17 @@ class ConversationTools:
                 if not set(call.listing_ids).issubset(by_id):
                     raise ValueError("ROUTE.SELECTION_NOT_CURRENT_SEARCH")
                 candidates = tuple(by_id[i] for i in call.listing_ids)
+            decisions = {str(r.listing_id): self.decision(r) for r in candidates}
+            blocked = {key: value for key, value in decisions.items()
+                       if value.automatic_route == "excluded_known_conflict"}
+            # Explicit single-item inspection remains available via commute.check.
+            # Batch exploration never spends provider budget on known conflicts.
+            candidates = tuple(r for r in candidates if str(r.listing_id) not in blocked)
+            self.route_admission.update(blocked)
             result = compare_candidates(candidates, check, offset=call.offset, limit=call.limit,
                 seconds=self.comparison_seconds_budget,
                 goal=next((v.value for v in self.state.values if v.field == PreferenceField.COMMUTE_MAX_MINUTES), None))
+            result["excluded_before_measurement"] = [v.model_dump(mode="json") for v in blocked.values()]
             for child in result["route_observations"]:
                 # Failures are attempts in THIS owned state too. Without this
                 # identity the selection closer mistakes a provider failure for
@@ -364,6 +379,14 @@ class ConversationTools:
             if self.user_id is None or self.task_id is None:
                 raise ValueError("ROUTE.OWNED_CONTEXT_REQUIRED")
             detail = self.execute(ReadHome(tool="listings.detail",listing_id=call.listing_id),session=session,provider=provider)
+            from api.domain.rental_decision import explicit_conflict_inspection
+            admission = detail["listing"].get("rental_decision", {})
+            inspection = explicit_conflict_inspection(self.message)
+            if admission.get("automatic_route") == "excluded_known_conflict" and not inspection:
+                return {"status": "succeeded", "reason": "RENTAL.KNOWN_CONFLICT_BEFORE_MEASUREMENT",
+                    "preference_identity": state_identity(self.state), "listing": detail["listing"],
+                    "excluded_before_measurement": [admission], "provider_attempted": False,
+                    "instruction": "Explain the evidenced incompatibility. An explicit user request to inspect a conflicting option may still calculate a reference route; it does not make the home suitable."}
             from api.services.conversation_commutes import check_candidate_commute
             result = check_candidate_commute(session,user_id=self.user_id,task_id=self.task_id,
                 preference_revision=self.original.revision,listing_id=call.listing_id,
@@ -379,6 +402,7 @@ class ConversationTools:
                     state=self.state,refs=self.route_refs,pending_base_revision=self.original.revision)
                 self.search_result = apply_route_evidence(self.state,self.search_result,rows,estimated=True)
             return {**result,"preference_identity":state_identity(self.state),
+                    "inspection_only": inspection,
                     "listing":{"listing_id":str(call.listing_id),
                                "observation_id":detail["listing"]["observation_id"]}}
         if isinstance(call, SearchHomes):
@@ -468,7 +492,7 @@ class ConversationTools:
                     nearby["geo_fact"] and nearby["geo_fact"]["usable"])}
             except EnrichmentNotFoundError:
                 nearby = {"amenities": None, "geo_usable": False}
-            return {"status": "succeeded", "listing": self.card(row, detail=True),
+            return {"status": "succeeded", "listing": self.decision_card(row, detail=True),
                     "catalog_revision": self.search_result.projection.catalog_revision if self.search_result.projection else None,
                     "search_revalidation": refresh,
                     "nearby_evidence": nearby,
@@ -528,6 +552,9 @@ class ConversationTools:
         page = [row for _, row in selected_page]
         page_end = selected_page[-1][0] + 1 if selected_page else len(result.listings)
         self.observed_listing_ids.update(r.listing_id for r in page)
+        from api.services.candidate_pool import shortlist_rows
+        shortlist = shortlist_rows(self)
+        self.observed_listing_ids.update(r.listing_id for r in shortlist)
         locality_diagnostics["retrieved_unique_candidates"] = len({r.listing_id for r in result.listings})
         automatic = {}
         # Choose useful compatible observed leads BEFORE paying for routes.
@@ -549,13 +576,28 @@ class ConversationTools:
                 "total": result.total, "eligible": result.eligible_total,
                 "unknown_dimensions": result.unavailable_dimensions,
                 "failure_summary": [s.model_dump(mode="json") for s in result.hard_failure_summary],
-                "listings": [self.card(r) for r in page],
+                "listings": [self.decision_card(r) for r in page],
+                "exploration_candidates": [self.decision_card(r) for r in shortlist],
+                "exploration_scope": "Full current ranked pool shortlist, not all inventory measured or all restrictions confirmed.",
                 "inspected_rows": len(page),
                 "model_page_offset": offset,
                 "previously_read_candidates": len(prior),
                 "next_offset": page_end if page_end < len(result.listings) else None,
                 "comparison_candidates": len(result.listings),
                 "limitation": "Search scope is bounded. Destinations alone do not prove proximity or commute; source reports are not independently verified."}
+
+    def decision(self, row):
+        from api.domain.rental_decision import decision_evidence
+        return decision_evidence(row, self.state, reports=self.user_reports,
+            context_quotes=tuple(n.quote for n in self.notes.values() if n.status != "withdrawn"))
+
+    def paused_source_read_allowed(self, call):
+        from api.domain.rental_followthrough import source_consultation_requested
+        return (isinstance(call, ReadHome) and call.listing_id in self.historical_listing_ids
+                and source_consultation_requested(self.message))
+
+    def decision_card(self, row, detail=False):
+        return {**self.card(row, detail=detail), "rental_decision": self.decision(row).model_dump(mode="json")}
 
     @staticmethod
     def card(row, detail=False):
@@ -585,7 +627,7 @@ class ConversationTools:
                 "multiple_addresses": row.advisor_evidence.multiple_addresses,
                 "privacy_conflict": row.advisor_evidence.privacy_conflict,
                 "source_offers": [o.model_dump(mode="json") for o in row.advisor_evidence.advertised_offers],
-                "instruction": "Use source_offers party/period evidence, not bare numbers. document_monthly_context is a contextual advertised monthly interpretation, not an explicitly linked price-period or current owner confirmation. Describe an offer as within the monthly budget only when that exact room and party have a comparable monthly total within the accepted cap. If party, room, billing period or price association is unresolved, explicitly say budget fit is unknown; never call a mixed group within budget just because raw numbers are below the cap. Other unqualified numbers are not comparable party totals. Source ads do not verify vacancy."}
+                "instruction": "Use source_offers (rental_decision.offers in compact views) party/period evidence, not bare numbers. rental_decision.advertised_fields separately retains source-recorded normalized amounts: these may be quoted as recorded prices with their unresolved party/period or negotiable-source conflict, never as confirmed monthly totals. Do not claim the record contains no price when it contains such an amount. document_monthly_context is a contextual advertised monthly interpretation, not an explicitly linked price-period or current owner confirmation. Describe an offer as within the monthly budget only when that exact room and party have a comparable monthly total within the accepted cap. If party, room, billing period or price association is unresolved, explicitly say budget fit is unknown; never call a mixed group within budget just because raw numbers are below the cap. Other unqualified numbers are not comparable party totals. Source ads do not verify vacancy."}
         if not detail and row.description:
             # Bounded source text helps the adviser detect contradictory prices
             # or room scope without another model round-trip. Still an untrusted

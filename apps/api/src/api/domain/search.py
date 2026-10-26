@@ -12,6 +12,7 @@ from api.domain.furnishing import normalize_furnishing
 from api.domain.normalization import FieldStatus
 from api.domain.preferences import PreferenceField, PreferenceImportance
 from api.domain.rental_candidate_evidence import CandidateEvidence
+from api.domain.rental_decision import AdvertisedPriceField
 from api.domain.screening import CriterionDecision, ScreeningCriterion
 
 
@@ -139,6 +140,8 @@ class SearchListing(SearchModel):
     property_type: str | None = None
     media: tuple[SearchMedia, ...] = ()
     monthly_rent_sgd: Decimal | None = None
+    # Retain source-normalized amounts separately from party-comparable prices.
+    advertised_price_fields: tuple[AdvertisedPriceField, ...] = Field(default=(), exclude=True)
     bedrooms: int | None = None
     bathrooms: Decimal | None = None
     floor_area_sqft: Decimal | None = None

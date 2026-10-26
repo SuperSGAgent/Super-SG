@@ -33,12 +33,51 @@ def rental_search_control(message):
                  or re.search(lead + r"(?:只(?:帮我)?(?:记下|记录|保存)|(?:don't|do not|no)\s+search(?:\s+now)?$|just\s+(?:save|record)\b|(?:save|record)\s+only\b)", clause, re.IGNORECASE))
         if pause and not re.search(r"不要只|别只|不只是|不能只|do not just|don't just", clause, re.IGNORECASE):
             return "pause"
-        if (re.search(lead + r"继续(?:按|用|依照|按照).{1,80}(?:找(?:房)?|搜索|匹配|比较)" + tail, clause)
+        if (re.search(lead + r"(?:继续|恢复)(?:按|用|依照|按照).{1,80}(?:找(?:房)?|搜索|匹配|比较|筛选)" + tail, clause)
                 and not re.search(r"(?:不要|别|不用|不需要|不再)(?:继续)?(?:找|搜|查|比较|匹配)", clause)):
             resume = True
         if re.search(lead + r"(?:继续(?:找房|搜索|帮我找)?(?:$|\s)|继续(?:找房|搜索|帮我找)|恢复(?:找房|搜索)|再(?:帮我|替我)?(?:找房|搜索)|重新(?:找房|搜索|匹配)|开始(?:帮我)?(?:找房|搜索)|(?:resume|continue)(?:\s+searching)?\b|start\s+(?:searching|looking)\b)", clause, re.IGNORECASE):
             resume = True
     return "resume" if resume else None
+
+
+def source_consultation_requested(message):
+    """Permission for bounded old-source reads, not new discovery or routes."""
+    for clause in re.split(r"[。；;\n]", message):
+        if re.search(r"假设|如果|比如|例如", clause):
+            continue
+        if re.search(r"(?:不要|不用|别|不需要)(?:再)?(?:读|读取|核对|核查|查看|对照)", clause):
+            continue
+        if (re.search(r"核对|核查|查看|读取|看看|对照|解释|说明", clause)
+                and re.search(r"原文|原始(?:广告|记录)|广告(?:的)?(?:原话|内容)|记录(?:的|里的)?(?:价格|标价)|报价(?:来源|依据)", clause)):
+            return True
+    return False
+
+
+def valid_resume_quote(quote, message):
+    """Validate a typed model control against the original current clause.
+
+    The model identifies resumption; this guard forbids hypothetical, negated or
+    ordinary field-only edits from granting discovery consent. No need values
+    are extracted or rewritten here.
+    """
+    if not quote or quote not in message or rental_search_control(message) == "pause":
+        return False
+    start = message.index(quote)
+    left = max((message.rfind(p, 0, start) for p in "，,。；;\n"), default=-1) + 1
+    ends = [i for p in "，,。；;\n" if (i := message.find(p, start)) >= 0]
+    scope = message[left:min(ends) if ends else len(message)]
+    if re.search(r"假设|如果|比如|例如|是否|为什么|[?？]|\b(?:if|suppose|example|whether|why|should)\b", scope, re.IGNORECASE):
+        return False
+    if re.search(r"\b(?:do not|don't|never|not(?: to)?)\s+(?:resume|continue|start|restart|search|find|look|recommend|compare)\b", scope, re.IGNORECASE):
+        return False
+    polarity_scope = re.sub(r"不要只|别只|不只是|不能只", "", scope)
+    if (re.search(r"(?:不要|别|不用|不需要|先不|不再)\s*(?:继续|恢复|开始|重新|接着|按|按照|用|依照)", polarity_scope)
+            or re.search(r"(?:不要|别|不用|不需要|先不|不再)[^，,。；;\n]{0,5}(?:找|搜|筛|匹配|推荐|比较|挑)", polarity_scope)):
+        return False
+    if source_consultation_requested(quote) and not re.search(r"找房|搜索|筛选|匹配|推荐", quote):
+        return False
+    return rental_search_control(quote) == "resume" or bool(re.search(r"找|搜|筛选|匹配|推荐|挑房|挑选房", quote))
 
 
 def explicit_more_options(message):

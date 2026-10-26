@@ -314,6 +314,12 @@ class RentalPreferenceService:
         additions: dict[str, Any],
         assistant_reply: str | None = None,
     ) -> dict[str, Any]:
+        # Validate the shared public trace contract BEFORE storing a completed
+        # reply. Internal diagnostics belong to workflow events, not ad-hoc API
+        # fields that can fail response validation after the transaction commits.
+        if additions.get("conversation_agent") is not None:
+            from api.domain.conversation_agent import AgentTurnTrace
+            AgentTurnTrace.model_validate(additions["conversation_agent"])
         turn = self.session.scalar(
             select(RentalPreferenceTurn)
             .where(RentalPreferenceTurn.workflow_run_id == workflow_run_id)

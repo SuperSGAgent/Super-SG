@@ -95,7 +95,7 @@ def load_conversation_context(session, *, user_id, task_id):
             result = tool.result or {}
             catalog = result.get("catalog_revision") or projection.get("catalog_revision")
             if catalog:
-                rows = list(result.get("listings", []))
+                rows = [*result.get("listings", []), *result.get("exploration_candidates", [])]
                 if result.get('listing'):
                     rows.append(result['listing'])
                 grouped.setdefault(catalog, []).extend(row["listing_id"] for row in rows)

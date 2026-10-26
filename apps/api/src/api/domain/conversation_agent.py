@@ -118,6 +118,8 @@ class QuotedAcknowledgement(AgentModel):
 
 class UpdatePreferences(AgentModel):
     save_only_quote: str | None = Field(default=None, max_length=500, description="Exact current user instruction to save only / pause housing search. A condition answer is NOT pause consent.")
+    resume_search_quote: str | None = Field(default=None, max_length=500,
+        description="Exact current explicit instruction to resume housing discovery. Ordinary preference answers and old-source questions do not resume a paused search.")
     response_request_quote: str | None = Field(default=None, max_length=500,
         description="Exact current user clause requesting an explanation/question after saving. Preserve search pause but fulfil this response instead of only returning a receipt.")
     recover_source_message_id: str | None = None
