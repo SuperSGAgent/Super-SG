@@ -1,6 +1,7 @@
 "use client";
 
 import { useAuth } from "@/components/auth-provider";
+import { getRentalConversationAccess, rentalAccessMessage, type RentalConversationAccess } from "@/lib/rental-access";
 import { useConversationProgress, type PendingConversation } from "@/hooks/use-conversation-progress";
 import { SelectionAdvicePanel } from "@/components/selection-advice";
 import { rentalValueLabel } from "@/lib/search-api";
@@ -43,7 +44,9 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
   const [constraints, setConstraints] = useState<Constraint[]>([]);
   const [sending, setSending] = useState(false);
   const [pendingConversation, setPendingConversation] = useState<PendingConversation | null>(null);
-  const progressOwner = useAuth().session?.user.id;
+  const auth = useAuth();
+  const progressOwner = auth.session?.user.id;
+  const [accessSnapshot, setAccessSnapshot] = useState<{ owner?: string; taskId?: string; access: RentalConversationAccess } | null>(null);
   const progressLabel = useConversationProgress(pendingConversation, progressOwner);
   const [feedbackBusy, setFeedbackBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -79,6 +82,23 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
     if (history) history.scrollTop = history.scrollHeight;
   }, [messages, sending, searchSession]);
   const taskRef = useRef<UserTask<RentalTaskState> | null>(null);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const conversationAccess = accessSnapshot?.owner === progressOwner && accessSnapshot?.taskId === task?.id ? accessSnapshot?.access : null;
+
+  useEffect(() => {
+    let active = true;
+    if (!progressOwner) return;
+    void getRentalConversationAccess(task?.id).then((access) => {
+      if (active) setAccessSnapshot({ owner: progressOwner, taskId: task?.id, access });
+    }).catch(() => {
+      if (active) setAccessSnapshot({ owner: progressOwner, taskId: task?.id, access: { available: false, code: "ACCESS.UNAVAILABLE", sign_in_required: false } });
+    });
+    return () => { active = false; };
+  }, [progressOwner, task?.id]);
 
   function snapshot(overrides: Partial<RentalTaskState> = {}): RentalTaskState {
     return { messages, input, constraints, searchSession, ...overrides };
@@ -124,17 +144,20 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
   }, [restoreRemoteTask, updateSearchSession]);
 
   async function persist(state: RentalTaskState, title?: string, status?: "active" | "completed") {
+    if (!mounted.current) return;
     saveTaskCache("find_home", state, taskRef.current);
     try {
       const current = taskRef.current;
       const updated = current
         ? await updateUserTask(current, state, { title, status })
         : await createUserTask("find_home", title ?? "寻找房源", state);
+      if (!mounted.current) return;
       taskRef.current = updated;
       setTask(updated);
       saveTaskCache("find_home", state, updated);
       setSaveWarning(null);
     } catch (cause) {
+      if (!mounted.current) return;
       setSaveWarning(cause instanceof Error ? cause.message : "任务已保存在此浏览器，但暂时未同步到账户。" );
     }
   }
@@ -164,7 +187,7 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
             saveSearchSession(restored);
             restoredSearchSession = restored;
           }
-          saveTaskCache("find_home", { ...remote.state, searchSession: restoredSearchSession }, remote);
+          if (active) saveTaskCache("find_home", { ...remote.state, searchSession: restoredSearchSession }, remote);
         }
       } catch (cause) {
         if (active) updateSearchSession(null);
@@ -183,7 +206,24 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
   async function sendMessage(event?: FormEvent, preset?: string) {
     event?.preventDefault();
     const text = (preset ?? input).trim();
-    if (!text || sending || feedbackBusy) return;
+    if (!text || sending || feedbackBusy || auth.loading) return;
+    setSending(true);
+    try {
+      const access = await getRentalConversationAccess(taskRef.current?.id);
+      if (!mounted.current) return;
+      setAccessSnapshot({ owner: progressOwner, taskId: taskRef.current?.id, access });
+      if (!access.available) {
+        setInput(text);
+        setError(rentalAccessMessage(access));
+        setSending(false);
+        return;
+      }
+    } catch (cause) {
+      setInput(text);
+      setError(cause instanceof Error ? cause.message : "租房顾问暂不可用，你的输入未提交。");
+      setSending(false);
+      return;
+    }
     setInput("");
     setError(null);
     setSending(true);
@@ -192,11 +232,13 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
     setMessages(chatHistory);
     const title = taskRef.current ? undefined : text.slice(0, 80);
     await persist(snapshot({ messages: chatHistory, input: "" }), title);
+    if (!mounted.current) return;
     try {
       const currentTask = taskRef.current;
       if (!currentTask) throw new Error("Unable to create the rental task. Please try again.");
       setPendingConversation({ taskId: currentTask.id, messageId: clientMessageId });
       const response = await getRentalChatReply(text, currentTask.id, clientMessageId, currentTask.preferenceRevision);
+      if (!mounted.current) return;
       const incoming = response.constraints.map((item, index) => ({ ...item, id: index + 1 }));
       // The API response is the complete current snapshot. Replacing it is
       // essential: merging would resurrect constraints the user just removed.
@@ -211,9 +253,11 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
       setMessages(replied);
       await persist(snapshot({ messages: replied, input: "", constraints: incoming, searchSession: recommendationSession }));
     } catch (cause: unknown) {
+      if (!mounted.current) return;
       if (taskRef.current) {
         try {
           const remote = await getUserTask<RentalTaskState>(taskRef.current.id);
+          if (!mounted.current) return;
           taskRef.current = remote;
           setTask(remote);
           restoreRemoteTask(remote);
@@ -262,6 +306,7 @@ export function RentalIntake({ initialUserMessage, embedded = false }: { initial
 
   return <>
     {!embedded && <PageHeader eyebrow="Rental concierge" title="像聊天一样找到合适的房子" description="告诉我你的想法，我会逐步确认需求，再为你筛选匹配的房源。" />}
+    {conversationAccess && !conversationAccess.available && <div role="status" className="mb-4 space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"><p>{rentalAccessMessage(conversationAccess)}</p><div className="flex flex-wrap gap-2">{conversationAccess.sign_in_required && <Button type="button" variant="outline" onClick={() => window.dispatchEvent(new Event("super-sg:sign-in"))}>登录账号</Button>}<Link href="/rentals/browse" className={buttonVariants({ variant: "outline", size: "sm" })}>浏览房源</Link></div></div>}
     <div className="mb-5"><RenterMemoryPanel key={task?.id ?? "new"} task={task} /></div>
     <TaskFeedbackPanel task={task} onChanged={onFeedbackChanged} onBusy={setFeedbackBusy} />
     {task && task.feedbackRevision > 0 && !searchSession && <div role="status" className="mb-5 space-y-2 rounded-lg border p-3 text-sm"><p>房源反馈已保存。旧推荐已停止展示；如愿意，可说明原因。不会自动改动其他需求或长期记忆。</p><Button type="button" variant="outline" size="sm" disabled={sending || feedbackBusy} onClick={() => void sendMessage(undefined, "请按当前需求重新匹配并推荐房源")}>按当前需求重新匹配</Button></div>}

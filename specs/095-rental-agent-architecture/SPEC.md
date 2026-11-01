@@ -117,6 +117,34 @@ A new thin wrapper over all old interpretations is not completion. Evidence must
 
 ## Acceptance and evaluation
 
+### Actual-entry and destination closure follow-up (2026-11-01)
+
+The owner's Safari guest trials and subsequent named-account NUS journey are
+preserved first-submit failures, not passing core journeys. Configuration health,
+HTTP200, model reply validity and successful pause receipts do not admit end-to-end
+housing utility. Repair the existing modular monolith rather than add a framework.
+
+- Before a browser message changes chat/task state, query read-only admission for
+  the actual owner and selected task, using the serving release resolver and runtime
+  controls. Report missing configuration, guest sign-in and unavailable quota
+  explicitly; retain input, expose the existing sign-in dialog and raw listing
+  browser. Do not open personal model access to guests or silently change releases.
+  Configuration admission is not an upstream availability or result-quality claim.
+- Registered broad campus references reuse the existing provider-verified,
+  reversible and disclosed campus policy across lookup/search/route consumers.
+  Never choose an arbitrary provider candidate or overwrite the user's destination.
+  Exact addresses/child buildings retain priority; generic factual lookup must not
+  silently become a campus-default selection.
+- A genuinely ambiguous supplied destination needs an actionable, evidence-bound
+  question and owned continuation after a validated current refinement; provider
+  failure is not missing user input. Pending work survives without authorizing
+  pause violations, foreign reads, stale evidence or arbitrary source browsing.
+- Regress the original failures plus adjacent identity, destination, refinement,
+  interruption, pause/resume and replay paths. Freeze new real-browser journeys
+  before first submission and assess saved needs, useful questions/results and
+  executed tools separately. Preserve all failed attempts; no answer-only rewording
+  or silent relaxation qualifies the repair.
+
 ### Pause delivery follow-up (2026-11-01)
 
 - Finalization must acknowledge an independently accepted current pause without

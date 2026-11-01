@@ -30,6 +30,21 @@ class RentalInputRequirement(BaseModel):
     answer_mode: Literal["singleton", "any_of"]
 
 
+class RentalDestinationClarification(BaseModel):
+    """Observed endpoint uncertainty, separate from an absent renter need.
+
+    This is a question projection only. An answer must still pass the ordinary
+    current preference writer before it can continue the owned original goal.
+    """
+    model_config = ConfigDict(frozen=True, extra="forbid")
+    kind: Literal["destination_refinement"] = "destination_refinement"
+    reason: Literal["ambiguous", "not_found", "multiple"]
+    target_fields: tuple[F, ...]
+    answer_mode: Literal["any_of"] = "any_of"
+    destinations: tuple[tuple[F, str], ...]
+    candidate_addresses: tuple[str, ...] = ()
+
+
 class RentalInputAssessment(RentalReadiness):
     requirements: tuple[RentalInputRequirement, ...]
 

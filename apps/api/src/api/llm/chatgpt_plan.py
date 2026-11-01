@@ -85,7 +85,10 @@ def _replace_private(path: Path, record: dict[str, Any]) -> None:
 
 
 def _validate_record(record: dict[str, Any]) -> None:
-    scopes = record.get("scope", "").split()
+    scope = record.get("scope", "")
+    if not isinstance(scope, str):
+        raise _fail(LLMErrorCode.AUTHENTICATION_FAILED)
+    scopes = scope.split()
     if (
         "chatgpt.tokens.use.direct" not in scopes
         or not record.get("subject")
@@ -93,6 +96,33 @@ def _validate_record(record: dict[str, Any]) -> None:
         or not record.get("access_token")
     ):
         raise _fail(LLMErrorCode.AUTHENTICATION_FAILED)
+
+
+def assert_membership_configured(endpoint: ModelEndpoint) -> None:
+    """Same transport boundary for admission and execution; no credential output."""
+    if (
+        not endpoint.membership_authorized
+        or not settings.CHATGPT_PLAN_LOCAL_ENABLED
+        or settings.APP_ENV not in {"local", "development", "test"}
+        or not settings.CHATGPT_PLAN_CREDENTIALS_FILE
+        or endpoint.provider_type != "openai"
+        or endpoint.base_url != ORIGIN
+        or endpoint.api_key_env is not None
+        or endpoint.api_key
+    ):
+        raise _fail()
+
+
+def assert_membership_credentials_ready() -> None:
+    """Read-only local credential admission; never refresh or test upstream."""
+    try:
+        record = _read_private(Path(settings.CHATGPT_PLAN_CREDENTIALS_FILE).expanduser())
+        _validate_record(record)
+        expires = float(record["saved_at"]) + float(record["expires_in"])
+        if not time.time() + 90 < expires and not record.get("refresh_token"):
+            raise _fail(LLMErrorCode.AUTHENTICATION_FAILED)
+    except (OSError, ValueError, TypeError, KeyError):
+        raise _fail() from None
 
 
 def _access_token(timeout: float) -> str:
@@ -204,17 +234,7 @@ def generate_membership_response(
     response_format: dict[str, Any] | None = None,
     reasoning_effort: str | None = None,
 ) -> GenerationResult:
-    if (
-        not endpoint.membership_authorized
-        or not settings.CHATGPT_PLAN_LOCAL_ENABLED
-        or settings.APP_ENV not in {"local", "development", "test"}
-        or not settings.CHATGPT_PLAN_CREDENTIALS_FILE
-        or endpoint.provider_type != "openai"
-        or endpoint.base_url != ORIGIN
-        or endpoint.api_key_env is not None
-        or endpoint.api_key
-    ):
-        raise _fail()
+    assert_membership_configured(endpoint)
     if max_output_tokens <= 0 or max_output_tokens > 4000:
         raise _fail(LLMErrorCode.CAPABILITY_UNSUPPORTED)
     payload: dict[str, Any] = {

@@ -198,14 +198,20 @@ def relation_candidate_identity(candidate, relation):
 
 
 class DynamicPlaceLookup:
-    def __init__(self, provider, alternatives=()):
+    def __init__(self, provider, alternatives=(), *, destination_reference=False):
         self.provider = provider
         self.alternatives = tuple(dict.fromkeys(alternatives))[:2]
         self.attempts = []
+        self.destination_reference = destination_reference
+        self.rejected_alternatives = []
 
     def resolve(self, raw):
-        from api.domain.campus_references import EXPLICIT_CAMPUS_QUERIES
-        registered = EXPLICIT_CAMPUS_QUERIES.get(place_key(raw))
+        from api.domain.campus_references import EXPLICIT_CAMPUS_QUERIES, campus_query
+        # Personal commute endpoints share the existing reversible campus
+        # reference policy used by search_locality. Generic place-information
+        # queries still cannot substitute a main campus for the user's place.
+        registered = (campus_query(raw) if self.destination_reference else
+            EXPLICIT_CAMPUS_QUERIES.get(place_key(raw)))
         if registered is not None:
             self.attempts.append(registered)
             result = self.provider.resolve(registered)

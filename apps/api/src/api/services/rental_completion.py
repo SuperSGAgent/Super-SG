@@ -11,6 +11,65 @@ from api.services.rental_active_goals import active_goal_entries, active_goals
 DESTINATIONS = {F.DESTINATION_SCHOOL, F.DESTINATION_WORKPLACE, F.DESTINATION_FREQUENT}
 
 
+def destination_clarification(state, observations):
+    """Project only accepted needs and actual lookup results, never model text.
+
+    Provider failures are not missing user input. Broad campus names may already
+    have a verified reversible reference; those are not clarification questions.
+    """
+    from api.domain.rental_readiness import RentalDestinationClarification
+    destinations = tuple((value.field, str(value.value)) for value in state.values
+        if value.field in DESTINATIONS)
+    queries = tuple(dict.fromkeys(query for _, query in destinations))
+    if len(queries) > 1:
+        return RentalDestinationClarification(reason='multiple',
+            target_fields=tuple(field for field, _ in destinations), destinations=destinations)
+    if len(queries) != 1:
+        return None
+    results = [value for value in observations.values() if value.get('tool') == 'places.lookup'
+        and value.get('query') == queries[0]]
+    if any(value.get('resolution_status') == 'resolved_reference' for value in results):
+        return None
+    unresolved = [value for value in results if value.get('status') == 'succeeded'
+        and value.get('resolution_status') == 'unresolved' and isinstance(value.get('resolution'), dict)]
+    if not unresolved:
+        return None
+    resolution = unresolved[-1]['resolution']
+    addresses = tuple(dict.fromkeys(candidate['address'] for candidate in resolution.get('candidates', ())
+        if isinstance(candidate, dict) and isinstance(candidate.get('address'), str)))[:5]
+    return RentalDestinationClarification(reason='ambiguous' if resolution.get('ambiguous') else 'not_found',
+        target_fields=tuple(field for field, _ in destinations), destinations=destinations,
+        candidate_addresses=addresses)
+
+
+def destination_clarification_reply(requirement, *, chinese):
+    names = ' / '.join(dict.fromkeys(query for _, query in requirement.destinations))
+    if requirement.reason == 'multiple':
+        return (f'你已提供多个通勤目的地：{names}。目前本轮找房只能使用一个目的地，尚未搜索房源。'
+            '请明确本轮保留哪个地点、取消哪个地点；我不会替你静默选择。' if chinese else
+            f'You supplied multiple commute destinations: {names}. This comparison currently supports one destination and no homes have been searched. '
+            'Please explicitly say which destination to keep and which to remove; I will not choose silently.')
+    if requirement.reason == 'ambiguous':
+        candidates = ('\n' + '\n'.join(f'{index}. {address}' for index, address in
+            enumerate(requirement.candidate_addresses, 1))) if requirement.candidate_addresses else ''
+        return (f'你已提供目的地 {names}，但地点查询返回多个地址，尚未搜索房源。'
+            f'这些只是地点候选，不是房源：{candidates}\n请补充你要去的校区、院系、建筑地址或附近车站，以便区分；不需要具体房间号。'
+            if chinese else f'You supplied {names}, but the place lookup returned multiple addresses. No homes have been searched. '
+            f'These are place candidates, not housing listings:{candidates}\nWhich campus, faculty, building address or nearby station should I use? An exact room is not needed.')
+    return (f'你已提供目的地 {names}，但这次地点查询未找到可用参考点，尚未搜索房源；这不代表没有房源。'
+        '请补充这个地点的英文全名、地址或附近车站，我会继续原来的找房任务。' if chinese else
+        f'You supplied {names}, but this lookup found no usable reference point. No homes have been searched; this does not mean no homes exist. '
+        'Please provide its full English name, address or nearby station so I can continue the original housing task.')
+
+
+def current_destination_clarification(tools):
+    state = getattr(tools, 'task_state', None)
+    if state is None or state.version != 'rental-task-checkpoint-v2' or not set(state.execution_blockers) & {
+            'TASK.DESTINATION_UNRESOLVED', 'TASK.DESTINATION_SCOPE_UNRESOLVED'}:
+        return None
+    return destination_clarification(tools.state, tools.observations)
+
+
 def readiness(tools):
     personal = False
     if getattr(tools, 'task_protocol', None) == 'rental-task-context-v2':
@@ -250,14 +309,49 @@ def blocked_answer(tools, reason):
         if evidenced is not None:
             return evidenced
     chinese = chinese_response(tools)
+    task = getattr(tools, 'task_state', None)
+    blockers = task.execution_blockers if task is not None and task.version == 'rental-task-checkpoint-v2' else ()
+    if reason == 'RENTAL.SELECTED_COMMUTE_NOT_ATTEMPTED':
+        if 'TASK.ROUTE_CAPABILITY_NOT_ADMITTED' in blockers:
+            return AgentStep(action='answer', intent='advise', reply=(
+                '当前运行配置没有开放租房通勤查询，所以本轮不能完成适合你的房源比较。'
+                '你的条件已保留；需要维护人员检查并按授权启用路线能力后才能继续。你也可以另外要求仅查看广告原文，但它们不能当作已核实适合的推荐。'
+                if chinese else 'The current runtime has not enabled rental commute queries, so this round cannot complete a suitable-home comparison. '
+                'Your requirements are retained. An operator must check and enable the authorized route capability before comparison can continue. '
+                'You may separately request source-ad browsing, but those ads are not verified suitable recommendations.'))
+        if 'TASK.ROUTE_SCENARIO_UNSUPPORTED' in blockers:
+            from api.commute.capabilities import route_capabilities
+            code = route_capabilities(tools.state)['unsupported_reason']
+            details = {
+                'ROUTE.MODE_UNSUPPORTED': ('当前路线接口仅支持公共交通或步行，不支持你要求的出行方式。', 'The current route adapter supports public transport or walking, not the requested travel mode. '),
+                'ROUTE.ARRIVAL_TIME_UNSUPPORTED': ('当前路线接口只支持按出发时间查询，不能核实你要求的到达时间。', 'The current route adapter supports departure-time queries, not the requested arrival-time calculation. '),
+                'ROUTE.TIME_RANGE_UNSUPPORTED': ('当前路线接口不能按你给出的完整时间范围完成通勤核验。', 'The current route adapter cannot verify the requested full time range. '),
+                'ROUTE.CONFLICTING_TIME_REPRESENTATIONS': ('本轮同时保存了单次和周期时间安排，尚未确定用哪一组时间作通勤比较。', 'Both one-off and recurring time representations are retained, and this round cannot establish which schedule to use. '),
+            }
+            status = details.get(code, ('当前路线接口不支持这次要求的时间或出行情景。', 'The current route adapter does not support the requested time or travel scenario. '))[0 if chinese else 1]
+            return AgentStep(action='answer', intent='advise', reply=status + (
+                '这不是没有房源，预算和通勤要求没有被放宽，也没有改成默认出发时间。你可以明确选择受支持的出行方式和单次出发时间后继续，或另外要求仅查看广告原文。'
+                if chinese else 'This is not evidence of no homes. Your budget and commute requirements have not been relaxed or changed to a default departure time. '
+                'You can explicitly choose a supported travel mode and one-off departure time, or separately request source-ad browsing.'))
     failure = completion_failure_kind(tools)
     if failure == "destination_unresolved":
         reason = "RENTAL.DESTINATION_UNRESOLVED"
     if reason == "RENTAL.INTAKE_REQUIRED":
         return intake_answer(tools)
     if reason == "RENTAL.DESTINATION_UNRESOLVED":
-        reply = ("这次还没定位到你上课或上班的地点，所以暂时不能判断哪些房源通勤方便，也不会先拿其他地区的广告当作合适推荐。这不代表没有房源。你可以补充地点的英文名称或附近车站，不需要具体楼栋。"
-            if chinese else "I could not resolve the destination, so I cannot yet compare convenient commutes or recommend suitable homes. This does not mean there are no listings. An English place name or nearby station is enough; an exact building is not required.")
+        clarification = current_destination_clarification(tools)
+        if clarification is not None:
+            reply = destination_clarification_reply(clarification, chinese=chinese)
+        elif (getattr(tools, 'task_protocol', None) == 'rental-task-context-v2'
+                and 'TASK.DESTINATION_UNRESOLVED' in tools.task_state.execution_blockers):
+            reply = ('你提供的目的地已保留，但地点查询本轮未能完成，因此尚未搜索房源。'
+                '这是地点解析的执行问题，不是缺少租房预算，也不代表没有房源；单纯提高预算不能解决它。'
+                if chinese else 'Your supplied destination is retained, but the place lookup could not complete, so homes have not been searched. '
+                'This is an endpoint-resolution execution problem, not a missing rental budget or evidence of no homes; raising the budget alone cannot resolve it.')
+            return AgentStep(action='answer', intent='advise', reply=reply)
+        else:
+            reply = ("这次还没定位到你上课或上班的地点，所以暂时不能判断哪些房源通勤方便，也不会先拿其他地区的广告当作合适推荐。这不代表没有房源。你可以补充地点的英文名称或附近车站，不需要具体楼栋。"
+                if chinese else "I could not resolve the destination, so I cannot yet compare convenient commutes or recommend suitable homes. This does not mean there are no listings. An English place name or nearby station is enough; an exact building is not required.")
     elif reason == "RENTAL.SCOPED_COMPARISON_INCOMPLETE":
         from api.services.rental_progressive_gate import scoped_evidence_gaps
         reply = scoped_evidence_gaps(tools, chinese=chinese) + (
@@ -496,6 +590,11 @@ def finalize_task_turn(tools, draft=None, *, author_failed=False):
     elif 'personal_comparison' in kinds:
         if not readiness(tools).ready:
             answer = intake_answer(tools)
+        elif v2 and set(compiler_blockers) & {'TASK.DESTINATION_UNRESOLVED', 'TASK.DESTINATION_SCOPE_UNRESOLVED'}:
+            answer = blocked_answer(tools, 'RENTAL.DESTINATION_UNRESOLVED')
+            clarification = current_destination_clarification(tools)
+            if clarification is not None:
+                delivered_intake = (clarification, answer.reply, 0)
         elif state.progressive and state.progressive.action == 'ask_user' and state.progressive.question:
             tools.delivered_progressive_question = state.progressive.question
             answer = AgentStep(action='answer', intent='ask', reply=state.progressive.question.text)

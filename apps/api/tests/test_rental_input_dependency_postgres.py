@@ -326,6 +326,11 @@ def test_supplied_endpoint_uncertainty_remains_execution_gap_not_missing_input_q
         assert calls == ['preferences.propose', 'places.lookup']
         assert 'TASK.DESTINATION_UNRESOLVED' in checkpoint(agent, body)['execution_blockers']
     with agent.factory() as session:
-        assert session.scalar(select(RentalWorkflowEvent).where(
+        question = session.scalar(select(RentalWorkflowEvent).where(
             RentalWorkflowEvent.run_id == body['workflow_run_id'],
-            RentalWorkflowEvent.event_type == 'agent.rental_progressive_question')) is None
+            RentalWorkflowEvent.event_type == 'agent.rental_progressive_question'))
+        if multiple:
+            assert question is not None and question.payload['schema'] == 'rental-delivered-destination-question-v3'
+            assert '保留哪个' in body['reply']
+        else:
+            assert question is None  # An outage is not missing user input.

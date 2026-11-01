@@ -699,7 +699,11 @@ class ConversationTools:
                 actual_provider = OneMapAddressProvider(token=actual_provider.token, timeout_seconds=1.5)
                 from api.services.provider_cache import CachedAddressProvider
                 actual_provider = CachedAddressProvider(actual_provider, bind=session.get_bind(), user_id=self.user_id)
-            lookup = DynamicPlaceLookup(actual_provider, call.search_queries)
+            from api.services.rental_completion import destination_lookup_applies
+            destination_reference = (self.task_protocol == 'rental-task-context-v2'
+                and destination_lookup_applies(self.state, call.query))
+            lookup = DynamicPlaceLookup(actual_provider, call.search_queries,
+                destination_reference=destination_reference)
             owned = OwnedPlaceLookup(session, user_id=self.user_id, task_id=self.task_id, provider=lookup)
             resolution = owned.resolve(call.query)
             saved = record_place(session, user_id=self.user_id, task_id=self.task_id,
@@ -721,6 +725,7 @@ class ConversationTools:
                 # staged requirements remain in-memory until final validation.
                 session.commit()
                 self.search_identity = None
+            from api.domain.campus_references import campus_disclosure, default_campus
             return {"status": "succeeded", "query": call.query, "provider": "OneMap",
                     "observed_at": datetime.now(UTC).isoformat(),
                     "resolution": resolution.model_dump(mode="json"),
@@ -728,6 +733,9 @@ class ConversationTools:
                     "attempted_queries": lookup.attempts,
                     "rejected_search_queries": getattr(lookup, "rejected_alternatives", []),
                     "shared_task_reference": saved,
+                    **({'reference_assumption': campus_disclosure(call.query)}
+                        if destination_reference and default_campus(call.query)
+                        and StationReferenceLookup._trusted(resolution) else {}),
                     "limitation": "Provider-verified public reference point, not a property coordinate or a user-confirmed entrance. Name the selected building/address; unknown remains unresolved. If search preceded this resolution, search again before selecting commute candidates."}
         raise ValueError("UNKNOWN_TOOL")
 

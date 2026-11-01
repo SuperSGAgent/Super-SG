@@ -1,7 +1,7 @@
 "use client";
 
 import type { Session } from "@supabase/supabase-js";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { claimGuestHistory, ensureSession, getSupabaseClient, sessionIsGuest } from "@/lib/auth-client";
 import { clearUserWorkspaceCaches, synchronizeWorkspaceOwner } from "@/lib/task-cache";
 import { currentSessionPermissions, type VerifiedPermissions } from "@/lib/admin-auth";
@@ -51,6 +51,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .catch(() => { if (active) setError("Guest access is temporarily unavailable."); })
       .finally(() => { if (active) setLoading(false); });
     const { data } = getSupabaseClient().auth.onAuthStateChange((_event, value) => {
+      // Explicit login settles history ownership before mounting the new workspace.
+      if (preserveTransition.current) return;
       if (active && value) {
         synchronizeWorkspaceOwner(value.user.id, preserveTransition.current);
         preserveTransition.current = false;
@@ -76,10 +78,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (sessionIsGuest(guest) && !sessionIsGuest(result.data.session)) {
         await claimGuestHistory(guest.access_token, result.data.session.access_token);
       }
-      synchronizeWorkspaceOwner(result.data.session.user.id, true);
+      synchronizeWorkspaceOwner(result.data.session.user.id,
+        sessionIsGuest(guest) || guest.user.id === result.data.session.user.id);
+      preserveTransition.current = false;
       setSession(result.data.session);
     } catch (cause) {
       preserveTransition.current = false;
+      // Authentication can succeed while history transfer fails. Reconcile the
+      // actual token owner without leaving the old guest workspace mounted.
+      const actual = await getSupabaseClient().auth.getSession();
+      if (actual.data.session) synchronizeWorkspaceOwner(actual.data.session.user.id);
+      else clearUserWorkspaceCaches();
+      setSession(actual.data.session);
       const message = cause instanceof Error ? cause.message : "Authentication failed.";
       setError(message);
       throw cause;
@@ -116,7 +126,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     clearError: () => setError(null),
   }), [authenticate, error, loading, session, signOut, verifiedPermissions]);
 
-  return <AuthContext.Provider value={value}>{loading && !session ? <div className="grid min-h-dvh place-items-center text-sm text-muted-foreground">Starting secure Guest session…</div> : children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={value}>{loading && !session ? <div className="grid min-h-dvh place-items-center text-sm text-muted-foreground">Starting secure Guest session…</div> : <Fragment key={session?.user.id ?? "no-session"}>{children}</Fragment>}</AuthContext.Provider>;
 }
 
 export function useAuth() {

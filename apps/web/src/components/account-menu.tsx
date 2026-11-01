@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { LogIn, LogOut, UserRound } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 
@@ -10,6 +10,12 @@ export function AccountMenu() {
   const [mode, setMode] = useState<"signIn" | "signUp">("signIn");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+
+  useEffect(() => {
+    const requestSignIn = () => { auth.clearError(); setMode("signIn"); setOpen(true); };
+    window.addEventListener("super-sg:sign-in", requestSignIn);
+    return () => window.removeEventListener("super-sg:sign-in", requestSignIn);
+  }, [auth]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
