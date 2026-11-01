@@ -373,6 +373,13 @@ def _owned_assertion_local_scope(report, start, end, *, actual_target=None, adop
         if resident_actor is not None:
             resident_actor = re.sub(r'^(?:(?:现在|目前|实际|实际上|当前|总共|一共|这次|本次)\s*)*',
                                     '', resident_actor).strip()
+            # A disclosure verb is not a resident noun. A coordinated self
+            # subject is checked by the existing subgroup/count proof below,
+            # not reinterpreted as a foreign person named "我和".
+            resident_actor = re.sub(r'^(?:先|再|现在)?(?:说明|补充说明|补充|确认|更正)(?:一下)?\s*',
+                                    '', resident_actor).strip()
+            if re.fullmatch(r'(?:我(?:自己|本人)?|本人|自己)(?:和|与|跟)', resident_actor):
+                resident_actor = None
         if (resident_actor
                 and not singular_speaker_subject(resident_actor)
                 and not re.fullmatch(r'我们|(?:我们)?(?:夫妻|情侣|两口子)|I|we',

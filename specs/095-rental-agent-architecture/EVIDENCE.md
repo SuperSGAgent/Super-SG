@@ -680,3 +680,18 @@ three-failure diagnostic attempts remain retained; no original tests or gold
 were changed. The semantic revision remains the same unreleased r3: SOURCE34
 had no real provider/UAT submissions or published persisted assessments.
 Full regression and real core functional verification are still pending.
+
+## SOURCE36 core self-coordination and disclosure-prefix closure
+
+SOURCE35 full backend actually failed: 7168 passed, five failed; contacts7 and
+Ruff passed. Its source/archive and failed logs remain preserved. Two shared
+negative-actor false positives were identified: a self coordination subject
+("我和" before two other people), and a disclosure verb ("先说明" before an
+omitted actual resident). Neither is a foreign resident noun.
+
+The local negative guard now recognizes those bounded grammatical forms while
+retaining the original full-source ownership/role and subgroup count proof.
+A self plus two other people still requires count3, not2. 493 focused checks
+passed, including the previous five failures, all six earlier failures, actual
+SQL/replay and foreign/source/modality controls. No original gold was edited.
+The final full regression, real core results, own-head CI and handoff are pending.
