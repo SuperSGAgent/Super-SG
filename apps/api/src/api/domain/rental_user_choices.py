@@ -362,22 +362,23 @@ def _owned_assertion_local_scope(report, start, end, *, actual_target=None, adop
     # quantities can be literal while describing somebody else's household.
     # Only an already established actual target may bind such a name/relation.
     from api.domain.rental_language import NUMBER, singular_speaker_subject
-    resident = re.fullmatch(r'(?:(?:现在|目前|实际|实际上|当前|总共|一共)\s*)*'
-        r'(?P<actor>.+?)' + NUMBER + r'\s*(?:个|位|名)?人\s*'
-        r'(?:将|会|要)?(?:一起|共同)?(?:入住|居住|住)', current.strip())
-    english_resident = re.fullmatch(r'(?P<actor>.+?)\s+(?:live|lives|stay|stays)\s+alone',
-        current.strip(), re.IGNORECASE)
-    resident_actor = ((resident or english_resident)['actor'].strip()
-                      if resident or english_resident else None)
-    if resident_actor is not None:
-        resident_actor = re.sub(r'^(?:(?:现在|目前|实际|实际上|当前|总共|一共)\s*)*',
-                                '', resident_actor).strip()
-    if (resident_actor
-            and not singular_speaker_subject(resident_actor)
-            and not re.fullmatch(r'我们|(?:我们)?(?:夫妻|情侣|两口子)|I|we',
-                                 resident_actor, re.IGNORECASE)
-            and resident_actor != actual_target):
-        return False
+    for residence_clause in re.finditer(r'[^，,。；;!?！？\n]+', current):
+        resident = re.fullmatch(r'(?:(?:现在|目前|实际|实际上|当前|总共|一共|这次|本次)\s*)*'
+            r'(?P<actor>.+?)' + NUMBER + r'\s*(?:个|位|名)?人\s*'
+            r'(?:将|会|要)?(?:一起|共同)?(?:入住|居住|住)', residence_clause.group().strip())
+        english_resident = re.fullmatch(r'(?P<actor>.+?)\s+(?:live|lives|stay|stays)\s+alone',
+            residence_clause.group().strip(), re.IGNORECASE)
+        resident_actor = ((resident or english_resident)['actor'].strip()
+                          if resident or english_resident else None)
+        if resident_actor is not None:
+            resident_actor = re.sub(r'^(?:(?:现在|目前|实际|实际上|当前|总共|一共|这次|本次)\s*)*',
+                                    '', resident_actor).strip()
+        if (resident_actor
+                and not singular_speaker_subject(resident_actor)
+                and not re.fullmatch(r'我们|(?:我们)?(?:夫妻|情侣|两口子)|I|we',
+                                     resident_actor, re.IGNORECASE)
+                and resident_actor != actual_target):
+            return False
     if adopted_actor_anchor is not None:
         # Only renter_assertion supplies a previously affirmed current actor
         # declaration; masking its prefix does not mask source/modality checks.

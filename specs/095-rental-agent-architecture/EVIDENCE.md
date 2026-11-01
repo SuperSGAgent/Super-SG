@@ -659,3 +659,24 @@ A complete targeted run of 356 checks now passes, including original B02/control
 gold, role/count PostgreSQL commit and recovery, the five observed old failures,
 prior-epoch cold-read fencing, and source-only route-scope controls.
 Full final-candidate regression and real CORE scenario evidence remain pending.
+
+## SOURCE35 core resident-subject regression closure
+
+SOURCE34 full backend was actually failed: 7159 passed, six failed; Ruff and
+seven contacts checks passed. Original source/archive and failed logs are
+retained, not reclassified. All six traced to the shared foreign-resident slot
+crossing comma apposition or not recognizing a current temporal self frame.
+
+The foreign-resident rejection now examines punctuation-bounded residence
+clauses within the original selected carrier, solely as a negative ownership
+check. It never grants ownership, changes source text or drops original quote,
+modality, actor context or conflicting-count checks. This also prevents a final
+period or comma-containing carrier from bypassing that negative guard. Current
+"这次/本次" frames are stripped only from the candidate subject prefix.
+
+442 focused tests passed including all six original failures and new source/
+foreign-subject controls. New-test collection/import correction and two actual
+three-failure diagnostic attempts remain retained; no original tests or gold
+were changed. The semantic revision remains the same unreleased r3: SOURCE34
+had no real provider/UAT submissions or published persisted assessments.
+Full regression and real core functional verification are still pending.
