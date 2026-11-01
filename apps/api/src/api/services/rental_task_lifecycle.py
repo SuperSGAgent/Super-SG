@@ -1697,7 +1697,15 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
             component_only = (tools.task_state.purpose is None
                 and bool(tools.task_state.unresolved_goal_obligations)
                 and step.need_resolution is not None and step.need_resolution.accepted_action is not None)
-            if tools.task_state.purpose is None and not component_only:
+            # A current independently accepted pause is already a real control
+            # outcome. A valid no-action acknowledgement needs no invented goal
+            # or repair call. Missing business purposes stay unknown at finalization.
+            control_only = (tools.task_state.purpose is None and tools.task_state.search_paused
+                and tools.task_state.accepted_control is not None
+                and tools.task_state.accepted_control.action == 'pause'
+                and step.draft is not None and not step.calls
+                and step.need_resolution is None and not step.rejected_goal_issues)
+            if tools.task_state.purpose is None and not (component_only or control_only):
                 raise ValueError('TASK.MISSING_ACCEPTED_PURPOSE')
             tools.task_state = observe_action_proposals(tools.task_state, step.calls)
             remember_task_correction_candidate(tools,step)
@@ -1737,7 +1745,7 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
                     'content': task_machine_json({'understanding_accepted': True, 'compiler_owns_next_dependencies': True})}])
             else:
                 messages.append({'role': 'assistant', 'content': generation.content})
-            if final_only or clarification_only:
+            if final_only or clarification_only or control_only:
                 break
         except (LLMRuntimeError, ValueError) as exc:
             if isinstance(exc, LLMRuntimeError):

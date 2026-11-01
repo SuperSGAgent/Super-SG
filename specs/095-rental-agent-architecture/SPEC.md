@@ -134,6 +134,10 @@ A new thin wrapper over all old interpretations is not completion. Evidence must
   independently accepted current control. Tell the model not to re-author an
   already accepted control; this read view grants no new authority and does not
   prevent requested saves or disclosed-source reads while search is paused.
+- A valid no-action model acknowledgement may settle an independently accepted
+  current pause without inventing a task purpose or spending another correction
+  call. This does not apply to an inherited pause, proposed changes/actions or
+  rejected goals; unresolved business purposes remain unknown at finalization.
 - Cover model failure and missing-purpose paths, Chinese/English, mixed requests,
   inherited pauses, persisted delivery/replay and no new search/route execution.
 
