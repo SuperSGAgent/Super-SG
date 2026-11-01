@@ -133,7 +133,9 @@ def source_verification_projection(tools):
     for index, (row, decision, handle, price, _) in enumerate(entries, 1):
         reply += f'\n{index}. ' + (row.address or row.source_name) + ' ' + price[1] + '\n' + price[0] + '\n'
         projection = project_rental_claims(row, decision)
-        fragment = ('待核实：' if chinese else 'Still unverified: ') + projection.next_verification + '\n'
+        diagnostics = projection.conflict_diagnostics(chinese=chinese)
+        fragment = ('待核实：' if chinese else 'Still unverified: ') + (
+            ''.join(diagnostics) if diagnostics else projection.next_verification) + '\n'
         quotations.extend(diagnostic_occurrences(fragment, row, handle,
             (*projection.source_terms, *projection.terms), len(reply)))
         reply += fragment

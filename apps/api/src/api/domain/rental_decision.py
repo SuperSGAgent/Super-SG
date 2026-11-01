@@ -888,6 +888,26 @@ def _decision_from_input(row, state, *, reports=(), context_quotes=(), eligibili
         "automatic_route": "excluded_known_conflict" if eligibility == "excluded" else "eligible_for_measurement"})
 
 
+SOURCE_POLICY_RESTRICTIONS = {
+    'pets': r"\bno pets?\b|(?:禁止|不允许|不可|不能)(?:养|带)?宠物|谢绝宠物",
+    'smoking': r"禁止(?:吸烟|抽烟)|禁烟|不(?:允许|准|可|能)(?:吸烟|抽烟)|no smok(?:ing|ers?)|non[- ]smok(?:ing|ers?)(?: tenants?)? only",
+    'overnight_visitors': r"\bno overnight (?:guests?|visitors?)\b|(?:禁止|不允许|不可)(?:朋友|访客|客人)?(?:过夜|留宿)|谢绝留宿",
+    'visitors': r"(?:不(?:可以|可|能|允许)?(?:带|接待)?访客|谢绝访客|不接受访客|禁止(?:带)?访客|无访客|禁访客|不(?:可以|可|能|允许)?带(?:人|朋友(?:回家)?)|no visitors|visitors (?:are )?not allowed)",
+}
+
+
+def source_condition_matches(pattern, source):
+    for match in re.finditer(pattern, source, re.IGNORECASE):
+        if not _asserted_source_clause(source, match.start(), match.end()):
+            continue
+        prefix = source[max(0, match.start()-12):match.start()]
+        if re.search(r"(?:不是|并非|不再|取消|不限|(?:not|no|without)\s+|不)\s*$", prefix, re.IGNORECASE):
+            continue
+        if re.match(r"\s+(?:restrictions?|limitations?)\b", source[match.end():], re.IGNORECASE) and match.group().lower().startswith("no "):
+            continue
+        yield match
+
+
 def _eligibility_conditions(row, state, decision, *, roommate, multiple, reports, context_quotes, eligibility_answers=()):
     """Do not merge no-known-conflict with proved compatible restrictions.
 
@@ -918,16 +938,7 @@ def _eligibility_conditions(row, state, decision, *, roommate, multiple, reports
             reference=f"observation:{oid}:{field}", required_value=required,
             user_field=user_field.value if user_field else None,
             result_basis=result_basis if outcome == "pass" and not multiple else "eligibility_clearance"))
-    def literal_matches(pattern, source):
-        for match in re.finditer(pattern, source, re.IGNORECASE):
-            if not _asserted_source_clause(source, match.start(), match.end()):
-                continue
-            prefix = source[max(0, match.start()-12):match.start()]
-            if re.search(r"(?:不是|并非|不再|取消|不限|(?:not|no|without)\s+|不)\s*$", prefix, re.IGNORECASE):
-                continue
-            if re.match(r"\s+(?:restrictions?|limitations?)\b", source[match.end():], re.IGNORECASE) and match.group().lower().startswith("no "):
-                continue
-            yield match
+    literal_matches = source_condition_matches
     gender_pattern = r"(?:只(?:限|招|收|租)?|仅限?|限|招|租给?)\s*(?:(?:\d+|[一二两三四五六七八九十]+)(?:个|位|名)?)?\s*(男(?:学生|生|性|士)|女(?:学生|生|性|士))|\b(male|female)(?: tenants?)? only\b|\bonly\s+(male|female|women|men|ladies)(?:\s+tenants?)?\b|\b(women|men|ladies)\s+only\b"
     # Opposing tags, body overrides and multiple-offer association cannot prove
     # either incompatibility or eligibility for a specific room.
@@ -978,7 +989,7 @@ def _eligibility_conditions(row, state, decision, *, roommate, multiple, reports
     rules = (
         ("cooking", F.COOKING_REQUIRED, r"不(?:可以|能|可|准|允许)?(?:煮饭|做饭|烹饪|煮)|禁止(?:煮饭|做饭|烹饪)|禁煮|no cooking|cooking (?:is )?not allowed", False),
         ("cooking", F.COOKING_REQUIRED, r"(?:只能|只可|仅可|仅限|只限)(?:以)?\s*(?:小煮|煮面(?:汤)?(?:类)?|加热)|不(?:能|可以|可|准|允许)(?:煎炒炸|炒菜)|light cooking only|only light cooking", "light"),
-        ("visitors", F.POLICY_VISITORS, r"(?:不(?:可以|可|能|允许)?(?:带|接待)?访客|谢绝访客|不接受访客|禁止(?:带)?访客|无访客|禁访客|不(?:可以|可|能|允许)?带(?:人|朋友(?:回家)?)|no visitors|visitors (?:are )?not allowed)", False),
+        ("visitors", F.POLICY_VISITORS, SOURCE_POLICY_RESTRICTIONS['visitors'], False),
         ("landlord_resident", F.LANDLORD_RESIDENT_ACCEPTED, r"(?:与|和|跟)?(?:男|女)?(?:屋主|房东)(?:\s*[12一二]\s*对\s*[12一二])?(?:同住|合住|住在|居住)|(?:屋主|房东)(?:会|也)?住(?:在)?(?:这里|里面|屋内|家里|同一套)|(?:live|stay|living|staying) with (?:the )?(?:[12]:[12]\s+)?(?:(?:female|male)\s+)?(?:landlord|owner)|(?:landlord|owner) (?:lives|stays|is living|is staying) (?:here|in|with)|\blive[- ]in landlord\b|\bowner[- ]occupied\b", True),
     )
     for topic, user_field, pattern, required in rules:
@@ -1095,14 +1106,14 @@ def _eligibility_conditions(row, state, decision, *, roommate, multiple, reports
         for match in literal_matches(r"\bno (?:couples?|couple rooms?)\b|不(?:租|接受|招)(?:夫妻|夫妇|情侣)", source):
             outcome = "pass" if party_size == 1 else "conflict" if explicit_couple else "needs_user"
             add("tenant_qualification", field, source, match, outcome=outcome, required="not_a_couple")
-        for match in literal_matches(r"\bno overnight (?:guests?|visitors?)\b|(?:禁止|不允许|不可)(?:朋友|访客|客人)?(?:过夜|留宿)|谢绝留宿", source):
+        for match in literal_matches(SOURCE_POLICY_RESTRICTIONS['overnight_visitors'], source):
             visitors = prefs.get(F.POLICY_VISITORS)
             no_visitors_needed = visitors is not None and str(visitors.value).casefold() in {"false", "none", "not_required", "flexible", "no_visitors", "不要求", "不需要", "无访客", "不带访客", "禁止访客"}
             outcome = "pass" if no_visitors_needed or F.POLICY_VISITORS in acknowledgements else "needs_user"
             if visitors is None and "overnight_visitors" in answers:
                 outcome = "pass" if answers["overnight_visitors"] == "accept_restriction" else "conflict"
             add("overnight_visitors", field, source, match, outcome=outcome, required="no_overnight_visitors", user_field=F.POLICY_VISITORS)
-        for match in literal_matches(r"\bno pets?\b|(?:禁止|不允许|不可|不能)(?:养|带)?宠物|谢绝宠物", source):
+        for match in literal_matches(SOURCE_POLICY_RESTRICTIONS['pets'], source):
             pets = prefs.get(F.HOUSEHOLD_PETS)
             outcome = "needs_user"
             if pets is not None:
@@ -1117,7 +1128,7 @@ def _eligibility_conditions(row, state, decision, *, roommate, multiple, reports
                 outcome = "pass" if answers["pets"] == "no_pets" else "conflict"
             add("pets", field, source, match, outcome=outcome, required="no_pets", user_field=F.HOUSEHOLD_PETS)
     for field, source in sources:
-        for match in literal_matches(r"禁止(?:吸烟|抽烟)|禁烟|不(?:允许|准|可|能)(?:吸烟|抽烟)|no smok(?:ing|ers?)|non[- ]smok(?:ing|ers?)(?: tenants?)? only", source):
+        for match in literal_matches(SOURCE_POLICY_RESTRICTIONS['smoking'], source):
             choice = answers.get('smoking')
             outcome = 'needs_user' if choice is None else 'pass' if choice == 'no_smoking' else 'conflict'
             add('smoking', field, source, match, outcome=outcome, required='no_smoking')
