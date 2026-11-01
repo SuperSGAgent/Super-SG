@@ -194,8 +194,10 @@ def _validate_named_sources(answer, tools):
     # that duplicate must not turn a safe selected source into an unbound one.
     # Equality covers the entire payload, so arbitrary prose cannot borrow it.
     from api.services.rental_owned_comparison import is_canonical_owned_comparison
+    from api.services.rental_source_browse import is_canonical_source_browse
     if (is_canonical_source_advice(answer, tools) or is_canonical_owned_comparison(answer, tools)
-            or is_canonical_completion_evidence(answer, tools)):
+            or is_canonical_completion_evidence(answer, tools)
+            or is_canonical_source_browse(answer, tools)):
         return
     permitted = set(answer.listing_ids) | source_inspection_ids(tools)
     result = getattr(tools, "search_result", None)

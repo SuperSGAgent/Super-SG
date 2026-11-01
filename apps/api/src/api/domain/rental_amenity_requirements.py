@@ -141,6 +141,7 @@ class AmenityGrounding:
 
 
 _AMENITY_GRAMMAR = re.compile(
+    r'^\s*能有|就好\s*[。.!！]?\s*$|'
     r'(?:会)?更喜欢|'
     r'卧室|房间|房內|房内|自己|独享|必须|一定|需要|要求|有|带|配|的|和|及|并且|并|而且|允许|可|使用|比较好|更好|最好|希望|加分|但|不是|不|强求|作为|硬性|条件|'
     r'\b(?:I|we|room|bedroom|must|have|with|need|required|and|use|allow|prefer|preferably|a|the|in|my|our|own|not|mandatory|optional)\b', re.IGNORECASE)

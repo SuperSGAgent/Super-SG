@@ -255,6 +255,16 @@ def _ambiguous_actor_target(target):
 
 def _actor_target(clause):
     clause = _declaration_text(clause)
+    # An explicit room beneficiary declares its intended resident, not the
+    # poster's gender/job. Keep the complete report for source, uncertainty,
+    # competing-role and current-actor validation in renter_declarations.
+    beneficiary = re.fullmatch(
+        r'(?:(?:但|但是|不过|现在|目前|这次|本次)\s*)*'
+        r'(?:(?:(?:这|那|该|本)(?:间|个)?)?(?:房间|房)\s*)?'
+        r'(?:是|改为|换为)?给(?P<target>[^，,。；;！!？?\n]{1,20}?)'
+        r'(?:找(?:的)?|找(?:房|房间)(?:的)?|住)', clause.strip())
+    if beneficiary:
+        return beneficiary['target'].strip()
     # A closed self-residence assertion can anchor an adjacent bare gender.
     # Do not infer self from a relationship/name, a shared actor, or a room.
     resident = re.fullmatch(r"(?:(?:现在|目前|实际|实际上)\s*)*(?:就|只有)?(?P<target>我本人|我自己|我们|本人|自己|我)(?:一个人|独自)?(?:入住|独住|自己住|住)", clause.strip())
@@ -285,10 +295,30 @@ def _without_poster_occupancy_denials(scope, target):
     if target is None or target in _SELF_ACTORS:
         return scope
     masked = list(scope)
+    previous_actor = None
+    previous_end = 0
     for clause in re.finditer(r"[^，,。；;！!\n]+", scope):
         text = clause.group().strip()
+        # A bare contrast can omit "住" only for a closed person/relationship
+        # noun. Arbitrary strings are not people: especially actuality
+        # retractions, quantities and property predicates must stay negative.
+        person = (r'(?:我本人|我自己|我们|本人|自己|我|你|你们|他|她|他们|她们|'
+                  r'(?:(?:我|你|他|她|我们)的?)?(?:妹妹|姐姐|哥哥|弟弟|父亲|母亲|'
+                  r'爸爸|妈妈|丈夫|妻子|先生|太太|配偶|伴侣|朋友|同事|家人|孩子|'
+                  r'儿子|女儿|叔叔|阿姨|婶婶|舅舅|姑姑|伯伯|侄子|侄女|表哥|表弟|表姐|表妹))')
+        contrast = re.fullmatch(r'(?:不是|并非)(?P<old>' + person + ')', text)
+        if (previous_actor == target and contrast
+                and re.fullmatch(r'\s*[，,]\s*', scope[previous_end:clause.start()])
+                and contrast['old'].strip() != target
+                and not _ambiguous_actor_target(contrast['old'])):
+            # Adjacent copular contrast denies the old resident, not the
+            # preceding explicitly assigned new one. Never strip a denial of
+            # the new target, a remote negation or a numeric requirement.
+            masked[clause.start():clause.end()] = ' ' * (clause.end()-clause.start())
         if re.fullmatch(r"(?:(?:不是|并非)(?:由)?(?:我|本人|我本人|我自己)(?:来)?(?:入住|住)|(?:我|本人|我本人|我自己)(?:并)?不(?:来)?(?:入住|住))", text):
             masked[clause.start():clause.end()] = ' ' * (clause.end()-clause.start())
+        previous_actor = _actor_target(text)
+        previous_end = clause.end()
     return ''.join(masked)
 
 def unquoted_occurrence(source, start, end):

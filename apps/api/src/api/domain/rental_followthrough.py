@@ -178,7 +178,7 @@ def _execution_stop_clause(clause):
     english_route = r"routes?(?:\s+(?:calculations?|planning|work))?"
     english_action = (r"(?:search(?:ing)?(?:\s+for)?|look(?:ing)?\s+for)\s+(?:new\s+)?(?:properties|homes?|rooms?)"
         r"|(?:calculat(?:e|ing)|plan(?:ning)?)\s+(?:new\s+)?routes?")
-    target = (r"(?:" + scope + r"(?:找房|查房|搜索|搜房|路线|通勤)|"
+    target = (r"(?:" + scope + r"(?:找房|查房|搜索|搜房|搜|路线|通勤)|"
         + search_action + scope + search_object + r"|"
         + scope + search_object + search_action + r"|"
         + route_action + scope + route_object + r"|"

@@ -695,3 +695,36 @@ A self plus two other people still requires count3, not2. 493 focused checks
 passed, including the previous five failures, all six earlier failures, actual
 SQL/replay and foreign/source/modality controls. No original gold was edited.
 The final full regression, real core results, own-head CI and handoff are pending.
+
+## SOURCE37 real-core failure repairs
+
+SOURCE36 full7173, contacts7, Ruff and own-head four CI jobs passed, but the
+independent CORE10 grade was HARD_FAIL (zero of three complete scenarios).
+All ten original submissions/replays, original599 (now609 total), SOURCE36
+archive and failed business grade are retained. Technical greens are not a
+business-delivery waiver. This remains user-authorized local core scope, not
+old48/fresh18 admission or global/default production promotion.
+
+Shared fixes: an explicit room beneficiary establishes a candidate renter role
+subject to the unchanged complete-report actor/source/modality checks; an
+immediate comma-linked denial of a different CLOSED person/relation can contrast
+the old resident, never retract actuality or hide a quantity/property denial.
+A broader draft that masked "不是我的实际情况" was independently blocked and
+retained, then narrowed and tested. Semantic producer epoch r4 invalidates the
+actually persisted r3 CORE36 assessments without rewriting historical payloads.
+The task-authored epoch regression's expected new version was updated, not an
+original case/gold loosened.
+
+The shared restrictive stop target now accepts literal bare "搜" in a closed
+negative conjunction, not bare find/check or arbitrary prefix matches. Actual
+ASGI/PostgreSQL fault injection proves the original compound STOP commits even
+when a malformed model consumes its retry allowance, with inert replay.
+Canonical source browsing now receives the same exact-full-payload protection
+as existing canonical advice/comparison, so another row's generic title substring
+cannot erase a selected current source; forged prose still has no exception.
+Literal amenity framing "能有...就好" preserves original device/network evidence;
+unknown network supply remains unsupported/needs-source, never a verified fact.
+
+782 related pure and SQL checks passed, including actual CORE development
+counterexamples, prior regression failures and unchanged amenity/source gold.
+Full regression and a new nonblind real functional recheck are pending.
