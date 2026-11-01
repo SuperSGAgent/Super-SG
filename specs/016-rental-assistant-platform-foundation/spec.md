@@ -149,7 +149,7 @@ The normative scenario payloads are in [`golden-scenarios.json`](./golden-scenar
 - cost per completed task and external calls per task
 - recommendation stability after irrelevant conversation changes
 
-Metric definitions and M00 observations are frozen in [`baseline.md`](./baseline.md). A target is not reported as achieved until its dataset, concurrency, release, provider, timestamp, and sample count are recorded.
+Metric definitions and M00 observations are frozen in [`baseline.md`](https://github.com/SuperSGAgent/Super-SG/blob/cfd069d8dba6f967ba9ba0e2a6a99aff0c9ff5ae/specs/016-rental-assistant-platform-foundation/baseline.md). A target is not reported as achieved until its dataset, concurrency, release, provider, timestamp, and sample count are recorded.
 
 ## Delivery Sequence
 

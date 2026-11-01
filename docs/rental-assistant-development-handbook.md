@@ -2,7 +2,7 @@
 
 本页是当前维护入口，不是新的产品合同或上线授权。先读 [AGENTS](../AGENTS.md)，
 以相关 SPEC、合并源码、实际运行配置及验收记录为准；不要按编号把历史模块重做一遍。
-[2026-09-13 的完整模块计划](archive/rental-assistant-development-handbook-2026-09-13.md)
+[2026-09-13 的完整模块计划](https://github.com/SuperSGAgent/Super-SG/blob/cfd069d8dba6f967ba9ba0e2a6a99aff0c9ff5ae/docs/archive/rental-assistant-development-handbook-2026-09-13.md)
 原样保留，只有用户明确要求按旧 MXX 模块实施时才继续读取对应原合同。
 
 ## 架构与边界
@@ -21,10 +21,10 @@
 | 问题 | 合同与结果 |
 | --- | --- |
 | 统一任务状态、资格权威与持久交付（本地指定账号核心版本已验收；高级质量与生产准入未验收） | [SPEC095](../specs/095-rental-agent-architecture/SPEC.md)及其[证据](../specs/095-rental-agent-architecture/EVIDENCE.md) |
-| 独立压力审计、来源报价、采集覆盖及执行边界 | [SPEC094](../specs/094-multi-agent-stress/SPEC.md)及其[证据](../specs/094-multi-agent-stress/EVIDENCE.md) |
-| 候选探索、报价/限制、停止条件 | [SPEC091](../specs/091-rental-decision-pipeline/SPEC.md)及其[证据](../specs/091-rental-decision-pipeline/EVIDENCE.md) |
-| 需求更新、限制与跨轮比较一致性 | [SPEC092](../specs/092-audit111-requirement-and-comparison-consistency/SPEC.md)及其[证据](../specs/092-audit111-requirement-and-comparison-consistency/EVIDENCE.md) |
-| 基本信息不足就推房、地点失败、未完成通勤 | [SPEC093](../specs/093-rental-readiness-and-goal-completion/SPEC.md)及其[证据](../specs/093-rental-readiness-and-goal-completion/EVIDENCE.md) |
+| 独立压力审计、来源报价、采集覆盖及执行边界 | [SPEC094](../specs/094-multi-agent-stress/SPEC.md)及其[证据](https://github.com/SuperSGAgent/Super-SG/blob/cfd069d8dba6f967ba9ba0e2a6a99aff0c9ff5ae/specs/094-multi-agent-stress/EVIDENCE.md) |
+| 候选探索、报价/限制、停止条件 | [SPEC091](../specs/091-rental-decision-pipeline/SPEC.md)及其[证据](https://github.com/SuperSGAgent/Super-SG/blob/cfd069d8dba6f967ba9ba0e2a6a99aff0c9ff5ae/specs/091-rental-decision-pipeline/EVIDENCE.md) |
+| 需求更新、限制与跨轮比较一致性 | [SPEC092](../specs/092-audit111-requirement-and-comparison-consistency/SPEC.md)及其[证据](https://github.com/SuperSGAgent/Super-SG/blob/cfd069d8dba6f967ba9ba0e2a6a99aff0c9ff5ae/specs/092-audit111-requirement-and-comparison-consistency/EVIDENCE.md) |
+| 基本信息不足就推房、地点失败、未完成通勤 | [SPEC093](../specs/093-rental-readiness-and-goal-completion/SPEC.md)及其[证据](https://github.com/SuperSGAgent/Super-SG/blob/cfd069d8dba6f967ba9ba0e2a6a99aff0c9ff5ae/specs/093-rental-readiness-and-goal-completion/EVIDENCE.md) |
 | 独立出行与路线比较 | [SPEC074](../specs/074-point-to-point-journey/SPEC.md)、[SPEC075](../specs/075-route-comparison/SPEC.md) |
 | 其他历史合同 | [SPEC导航](../specs/README.md)；查阅不等于重新激活 |
 

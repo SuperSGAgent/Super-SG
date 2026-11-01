@@ -7,7 +7,7 @@ Local modular-monolith development environment for Super SG Agent.
 Start with the [documentation index](docs/README.md) and the
 [rental Agent development guide](docs/rental-assistant-development-handbook.md).
 [Current SPEC navigation](specs/README.md) links contracts to acceptance evidence;
-[historical documents](docs/archive/README.md) are retained separately, not live setup instructions.
+[current deployment](docs/CURRENT.md) and [history recovery](docs/HISTORY.md) distinguish live state from archived reports.
 
 The preserved local operator Web/API use **3300/8300**. Inspect the actual runtime
 and local operator entry `~/projects/SUPER-SG-CURRENT.md` before changing services.

@@ -902,4 +902,7 @@ facts remain unverified, including restored legacy views with zero placeholders.
 Browsing and results share the same unknown-rent presentation instead of showing a
 missing normalized amount as S$0/month. This changes presentation only; listing
 facts, qualification, histories, provider budgets and schema are unchanged. This
-follow-up is local branch work, not part of the already deployed PR #169 receipt.
+follow-up was merged through PR #170 and deployed locally on 2026-11-01. Actual
+3300 named-account browsing, detail clicks and protected images passed in separate
+1440px and 390px browser contexts with no page/request failures or horizontal
+overflow. It does not widen the original core acceptance or production admission.
