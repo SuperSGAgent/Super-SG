@@ -119,7 +119,7 @@ export interface PublicAutomationHealth {
   searchSuccesses: number; searchFailures: number; cacheHits: number; deadLetters: number;
   meanLatencyMs: number | null; p95LatencyMs: number | null;
   budgetUsage: { dayCount?: number; monthCount?: number };
-  limits: { daily: number; monthly: number; concurrency: number };
+  limits: { daily: number | null; monthly: number | null; concurrency: number };
   circuitOpenUntil: string | null; costStatus: string;
 }
 export interface RouteOperationsHealth {
@@ -128,7 +128,7 @@ export interface RouteOperationsHealth {
   cacheHits: number; staleBatchesRejected: number; deadLetters: number;
   meanProviderLatencyMs: number | null; p95ProviderLatencyMs: number | null;
   budgetUsage: { dayCount?: number; monthCount?: number };
-  limits: { perTask: number; daily: number; monthly: number; concurrency: number };
+  limits: { perTask: number | null; daily: number | null; monthly: number | null; concurrency: number };
   costStatus: string;
 }
 export function getPublicAutomationHealth(): Promise<PublicAutomationHealth> { return request("/automation-health"); }

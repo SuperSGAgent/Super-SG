@@ -2,15 +2,21 @@ from types import SimpleNamespace
 from uuid import uuid4
 
 from api.domain.preference_identity import state_identity
-from api.domain.preferences import PreferenceState
+from api.domain.preferences import PreferenceState, PreferenceValue
 from api.services.candidate_pool import assessment, comparison_ids
 
 
 def fixture_pool(count=8):
-    state = PreferenceState()
-    rows = [SimpleNamespace(listing_id=uuid4(), monthly_rent_sgd=1000,
+    state = PreferenceState(values=(
+        PreferenceValue(field="household.occupants", value=1, strength="hard",
+                        source_message_id="user", evidence_text="一人入住"),
+        PreferenceValue(field="budget.max_monthly_sgd", value=1500, strength="hard",
+                        source_message_id="user", evidence_text="总预算1500"),
+    ))
+    rows = [SimpleNamespace(listing_id=uuid4(), observation_id=uuid4(),
+        title="普通房", description="单人1000/月。", monthly_rent_sgd=1000,
         hard_failure_reasons=()) for _ in range(count)]
-    tools = SimpleNamespace(state=state, search_identity=state_identity(state),
+    tools = SimpleNamespace(state=state, message="", search_identity=state_identity(state),
         search_result=SimpleNamespace(listings=rows), observations={},
         observed_listing_ids={r.listing_id for r in rows})
     return tools, rows
@@ -37,6 +43,7 @@ def test_one_draft_lead_expands_beyond_first_cards_without_new_quota():
 def test_unknown_prices_retained_but_known_conflicts_excluded_before_route_spend():
     tools, rows = fixture_pool(5)
     rows[0].monthly_rent_sgd = None
+    rows[0].description = "普通房，租金面议。"
     rows[1].hard_failure_reasons = ("occupancy_conflict",)
     answer = SimpleNamespace(listing_ids=())
     assert comparison_ids(answer, tools) == tuple(r.listing_id for r in [rows[2], rows[3], rows[4], rows[0]])
@@ -158,13 +165,16 @@ def test_new_user_clarification_reopens_prior_work_without_changing_requirements
     assert tools.comparison_history == history  # repeating the same report is not a new requirement
 
 
-def test_nearby_source_leads_get_route_exploration_before_remote_price_and_comfort():
+def test_nearby_leads_lead_exploration_with_one_coherent_price_tradeoff():
     tools, rows = fixture_pool(8)
     for row in rows[4:]:
         row.monthly_rent_sgd = None
+        row.description = "普通房，租金面议。"
         row.match_reasons = (SimpleNamespace(code="DESTINATION_COARSE_HINT"),)
     answer = SimpleNamespace(listing_ids=())
-    assert comparison_ids(answer, tools) == tuple(r.listing_id for r in rows[4:])
+    chosen = comparison_ids(answer, tools)
+    assert chosen[:3] == tuple(r.listing_id for r in rows[4:7])
+    assert chosen[3] in {r.listing_id for r in rows[:4]}
     answer.listing_ids = (rows[0].listing_id,)
     assert comparison_ids(answer, tools) == (rows[0].listing_id, *(r.listing_id for r in rows[4:7]))
     rows[4].hard_failure_reasons = ("occupancy_conflict",)

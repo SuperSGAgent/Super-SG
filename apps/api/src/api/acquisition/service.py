@@ -4,6 +4,7 @@ import time
 from collections import Counter
 from collections.abc import Callable
 from datetime import UTC, datetime
+from urllib.parse import urlparse
 
 from api.acquisition.adapters.base import SiteAdapter
 from api.acquisition.domain import AcquisitionError, ClaimedJob, JobMode, material_diff
@@ -94,6 +95,8 @@ class AcquisitionRunner:
         self.adapter.validate_snapshot(job.snapshot)
         checkpoint = dict(job.checkpoint)
         processed = set(checkpoint.get("processed_urls", []))
+        processed_external_ids = set(checkpoint.get("processed_external_ids", []))
+        external_publication_outcomes = dict(checkpoint.get("external_publication_outcomes", {}))
         page_url = checkpoint.get("next_page_url") or job.snapshot.start_url
         page_count = int(checkpoint.get("page_count", 0))
         pass_number = int(checkpoint.get("stability_pass", 1))
@@ -115,6 +118,12 @@ class AcquisitionRunner:
         current_pass_pages = set(checkpoint.get("current_pass_pages", []))
         publication_outcomes = dict(checkpoint.get("publication_outcomes", {}))
         older_page_streak = int(checkpoint.get("older_page_streak", 0))
+        pending_catalogs = list(checkpoint.get("pending_catalogs", []))
+        catalog_routes = dict(checkpoint.get("catalog_routes", {}))
+        catalog_page_evidence = dict(checkpoint.get("catalog_page_evidence", {}))
+        source_catalog_scope = bool(checkpoint.get("source_catalog_scope", False))
+        page_memberships = dict(checkpoint.get("page_memberships", {}))
+        in_progress_page = checkpoint.get("in_progress_page")
         coverage_complete = False
         coverage_termination = "bounded_or_partial"
         required_stable_passes = (
@@ -136,11 +145,15 @@ class AcquisitionRunner:
                 pass_new_eligible = 0
                 older_page_streak = 0
                 current_pass_pages = set()
+                page_memberships = {}
+                pending_catalogs = []
                 page_url = job.snapshot.start_url
 
         def save_progress(next_page_url: str | None) -> None:
             progress = {
                 "processed_urls": sorted(processed),
+                "processed_external_ids": sorted(processed_external_ids),
+                "external_publication_outcomes": external_publication_outcomes,
                 "visited_pages": sorted(visited_pages),
                 "current_pass_pages": sorted(current_pass_pages),
                 "publication_outcomes": publication_outcomes,
@@ -158,6 +171,12 @@ class AcquisitionRunner:
                 "media_filtered_count": media_filtered_count,
                 "media_filter_reasons": dict(media_filter_reasons),
                 "next_page_url": next_page_url,
+                "pending_catalogs": pending_catalogs,
+                "catalog_routes": catalog_routes,
+                "catalog_page_evidence": catalog_page_evidence,
+                "source_catalog_scope": source_catalog_scope,
+                "page_memberships": page_memberships,
+                "in_progress_page": in_progress_page,
             }
             if not self.repository.heartbeat(
                 job.id, job.lease_owner, self.lease_seconds, progress
@@ -169,6 +188,12 @@ class AcquisitionRunner:
             if (
                 job.parameters.page_limit is not None
                 and pass_page_count >= job.parameters.page_limit
+                and in_progress_page != page_url
+                # Older checkpoints saved the current URL before finishing it.
+                and not (
+                    in_progress_page is None
+                    and pass_page_count > len(current_pass_pages)
+                )
             ) or (
                 job.parameters.item_limit is not None
                 and item_count >= job.parameters.item_limit
@@ -184,6 +209,11 @@ class AcquisitionRunner:
             discovery = None
             for attempt in range(3):
                 page = self.executor.fetch(self.adapter.validate_url(page_url))
+                if (
+                    getattr(self.adapter, "key", None) == "shichengzufang"
+                    and page.content_type not in {"text/html", "application/xhtml+xml"}
+                ):
+                    raise AcquisitionError("ADAPTER.CATALOG_INVALID", "catalog response is not HTML")
                 candidate = self.adapter.discover(page.text, page_url)
                 if not candidate.pagination_anomaly:
                     discovery = candidate
@@ -202,8 +232,48 @@ class AcquisitionRunner:
                     retryable=True,
                 )
 
-            page_count += 1
-            pass_page_count += 1
+            catalog_page_evidence[f"{pass_number}:{page_url}"] = {
+                "sha256": hashlib.sha256(page.content).hexdigest(),
+                "listing_count": len(discovery.listing_urls),
+                "next_page_url": discovery.next_page_url,
+                "catalog_urls": list(discovery.catalog_urls),
+            }
+
+            resuming_page = in_progress_page == page_url or (
+                in_progress_page is None
+                and pass_page_count > len(current_pass_pages)
+            )
+            if not resuming_page:
+                page_count += 1
+                pass_page_count += 1
+            in_progress_page = page_url
+            if discovery.listing_urls:
+                identity = getattr(self.adapter, "_catalog_identity", lambda url: urlparse(url).path)(page_url)
+                digest = hashlib.sha256("\n".join(sorted(discovery.listing_urls)).encode()).hexdigest()
+                membership = f"{identity!r}:{digest}"
+                previous_page = page_memberships.get(membership)
+                if previous_page is not None and previous_page != page_url:
+                    raise AcquisitionError(
+                        "SOURCE.PAGINATION_UNSTABLE", "different catalog pages repeated identical membership", retryable=True
+                    )
+                page_memberships[membership] = page_url
+            if discovery.catalog_label is not None:
+                catalog_identity = getattr(self.adapter, "_catalog_identity", lambda url: urlparse(url).path)
+                for route in catalog_routes.values():
+                    for label, target in route.items():
+                        if catalog_identity(target) == catalog_identity(page_url) and label != discovery.catalog_label:
+                            raise AcquisitionError(
+                                "ADAPTER.CATALOG_INVALID", "category label differs from admitted source catalog link"
+                            )
+            if discovery.catalog_urls:
+                source_catalog_scope = source_catalog_scope or discovery.source_catalog_scope
+                catalog_routes[f"{pass_number}:{page_url}"] = discovery.catalog_evidence
+                for catalog_url in discovery.catalog_urls:
+                    if catalog_url in current_pass_pages:
+                        raise AcquisitionError(
+                            "SOURCE.PAGINATION_UNSTABLE", "catalog routing revisited a completed page", retryable=True
+                        )
+                pending_catalogs = list(dict.fromkeys((*discovery.catalog_urls, *pending_catalogs)))
             page_outcomes: list[str] = []
             for detail_url in discovery.listing_urls:
                 if detail_url in processed:
@@ -218,6 +288,14 @@ class AcquisitionRunner:
                 self.sleep(job.parameters.request_interval_ms / 1000)
                 response = self.executor.fetch(self.adapter.validate_url(detail_url))
                 detail = self.adapter.extract(response.text, detail_url)
+                if detail.external_id in processed_external_ids:
+                    processed.add(detail_url)
+                    outcome = external_publication_outcomes.get(detail.external_id, "unknown")
+                    publication_outcomes[detail_url] = outcome
+                    page_outcomes.append(outcome)
+                    save_progress(page_url)
+                    self.repository.commit()
+                    continue
                 if detail.source_published_at is None:
                     missing_published_at_count += 1
                     outcome = "unknown"
@@ -230,6 +308,8 @@ class AcquisitionRunner:
                         )
                     ):
                         processed.add(detail_url)
+                        processed_external_ids.add(detail.external_id)
+                        external_publication_outcomes[detail.external_id] = outcome
                         publication_outcomes[detail_url] = outcome
                         page_outcomes.append(outcome)
                         filtered_out_count += 1
@@ -261,6 +341,8 @@ class AcquisitionRunner:
                         else "after"
                     )
                     processed.add(detail_url)
+                    processed_external_ids.add(detail.external_id)
+                    external_publication_outcomes[detail.external_id] = outcome
                     publication_outcomes[detail_url] = outcome
                     page_outcomes.append(outcome)
                     filtered_out_count += 1
@@ -389,6 +471,8 @@ class AcquisitionRunner:
                     ):
                         duplicate_suppressed_count += 1
                     processed.add(detail_url)
+                    processed_external_ids.add(detail.external_id)
+                    external_publication_outcomes[detail.external_id] = outcome
                     item_count += 1
                     pass_new_eligible += 1
                     save_progress(page_url)
@@ -544,6 +628,8 @@ class AcquisitionRunner:
                 ):
                     duplicate_suppressed_count += 1
                 processed.add(detail_url)
+                processed_external_ids.add(detail.external_id)
+                external_publication_outcomes[detail.external_id] = outcome
                 item_count += 1
                 pass_new_eligible += 1
                 save_progress(page_url)
@@ -560,20 +646,11 @@ class AcquisitionRunner:
             )
             current_pass_pages.add(page_url)
             visited_pages.add(page_url)
-            page_url = discovery.next_page_url
-            dated_outcomes = [value for value in page_outcomes if value != "unknown"]
-            if (
-                job.parameters.mode == JobMode.INCREMENTAL
-                and job.parameters.published_from is not None
-                and dated_outcomes
-                and all(value == "before" for value in dated_outcomes)
-            ):
-                older_page_streak += 1
-            else:
-                older_page_streak = 0
-            if older_page_streak >= 2:
-                page_url = None
-                coverage_termination = "publication_boundary"
+            in_progress_page = None
+            page_url = discovery.next_page_url or (pending_catalogs.pop(0) if pending_catalogs else None)
+            # Source catalogs contain bumped/pinned and unknown-date items. Old
+            # dates do not prove that later pages are outside the frozen window.
+            older_page_streak = 0
             checkpoint["next_page_url"] = page_url
             save_progress(page_url)
             self.repository.commit()
@@ -616,6 +693,8 @@ class AcquisitionRunner:
                 pass_new_eligible = 0
                 older_page_streak = 0
                 current_pass_pages = set()
+                page_memberships = {}
+                pending_catalogs = []
                 page_url = job.snapshot.start_url
 
         observed_item_count = item_count
@@ -643,6 +722,8 @@ class AcquisitionRunner:
         checkpoint.update(
             {
                 "processed_urls": sorted(processed),
+                "processed_external_ids": sorted(processed_external_ids),
+                "external_publication_outcomes": external_publication_outcomes,
                 "visited_pages": sorted(visited_pages),
                 "current_pass_pages": sorted(current_pass_pages),
                 "publication_outcomes": publication_outcomes,
@@ -664,7 +745,16 @@ class AcquisitionRunner:
                 "media_filter_reasons": dict(media_filter_reasons),
                 "next_page_url": page_url,
                 "coverage_complete": coverage_complete,
+                "source_coverage_complete": coverage_complete and (
+                    source_catalog_scope or getattr(self.adapter, "key", None) != "shichengzufang"
+                ),
+                "source_catalog_scope": source_catalog_scope,
                 "coverage_termination": coverage_termination,
+                "pending_catalogs": pending_catalogs,
+                "catalog_routes": catalog_routes,
+                "catalog_page_evidence": catalog_page_evidence,
+                "page_memberships": page_memberships,
+                "in_progress_page": in_progress_page,
             }
         )
         if not self.repository.heartbeat(
@@ -680,6 +770,8 @@ def failure_status(error: AcquisitionError) -> str:
     if error.code in {
         "TRANSPORT.AUTH_OR_VERIFICATION",
         "ADAPTER.REQUIRED_FIELD_MISSING",
+        "ADAPTER.CATALOG_INVALID",
+        "ADAPTER.CATALOG_SCOPE_UNSUPPORTED",
         "WORKER.LEASE_EXPIRED",
     }:
         return "paused"

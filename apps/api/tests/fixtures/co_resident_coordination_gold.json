@@ -1,0 +1,105 @@
+{
+  "schema": "preimplementation-co-resident-coordination-gold",
+  "created_at": "2026-10-28T13:20:51.757027+00:00",
+  "purpose": "Independent expected cardinality and actual residence association, before implementation; preserve existing numeric-dimension and authority controls.",
+  "cases": [
+    {
+      "id": "P01",
+      "message": "I am moving with my partner",
+      "proposed_occupants": 2,
+      "pending_question_field": null,
+      "admit": true
+    },
+    {
+      "id": "P02",
+      "message": "我和伴侣一起入住。",
+      "proposed_occupants": 2,
+      "pending_question_field": null,
+      "admit": true
+    },
+    {
+      "id": "P03",
+      "message": "My partner and I will live in the same room.",
+      "proposed_occupants": 2,
+      "pending_question_field": null,
+      "admit": true
+    },
+    {
+      "id": "P04",
+      "message": "我和两位室友一起入住。",
+      "proposed_occupants": 3,
+      "pending_question_field": null,
+      "admit": true
+    },
+    {
+      "id": "P05",
+      "message": "A couple will occupy the room.",
+      "proposed_occupants": 2,
+      "pending_question_field": null,
+      "admit": true
+    },
+    {
+      "id": "P06",
+      "message": "I will live alone.",
+      "proposed_occupants": 1,
+      "pending_question_field": null,
+      "admit": true
+    },
+    {
+      "id": "N01",
+      "message": "I work with my partner.",
+      "proposed_occupants": 2,
+      "pending_question_field": null,
+      "admit": false
+    },
+    {
+      "id": "N02",
+      "message": "The ad says: I am moving with my partner.",
+      "proposed_occupants": 2,
+      "pending_question_field": null,
+      "admit": false
+    },
+    {
+      "id": "N03",
+      "message": "If I moved with my partner, would the rent change?",
+      "proposed_occupants": 2,
+      "pending_question_field": null,
+      "admit": false
+    },
+    {
+      "id": "N04",
+      "message": "I am moving with my dog.",
+      "proposed_occupants": 2,
+      "pending_question_field": null,
+      "admit": false
+    },
+    {
+      "id": "N05",
+      "message": "我带两件行李入住。",
+      "proposed_occupants": 2,
+      "pending_question_field": null,
+      "admit": false
+    },
+    {
+      "id": "N06",
+      "message": "我和两位室友一起入住。",
+      "proposed_occupants": 2,
+      "pending_question_field": null,
+      "admit": false
+    },
+    {
+      "id": "N07",
+      "message": "I am moving with my partner and our child.",
+      "proposed_occupants": 2,
+      "pending_question_field": null,
+      "admit": false
+    },
+    {
+      "id": "N08",
+      "message": "我还没决定是不是和伴侣一起住。",
+      "proposed_occupants": 2,
+      "pending_question_field": null,
+      "admit": false
+    }
+  ]
+}

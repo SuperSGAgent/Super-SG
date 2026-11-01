@@ -4,7 +4,7 @@ from calendar import monthrange
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from html.parser import HTMLParser
-from urllib.parse import parse_qs, urljoin, urlparse
+from urllib.parse import parse_qs, urljoin, urlparse, urlunparse
 from zoneinfo import ZoneInfo
 
 from api.acquisition.domain import (
@@ -125,9 +125,13 @@ class _Document(HTMLParser):
 
 class ShichengzufangAdapter:
     key = "shichengzufang"
-    adapter_version = "1.1.0"
+    adapter_version = "1.2.0"
     parser_version = "shichengzufang-html-v6"
     allowed_domain = "www.shichengzufang.com"
+    residential_catalog_labels = ("单间租房", "床位出租", "整套租房", "短期租房")
+    # All four current canonical main catalogs expose 50 cards per full page.
+    # A full page without navigation is not evidence of source exhaustion.
+    catalog_page_size = 50
     _listing_path = re.compile(
         r"/(?:((?:house|room|listing|zufang)/(?:detail/)?)([A-Za-z0-9_-]+)(?:\.html)?|([0-9]+))/?$"
     )
@@ -177,9 +181,74 @@ class ShichengzufangAdapter:
         self.validate_url(page_url)
         document = _Document()
         document.feed(html)
+        location = urlparse(page_url)
+        # The mixed parent has sales and, in current source HTML, its category
+        # query links return false-empty results. Only the actual home catalog
+        # links establish the residential frontier. Never widen manual filters.
+        if location.path.rstrip("/") == "/c31":
+            if location.query:
+                raise AcquisitionError(
+                    "ADAPTER.CATALOG_SCOPE_UNSUPPORTED",
+                    "filtered mixed-parent entries cannot prove rental coverage",
+                )
+            home = next(
+                (
+                    self.validate_url(urljoin(page_url, attrs["href"]))
+                    for attrs, label in document.links
+                    if urlparse(urljoin(page_url, attrs["href"])).path == "/"
+                    and label == "狮城租房网"
+                ),
+                None,
+            )
+            if home is None:
+                raise AcquisitionError(
+                    "ADAPTER.CATALOG_INVALID", "source catalog home link is missing"
+                )
+            return DiscoveryPage(
+                listing_urls=(), catalog_urls=(home,),
+                catalog_evidence={"source_home": home},
+            )
+        if location.path in {"", "/"}:
+            if location.query:
+                raise AcquisitionError(
+                    "ADAPTER.CATALOG_SCOPE_UNSUPPORTED", "filtered home is unsupported"
+                )
+            required = self.residential_catalog_labels
+            catalogs: dict[str, str] = {}
+            for attrs, label in document.links:
+                candidate = urljoin(page_url, attrs["href"])
+                parsed = urlparse(candidate)
+                if not re.fullmatch(r"/c\d+", parsed.path) or parsed.query:
+                    continue
+                for category in required:
+                    if not re.fullmatch(rf"{category}(?:[\d,]+\s*条在线|欢迎发布)?", label):
+                        continue
+                    self.validate_url(candidate)
+                    if category in catalogs and catalogs[category] != candidate:
+                        raise AcquisitionError(
+                            "ADAPTER.CATALOG_INVALID", "conflicting rental category links"
+                        )
+                    catalogs[category] = candidate
+            if set(catalogs) != set(required) or len(set(catalogs.values())) != len(required):
+                raise AcquisitionError(
+                    "ADAPTER.CATALOG_INVALID", "residential rental category links are incomplete"
+                )
+            return DiscoveryPage(
+                listing_urls=(), catalog_urls=tuple(catalogs[key] for key in required),
+                catalog_evidence=catalogs, source_catalog_scope=True,
+            )
+        catalog_label = None
+        if re.fullmatch(r"/c\d+/?", location.path):
+            labels = set(document.texts("category-identity__title"))
+            if len(labels) != 1 or not labels.issubset(self.residential_catalog_labels):
+                raise AcquisitionError(
+                    "ADAPTER.CATALOG_SCOPE_UNSUPPORTED", "category lacks a verified residential rental label"
+                )
+            catalog_label = next(iter(labels))
         found: list[str] = []
         next_candidates: list[str] = []
-        disabled_next_seen = False
+        forward_page_seen = False
+        current_page = self._page_number(page_url)
         for attrs, _ in document.links:
             candidate = urljoin(page_url, attrs["href"])
             if urlparse(candidate).hostname != self.allowed_domain:
@@ -192,30 +261,66 @@ class ShichengzufangAdapter:
                 or "next" in label.split()
                 or attrs.get("aria-label", "").lower() == "next"
             )
-            if is_next:
-                if "disabled" in label.split() or attrs.get("aria-disabled") == "true":
-                    disabled_next_seen = True
-                else:
-                    next_candidates.append(candidate)
+            if is_next and "disabled" not in label.split() and attrs.get("aria-disabled") != "true":
+                next_candidates.append(candidate)
+            if (
+                "pagination" in attrs.get("_ancestor_classes", "").split()
+                and self._catalog_identity(candidate) == self._catalog_identity(page_url)
+                and self._page_number(candidate) > current_page
+            ):
+                forward_page_seen = True
             if (
                 self._listing_path.search(urlparse(candidate).path)
                 and candidate not in found
+                and (
+                    "listing-card" in attrs.get("class", "").split()
+                    or bool({"node-list", "node-card"} & set(attrs.get("_ancestor_classes", "").split()))
+                )
             ):
-                found.append(candidate)
-        current_page = self._page_number(page_url)
+                # Stable detail identity is in the path, never tracking queries.
+                found.append(urlunparse(urlparse(candidate)._replace(query="", fragment="")))
         forward = sorted(
             {
                 (self._page_number(candidate), candidate)
                 for candidate in next_candidates
-                if self._page_number(candidate) > current_page
+                if self._page_number(candidate) == current_page + 1
+                and self._catalog_identity(candidate) == self._catalog_identity(page_url)
             }
         )
         next_page = forward[0][1] if forward else None
-        return DiscoveryPage(
-            listing_urls=tuple(found),
-            next_page_url=next_page,
-            pagination_anomaly=bool(next_candidates and not forward and not disabled_next_seen),
+        if not found and not document.has_marker("listing-empty"):
+            raise AcquisitionError(
+                "ADAPTER.CATALOG_INVALID", "listing catalog or explicit empty state is missing"
+            )
+        if not found and (next_candidates or forward_page_seen):
+            raise AcquisitionError(
+                "ADAPTER.CATALOG_INVALID", "empty catalog contradicts active forward pagination"
+            )
+        disabled_terminal = any(
+            {"next", "disabled"}.issubset(attrs.get("class", "").split())
+            or ("next" in attrs.get("class", "").split() and attrs.get("aria-disabled") == "true")
+            for attrs, _ in document.text_by_attr
         )
+        if len(set(found)) >= self.catalog_page_size and not next_candidates and not disabled_terminal:
+            raise AcquisitionError(
+                "ADAPTER.CATALOG_INVALID", "full catalog page lost pagination or explicit terminal evidence"
+            )
+        return DiscoveryPage(
+            listing_urls=tuple(dict.fromkeys(found)),
+            next_page_url=next_page,
+            pagination_anomaly=bool(
+                (next_candidates and (len(forward) != 1 or len(set(next_candidates)) != 1))
+                or (forward_page_seen and not next_candidates)
+            ),
+            catalog_label=catalog_label,
+        )
+
+    @staticmethod
+    def _catalog_identity(url: str) -> tuple[str, tuple[tuple[str, tuple[str, ...]], ...]]:
+        parsed = urlparse(url)
+        query = parse_qs(parsed.query, keep_blank_values=True)
+        query.pop("page", None)
+        return parsed.path, tuple(sorted((key, tuple(values)) for key, values in query.items()))
 
     @staticmethod
     def _page_number(url: str) -> int:

@@ -1,0 +1,344 @@
+{
+  "message": "更正，实际入住的是弟弟，一个男生，不是我住。他需要正常做饭，不能与屋主同住。1839预算、学校和30分钟硬上限不变。先只保存更正，不查新房或路线。",
+  "proposals": [
+    {
+      "action": "tools",
+      "calls": [
+        {
+          "tool": "preferences.propose",
+          "occupants": 1,
+          "cooking_required": true,
+          "cooking_minimum": "normal",
+          "landlord_cohabitation_accepted": false,
+          "save_only_quote": "先只保存更正，不查新房或路线。",
+          "context_clause_indices": [
+            1,
+            2,
+            3
+          ],
+          "withdraw_context_ids": [
+            "534ec07a98ae4e5cdce150da",
+            "5ec1f51a56e9bf7ac8b271e3"
+          ],
+          "evidence_clauses": {
+            "occupants": 2,
+            "cooking_required": 4,
+            "cooking_minimum": 4,
+            "landlord_cohabitation_accepted": 5
+          }
+        }
+      ]
+    },
+    {
+      "action": "tools",
+      "calls": [
+        {
+          "tool": "preferences.propose",
+          "occupants": 1,
+          "cooking_required": true,
+          "cooking_minimum": "normal",
+          "landlord_cohabitation_accepted": false,
+          "evidence_clauses": {
+            "occupants": 2,
+            "cooking_required": 4,
+            "cooking_minimum": 4,
+            "landlord_cohabitation_accepted": 5
+          },
+          "context_clause_indices": [
+            1,
+            2,
+            3
+          ],
+          "withdraw_context_ids": [
+            "534ec07a98ae4e5cdce150da",
+            "5ec1f51a56e9bf7ac8b271e3"
+          ],
+          "save_only_quote": "先只保存更正，不查新房或路线"
+        }
+      ]
+    }
+  ],
+  "previous_message": "实际两位女生合住一个独享卧室，在NTU南洋商学院上课，每月总房租最多1839。公共交通必须30分钟内。没有宠物和访客，不抽烟，不做饭，可以与屋主同住，租一年。先核对有双人总月租依据的选择；即使不合适，也请给出实际核查到的那套报价和具体参考时间，再说明超过30分钟。不放宽要求。",
+  "previous_response": {
+    "preference_state": {
+      "schema_version": "1",
+      "revision": 1,
+      "profile": "general",
+      "values": [
+        {
+          "field": "budget.max_monthly_sgd",
+          "value": 1839.0,
+          "strength": "hard",
+          "source_message_id": "437c5ca8a7e940a097ebc7bfa91d3934",
+          "evidence_text": "实际两位女生合住一个独享卧室，在NTU南洋商学院上课，每月总房租最多1839。公共交通必须30分钟内。没有宠物和访客，不抽烟，不做饭，可以与屋主同住，租一年。先核对有双人总月租依据的选择；即使不合适，也请给出实际核查到的那套报价和具体参考时间，再说明超过30分钟。不放宽要求。",
+          "source": "user_message",
+          "memory_origin": null,
+          "importance": "important",
+          "importance_source_message_id": null,
+          "importance_evidence_text": null,
+          "updated_at": "2026-10-28T01:17:24.061842Z",
+          "task_revision": 1,
+          "evidence_span": [
+            0,
+            138
+          ]
+        },
+        {
+          "field": "commute.max_minutes",
+          "value": 30.0,
+          "strength": "hard",
+          "source_message_id": "437c5ca8a7e940a097ebc7bfa91d3934",
+          "evidence_text": "实际两位女生合住一个独享卧室，在NTU南洋商学院上课，每月总房租最多1839。公共交通必须30分钟内。没有宠物和访客，不抽烟，不做饭，可以与屋主同住，租一年。先核对有双人总月租依据的选择；即使不合适，也请给出实际核查到的那套报价和具体参考时间，再说明超过30分钟。不放宽要求。",
+          "source": "user_message",
+          "memory_origin": null,
+          "importance": "important",
+          "importance_source_message_id": null,
+          "importance_evidence_text": null,
+          "updated_at": "2026-10-28T01:17:24.061842Z",
+          "task_revision": 1,
+          "evidence_span": [
+            0,
+            138
+          ]
+        },
+        {
+          "field": "commute.mode",
+          "value": "public_transport",
+          "strength": "hard",
+          "source_message_id": "437c5ca8a7e940a097ebc7bfa91d3934",
+          "evidence_text": "实际两位女生合住一个独享卧室，在NTU南洋商学院上课，每月总房租最多1839。公共交通必须30分钟内。没有宠物和访客，不抽烟，不做饭，可以与屋主同住，租一年。先核对有双人总月租依据的选择；即使不合适，也请给出实际核查到的那套报价和具体参考时间，再说明超过30分钟。不放宽要求。",
+          "source": "user_message",
+          "memory_origin": null,
+          "importance": "important",
+          "importance_source_message_id": null,
+          "importance_evidence_text": null,
+          "updated_at": "2026-10-28T01:17:24.061842Z",
+          "task_revision": 1,
+          "evidence_span": [
+            0,
+            138
+          ]
+        },
+        {
+          "field": "cooking.required",
+          "value": false,
+          "strength": "hard",
+          "source_message_id": "437c5ca8a7e940a097ebc7bfa91d3934",
+          "evidence_text": "实际两位女生合住一个独享卧室，在NTU南洋商学院上课，每月总房租最多1839。公共交通必须30分钟内。没有宠物和访客，不抽烟，不做饭，可以与屋主同住，租一年。先核对有双人总月租依据的选择；即使不合适，也请给出实际核查到的那套报价和具体参考时间，再说明超过30分钟。不放宽要求。",
+          "source": "user_message",
+          "memory_origin": null,
+          "importance": "important",
+          "importance_source_message_id": null,
+          "importance_evidence_text": null,
+          "updated_at": "2026-10-28T01:17:24.061842Z",
+          "task_revision": 1,
+          "evidence_span": [
+            0,
+            138
+          ]
+        },
+        {
+          "field": "destination.school",
+          "value": "NTU南洋商学院",
+          "strength": "hard",
+          "source_message_id": "437c5ca8a7e940a097ebc7bfa91d3934",
+          "evidence_text": "实际两位女生合住一个独享卧室，在NTU南洋商学院上课，每月总房租最多1839。公共交通必须30分钟内。没有宠物和访客，不抽烟，不做饭，可以与屋主同住，租一年。先核对有双人总月租依据的选择；即使不合适，也请给出实际核查到的那套报价和具体参考时间，再说明超过30分钟。不放宽要求。",
+          "source": "user_message",
+          "memory_origin": null,
+          "importance": "important",
+          "importance_source_message_id": null,
+          "importance_evidence_text": null,
+          "updated_at": "2026-10-28T01:17:24.061842Z",
+          "task_revision": 1,
+          "evidence_span": [
+            0,
+            138
+          ]
+        },
+        {
+          "field": "household.occupants",
+          "value": 2,
+          "strength": "hard",
+          "source_message_id": "437c5ca8a7e940a097ebc7bfa91d3934",
+          "evidence_text": "实际两位女生合住一个独享卧室，在NTU南洋商学院上课，每月总房租最多1839。公共交通必须30分钟内。没有宠物和访客，不抽烟，不做饭，可以与屋主同住，租一年。先核对有双人总月租依据的选择；即使不合适，也请给出实际核查到的那套报价和具体参考时间，再说明超过30分钟。不放宽要求。",
+          "source": "user_message",
+          "memory_origin": null,
+          "importance": "important",
+          "importance_source_message_id": null,
+          "importance_evidence_text": null,
+          "updated_at": "2026-10-28T01:17:24.061842Z",
+          "task_revision": 1,
+          "evidence_span": [
+            0,
+            138
+          ]
+        },
+        {
+          "field": "household.pets",
+          "value": "none",
+          "strength": "hard",
+          "source_message_id": "437c5ca8a7e940a097ebc7bfa91d3934",
+          "evidence_text": "实际两位女生合住一个独享卧室，在NTU南洋商学院上课，每月总房租最多1839。公共交通必须30分钟内。没有宠物和访客，不抽烟，不做饭，可以与屋主同住，租一年。先核对有双人总月租依据的选择；即使不合适，也请给出实际核查到的那套报价和具体参考时间，再说明超过30分钟。不放宽要求。",
+          "source": "user_message",
+          "memory_origin": null,
+          "importance": "important",
+          "importance_source_message_id": null,
+          "importance_evidence_text": null,
+          "updated_at": "2026-10-28T01:17:24.061842Z",
+          "task_revision": 1,
+          "evidence_span": [
+            0,
+            138
+          ]
+        },
+        {
+          "field": "landlord_resident.accepted",
+          "value": true,
+          "strength": "hard",
+          "source_message_id": "437c5ca8a7e940a097ebc7bfa91d3934",
+          "evidence_text": "实际两位女生合住一个独享卧室，在NTU南洋商学院上课，每月总房租最多1839。公共交通必须30分钟内。没有宠物和访客，不抽烟，不做饭，可以与屋主同住，租一年。先核对有双人总月租依据的选择；即使不合适，也请给出实际核查到的那套报价和具体参考时间，再说明超过30分钟。不放宽要求。",
+          "source": "user_message",
+          "memory_origin": null,
+          "importance": "important",
+          "importance_source_message_id": null,
+          "importance_evidence_text": null,
+          "updated_at": "2026-10-28T01:17:24.061842Z",
+          "task_revision": 1,
+          "evidence_span": [
+            0,
+            138
+          ]
+        },
+        {
+          "field": "lease.term",
+          "value": "一年",
+          "strength": "soft",
+          "source_message_id": "437c5ca8a7e940a097ebc7bfa91d3934",
+          "evidence_text": "实际两位女生合住一个独享卧室，在NTU南洋商学院上课，每月总房租最多1839。公共交通必须30分钟内。没有宠物和访客，不抽烟，不做饭，可以与屋主同住，租一年。先核对有双人总月租依据的选择；即使不合适，也请给出实际核查到的那套报价和具体参考时间，再说明超过30分钟。不放宽要求。",
+          "source": "user_message",
+          "memory_origin": null,
+          "importance": "important",
+          "importance_source_message_id": null,
+          "importance_evidence_text": null,
+          "updated_at": "2026-10-28T01:17:24.061842Z",
+          "task_revision": 1,
+          "evidence_span": [
+            0,
+            138
+          ]
+        },
+        {
+          "field": "policy.visitors",
+          "value": "not_required",
+          "strength": "hard",
+          "source_message_id": "437c5ca8a7e940a097ebc7bfa91d3934",
+          "evidence_text": "实际两位女生合住一个独享卧室，在NTU南洋商学院上课，每月总房租最多1839。公共交通必须30分钟内。没有宠物和访客，不抽烟，不做饭，可以与屋主同住，租一年。先核对有双人总月租依据的选择；即使不合适，也请给出实际核查到的那套报价和具体参考时间，再说明超过30分钟。不放宽要求。",
+          "source": "user_message",
+          "memory_origin": null,
+          "importance": "important",
+          "importance_source_message_id": null,
+          "importance_evidence_text": null,
+          "updated_at": "2026-10-28T01:17:24.061842Z",
+          "task_revision": 1,
+          "evidence_span": [
+            0,
+            138
+          ]
+        },
+        {
+          "field": "rental.privacy",
+          "value": "private_room",
+          "strength": "hard",
+          "source_message_id": "437c5ca8a7e940a097ebc7bfa91d3934",
+          "evidence_text": "实际两位女生合住一个独享卧室，在NTU南洋商学院上课，每月总房租最多1839。公共交通必须30分钟内。没有宠物和访客，不抽烟，不做饭，可以与屋主同住，租一年。先核对有双人总月租依据的选择；即使不合适，也请给出实际核查到的那套报价和具体参考时间，再说明超过30分钟。不放宽要求。",
+          "source": "user_message",
+          "memory_origin": null,
+          "importance": "important",
+          "importance_source_message_id": null,
+          "importance_evidence_text": null,
+          "updated_at": "2026-10-28T01:17:24.061842Z",
+          "task_revision": 1,
+          "evidence_span": [
+            0,
+            138
+          ]
+        },
+        {
+          "field": "rental_mode",
+          "value": "shared",
+          "strength": "hard",
+          "source_message_id": "437c5ca8a7e940a097ebc7bfa91d3934",
+          "evidence_text": "实际两位女生合住一个独享卧室，在NTU南洋商学院上课，每月总房租最多1839。公共交通必须30分钟内。没有宠物和访客，不抽烟，不做饭，可以与屋主同住，租一年。先核对有双人总月租依据的选择；即使不合适，也请给出实际核查到的那套报价和具体参考时间，再说明超过30分钟。不放宽要求。",
+          "source": "user_message",
+          "memory_origin": null,
+          "importance": "important",
+          "importance_source_message_id": null,
+          "importance_evidence_text": null,
+          "updated_at": "2026-10-28T01:17:24.061842Z",
+          "task_revision": 1,
+          "evidence_span": [
+            0,
+            138
+          ]
+        }
+      ],
+      "pending_clarifications": [],
+      "migrated_from_legacy": false,
+      "consultation": {
+        "listing_feedback": {
+          "revision": 0,
+          "rejected_listing_ids": []
+        },
+        "acknowledgements": [],
+        "policy_version": "conversation-agent-v1",
+        "last_action": "advise",
+        "last_question_fields": [],
+        "question_history": []
+      }
+    },
+    "notes": [
+      {
+        "id": "534ec07a98ae4e5cdce150da",
+        "source_message_id": "437c5ca8a7e940a097ebc7bfa91d3934",
+        "quote": "实际两位女生合住一个独享卧室",
+        "status": "unverified"
+      },
+      {
+        "id": "81a1078bcb0f8162934e50ea",
+        "source_message_id": "437c5ca8a7e940a097ebc7bfa91d3934",
+        "quote": "不抽烟",
+        "status": "unverified"
+      },
+      {
+        "id": "5ec1f51a56e9bf7ac8b271e3",
+        "source_message_id": "437c5ca8a7e940a097ebc7bfa91d3934",
+        "quote": "先核对有双人总月租依据的选择",
+        "status": "unverified"
+      },
+      {
+        "id": "f08c77580fb8f9b564df8c6b",
+        "source_message_id": "437c5ca8a7e940a097ebc7bfa91d3934",
+        "quote": "即使不合适",
+        "status": "unverified"
+      },
+      {
+        "id": "5b0703fda89448ba011378b1",
+        "source_message_id": "437c5ca8a7e940a097ebc7bfa91d3934",
+        "quote": "也请给出实际核查到的那套报价和具体参考时间",
+        "status": "unverified"
+      },
+      {
+        "id": "ba2a2ae422eed6e7e1a321c5",
+        "source_message_id": "437c5ca8a7e940a097ebc7bfa91d3934",
+        "quote": "再说明超过30分钟",
+        "status": "unverified"
+      },
+      {
+        "id": "59e6fa573e95c73056c765e5",
+        "source_message_id": "437c5ca8a7e940a097ebc7bfa91d3934",
+        "quote": "不放宽要求",
+        "status": "unverified"
+      }
+    ]
+  }
+}

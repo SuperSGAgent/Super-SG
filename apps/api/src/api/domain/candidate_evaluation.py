@@ -40,6 +40,8 @@ class CandidateEvaluation(FactModel):
     policy_version: Literal["advisor-evaluation-v1"] = "advisor-evaluation-v1"
     group: Literal["verified", "soft_tradeoff", "needs_verification", "excluded"]
     criteria: tuple[CriterionEvaluation, ...]
+    # Calculation data is not current-party qualification authority.
+    comparison_scope: Literal["source_filter", "current_party", "legacy_unqualified"] = "legacy_unqualified"
 
 
 FIELD_MAP = {
@@ -96,6 +98,7 @@ def _compare(field: F, desired: Any, actual: Any) -> bool | None:
         F.HOUSEHOLD_OCCUPANTS,
         F.BEDROOMS_MINIMUM,
         F.BEDROOMS_PREFERRED,
+        F.COMMUTE_MAX_MINUTES,
     }:
         if isinstance(actual, bool):
             return None
@@ -105,7 +108,7 @@ def _compare(field: F, desired: Any, actual: Any) -> bool | None:
                 return None
             return (
                 a <= b
-                if field in {F.BUDGET_MAX_MONTHLY_SGD, F.BUDGET_TARGET_MONTHLY_SGD, F.TWO_OCCUPANT_BUDGET}
+                if field in {F.BUDGET_MAX_MONTHLY_SGD, F.BUDGET_TARGET_MONTHLY_SGD, F.TWO_OCCUPANT_BUDGET, F.COMMUTE_MAX_MINUTES}
                 else a >= b
             )
         except (InvalidOperation, ValueError):
@@ -114,7 +117,7 @@ def _compare(field: F, desired: Any, actual: Any) -> bool | None:
     return actual == desired
 
 
-def evaluate_candidate(
+def calculate_fact_matrix(
     *,
     listing_id: UUID,
     preferences: tuple[PreferenceFact, ...],
@@ -224,4 +227,28 @@ def evaluate_candidate(
         catalog_revision=catalog_revision,
         group=group,
         criteria=tuple(rows),
+        comparison_scope="source_filter",
     )
+
+
+def evaluate_candidate(*, listing_id: UUID, preferences: tuple[PreferenceFact, ...],
+    facts: dict[str, ListingFactEvidence], catalog_revision: str, as_of: datetime,
+    listing_type: Literal["shared", "whole_unit"] = "shared", candidate_assessment=None,
+) -> CandidateEvaluation:
+    """Low-level facts are unqualified; current service consumers pass producer output."""
+    if candidate_assessment is None:
+        return calculate_fact_matrix(listing_id=listing_id, preferences=preferences, facts=facts,
+            catalog_revision=catalog_revision, as_of=as_of, listing_type=listing_type)
+    from api.domain.advisor_facts import preference_facts
+    from api.domain.rental_decision import ASSESSMENT_POLICY_VERSION
+    if as_of.tzinfo is None or as_of.utcoffset() is None:
+        raise ValueError("evaluation requires an aware as_of")
+    context = getattr(candidate_assessment, "assessment_context", None)
+    result = getattr(candidate_assessment, "candidate_evaluation", None)
+    if (context is None or result is None
+            or candidate_assessment.assessment_policy_version != ASSESSMENT_POLICY_VERSION
+            or str(candidate_assessment.listing_id) != str(listing_id)
+            or context.catalog_revision != catalog_revision
+            or tuple(preferences) != preference_facts(context.state)):
+        raise ValueError("CURRENT_CANDIDATE_ASSESSMENT_REQUIRED")
+    return result

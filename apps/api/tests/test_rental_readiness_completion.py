@@ -200,6 +200,7 @@ def test_unknown_billing_does_not_prioritize_recorded_over_cap_prices_over_nearb
     t.state=PreferenceState(values=(preference('destination.school','NUS'),preference('budget.max_monthly_sgd',1280)))
     for r,amount in zip(rows,[1400,900,1100,650],strict=True):
         r.monthly_rent_sgd=None
+        r.description=f"广告报价{amount}，计价周期未说明。"
         r.match_reasons=(SimpleNamespace(code='DESTINATION_REFERENCE_NEARBY'),)
         r.advertised_price_fields=(AdvertisedPriceField(field='monthly_rent_sgd',amount=Decimal(amount),status='PRESENT',reference='observation:quoted'),)
     assert recorded_budget_risk(rows[0],t.state)

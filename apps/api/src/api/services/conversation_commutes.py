@@ -106,6 +106,7 @@ def check_candidate_commute(
     validated_state=None,
     qualified_pool=None,
     catalog_fence=None,
+    deferred_reference_steps=None,
 ):
     service = CommuteService(session)
     task = service._owned_task(user_id, task_id)
@@ -153,7 +154,7 @@ def check_candidate_commute(
             preference_revision=preference_revision, listing_id=listing_id,
             anchor=anchor, state=state, address_provider=address_provider,
             route_provider=route_provider, qualified_pool=qualified_pool,
-            catalog_fence=catalog_fence)
+            catalog_fence=catalog_fence, deferred_steps=deferred_reference_steps)
     request = CommuteEstimateRequest(
         task_id=task_id,
         preference_revision=preference_revision,

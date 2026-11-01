@@ -17,11 +17,25 @@ from api.services.recommendations import RecommendationService
 from api.services.rental_preferences import RentalPreferenceRevisionConflictError
 
 
+def _owned_snapshot_result(result, state, task_id):
+    """The persisted test subject must match the producer's actual context."""
+    from api.domain.rental_decision import assess_candidate, assessment_input
+    from api.domain.search import SearchScreening
+    rows=[]
+    for row in result.listings:
+        context=row.candidate_assessment.assessment_context.model_copy(update={
+            "owner_id":"owner", "task_id":str(task_id), "catalog_revision":None})
+        decision=assess_candidate(assessment_input(row),context)
+        rows.append(row.model_copy(update={"candidate_assessment":decision,
+            "screening":SearchScreening(**decision.screening_result.model_dump())}))
+    return result.model_copy(update={"listings":tuple(rows)})
+
 def test_snapshot_binds_owner_revision_policy_facts_and_expiry_without_mutation():
     state = preferences()
     result = rank_search_result(state, inventory(candidate()))
     before = result.model_dump_json()
     task_id, run_id = uuid4(), uuid4()
+    result = _owned_snapshot_result(result, state, task_id)
     session = MagicMock()
     session.scalar.return_value = SimpleNamespace(preference_revision=1)
     session.scalars.return_value.all.return_value = []
@@ -74,6 +88,8 @@ def test_stale_preference_cannot_write_a_new_snapshot():
 def test_unknown_cards_are_private_provisional_group_never_confirmed_match():
     state = preferences()
     result = rank_search_result(state, inventory(candidate("UNKNOWN", "UNKNOWN")))
+    task_id = uuid4()
+    result = _owned_snapshot_result(result, state, task_id)
     session = MagicMock()
     session.scalar.return_value = SimpleNamespace(preference_revision=1)
     session.scalars.return_value.all.return_value = []
@@ -85,7 +101,7 @@ def test_unknown_cards_are_private_provisional_group_never_confirmed_match():
     )
     snapshot = RecommendationService(session).build_and_store(
         user_id="owner",
-        task_id=uuid4(),
+        task_id=task_id,
         workflow_run_id=uuid4(),
         state=state,
         search_request=ListingSearchRequest(advisor_policy=True),

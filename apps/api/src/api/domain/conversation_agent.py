@@ -5,7 +5,14 @@ import re
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PrivateAttr,
+    field_validator,
+    model_validator,
+)
 
 from api.commute.answer_contracts import ItineraryReference, RoutePlan, TravelReference
 from api.domain.candidate_discovery import ComparisonHistory, DiscoveryHistory
@@ -20,13 +27,18 @@ from api.domain.preferences import (
     RentalProfile,
     preference_value_schema,
 )
+from api.domain.rental_owned_goals import OwnedGoalContinuationRef
 
 AGENT_POLICY_VERSION = "conversation-agent-v1"
 
 
 def source_clauses(message: str) -> tuple[str, ...]:
     """Literal spans only. Splitting punctuation never assigns intent or fields."""
-    return tuple(s.strip() for s in re.split(r"[，,。；;！!？?\n]", message) if s.strip())[:100]
+    # Numeric grouping commas belong to the original literal (S$1,500),
+    # not to a separate evidence clause. Keep all text and offsets unchanged;
+    # this lexical boundary does not extract or authorize a budget value.
+    boundaries = r"[，。；;！!？?\n]|(?<!\d),|,(?!\d{3}(?:\D|$))"
+    return tuple(s.strip() for s in re.split(boundaries, message) if s.strip())[:100]
 
 
 def quote_for(item, message):
@@ -57,6 +69,7 @@ class ConversationContext(AgentModel):
     authority: Literal["user_reports_not_verified_property_facts"] = "user_reports_not_verified_property_facts"
     preferences: PreferenceState
     pending_input: PendingInput | None = None
+    pending_goal_refs: tuple[OwnedGoalContinuationRef, ...] = Field(default=(), max_length=8)
     search_paused: bool = False
     epoch_start_turn: int = Field(default=0, ge=0)
     recent_dialogue: tuple[dict[str, str], ...] = Field(default=(), max_length=24)
@@ -205,6 +218,7 @@ def step_schema(schema):
 
 
 class AgentStep(AgentModel):
+    _task_context: Any = PrivateAttr(default=None)
     model_config = ConfigDict(extra="forbid", json_schema_extra=step_schema)
     action: Literal["tools", "answer"]
     calls: tuple[ToolCall, ...] = Field(default=(), max_length=4)

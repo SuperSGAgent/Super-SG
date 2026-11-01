@@ -64,17 +64,29 @@ def preference_field(criterion_id):
         return None
 
 
-def evaluate_screened_candidate(
-    state: PreferenceState, listing: SearchListing, *, catalog_revision: str
+def evaluate_screened_candidate(state, listing, *, catalog_revision):
+    """Ranking consumes one producer result; never requalifies raw fields."""
+    from api.domain.rental_decision import assessment_is_current, decision_evidence
+    decision = getattr(listing, "candidate_assessment", None)
+    if not assessment_is_current(decision, listing, state):
+        decision = decision_evidence(listing, state, catalog_revision=catalog_revision)
+    if decision.assessment_context.catalog_revision != catalog_revision:
+        raise ValueError("CANDIDATE_ASSESSMENT_CATALOG_MISMATCH")
+    return decision.candidate_evaluation
+
+
+def _project_assessment_evaluation(
+    state, listing, shared_decision, *, catalog_revision
 ) -> CandidateEvaluation:
     """Adapt authoritative screening, retaining unknown and synthetic safeguards.
 
     Existing screening owns domain-specific text/price/capacity comparisons; this
     adapter does not recompare normalized facts using unsafe generic equality.
     """
+    screening = shared_decision.screening_result
     preferences = {v.field: v for v in state.values}
     rows = []
-    for decision in listing.screening.decisions:
+    for decision in screening.decisions:
         field = preference_field(decision.criterion_id)
         if field is None:
             continue  # intrinsic safeguards still participate in grouping below
@@ -121,18 +133,21 @@ def evaluate_screened_candidate(
             )
         )
     covered = {row.criterion for row in rows}
-    window = preferences.get(F.AMENITIES)
-    from api.domain.preference_evidence_contract import window_requirement
-    if window and window_requirement(window.value):
-        from api.domain.room_quality import room_quality
-        feature = next((f for f in room_quality(listing).features if f.feature == 'window'), None)
-        rows = [row for row in rows if row.criterion != F.AMENITIES]
-        rows.append(CriterionEvaluation(criterion=F.AMENITIES,
-            result='unknown' if feature is None else 'pass' if feature.value else 'fail',
-            severity=window.strength.value, importance=window.importance,
-            evidence_ref=(f"observation:{listing.observation_id}:{feature.field}:{feature.span}:{feature.quote}" if feature else None),
-            reason_code='ROOM_WINDOW_SOURCE' if feature else 'ROOM_WINDOW_UNKNOWN',
-            fact_revision=str(listing.observation_id), freshness='current' if feature else 'unknown'))
+    from api.domain.rental_amenity_requirements import assess_accepted_amenities
+    amenity_assessments = assess_accepted_amenities(listing, state)
+    amenity_fully_supported = bool(amenity_assessments) and not any(
+        a.feature == 'unsupported_amenity_component' for a in amenity_assessments)
+    if amenity_assessments:
+        if amenity_fully_supported:
+            rows = [row for row in rows if row.criterion != F.AMENITIES]
+        pref = preferences[F.AMENITIES]
+        for assessment in amenity_assessments:
+            rows.append(CriterionEvaluation(criterion=F.AMENITIES,
+                result='pass' if assessment.outcome == 'pass' else 'fail' if assessment.outcome == 'conflict' else 'unknown',
+                severity=pref.strength.value, importance=pref.importance,
+                evidence_ref=assessment.reference if assessment.quote else None,
+                reason_code='ROOM_AMENITY_'+assessment.feature.upper()+'_'+assessment.outcome.upper(),
+                fact_revision=str(listing.observation_id), freshness='current' if assessment.quote else 'unknown'))
         covered.add(F.AMENITIES)
     for pref in state.values:
         inactive = pref.field in ROOM_BOOLEAN_FIELDS and (
@@ -223,13 +238,15 @@ def evaluate_screened_candidate(
                 )
             )
     hard_failed = any(
-        d.status == D.HARD_FAIL for d in listing.screening.decisions
+        d.status == D.HARD_FAIL for d in screening.decisions
+        if not (amenity_fully_supported and preference_field(d.criterion_id) == F.AMENITIES)
     ) or any(r.result == "fail" and r.severity == "hard" for r in rows)
     unknown = any(
-        d.status in {D.UNKNOWN, D.UNSUPPORTED} for d in listing.screening.decisions
+        d.status in {D.UNKNOWN, D.UNSUPPORTED} for d in screening.decisions
+        if not (amenity_fully_supported and preference_field(d.criterion_id) == F.AMENITIES)
     ) or any(r.result == "unknown" for r in rows)
     soft_missed = any(
-        d.status == D.SOFT_MISS for d in listing.screening.decisions
+        d.status == D.SOFT_MISS for d in screening.decisions
     ) or any(r.result == "fail" for r in rows)
     group = (
         "excluded"
@@ -290,25 +307,13 @@ def explicit_price_component(
         re.IGNORECASE,
     ):
         return None
-    known = lambda row: (
-        row.monthly_rent_sgd is not None
-        and row.advisor_evidence is not None
-        and row.advisor_evidence.monthly_status == "verified"
-    )
-    if not known(listing):
+    from api.domain.rental_decision import qualified_price_for
+    amount = lambda row: qualified_price_for(row, state=state)
+    current = amount(listing)
+    if current is None:
         return None
-    # Versioned ordinal position among comparable same-evidence-group prices.
-    # No arbitrary floating weight, no price inferred for unknown-period offers.
-    prices = sorted({row.monthly_rent_sgd for row in peers if known(row)})
-    quality = (
-        2
-        if len(prices) == 1
-        else 3
-        if listing.monthly_rent_sgd == prices[0]
-        else 1
-        if listing.monthly_rent_sgd == prices[-1]
-        else 2
-    )
+    prices = sorted({price.amount for row in peers if (price := amount(row)) is not None})
+    quality = 2 if len(prices) == 1 else 3 if current.amount == prices[0] else 1 if current.amount == prices[-1] else 2
     budget = next(
         (
             v
@@ -349,14 +354,17 @@ def prioritize_proximity(state):
 
 
 def rank_search_result(
-    state: PreferenceState, result: ListingSearchResult
+    state: PreferenceState, result: ListingSearchResult, *, check_work=None,
 ) -> ListingSearchResult:
     """Eligibility groups precede utility; immutable input and stable ties."""
     from api.domain.search import CandidateEligibility
 
+    check = check_work or (lambda: None)
+    check()
     catalog = result.projection.catalog_revision if result.projection else "unavailable"
     ranked = []
     for listing in result.listings:
+        check()
         evaluation = evaluate_screened_candidate(
             state, listing, catalog_revision=catalog
         )
@@ -394,6 +402,7 @@ def rank_search_result(
     priced = []
     economy = any(v.field == F.PRIORITY and v.value == "price" for v in state.values)
     for item in ranked:
+        check()
         listing = item[-1]
         peers = [entry[-1] for entry in ranked if entry[0] == item[0]]
         component = explicit_price_component(state, listing, peers)
@@ -411,6 +420,7 @@ def rank_search_result(
         item = (*item[:3], value_key(listing, economy=economy), *item[3:])
         priced.append(item)
     def demand_key(row):
+        check()
         listing = row[-1]
         if prioritize_proximity(state):
             # No hard conflict survives evaluation. This is exploration among
@@ -421,6 +431,7 @@ def rank_search_result(
         # accepted hard evidence groups and utility are still preserved.
         return (row[0], row[2], row[3], row[1], *row[4:-1])
     ordered = tuple(item[-1] for item in sorted(priced, key=demand_key))
+    check()
     return result.model_copy(
         update={
             "listings": ordered,

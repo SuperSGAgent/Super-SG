@@ -33,6 +33,34 @@ class RoomQuality(BaseModel):
     )
 
 
+class RoomSourceClaim(BaseModel):
+    """Literal explanatory quote, deliberately not a ranked room feature."""
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    field: Literal["title", "description"]
+    quote: str
+    span: tuple[int, int]
+    interpretation: Literal["bed_size_not_room_area", "bathroom_location_exclusivity_unknown"]
+
+
+def room_source_claims(row) -> tuple[RoomSourceClaim, ...]:
+    claims = []
+    for field in ("title", "description"):
+        source = getattr(row, field, None) or ""
+        for interpretation, pattern in (
+            ("bed_size_not_room_area", r"\b(?:Queen|King)[ -]*(?:size[ -]*)?(?:大床|床|bed\b)"),
+            ("bathroom_location_exclusivity_unknown", r"独立(?:一间|一個|一个)?(?:浴室|卫生间|厕所)"),
+        ):
+            match = re.search(pattern, source, re.IGNORECASE)
+            if match is None:
+                continue
+            prefix = source[max(0, match.start()-12):match.start()]
+            if re.search(r"无|没|不带|没有|\bno\s+|\bnot\s+|\bwithout\s+", prefix, re.IGNORECASE):
+                continue
+            claims.append(RoomSourceClaim(field=field, quote=match.group(), span=match.span(),
+                interpretation=interpretation))
+    return tuple(claims)
+
+
 def room_quality(row) -> RoomQuality:
     evidence = getattr(row, "advisor_evidence", None)
     if (not evidence or evidence.multiple_addresses or evidence.privacy_conflict
@@ -134,3 +162,16 @@ def value_key(row, *, economy=False):
     priced = (price is None, price if price is not None else Decimal(0))
     comfort = comfort_key(row)
     return (*priced, *comfort) if economy else (price is None, *comfort, priced[1])
+
+
+def requested_comparison_features(state):
+    """Accepted typed preference dimensions; never extract needs from prose."""
+    from api.domain.preference_evidence_contract import window_requirement
+    from api.domain.preferences import PreferenceField as F
+    values = {preference.field: preference.value for preference in state.values} if state is not None else {}
+    requested = []
+    if values.get(F.PRIVATE_BATHROOM_REQUIRED) is True:
+        requested.append('private_bathroom')
+    if F.AMENITIES in values and window_requirement(values[F.AMENITIES]):
+        requested.append('window')
+    return tuple(requested)

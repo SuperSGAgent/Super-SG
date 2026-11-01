@@ -133,13 +133,16 @@ class DurableWorkflowService:
                 and run.last_error_retryable
                 and run.attempt_count < max_run_attempts
             )
-            expired_run = run.status == WorkflowStatus.RUNNING.value
+            expired_run = (
+                run.status == WorkflowStatus.RUNNING.value
+                and run.attempt_count < max_run_attempts
+            )
             if not (retryable_failure or expired_run):
                 raise WorkflowConflictError(f"run is {run.status}")
             run.status = WorkflowStatus.RUNNING.value
             run.phase = WorkflowPhase.UNDERSTANDING.value
             run.attempt_count += 1
-            run.deadline_at = now + timedelta(milliseconds=time_budget_ms)
+            run.deadline_at = now + timedelta(milliseconds=run.time_budget_ms)
             run.lease_owner = lease_owner
             run.lease_expires_at = now + timedelta(seconds=lease_seconds)
             run.last_error_code = None
@@ -270,7 +273,10 @@ class DurableWorkflowService:
             children = self.session.scalars(select(self.models.tool).where(
                 self.models.tool.run_id == run.id,
                 self.models.tool.status.in_((ToolRunStatus.RUNNING.value,
-                    ToolRunStatus.QUEUED.value, ToolRunStatus.RETRYABLE.value))))
+                    ToolRunStatus.QUEUED.value, ToolRunStatus.RETRYABLE.value)))
+                .with_for_update(skip_locked=True))
+            # Workers lock child then parent. Never wait for their child while
+            # holding this parent; their completion/claim checks terminal state.
             for child in children:
                 status = ToolRunStatus.FAILED if target == WorkflowPhase.FAILED else ToolRunStatus.CANCELLED
                 self._finish_tool(child, status)
@@ -456,21 +462,38 @@ class DurableWorkflowService:
         )
         if tool_names is not None:
             statement = statement.where(self.models.tool.tool_name.in_(tool_names))
-        tool_run = self.session.scalar(
-            statement.order_by(
-                self.models.tool.available_at, self.models.tool.created_at
+        for _ in range(16):  # Bound stale-queue cleanup per worker poll.
+            tool_run = self.session.scalar(
+                statement.order_by(
+                    self.models.tool.available_at, self.models.tool.created_at
+                )
+                .with_for_update(skip_locked=True)
+                .limit(1)
             )
-            .with_for_update(skip_locked=True)
-            .limit(1)
-        )
-        if tool_run is None:
+            if tool_run is None:
+                return None
+            run = self.run_by_id(tool_run.run_id, lock=True)
+            now = datetime.now(UTC)
+            if tool_run.cancel_requested_at is not None:
+                self._finish_tool(tool_run, ToolRunStatus.CANCELLED)
+                self.append_event(run, "tool.cancelled", {
+                    "tool_run_id": str(tool_run.id), "tool": tool_run.tool_name})
+            else:
+                code = self._async_admission_error(run, now)
+                if code is None and tool_run.attempt_count >= tool_run.max_attempts:
+                    code = "WORKFLOW.TOOL_ATTEMPTS_EXHAUSTED"
+                if code is None:
+                    break
+                self._reject_async_tool(run, tool_run, code=code)
+            # Remove inadmissible work from the queue, then inspect the next row.
+            self.session.flush()
+        else:
             return None
         tool_run.status = ToolRunStatus.RUNNING.value
         tool_run.lease_owner = worker_id
         tool_run.lease_expires_at = now + timedelta(seconds=lease_seconds)
-        tool_run.started_at = tool_run.started_at or now
+        tool_run.started_at = now  # Timeout belongs to this bounded attempt.
         tool_run.attempt_count += 1
-        run = self.run_by_id(tool_run.run_id, lock=True)
         self.append_event(
             run,
             "tool.started",
@@ -482,6 +505,27 @@ class DurableWorkflowService:
         )
         self.session.flush()
         return tool_run
+
+    @staticmethod
+    def _async_admission_error(run: Any, now: datetime) -> str | None:
+        if run.status != WorkflowStatus.RUNNING.value:
+            return "WORKFLOW.PARENT_TERMINATED"
+        if run.deadline_at <= now:
+            return "WORKFLOW.TIME_BUDGET_EXPIRED"
+        return None
+
+    def _reject_async_tool(self, run: Any, tool_run: Any, *, code: str) -> None:
+        # Provider-specific observations may already be durable elsewhere. Do
+        # not promote this out-of-budget completion to a current tool result.
+        status = (ToolRunStatus.CANCELLED if run.status == WorkflowStatus.CANCELLED.value
+                  else ToolRunStatus.FAILED)
+        self._finish_tool(tool_run, status)
+        tool_run.result = {}
+        tool_run.error_code = code
+        tool_run.retryable = False
+        self.append_event(run, "tool.cancelled" if status == ToolRunStatus.CANCELLED else "tool.failed", {
+            "tool_run_id": str(tool_run.id), "tool": tool_run.tool_name,
+            "code": code, "result_discarded": True})
 
     def complete_async_tool(
         self,
@@ -510,6 +554,16 @@ class DurableWorkflowService:
                 {"tool_run_id": str(tool_run.id), "tool": tool_run.tool_name},
             )
             return ToolRunStatus.CANCELLED
+        now = datetime.now(UTC)
+        code = self._async_admission_error(run, now)
+        if code is None and (tool_run.lease_expires_at is None or tool_run.lease_expires_at <= now):
+            code = "WORKFLOW.TOOL_LEASE_EXPIRED"
+        if code is None and (tool_run.started_at is None or
+                (now - tool_run.started_at).total_seconds() * 1000 > tool_run.timeout_ms):
+            code = "WORKFLOW.TOOL_EXECUTION_TIMEOUT"
+        if code is not None:
+            self._reject_async_tool(run, tool_run, code=code)
+            return ToolRunStatus(tool_run.status)
         if self.current_revision(task) != tool_run.expected_preference_revision:
             self._finish_tool(tool_run, ToolRunStatus.STALE)
             tool_run.result_preference_revision = self.current_revision(task)
@@ -554,6 +608,15 @@ class DurableWorkflowService:
         ):
             raise WorkflowConflictError("tool lease is not owned by worker")
         run = self.run_by_id(tool_run.run_id, lock=True)
+        if tool_run.cancel_requested_at is not None:
+            self._finish_tool(tool_run, ToolRunStatus.CANCELLED)
+            self.append_event(run, "tool.cancelled", {
+                "tool_run_id": str(tool_run.id), "tool": tool_run.tool_name})
+            return ToolRunStatus.CANCELLED
+        admission_error = self._async_admission_error(run, datetime.now(UTC))
+        if admission_error is not None:
+            self._reject_async_tool(run, tool_run, code=admission_error)
+            return ToolRunStatus(tool_run.status)
         can_retry = retryable and tool_run.attempt_count < tool_run.max_attempts
         status = ToolRunStatus.RETRYABLE if can_retry else ToolRunStatus.FAILED
         tool_run.status = status.value

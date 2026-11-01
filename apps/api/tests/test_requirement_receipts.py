@@ -10,7 +10,7 @@ def test_receipts_render_business_names_without_changing_canonical_values():
     state=PreferenceState.model_validate({"values":values})
     patch=PreferencePatch.model_validate({"base_revision":0,"operations":[{"op":"set",**v} for v in values]})
     before=state.model_dump(mode="json")
-    tools=SimpleNamespace(state=state,patch=patch,profile=None)
+    tools=SimpleNamespace(state=state,patch=patch,profile=None,message='独享单间')
     for incomplete in [False,True]:
         text=requirement_receipt(tools,incomplete=incomplete).reply
         assert "合租（租房间）" in text and "独享房间" in text

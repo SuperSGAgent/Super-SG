@@ -1,0 +1,43 @@
+{
+  "message": "我是马来西亚男生，白天在办公室上班。自己住一间普通房就好，不跟别人同卧室；住哪个区倒不挑，每月房租最多1250新币，水电另算也可以。没有宠物，房东住在家里也没关系，风扇房可以，搬家时间还能商量。现在帮我比较两处不同地点吧，也查查上班怎么搭车：2026年11月23日周一早上8点，从各自广告提到的地铁站出发，到 Bencoolen MRT。房子到站口那一段如果只是广告说的，就跟真正查到的乘车时间分开。",
+  "changes": {
+    "pets": "没有宠物",
+    "profile": "professional",
+    "occupants": 1,
+    "workplace": "Bencoolen MRT",
+    "rental_mode": "shared",
+    "commute_mode": "public_transport",
+    "room_privacy": "private_room",
+    "evidence_clauses": {
+      "pets": 7,
+      "profile": 1,
+      "occupants": 2,
+      "workplace": 14,
+      "rental_mode": 2,
+      "commute_mode": 12,
+      "room_privacy": 3,
+      "budget_ceiling_sgd": 5,
+      "commute_time_window": 12,
+      "commute_time_semantics": 13,
+      "utilities_included_required": 6,
+      "landlord_cohabitation_accepted": 8
+    },
+    "budget_ceiling_sgd": 1250,
+    "commute_time_window": {
+      "start": "2026-11-23T08:00:00+08:00",
+      "timezone": "Asia/Singapore"
+    },
+    "commute_time_semantics": "depart_at",
+    "context_clause_indices": [
+      0,
+      4,
+      9,
+      10,
+      13,
+      15,
+      16
+    ],
+    "utilities_included_required": false,
+    "landlord_cohabitation_accepted": true
+  }
+}

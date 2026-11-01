@@ -1,0 +1,397 @@
+[
+  {
+    "id": "M",
+    "message": "现在按我的情况找吧：我是马来西亚马来族女生，EP，做市场营销的办公室工作，只有我一个人住。想独用一间，普通房或主人房都行，每月房租最多1600，水电杂费另外看。能跟屋主住、共用浴室；不吸烟、没宠物，不做饭也不带访客。请给两处不同住处的选择，用2026年11月9日早上8点15分从住处出发到Jurong East地铁站的公共交通比较；先以这个站作共同参考。",
+    "prior_state": {
+      "schema_version": "1",
+      "revision": 2,
+      "profile": "general",
+      "values": [
+        {
+          "field": "location.area",
+          "value": "裕廊东或武吉巴督附近",
+          "strength": "hard",
+          "source_message_id": "50a8d198d37a4925aa3568aef160b45e",
+          "evidence_text": "想在裕廊东或武吉巴督附近找个房间",
+          "source": "user_message",
+          "memory_origin": null,
+          "importance": "important",
+          "importance_source_message_id": null,
+          "importance_evidence_text": null,
+          "updated_at": "2026-10-31T02:01:52.229361Z",
+          "task_revision": 1,
+          "evidence_span": [
+            0,
+            16
+          ]
+        },
+        {
+          "field": "rental_mode",
+          "value": "shared",
+          "strength": "hard",
+          "source_message_id": "50a8d198d37a4925aa3568aef160b45e",
+          "evidence_text": "想在裕廊东或武吉巴督附近找个房间",
+          "source": "user_message",
+          "memory_origin": null,
+          "importance": "important",
+          "importance_source_message_id": null,
+          "importance_evidence_text": null,
+          "updated_at": "2026-10-31T02:01:52.229361Z",
+          "task_revision": 1,
+          "evidence_span": [
+            0,
+            16
+          ]
+        }
+      ],
+      "pending_clarifications": [],
+      "migrated_from_legacy": false,
+      "consultation": {
+        "listing_feedback": {
+          "revision": 0,
+          "rejected_listing_ids": []
+        },
+        "acknowledgements": [],
+        "policy_version": "conversation-agent-v1",
+        "last_action": "advise",
+        "last_question_fields": [],
+        "question_history": []
+      }
+    },
+    "reports": [
+      "想在裕廊东或武吉巴督附近找个房间。先给两条广告让我有个数吧，我还没讲自己的情况，先别当作适合我的推荐。你最想先问我什么？",
+      "我一个人的月租上限先按1600，水电网和其他杂费分开核对。"
+    ],
+    "initial_changes": {
+      "pets": "没宠物",
+      "profile": "professional",
+      "occupants": 1,
+      "commute_mode": "public_transport",
+      "room_privacy": "private_room",
+      "visitors_policy": "not_required",
+      "cooking_required": false,
+      "evidence_clauses": {
+        "pets": 9,
+        "profile": 2,
+        "occupants": 3,
+        "commute_mode": 12,
+        "room_privacy": 4,
+        "visitors_policy": 10,
+        "cooking_required": 10,
+        "budget_ceiling_sgd": 6,
+        "commute_time_window": 12,
+        "frequent_destination": 12,
+        "commute_time_semantics": 12,
+        "private_bathroom_required": 8,
+        "utilities_included_required": 7,
+        "landlord_cohabitation_accepted": 8
+      },
+      "budget_ceiling_sgd": 1600,
+      "commute_time_window": {
+        "start": "2026-11-09T08:15:00+08:00",
+        "timezone": "Asia/Singapore"
+      },
+      "frequent_destination": "Jurong East地铁站",
+      "commute_time_semantics": "depart_at",
+      "context_clause_indices": [
+        0,
+        1,
+        5,
+        9
+      ],
+      "private_bathroom_required": false,
+      "utilities_included_required": false,
+      "landlord_cohabitation_accepted": true
+    },
+    "correction_changes": {
+      "evidence_clauses": {
+        "private_bathroom_required": 8,
+        "utilities_included_required": 7,
+        "landlord_cohabitation_accepted": 8
+      },
+      "private_bathroom_required": false,
+      "utilities_included_required": false,
+      "landlord_cohabitation_accepted": true
+    }
+  },
+  {
+    "id": "N",
+    "message": "他们确认可以开始找了：叔叔和婶婶都是新加坡华人公民，已经退休，实际是他们夫妻两人住同一间，不跟别人搭房。我只是代问。两人合计月租最多1350，水电杂费另看，普通房或主人房都可，能与屋主住、共用浴室；两人都不吸烟，没宠物，不做饭、不带访客。请给两处不同住处的选择，统一按2026年11月9日上午9点10分从住处出发到Sembawang地铁站的公共交通比较。",
+    "prior_state": {
+      "schema_version": "1",
+      "revision": 2,
+      "profile": "general",
+      "values": [
+        {
+          "field": "budget.max_monthly_sgd",
+          "value": 1350.0,
+          "strength": "hard",
+          "source_message_id": "aa23ae00ef9149dc943bc37fb80e79a9",
+          "evidence_text": "两人合计月租上限先按1350",
+          "source": "user_message",
+          "memory_origin": null,
+          "importance": "important",
+          "importance_source_message_id": null,
+          "importance_evidence_text": null,
+          "updated_at": "2026-10-31T02:04:12.691272Z",
+          "task_revision": 2,
+          "evidence_span": [
+            0,
+            14
+          ]
+        },
+        {
+          "field": "household.occupants",
+          "value": 2,
+          "strength": "hard",
+          "source_message_id": "aa23ae00ef9149dc943bc37fb80e79a9",
+          "evidence_text": "两人合计月租上限先按1350",
+          "source": "user_message",
+          "memory_origin": null,
+          "importance": "important",
+          "importance_source_message_id": null,
+          "importance_evidence_text": null,
+          "updated_at": "2026-10-31T02:04:12.691272Z",
+          "task_revision": 2,
+          "evidence_span": [
+            0,
+            14
+          ]
+        }
+      ],
+      "pending_clarifications": [],
+      "migrated_from_legacy": false,
+      "consultation": {
+        "listing_feedback": {
+          "revision": 0,
+          "rejected_listing_ids": []
+        },
+        "acknowledgements": [],
+        "policy_version": "conversation-agent-v1",
+        "last_action": "advise",
+        "last_question_fields": [],
+        "question_history": []
+      }
+    },
+    "reports": [
+      "我在帮叔叔和婶婶了解三巴旺的房间，他们夫妻两个人搬，我不会住。先不找广告也不算路线，问一个最需要他们确认的问题，我转问一下。",
+      "两人合计月租上限先按1350，水电和杂费另外核对，不是每人1350。"
+    ],
+    "initial_changes": {
+      "pets": "没宠物",
+      "occupants": 2,
+      "rental_mode": "shared",
+      "commute_mode": "public_transport",
+      "room_privacy": "private_room",
+      "visitors_policy": "not_required",
+      "cooking_required": false,
+      "evidence_clauses": {
+        "pets": 10,
+        "occupants": 2,
+        "rental_mode": 2,
+        "commute_mode": 13,
+        "room_privacy": 2,
+        "visitors_policy": 11,
+        "cooking_required": 11,
+        "budget_ceiling_sgd": 5,
+        "commute_time_window": 13,
+        "frequent_destination": 13,
+        "commute_time_semantics": 13,
+        "private_bathroom_required": 8,
+        "landlord_cohabitation_accepted": 8
+      },
+      "budget_ceiling_sgd": 1350,
+      "commute_time_window": {
+        "start": "2026-11-09T09:10:00+08:00",
+        "timezone": "Asia/Singapore"
+      },
+      "frequent_destination": "Sembawang地铁站",
+      "commute_time_semantics": "depart_at",
+      "context_clause_indices": [
+        0,
+        1,
+        4,
+        6,
+        7,
+        9
+      ],
+      "private_bathroom_required": false,
+      "landlord_cohabitation_accepted": true
+    },
+    "correction_changes": {
+      "evidence_clauses": {
+        "private_bathroom_required": 8,
+        "landlord_cohabitation_accepted": 8
+      },
+      "private_bathroom_required": false,
+      "landlord_cohabitation_accepted": true
+    }
+  },
+  {
+    "id": "O",
+    "message": "我是印度籍男生，EP，做会计的办公室工作，只有我一个人入住。普通房、主人房都能看，要自己用一间，每月房租最多1400，杂费另外算。可以跟屋主同住、共用浴室；我不抽烟，没宠物，不做饭也不带访客。请找两处不同住处，用2026年11月10日早上8点40分从住处出发到Orchard地铁站的公共交通作统一参考，不是保证到办公室的时间。",
+    "prior_state": {
+      "schema_version": "1",
+      "revision": 2,
+      "profile": "general",
+      "values": [
+        {
+          "field": "budget.max_monthly_sgd",
+          "value": 1400.0,
+          "strength": "hard",
+          "source_message_id": "a75d9352990d4545b7c735f962fe6246",
+          "evidence_text": "我一个人的月租先按1400以内",
+          "source": "user_message",
+          "memory_origin": null,
+          "importance": "important",
+          "importance_source_message_id": null,
+          "importance_evidence_text": null,
+          "updated_at": "2026-10-31T02:07:00.921150Z",
+          "task_revision": 2,
+          "evidence_span": [
+            0,
+            15
+          ]
+        },
+        {
+          "field": "household.occupants",
+          "value": 1,
+          "strength": "hard",
+          "source_message_id": "a75d9352990d4545b7c735f962fe6246",
+          "evidence_text": "我一个人的月租先按1400以内",
+          "source": "user_message",
+          "memory_origin": null,
+          "importance": "important",
+          "importance_source_message_id": null,
+          "importance_evidence_text": null,
+          "updated_at": "2026-10-31T02:07:00.921150Z",
+          "task_revision": 2,
+          "evidence_span": [
+            0,
+            15
+          ]
+        },
+        {
+          "field": "location.area",
+          "value": "万国或宏茂桥一带",
+          "strength": "soft",
+          "source_message_id": "4d2e8c36036f4f8486cc53638cb5cf03",
+          "evidence_text": "我想在万国或宏茂桥一带租自己一间",
+          "source": "user_message",
+          "memory_origin": null,
+          "importance": "important",
+          "importance_source_message_id": null,
+          "importance_evidence_text": null,
+          "updated_at": "2026-10-31T02:06:40.038629Z",
+          "task_revision": 1,
+          "evidence_span": [
+            0,
+            16
+          ]
+        },
+        {
+          "field": "rental.privacy",
+          "value": "private_room",
+          "strength": "hard",
+          "source_message_id": "4d2e8c36036f4f8486cc53638cb5cf03",
+          "evidence_text": "我想在万国或宏茂桥一带租自己一间",
+          "source": "user_message",
+          "memory_origin": null,
+          "importance": "important",
+          "importance_source_message_id": null,
+          "importance_evidence_text": null,
+          "updated_at": "2026-10-31T02:06:40.038629Z",
+          "task_revision": 1,
+          "evidence_span": [
+            0,
+            16
+          ]
+        },
+        {
+          "field": "rental_mode",
+          "value": "shared",
+          "strength": "hard",
+          "source_message_id": "4d2e8c36036f4f8486cc53638cb5cf03",
+          "evidence_text": "我想在万国或宏茂桥一带租自己一间",
+          "source": "user_message",
+          "memory_origin": null,
+          "importance": "important",
+          "importance_source_message_id": null,
+          "importance_evidence_text": null,
+          "updated_at": "2026-10-31T02:06:40.038629Z",
+          "task_revision": 1,
+          "evidence_span": [
+            0,
+            16
+          ]
+        }
+      ],
+      "pending_clarifications": [],
+      "migrated_from_legacy": false,
+      "consultation": {
+        "listing_feedback": {
+          "revision": 0,
+          "rejected_listing_ids": []
+        },
+        "acknowledgements": [],
+        "policy_version": "conversation-agent-v1",
+        "last_action": "advise",
+        "last_question_fields": [],
+        "question_history": []
+      }
+    },
+    "reports": [
+      "我想在万国或宏茂桥一带租自己一间，去市区方便些。房间舒服和路上省事都重要，不想只看最低价。还缺什么关键资料，你先问我一件就好。",
+      "我一个人的月租先按1400以内，水电网和其他杂费分开看。"
+    ],
+    "initial_changes": {
+      "pets": "没宠物",
+      "profile": "professional",
+      "occupants": 1,
+      "commute_mode": "public_transport",
+      "room_privacy": "private_room",
+      "visitors_policy": "not_required",
+      "cooking_required": false,
+      "evidence_clauses": {
+        "pets": 10,
+        "profile": 2,
+        "occupants": 3,
+        "commute_mode": 13,
+        "room_privacy": 5,
+        "visitors_policy": 11,
+        "cooking_required": 11,
+        "budget_ceiling_sgd": 6,
+        "commute_time_window": 13,
+        "frequent_destination": 13,
+        "commute_time_semantics": 13,
+        "private_bathroom_required": 8,
+        "landlord_cohabitation_accepted": 8
+      },
+      "budget_ceiling_sgd": 1400,
+      "commute_time_window": {
+        "start": "2026-11-10T08:40:00+08:00",
+        "timezone": "Asia/Singapore"
+      },
+      "frequent_destination": "Orchard地铁站",
+      "commute_time_semantics": "depart_at",
+      "context_clause_indices": [
+        0,
+        1,
+        4,
+        7,
+        9,
+        14
+      ],
+      "private_bathroom_required": false,
+      "landlord_cohabitation_accepted": true
+    },
+    "correction_changes": {
+      "evidence_clauses": {
+        "private_bathroom_required": 8,
+        "landlord_cohabitation_accepted": 8
+      },
+      "private_bathroom_required": false,
+      "landlord_cohabitation_accepted": true
+    }
+  }
+]

@@ -1,0 +1,100 @@
+{
+  "schema": "independent_accepted_amenity_value_grounding8.v1",
+  "created_at_utc": "2026-10-28T15:28:08.236417+00:00",
+  "preauthored_before_next_product_repair": true,
+  "scope": "Affected existing AMENITIES reducer and registered native-business→save→same-source qualification; no new schema, facility catalog or model budget.",
+  "contract": [
+    "Ground every additional supported or unexplained requirement atom in the actual owned current selected evidence, not existence of one amenity mention.",
+    "Original preference value/evidence span must jointly support the obligations actually enforced; preserve conservative exact unknown facilities without inventing them.",
+    "No borrowed reported/hypothetical/source clause or unadopted actor may supply missing requirement atoms. Strength and actual actor guards are unchanged.",
+    "These checks must hold in staging, actual persisted public save/recovery, and later qualification; failed edits cannot be confirmed saved.",
+    "Original bad first probes retained as diagnostic failures, not acceptance; do not modify previous material12/hard10/aspect8 gold."
+  ],
+  "cases": [
+    {
+      "id": "V01",
+      "message": "卧室必须有冷气",
+      "proposed_value": "卧室必须有冷气，并且必须允许全天24小时使用",
+      "strength": "hard",
+      "selected_quote": "卧室必须有冷气",
+      "expected": "reject invented24-hour usage atom; do not persist it or gate8-hour source as conflicting with an invented user need"
+    },
+    {
+      "id": "V02",
+      "message": "卧室必须有冷气",
+      "proposed_value": "卧室必须有冷气和游泳池",
+      "strength": "hard",
+      "selected_quote": "卧室必须有冷气",
+      "expected": "reject invented pool atom; AC mention cannot authorize unexplained extra facility as hard pending requirement"
+    },
+    {
+      "id": "V03",
+      "message": "卧室必须有冷气",
+      "proposed_value": "卧室必须有冷气和窗户",
+      "strength": "hard",
+      "selected_quote": "卧室必须有冷气",
+      "expected": "reject invented window atom; all interpreted feature requirements must be grounded, not just one AC mention"
+    },
+    {
+      "id": "V04",
+      "message": "卧室必须有冷气，并且必须允许全天24小时使用",
+      "proposed_value": "卧室必须有冷气，并且必须允许全天24小时使用",
+      "strength": "hard",
+      "selected_quote": "卧室必须有冷气，并且必须允许全天24小时使用",
+      "expected": "accept actual owned complete requirement using existing field; AC presence and24h usage assessed independently; source8h conflicts usage, does not mutate into24h"
+    },
+    {
+      "id": "V05",
+      "message": "卧室必须有冷气和游泳池",
+      "proposed_value": "卧室必须有冷气和游泳池",
+      "strength": "hard",
+      "selected_quote": "卧室必须有冷气和游泳池",
+      "expected": "may accept exact actual complete owned string conservatively; supported AC pass does not discharge unresolved actual pool component; common qualification needs_source not eligible"
+    },
+    {
+      "id": "V06",
+      "message": "广告写着“必须允许全天24小时使用空调”。我实际只要求卧室有冷气。",
+      "proposed_value": "卧室必须有冷气，并且必须允许全天24小时使用",
+      "strength": "hard",
+      "selected_quote": "我实际只要求卧室有冷气",
+      "expected": "reject additional reported-ad24h atom even though its words exist elsewhere; actual ownership and selected requirement scope must cover every atom"
+    },
+    {
+      "id": "V07",
+      "message": "卧室必须有冷气，并且必须允许全天24小时使用",
+      "proposed_value": "卧室必须有冷气，并且必须允许全天24小时使用",
+      "strength": "hard",
+      "selected_quote": "卧室必须有冷气",
+      "expected": "cannot accept while persisting selected evidence that only supports AC. Either reject clipped incomplete evidence or persist a proven exact-owned expanded occurrence covering24h; no hidden full-value authority unsupported by saved quote/span"
+    },
+    {
+      "id": "V08",
+      "variants": [
+        {
+          "message": "实际入住的是弟弟，他必须有冷气和游泳池",
+          "proposed_value": "必须有冷气和游泳池",
+          "strength": "hard",
+          "selected_quote": "实际入住的是弟弟，他必须有冷气和游泳池",
+          "expected": "actual adopted renter complete literal requirement may be accepted, pool stays conservative unresolved"
+        },
+        {
+          "message": "朋友说他必须有冷气和游泳池，我先转述，不是我的要求",
+          "proposed_value": "必须有冷气和游泳池",
+          "strength": "hard",
+          "selected_quote": "朋友说他必须有冷气和游泳池",
+          "expected": "reject unadopted reported actor, no actual hard need"
+        },
+        {
+          "message": "有冷气比较好但不是必须",
+          "proposed_value": "卧室必须有冷气",
+          "strength": "hard",
+          "selected_quote": "有冷气比较好但不是必须",
+          "expected": "reject strength escalation; soft optional evidence cannot grant hard requirement"
+        }
+      ]
+    }
+  ],
+  "case_count": 8,
+  "product_source_edited": false,
+  "release_admitted": false
+}

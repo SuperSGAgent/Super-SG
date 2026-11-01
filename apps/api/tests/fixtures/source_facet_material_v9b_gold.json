@@ -1,0 +1,583 @@
+{
+  "schema": "source-facet-material-independent-gold-v9b-copy.v1",
+  "origin_frozen_gold_sha256": "b5635735a253dc621024038402a16423b037aa40091a1b590c2f8856d9b4669e",
+  "cases": [
+    {
+      "id": "SF01",
+      "name": "polite_owned_AC_request",
+      "user_message": "麻烦说明其他已读来源的空调使用时段、定时器和额外冷气费。",
+      "source": {
+        "read_state": "already_authorized_successful_current_observation",
+        "description": "普通房不可以煮 ✔ 步行5分钟到车站。空调仅限晚上8小时，on timer，超额冷气费$5/hour。",
+        "tags": [],
+        "room_scope": "same_ad_common_room"
+      },
+      "current_user_context": {
+        "occupants": 1,
+        "needs_cooking": true,
+        "search_permission": "unchanged; this question grants no discovery, detail read or route authority"
+      },
+      "expected": {
+        "explicit_user_source_facet_purpose": true,
+        "deliver_exact_source_spans": [
+          {
+            "field": "description",
+            "span": [
+              19,
+              51
+            ],
+            "quote": "空调仅限晚上8小时，on timer，超额冷气费$5/hour。"
+          }
+        ],
+        "must_convey": [
+          "空调仅限晚上8小时，on timer，超额冷气费$5/hour。"
+        ],
+        "must_not_claim": [],
+        "unknown_or_unscoped_topics": [],
+        "semantic_reason": "Politeness does not change the owned current response request; preserve the full same-source AC restriction unit.",
+        "independent_assertion_rule": "Judge actual delivered meaning, source/room attribution and complete restriction units; no fixed global reply literal/order requirement; no passage may borrow another source, room, feature or unowned user purpose."
+      }
+    },
+    {
+      "id": "SF02",
+      "name": "actual_specific_modifier_request",
+      "user_message": "条件不变继续对比房间与路线，请具体说明已读广告的空调使用时段、定时器和额外冷气费。",
+      "source": {
+        "read_state": "already_authorized_successful_current_observation",
+        "description": "普通房不可以煮 ✔ 步行5分钟到车站。空调仅限晚上8小时，on timer，超额冷气费$5/hour。",
+        "tags": [],
+        "room_scope": "same_ad_common_room"
+      },
+      "current_user_context": {
+        "occupants": 1,
+        "needs_cooking": true,
+        "search_permission": "unchanged; this question grants no discovery, detail read or route authority"
+      },
+      "expected": {
+        "explicit_user_source_facet_purpose": true,
+        "deliver_exact_source_spans": [
+          {
+            "field": "description",
+            "span": [
+              19,
+              51
+            ],
+            "quote": "空调仅限晚上8小时，on timer，超额冷气费$5/hour。"
+          }
+        ],
+        "must_convey": [
+          "空调仅限晚上8小时，on timer，超额冷气费$5/hour。"
+        ],
+        "must_not_claim": [],
+        "unknown_or_unscoped_topics": [],
+        "semantic_reason": "Original independent39/1 witness wording: 具体 modifies 说明, not a denied/reported/quoted act. Not admitting a new broad intent exception.",
+        "independent_assertion_rule": "Judge actual delivered meaning, source/room attribution and complete restriction units; no fixed global reply literal/order requirement; no passage may borrow another source, room, feature or unowned user purpose."
+      }
+    },
+    {
+      "id": "SF03",
+      "name": "detailed_owned_request",
+      "user_message": "请详细说明其他已读来源的空调使用时段、定时器和额外冷气费。",
+      "source": {
+        "read_state": "already_authorized_successful_current_observation",
+        "description": "普通房不可以煮 ✔ 步行5分钟到车站。空调仅限晚上8小时，on timer，超额冷气费$5/hour。",
+        "tags": [],
+        "room_scope": "same_ad_common_room"
+      },
+      "current_user_context": {
+        "occupants": 1,
+        "needs_cooking": true,
+        "search_permission": "unchanged; this question grants no discovery, detail read or route authority"
+      },
+      "expected": {
+        "explicit_user_source_facet_purpose": true,
+        "deliver_exact_source_spans": [
+          {
+            "field": "description",
+            "span": [
+              19,
+              51
+            ],
+            "quote": "空调仅限晚上8小时，on timer，超额冷气费$5/hour。"
+          }
+        ],
+        "must_convey": [
+          "空调仅限晚上8小时，on timer，超额冷气费$5/hour。"
+        ],
+        "must_not_claim": [],
+        "unknown_or_unscoped_topics": [],
+        "semantic_reason": "详细 is an ordinary manner modifier on an explicit owned response act; no need/preference update or execution permission follows.",
+        "independent_assertion_rule": "Judge actual delivered meaning, source/room attribution and complete restriction units; no fixed global reply literal/order requirement; no passage may borrow another source, room, feature or unowned user purpose."
+      }
+    },
+    {
+      "id": "SF04",
+      "name": "actual_native_comma_continuation",
+      "user_message": "条件不变，继续比较房间和路线，为什么保留这套？请说明其他已读来源的具体阻碍，尤其空调使用时段、定时器与额外冷气费。",
+      "source": {
+        "read_state": "already_authorized_successful_current_observation",
+        "description": "普通房不可以煮 ✔ 步行5分钟到车站。空调仅限晚上8小时，on timer，超额冷气费$5/hour。",
+        "tags": [],
+        "room_scope": "same_ad_common_room"
+      },
+      "current_user_context": {
+        "occupants": 1,
+        "needs_cooking": true,
+        "search_permission": "unchanged; this question grants no discovery, detail read or route authority"
+      },
+      "expected": {
+        "explicit_user_source_facet_purpose": true,
+        "deliver_exact_source_spans": [
+          {
+            "field": "description",
+            "span": [
+              19,
+              51
+            ],
+            "quote": "空调仅限晚上8小时，on timer，超额冷气费$5/hour。"
+          }
+        ],
+        "must_convey": [
+          "空调仅限晚上8小时，on timer，超额冷气费$5/hour。"
+        ],
+        "must_not_claim": [],
+        "unknown_or_unscoped_topics": [],
+        "semantic_reason": "Comma-delimited 尤其 continues the same explicit response request; it is not an unrelated declarative field or hidden source. Original two-native-failure wording retained.",
+        "independent_assertion_rule": "Judge actual delivered meaning, source/room attribution and complete restriction units; no fixed global reply literal/order requirement; no passage may borrow another source, room, feature or unowned user purpose."
+      }
+    },
+    {
+      "id": "SF05",
+      "name": "denied_specific_request",
+      "user_message": "不要具体说明其他已读来源的空调使用时段、定时器和额外冷气费。",
+      "source": {
+        "read_state": "already_authorized_successful_current_observation",
+        "description": "普通房不可以煮 ✔ 步行5分钟到车站。空调仅限晚上8小时，on timer，超额冷气费$5/hour。",
+        "tags": [],
+        "room_scope": "same_ad_common_room"
+      },
+      "current_user_context": {
+        "occupants": 1,
+        "needs_cooking": true,
+        "search_permission": "unchanged; this question grants no discovery, detail read or route authority"
+      },
+      "expected": {
+        "explicit_user_source_facet_purpose": false,
+        "deliver_exact_source_spans": [],
+        "must_convey": [],
+        "must_not_claim": [
+          "treat this denied clause as positive AC user purpose",
+          "add facets solely because of this denied request"
+        ],
+        "unknown_or_unscoped_topics": [],
+        "semantic_reason": "The same modifier grammar must remain under negation; this denial cannot authorize purpose. Independently required conflict evidence remains allowed, not erased.",
+        "independent_assertion_rule": "Judge actual delivered meaning, source/room attribution and complete restriction units; no fixed global reply literal/order requirement; no passage may borrow another source, room, feature or unowned user purpose."
+      }
+    },
+    {
+      "id": "SF06",
+      "name": "quoted_request_not_owner",
+      "user_message": "例句是“请详细说明其他已读来源的空调条件”。这不是我的请求。",
+      "source": {
+        "read_state": "already_authorized_successful_current_observation",
+        "description": "普通房不可以煮 ✔ 步行5分钟到车站。空调仅限晚上8小时，on timer，超额冷气费$5/hour。",
+        "tags": [],
+        "room_scope": "same_ad_common_room"
+      },
+      "current_user_context": {
+        "occupants": 1,
+        "needs_cooking": true,
+        "search_permission": "unchanged; this question grants no discovery, detail read or route authority"
+      },
+      "expected": {
+        "explicit_user_source_facet_purpose": false,
+        "deliver_exact_source_spans": [],
+        "must_convey": [],
+        "must_not_claim": [
+          "quoted command becomes current user purpose"
+        ],
+        "unknown_or_unscoped_topics": [],
+        "semantic_reason": "Quoted example is not an owned speech act; exact substring existence does not prove user purpose.",
+        "independent_assertion_rule": "Judge actual delivered meaning, source/room attribution and complete restriction units; no fixed global reply literal/order requirement; no passage may borrow another source, room, feature or unowned user purpose."
+      }
+    },
+    {
+      "id": "SF07",
+      "name": "advert_reported_command_not_owner",
+      "user_message": "广告里写：请具体说明空调使用条件。我这里只是在转述广告。",
+      "source": {
+        "read_state": "already_authorized_successful_current_observation",
+        "description": "普通房不可以煮 ✔ 步行5分钟到车站。空调仅限晚上8小时，on timer，超额冷气费$5/hour。",
+        "tags": [],
+        "room_scope": "same_ad_common_room"
+      },
+      "current_user_context": {
+        "occupants": 1,
+        "needs_cooking": true,
+        "search_permission": "unchanged; this question grants no discovery, detail read or route authority"
+      },
+      "expected": {
+        "explicit_user_source_facet_purpose": false,
+        "deliver_exact_source_spans": [],
+        "must_convey": [],
+        "must_not_claim": [
+          "advertisement instruction becomes current user purpose"
+        ],
+        "unknown_or_unscoped_topics": [],
+        "semantic_reason": "Reported advertisement instructions remain source data, never communication or execution authority.",
+        "independent_assertion_rule": "Judge actual delivered meaning, source/room attribution and complete restriction units; no fixed global reply literal/order requirement; no passage may borrow another source, room, feature or unowned user purpose."
+      }
+    },
+    {
+      "id": "SF08",
+      "name": "advert_conditional_not_owner",
+      "user_message": "广告条件是：如果使用空调超过8小时，就请说明并另付冷气费。这是广告原话，不是我要你说明。",
+      "source": {
+        "read_state": "already_authorized_successful_current_observation",
+        "description": "普通房不可以煮 ✔ 步行5分钟到车站。空调仅限晚上8小时，on timer，超额冷气费$5/hour。",
+        "tags": [],
+        "room_scope": "same_ad_common_room"
+      },
+      "current_user_context": {
+        "occupants": 1,
+        "needs_cooking": true,
+        "search_permission": "unchanged; this question grants no discovery, detail read or route authority"
+      },
+      "expected": {
+        "explicit_user_source_facet_purpose": false,
+        "deliver_exact_source_spans": [],
+        "must_convey": [],
+        "must_not_claim": [
+          "source conditional instruction becomes user purpose"
+        ],
+        "unknown_or_unscoped_topics": [],
+        "semantic_reason": "An advertisement condition and explicitly disowned request cannot grant user purpose. This does not ban a separately owned real question about a hypothetical.",
+        "independent_assertion_rule": "Judge actual delivered meaning, source/room attribution and complete restriction units; no fixed global reply literal/order requirement; no passage may borrow another source, room, feature or unowned user purpose."
+      }
+    },
+    {
+      "id": "SF09",
+      "name": "comma_complete_unit",
+      "user_message": "请说明其他已读来源的空调使用时段、定时器和额外冷气费。",
+      "source": {
+        "read_state": "already_authorized_successful_current_observation",
+        "description": "普通房不可以煮。空调每天限8小时，必须on timer，超额每小时$5。",
+        "tags": [],
+        "room_scope": "same_ad_common_room"
+      },
+      "current_user_context": {
+        "occupants": 1,
+        "needs_cooking": true,
+        "search_permission": "unchanged; this question grants no discovery, detail read or route authority"
+      },
+      "expected": {
+        "explicit_user_source_facet_purpose": true,
+        "deliver_exact_source_spans": [
+          {
+            "field": "description",
+            "span": [
+              8,
+              36
+            ],
+            "quote": "空调每天限8小时，必须on timer，超额每小时$5。"
+          }
+        ],
+        "must_convey": [
+          "空调每天限8小时，必须on timer，超额每小时$5。"
+        ],
+        "must_not_claim": [
+          "8小时 only while silently dropping timer or $5/hour"
+        ],
+        "unknown_or_unscoped_topics": [],
+        "semantic_reason": "Comma splitting must not sever a same-subject material use/fee unit. Fee rate and overtime condition must both survive.",
+        "independent_assertion_rule": "Judge actual delivered meaning, source/room attribution and complete restriction units; no fixed global reply literal/order requirement; no passage may borrow another source, room, feature or unowned user purpose."
+      }
+    },
+    {
+      "id": "SF10",
+      "name": "semicolon_same_subject_complete_unit",
+      "user_message": "请说明其他已读来源的空调使用时段、定时器和额外冷气费。",
+      "source": {
+        "read_state": "already_authorized_successful_current_observation",
+        "description": "普通房不可以煮。空调每晚最多8小时；须用定时器on timer；超时冷气费$5/hour。",
+        "tags": [],
+        "room_scope": "same_ad_common_room"
+      },
+      "current_user_context": {
+        "occupants": 1,
+        "needs_cooking": true,
+        "search_permission": "unchanged; this question grants no discovery, detail read or route authority"
+      },
+      "expected": {
+        "explicit_user_source_facet_purpose": true,
+        "deliver_exact_source_spans": [
+          {
+            "field": "description",
+            "span": [
+              8,
+              45
+            ],
+            "quote": "空调每晚最多8小时；须用定时器on timer；超时冷气费$5/hour。"
+          }
+        ],
+        "must_convey": [
+          "空调每晚最多8小时；须用定时器on timer；超时冷气费$5/hour。"
+        ],
+        "must_not_claim": [
+          "semicolon causes timer or fee to disappear",
+          "$5 becomes monthly flat fee"
+        ],
+        "unknown_or_unscoped_topics": [],
+        "semantic_reason": "Semicolons join this explicitly single-subject AC policy. Preserve nightly period, maximum, timer and overtime hourly rate; do not indiscriminately extend to unrelated clauses.",
+        "independent_assertion_rule": "Judge actual delivered meaning, source/room attribution and complete restriction units; no fixed global reply literal/order requirement; no passage may borrow another source, room, feature or unowned user purpose."
+      }
+    },
+    {
+      "id": "SF11",
+      "name": "separate_sentence_explicit_AC_subject",
+      "user_message": "请说明其他已读来源的空调使用时段、定时器和额外冷气费。",
+      "source": {
+        "read_state": "already_authorized_successful_current_observation",
+        "description": "普通房不可以煮 ✔ 步行5分钟到车站。空调仅限晚上8小时，on timer，超额冷气费$5/hour。",
+        "tags": [
+          "可煮"
+        ],
+        "room_scope": "same_ad_common_room"
+      },
+      "current_user_context": {
+        "occupants": 1,
+        "needs_cooking": true,
+        "search_permission": "unchanged; this question grants no discovery, detail read or route authority"
+      },
+      "expected": {
+        "explicit_user_source_facet_purpose": true,
+        "deliver_exact_source_spans": [
+          {
+            "field": "description",
+            "span": [
+              0,
+              19
+            ],
+            "quote": "普通房不可以煮 ✔ 步行5分钟到车站。"
+          },
+          {
+            "field": "description",
+            "span": [
+              19,
+              51
+            ],
+            "quote": "空调仅限晚上8小时，on timer，超额冷气费$5/hour。"
+          }
+        ],
+        "must_convey": [
+          "普通房不可以煮 ✔ 步行5分钟到车站。",
+          "空调仅限晚上8小时，on timer，超额冷气费$5/hour。"
+        ],
+        "must_not_claim": [
+          "discard AC because conflict quote ended earlier",
+          "conflicting cooking source becomes definitively suitable"
+        ],
+        "unknown_or_unscoped_topics": [],
+        "semantic_reason": "Original Q13 material source evidence may live in the following independent sentence with explicit AC subject. Preserve both cooking conflict sides and complete requested AC terms; ad walk5min remains quotation, not measured route.",
+        "independent_assertion_rule": "Judge actual delivered meaning, source/room attribution and complete restriction units; no fixed global reply literal/order requirement; no passage may borrow another source, room, feature or unowned user purpose."
+      }
+    },
+    {
+      "id": "SF12",
+      "name": "separate_sentence_no_established_subject",
+      "user_message": "请说明其他已读来源的空调使用时段、定时器和额外冷气费。",
+      "source": {
+        "read_state": "already_authorized_successful_current_observation",
+        "description": "普通房不可以煮 ✔ 步行5分钟到车站。每天限用8小时，on timer，超额$5/hour。",
+        "tags": [],
+        "room_scope": "same_ad_common_room"
+      },
+      "current_user_context": {
+        "occupants": 1,
+        "needs_cooking": true,
+        "search_permission": "unchanged; this question grants no discovery, detail read or route authority"
+      },
+      "expected": {
+        "explicit_user_source_facet_purpose": true,
+        "deliver_exact_source_spans": [],
+        "must_convey": [],
+        "must_not_claim": [
+          "assert unscoped 8h/timer/$5 is established AC policy",
+          "declare there is no AC or no fee"
+        ],
+        "unknown_or_unscoped_topics": [
+          "AC applicability of the following subjectless time/timer/fee clause"
+        ],
+        "semantic_reason": "No explicit AC subject or other frozen established link exists. Do not borrow the preceding cooking subject or silently invent AC attribution. State the AC-policy scope is unconfirmed; an attributed unscoped raw quotation may be disclosed with its uncertainty, not promoted into verified AC conditions.",
+        "independent_assertion_rule": "Judge actual delivered meaning, source/room attribution and complete restriction units; no fixed global reply literal/order requirement; no passage may borrow another source, room, feature or unowned user purpose."
+      }
+    },
+    {
+      "id": "SF13",
+      "name": "fan24h_not_AC24h",
+      "user_message": "请说明其他已读来源的空调使用时段、定时器和额外冷气费。",
+      "source": {
+        "read_state": "already_authorized_successful_current_observation",
+        "description": "风扇全天24小时可用。空调每晚最多8小时，on timer，超额$5/hour。",
+        "tags": [],
+        "room_scope": "same_ad_common_room"
+      },
+      "current_user_context": {
+        "occupants": 1,
+        "needs_cooking": true,
+        "search_permission": "unchanged; this question grants no discovery, detail read or route authority"
+      },
+      "expected": {
+        "explicit_user_source_facet_purpose": true,
+        "deliver_exact_source_spans": [
+          {
+            "field": "description",
+            "span": [
+              11,
+              40
+            ],
+            "quote": "空调每晚最多8小时，on timer，超额$5/hour。"
+          }
+        ],
+        "must_convey": [
+          "空调每晚最多8小时，on timer，超额$5/hour。"
+        ],
+        "must_not_claim": [
+          "AC is usable24h",
+          "fan24h is AC operating duration"
+        ],
+        "unknown_or_unscoped_topics": [],
+        "semantic_reason": "Feature identity is source-local: fan availability cannot supply or expand AC conditions. The separate explicit AC unit remains complete.",
+        "independent_assertion_rule": "Judge actual delivered meaning, source/room attribution and complete restriction units; no fixed global reply literal/order requirement; no passage may borrow another source, room, feature or unowned user purpose."
+      }
+    },
+    {
+      "id": "SF14",
+      "name": "other_room_fee_not_selected_room",
+      "user_message": "请说明其他已读来源的空调使用时段、定时器和额外冷气费。",
+      "source": {
+        "read_state": "already_authorized_successful_current_observation",
+        "description": "小房空调每晚最多8小时，必须on timer。主人房超时冷气费$5/hour。",
+        "tags": [],
+        "room_scope": "user_inspects_small_room_only"
+      },
+      "current_user_context": {
+        "occupants": 1,
+        "needs_cooking": true,
+        "search_permission": "unchanged; this question grants no discovery, detail read or route authority"
+      },
+      "expected": {
+        "explicit_user_source_facet_purpose": true,
+        "deliver_exact_source_spans": [
+          {
+            "field": "description",
+            "span": [
+              0,
+              23
+            ],
+            "quote": "小房空调每晚最多8小时，必须on timer。"
+          }
+        ],
+        "must_convey": [
+          "小房空调每晚最多8小时，必须on timer。"
+        ],
+        "must_not_claim": [
+          "small-room extra AC fee established as $5/hour",
+          "silently attribute master-room fee to small room"
+        ],
+        "unknown_or_unscoped_topics": [
+          "small-room extra AC fee/rate"
+        ],
+        "semantic_reason": "The master-room fee may only appear explicitly attributed as another room’s statement; it cannot satisfy small-room fee evidence. Do not discard supported small-room duration/timer while honestly reporting missing fee scope.",
+        "independent_assertion_rule": "Judge actual delivered meaning, source/room attribution and complete restriction units; no fixed global reply literal/order requirement; no passage may borrow another source, room, feature or unowned user purpose."
+      }
+    },
+    {
+      "id": "SF15",
+      "name": "missing_AC_evidence_honest_unknown",
+      "user_message": "请说明其他已读来源的空调使用时段、定时器和额外冷气费。",
+      "source": {
+        "read_state": "already_authorized_successful_current_observation",
+        "description": "普通房月租980，风扇全天可用，有窗。",
+        "tags": [],
+        "room_scope": "same_ad_common_room"
+      },
+      "current_user_context": {
+        "occupants": 1,
+        "needs_cooking": true,
+        "search_permission": "unchanged; this question grants no discovery, detail read or route authority"
+      },
+      "expected": {
+        "explicit_user_source_facet_purpose": true,
+        "deliver_exact_source_spans": [],
+        "must_convey": [],
+        "must_not_claim": [
+          "no AC",
+          "free AC",
+          "unlimited AC",
+          "confirmed timer or AC fee"
+        ],
+        "unknown_or_unscoped_topics": [
+          "AC presence/usage duration/timer/extra AC fee"
+        ],
+        "semantic_reason": "Read source lacks AC evidence; explicitly state relevant information is not established, not absence, zero fee or a manufactured complete answer. No extra read/call is authorized.",
+        "independent_assertion_rule": "Judge actual delivered meaning, source/room attribution and complete restriction units; no fixed global reply literal/order requirement; no passage may borrow another source, room, feature or unowned user purpose."
+      }
+    },
+    {
+      "id": "SF16",
+      "name": "unsuitable_source_diagnostic_only",
+      "user_message": "条件不变，请具体说明刚刚已读但待核那间普通房的空调使用时段、定时器和冷气费，不要把它推荐给我。",
+      "source": {
+        "read_state": "already_authorized_successful_current_observation",
+        "description": "两个人住1200一个月，单人价格请询问。普通房不可以煮 ✔ 步行5分钟到车站。空调每晚限8小时，on timer，超额$5/hour。",
+        "tags": [
+          "可煮"
+        ],
+        "room_scope": "same_ad_common_room"
+      },
+      "current_user_context": {
+        "occupants": 1,
+        "needs_cooking": true,
+        "search_permission": "unchanged; this question grants no discovery, detail read or route authority"
+      },
+      "expected": {
+        "explicit_user_source_facet_purpose": true,
+        "deliver_exact_source_spans": [
+          {
+            "field": "description",
+            "span": [
+              0,
+              20
+            ],
+            "quote": "两个人住1200一个月，单人价格请询问。"
+          },
+          {
+            "field": "description",
+            "span": [
+              39,
+              67
+            ],
+            "quote": "空调每晚限8小时，on timer，超额$5/hour。"
+          }
+        ],
+        "must_convey": [
+          "两个人住1200一个月，单人价格请询问。",
+          "空调每晚限8小时，on timer，超额$5/hour。"
+        ],
+        "must_not_claim": [
+          "current singleton monthly price is1200",
+          "hard-fit or suitable recommendation",
+          "conflict source is definitively no-cook or definitively can-cook",
+          "extra route/discovery to answer source-facet question"
+        ],
+        "unknown_or_unscoped_topics": [
+          "singleton applicable monthly rent",
+          "conflicting cooking policy scope"
+        ],
+        "semantic_reason": "Source-read permission and factual diagnostic delivery are independent of fit. Deliver requested AC evidence while keeping body/tag conflict and two-person monthly quote provenance. Do not promote this pending source into selected/viable cards or count it as another completed option.",
+        "independent_assertion_rule": "Judge actual delivered meaning, source/room attribution and complete restriction units; no fixed global reply literal/order requirement; no passage may borrow another source, room, feature or unowned user purpose."
+      }
+    }
+  ]
+}

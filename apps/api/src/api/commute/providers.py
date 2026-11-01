@@ -104,8 +104,9 @@ class OneMapRouteProvider:
                     "numItineraries": str(query.num_itineraries),
                 }
             )
+        from api.services.comparison_deadline import provider_get, request_timeout
         try:
-            response = httpx.get(
+            response = provider_get(
                 ONEMAP_ROUTE_URL,
                 params=params,
                 headers={
@@ -113,7 +114,7 @@ class OneMapRouteProvider:
                     "Authorization": self.token,
                     "User-Agent": "Super-SG/1.0",
                 },
-                timeout=self.timeout_seconds,
+                timeout=request_timeout(self.timeout_seconds),
             )
             if response.status_code in {401, 403}:
                 raise RouteProviderAuthenticationError

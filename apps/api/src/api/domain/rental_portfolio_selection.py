@@ -1,0 +1,141 @@
+"""One evidence-bound automatic objective, independent of search-list order.
+
+Callers supply only current owned/read offer and route proofs. This module never
+retrieves candidates, writes needs, infers missing amenities or changes a user's
+explicit factual comparison set.
+"""
+from dataclasses import dataclass
+from decimal import Decimal
+from typing import Literal
+
+
+@dataclass(frozen=True)
+class PortfolioOption:
+    key: str
+    monthly_household_sgd: Decimal | None
+    reference_minutes: float | None
+    compatible: bool = True
+    price_scope_verified: bool = True
+    private_bathroom: bool | None = None
+    positive_features: frozenset[str] = frozenset()
+    reference_scenario: str | None = None
+    comparison_family: str | None = None
+    family_representative: bool = True
+    stable_order: int = 0
+
+
+@dataclass(frozen=True)
+class SelectionObjective:
+    priority: Literal['commute', 'price', 'comfort', 'balanced']
+    count: int
+    budget: Decimal | None = None
+    hard_reference_minutes: float | None = None
+    hard_private_bathroom: bool = False
+    require_measured: bool = False
+    explicit_priority: bool = False
+
+
+@dataclass(frozen=True)
+class PortfolioSelection:
+    objective: SelectionObjective
+    considered_ids: tuple[str, ...]
+    selected_ids: tuple[str, ...]
+    omissions: tuple[tuple[str, str], ...]
+    quality_tradeoff_ids: tuple[str, ...] = ()
+    mode: Literal['automatic', 'factual_comparison'] = 'automatic'
+
+    def audit(self):
+        return {'policy': 'current-evidence-portfolio-v1', 'mode': self.mode,
+            'objective': self.objective.priority, 'explicit_priority': self.objective.explicit_priority,
+            'considered_ids': list(self.considered_ids), 'selected_ids': list(self.selected_ids),
+            'omissions': [{'listing_id': key, 'reason': reason} for key, reason in self.omissions],
+            'quality_tradeoff_ids': list(self.quality_tradeoff_ids),
+            'claim_scope': 'current_owned_read_comparable_portfolio_not_global_optimum'}
+
+
+def objective_for_state(state, *, count):
+    from api.domain.advisor_ranking import prioritize_proximity
+    from api.domain.preferences import PreferenceField as F
+    values = {value.field: value for value in state.values}
+    priority = values.get(F.PRIORITY)
+    if prioritize_proximity(state) or priority and priority.value == 'commute':
+        mode = 'commute'
+    elif priority and priority.value == 'price':
+        mode = 'price'
+    elif priority and priority.value == 'comfort':
+        mode = 'comfort'
+    else:
+        mode = 'balanced'
+    party = values.get(F.HOUSEHOLD_OCCUPANTS)
+    cap = values.get(F.TWO_OCCUPANT_BUDGET) if party and party.value == 2 else None
+    cap = cap or values.get(F.BUDGET_MAX_MONTHLY_SGD)
+    limit = values.get(F.COMMUTE_MAX_MINUTES)
+    bath = values.get(F.PRIVATE_BATHROOM_REQUIRED)
+    destinations = {F.DESTINATION_SCHOOL, F.DESTINATION_WORKPLACE, F.DESTINATION_FREQUENT}
+    return SelectionObjective(priority=mode, count=count,
+        budget=Decimal(str(cap.value)) if cap else None,
+        hard_reference_minutes=float(limit.value) if limit and limit.strength == 'hard' else None,
+        hard_private_bathroom=bool(bath and bath.value is True and bath.strength == 'hard'),
+        require_measured=bool(destinations & values.keys()), explicit_priority=bool(priority))
+
+
+def select_portfolio(options, objective, *, explicit_user_ids=None):
+    """Filter hard proof first, compare the full authorized pool, then bound.
+
+    Reference duration comparisons require an identical known scenario; an
+    unknown route or amenity cannot silently score better. Explicit economy is
+    the only mode in which lower rent is a positive ranking reward.
+    """
+    options = tuple(options)
+    by_id = {option.key: option for option in options}
+    if len(by_id) != len(options):
+        raise ValueError('DUPLICATE_PORTFOLIO_OPTION')
+    if explicit_user_ids is not None:
+        ids = tuple(dict.fromkeys(explicit_user_ids))
+        return PortfolioSelection(objective, tuple(by_id), tuple(key for key in ids if key in by_id),
+            tuple((key, 'explicit_source_unavailable') for key in ids if key not in by_id), mode='factual_comparison')
+    admitted, omitted = [], []
+    for option in options:
+        reason = ('known_condition_conflict' if not option.compatible else
+            'party_monthly_price_or_scope_unproven' if option.monthly_household_sgd is None or not option.price_scope_verified else
+            'over_budget' if objective.budget is not None and option.monthly_household_sgd > objective.budget else
+            'hard_private_bathroom_unproven' if objective.hard_private_bathroom and option.private_bathroom is not True else
+            'reference_measurement_unfinished' if objective.require_measured and option.reference_minutes is None else
+            'over_reference_limit' if objective.hard_reference_minutes is not None and (option.reference_minutes is None or option.reference_minutes > objective.hard_reference_minutes) else None)
+        if reason:
+            omitted.append((option.key, reason))
+        else:
+            admitted.append(option)
+    if objective.priority == 'commute' and admitted:
+        scenarios = {option.reference_scenario for option in admitted}
+        if None in scenarios or len(scenarios) != 1:
+            # Do not pretend journeys from different queries are ordinal peers.
+            return PortfolioSelection(objective, tuple(by_id), (), tuple(omitted) +
+                tuple((option.key, 'reference_scenarios_not_comparable') for option in admitted))
+    def key(option):
+        quality = -len(option.positive_features)
+        measured = (option.reference_minutes is None, option.reference_minutes or 0)
+        if objective.priority == 'commute':
+            return (*measured, quality, not option.family_representative, option.stable_order, option.key)
+        if objective.priority == 'price':
+            return (option.monthly_household_sgd, quality, *measured, not option.family_representative, option.stable_order, option.key)
+        return (quality, *measured, not option.family_representative, option.stable_order, option.key)
+    ordered = []
+    seen_families = set()
+    for option in sorted(admitted, key=key):
+        family = option.comparison_family or option.key
+        if family in seen_families:
+            omitted.append((option.key, 'similar_advertisement_family'))
+            continue
+        seen_families.add(family)
+        ordered.append(option)
+    selected = ordered[:max(0, objective.count)]
+    excluded = ordered[len(selected):]
+    supported_features = frozenset().union(*(chosen.positive_features for chosen in selected))
+    tradeoffs = tuple(option.key for option in excluded if objective.priority == 'commute'
+        and option.positive_features - supported_features
+        and any(option.reference_minutes > chosen.reference_minutes for chosen in selected))
+    omitted.extend((option.key, 'farther_evidenced_quality_tradeoff' if option.key in tradeoffs else
+        'requested_count_after_objective_comparison') for option in excluded)
+    return PortfolioSelection(objective, tuple(by_id), tuple(option.key for option in selected),
+        tuple(omitted), tradeoffs)

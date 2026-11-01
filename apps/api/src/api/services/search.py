@@ -16,7 +16,16 @@ from sqlalchemy.orm import Session
 from api.config import settings
 from api.domain.location_catalog import AREA_CATALOG
 from api.domain.normalization import FieldStatus
-from api.domain.rental_decision import AdvertisedPriceField
+from api.domain.rental_decision import (
+    AdvertisedPriceField,
+    CandidateAssessmentContext,
+    NormalizedSourcePrice,
+    RentalDecision,
+    assess_candidate,
+    assessment_input,
+    source_filter_criteria,
+)
+from api.domain.rental_user_choices import user_choice_projection_scope
 from api.domain.room_offer import provisional_private_candidate
 from api.domain.screening import (
     SUPPORTED_RULES,
@@ -54,10 +63,8 @@ from api.persistence.models import (
 from api.services.rental_candidate_evidence import (
     advertised_snapshot,
     advisor_rank_key,
-    evidence_screening,
     load_candidate_evidence,
     two_person_room_policy,
-    verified_advisor_monthly_price,
 )
 from api.services.search_locality import (
     candidate_location_texts,
@@ -109,6 +116,7 @@ class _RankedCandidate:
     match_reasons: tuple[SearchReason, ...]
     missing_fields: tuple[str, ...]
     diversity_group: str
+    assessment: RentalDecision | None = None
 
 
 def _normalized_text(value: str) -> str:
@@ -130,7 +138,12 @@ def resolve_search_locations(values: tuple[str, ...]) -> SearchLocationResolutio
                 requested=requested,
                 explanation=f"{raw!r} names more than one Singapore search area",
             )
-        matches = [
+        # Exact catalog identity is stronger than a broad exploratory hint.
+        # Otherwise Jurong East's own name also matches the IBP search alias
+        # and makes a valid explicit residential union falsely ambiguous.
+        from api.domain.location_catalog import registered_area
+        exact = registered_area(raw)
+        matches = [exact] if exact is not None else [
             area
             for area in AREA_CATALOG
             if any(alias in normalized for alias in (*area.aliases, *area.search_aliases))
@@ -323,12 +336,22 @@ def _projection_snapshot(document: ListingSearchDocument, facts=None) -> Listing
     return advertised_snapshot(snapshot, facts, document.listing_type) if facts is not None else snapshot
 
 
-def _party_monthly_price(document, request, evidence, two_person_search):
-    if not request.advisor_policy and not (
-        two_person_search and document.listing_type == "room"
-    ):
+def _party_monthly_price(document, request, evidence, two_person_search, *, assessment=None):
+    """Raw browsing data is not a current-party comparison authority."""
+    if not request.advisor_policy:
         return document.monthly_rent_sgd
-    return verified_advisor_monthly_price(document, request, evidence)
+    price = getattr(assessment, 'qualified_monthly_price', None)
+    if price:
+        return price.amount
+    if (assessment is not None and assessment.assessment_context is not None
+            and assessment.assessment_context.scope == "source_browse"
+            and evidence is not None and evidence.monthly_status == "verified"):
+        from api.domain.rental_decision import source_snapshot
+        source = source_snapshot(assessment_input(document).model_copy(update={"advisor_evidence": evidence}))
+        field = "two_occupant_rent_sgd" if two_person_search else "monthly_rent_sgd"
+        fact = source.evidence[field]
+        return fact.normalized_value if fact.field_status == FieldStatus.PRESENT else None
+    return None
 
 
 def _score_candidate(screening: Any, missing_fields: tuple[str, ...]) -> Decimal:
@@ -360,24 +383,26 @@ def _score_candidate(screening: Any, missing_fields: tuple[str, ...]) -> Decimal
     )
 
 
-def _diversity_group(document: ListingSearchDocument) -> str:
+def _diversity_group(document: ListingSearchDocument, assessment=None) -> str:
     area = (document.normalized_address or "unknown").split(",", 1)[0].strip()
     if not area:
         area = "unknown"
-    rent_band = (
-        "unknown"
-        if document.monthly_rent_sgd is None
-        else str(int(document.monthly_rent_sgd // Decimal(500)) * 500)
-    )
+    price = document.monthly_rent_sgd if assessment is None else (
+        assessment.qualified_monthly_price.amount if assessment.qualified_monthly_price else None)
+    rent_band = "unknown" if price is None else str(int(price // Decimal(500)) * 500)
     return f"{area}|{rent_band}"
 
 
 def _rank_key(item: _RankedCandidate) -> tuple[Any, ...]:
+    from api.services.comparison_deadline import work_checkpoint
+    work_checkpoint()
+    price = (item.document.monthly_rent_sgd if item.assessment is None else
+        item.assessment.qualified_monthly_price.amount if item.assessment.qualified_monthly_price else None)
     return (
         0 if item.eligibility == CandidateEligibility.ELIGIBLE else 1,
         -item.score,
-        item.document.monthly_rent_sgd is None,
-        item.document.monthly_rent_sgd or Decimal(),
+        price is None,
+        price or Decimal(),
         -(item.document.published_at.timestamp() if item.document.published_at else 0),
         str(item.document.listing_id),
     )
@@ -487,6 +512,8 @@ def _media_for(
         .order_by(ListingMedia.position, ListingMedia.created_at, ListingMedia.id)
     ).all()
     for asset in assets:
+        from api.services.comparison_deadline import work_checkpoint
+        work_checkpoint()
         media_type = asset.media_type or (
             "video" if asset.content_type.startswith("video/") else "image"
         )
@@ -502,10 +529,33 @@ def _media_for(
     return media_by_listing
 
 
+def _deadline_items(items):
+    from api.services.comparison_deadline import work_checkpoint
+    for item in items:
+        work_checkpoint()
+        yield item
+
+
+def _deadline_advisor_rank(*args):
+    from api.services.comparison_deadline import work_checkpoint
+    work_checkpoint()
+    return advisor_rank_key(*args)
+
+
+@user_choice_projection_scope()
 def search_listings(
     session: Session, request: ListingSearchRequest, *, excluded_listing_ids: tuple[UUID, ...] = (), locality=None, locality_diagnostics=None, default_private_rooms=False,
     only_listing_ids: tuple[UUID, ...] | None = None,
+    _all_candidates: bool = False,
+    assessment_context: CandidateAssessmentContext | None = None,
 ) -> ListingSearchResult:
+    from api.services.comparison_deadline import work_checkpoint
+    work_checkpoint()
+    # Internal owned-adviser reads already need the complete screened pool.
+    # Compile it once instead of rerunning every SQL/evidence/ranking step for
+    # each public-sized page. This flag is not a public request field.
+    if _all_candidates and request.cursor is not None:
+        raise SearchCursorError("full-pool compilation cannot start from a page cursor")
     projection = _projection_metadata(session)
     resolution = resolve_search_locations(request.locations)
     soft_resolutions = tuple(
@@ -557,9 +607,11 @@ def search_listings(
             or criterion.type not in SUPPORTED_RULES
         ):
             continue
-        if (
-            request.advisor_policy or two_person_search
-        ) and criterion.type == CriterionType.MAX_MONTHLY_RENT_SGD:
+        # Personal qualification happens once, after exact source evidence is
+        # loaded. SQL normalized-field filters are source-browse operations;
+        # they cannot pre-reject a personal candidate before the producer sees
+        # conflicting/unknown scope, party or permission evidence.
+        if request.advisor_policy or (two_person_search and criterion.type == CriterionType.MAX_MONTHLY_RENT_SGD):
             continue
         comparison = _criterion_comparison(criterion)
         if comparison is None:
@@ -588,6 +640,7 @@ def search_listings(
                 )
             )
     documents = session.scalars(candidate_statement).all()
+    work_checkpoint()
     facts = (
         load_candidate_evidence(session, documents) if request.advisor_policy else {}
     )
@@ -621,27 +674,36 @@ def search_listings(
     all_candidates: list[_RankedCandidate] = []
     evaluated_failures: dict[str, int] = {}
     for document in documents:
+        work_checkpoint()
         snapshot = _projection_snapshot(document, facts[document.listing_id] if request.advisor_policy else None)
-        screening = evaluate_listing_screening(
-            ScreenListingRequest(
-                listing_id=document.listing_id,
-                observation_id=document.observation_id,
-                criteria=request.criteria,
-                rule_set_version=request.rule_set_version,
-            ),
-            snapshot,
-        )
+        assessment = None
+        if request.advisor_policy:
+            raw = assessment_input(document).model_copy(update={
+                "advisor_evidence": facts[document.listing_id],
+                "canonical_owner_monthly_source": session.info.get("canonical_owner_monthly_sources", {}).get(document.listing_id),
+                "advertised_price_fields": tuple(AdvertisedPriceField(field=name, amount=getattr(document, name),
+                    status=str((document.field_statuses or {}).get(name, {}).get("status", "UNKNOWN")),
+                    reference=f"observation:{document.observation_id}:{name}")
+                    for name in ("monthly_rent_sgd", "two_occupant_rent_sgd") if getattr(document, name) is not None)})
+            from api.domain.preferences import PreferenceState
+            context = assessment_context or CandidateAssessmentContext(state=PreferenceState(), scope="source_browse")
+            context = context.model_copy(update={"catalog_revision": projection.catalog_revision,
+                "criteria": request.criteria, "requested_rental_mode": request.rental_mode,
+                "residential_area_match": "pass" if (resolution.status in {"resolved", "text_address"} and text_matches(resolution.search_terms, location_texts[document.listing_id])) or any(_normalized_text(term) in _normalized_text(document.address or "") for term in soft_terms) else "fail" if soft_terms else "unknown",
+                "media_present": True if request.require_media else None})
+            assessment = assess_candidate(raw, context)
+        screening = (assessment.screening_result if assessment is not None else evaluate_listing_screening(
+            ScreenListingRequest(listing_id=document.listing_id, observation_id=document.observation_id,
+                criteria=source_filter_criteria(document.listing_type, request.criteria), rule_set_version=request.rule_set_version), snapshot,
+            comparison_scope="source_filter"))
         if request.advisor_policy and (facts[document.listing_id].privacy_conflict or facts[document.listing_id].multiple_addresses) and any(
             c.type == "rental.privacy" and c.target == "private_room" and c.kind == CriterionKind.HARD for c in request.criteria
         ):
             # A contradictory room/bed advertisement is not a comparable private-room quote.
             # Keep its original observation; do not fabricate a screening pass or corrected price.
             continue
-        if request.advisor_policy:
-            screening = evidence_screening(screening, facts[document.listing_id], request.rental_mode)
-        screening = two_person_room_policy(
-            screening, snapshot, document.listing_type, request.criteria
-        )
+        if not request.advisor_policy:
+            screening = two_person_room_policy(screening, snapshot, document.listing_type, request.criteria)
         if screening.overall_hard_outcome == HardOutcome.HARD_FAIL:
             for decision in screening.decisions:
                 if decision.status == DecisionStatus.HARD_FAIL:
@@ -727,7 +789,8 @@ def search_listings(
                 score=score,
                 match_reasons=tuple(match_reasons),
                 missing_fields=missing_fields,
-                diversity_group=_diversity_group(document),
+                diversity_group=_diversity_group(document, assessment),
+                assessment=assessment,
             )
         )
     candidates = [
@@ -735,17 +798,19 @@ def search_listings(
         for item in all_candidates
         if request.include_unknown or item.eligibility == CandidateEligibility.ELIGIBLE
     ]
+    work_checkpoint()
     ordered = (
         sorted(
             candidates,
-            key=lambda item: advisor_rank_key(
+            key=lambda item: _deadline_advisor_rank(
                 item, request, facts[item.document.listing_id]
             ),
         )
         if request.advisor_policy
         else _diversified_order(candidates)
     )
-    page = ordered[offset : offset + request.limit]
+    page = ordered if _all_candidates else ordered[offset : offset + request.limit]
+    work_checkpoint()
     media = _media_for(session, [item.document.listing_id for item in page])
     listings = tuple(
         SearchListing(
@@ -771,7 +836,7 @@ def search_listings(
                     item.document,
                     request,
                     facts.get(item.document.listing_id),
-                    two_person_search,
+                    two_person_search, assessment=item.assessment,
                 )
             ),
             advertised_price_fields=tuple(
@@ -802,7 +867,7 @@ def search_listings(
                             item.document,
                             request,
                             facts.get(item.document.listing_id),
-                            two_person_search,
+                            two_person_search, assessment=item.assessment,
                         )
                         is not None
                         else FieldStatus.AMBIGUOUS
@@ -833,6 +898,7 @@ def search_listings(
                 decisions=item.screening.decisions,
                 overall_hard_outcome=item.screening.overall_hard_outcome,
                 soft_summary=item.screening.soft_summary.model_dump(),
+                comparison_scope=item.screening.comparison_scope,
             ),
             eligibility=item.eligibility,
             deterministic_score=item.score,
@@ -850,8 +916,15 @@ def search_listings(
             )
             if request.advisor_policy
             else None,
-        )
-        for item in page
+        ).model_copy(update={
+            "canonical_owner_monthly_source": session.info.get("canonical_owner_monthly_sources", {}).get(item.document.listing_id),
+            "normalized_source_prices": tuple(NormalizedSourcePrice(field=name,
+                amount=getattr(item.document, name),
+                status=(item.document.field_statuses or {}).get(name, {}).get("status"),
+                reference=f"observation:{item.document.observation_id}:{name}")
+                for name in ("monthly_rent_sgd", "two_occupant_rent_sgd")),
+            "candidate_assessment": item.assessment})
+        for item in _deadline_items(page)
     )
     end = offset + len(page)
     next_cursor = (
@@ -892,6 +965,7 @@ def search_listings(
                     count=count,
                 )
             )
+    work_checkpoint()
     return ListingSearchResult(
         rule_set_version=request.rule_set_version,
         total=len(ordered),

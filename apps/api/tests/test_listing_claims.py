@@ -58,7 +58,9 @@ def test_model_observation_and_recommendation_share_the_same_unknowns():
     candidate=RecommendationService._candidate(row,None)
     assert all(s in candidate.unknowns for s in assessment.unknowns)
     assert not any("入住日期符合要求" in s for s in candidate.satisfied)
-    assert "广告月租 S$900" in candidate.satisfied
+    # A verified period alone has no current-party budget authority.
+    assert any("900" in text and "适用性" in text for text in candidate.unknowns)
+    assert not any("预算" in text for text in candidate.satisfied)
 
 
 def test_boolean_cooking_flag_does_not_confirm_normal_dinner_policy():
@@ -87,11 +89,22 @@ def test_unknown_full_commute_does_not_claim_no_reference_measurements(status):
 
 
 def test_measured_scenario_comparison_is_preserved_without_promoting_doorstep_claim():
-    row = listing(field='commute.max_minutes', value=17, status='SOFT_MATCH')
-    decision = row.screening.decisions[0].model_copy(update={'rule_id': 'advisor.route-estimate.v1'})
-    row = row.model_copy(update={'screening': row.screening.model_copy(update={'decisions': (decision,)})})
+    from test_candidate_authority_repair_spec095 import route_fixture
+
+    from api.commute.advisor_evaluation import apply_route_evidence
+    accepted, original_row, result, route = route_fixture(hard=False)
+    route.total_seconds = 17 * 60
+    row = apply_route_evidence(accepted, result, {original_row.listing_id: route}, estimated=True).listings[0]
     before = row.model_dump_json()
     claims = assess_listing_claims(row)
     assert '参考通勤估算在期望范围内（非实时保证）' in claims.comparisons
     assert not any('完整通勤' in text for text in claims.comparisons)
     assert row.model_dump_json() == before
+
+
+def test_source_route_rule_string_alone_is_not_current_measurement_authority():
+    row = listing(field='commute.max_minutes', value=17, status='SOFT_MATCH')
+    original = row.screening.decisions[0]
+    forged = original.model_copy(update={'rule_id':'advisor.route-estimate.v1'})
+    row = row.model_copy(update={'screening':row.screening.model_copy(update={'decisions':(forged,)})})
+    assert '参考通勤估算在期望范围内（非实时保证）' not in assess_listing_claims(row).comparisons

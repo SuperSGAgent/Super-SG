@@ -73,6 +73,68 @@ def literal_number(text: str) -> float | None:
     return None
 
 
+def singular_speaker_subject(text: str) -> bool:
+    """A singular self subject, not standalone proof of an occupant count.
+
+    Used to distinguish a repeated self-residence predicate from an additional
+    person. The actual writer still proves cardinality, role and full scope.
+    """
+    return bool(re.fullmatch(r'(?:(?:只|仅)(?:有)?|就|只是|还是)?'
+        r'(?:我(?:自己|本人)?|本人|自己)(?:一(?:个)?人|独自|单独)?'
+        r'(?:(?:也|还|会|要|就|仍然|仍|继续|将)\s*)*', text.strip()))
+
+
+def sole_room_use(quote: str) -> bool:
+    """Exclusive person object, retaining denials and coordinated residents."""
+    chinese = re.search(r'(?P<subject>(?:我|本人)?自己)(?:住|入住)一(?:间|个)(?:普通房|主人房|卧室|房间|房)', quote)
+    if chinese is not None:
+        boundary = max((quote.rfind(mark, 0, chinese.start()) for mark in '。；;，,\n'), default=-1) + 1
+        prefix = quote[boundary:chinese.start()]
+        # Other residents are not automatically this room's occupants. The
+        # writer checks the full actual report's same-bedroom relation/count;
+        # a landlord or roommate in another bedroom does not refute this.
+        return singular_speaker_subject(chinese['subject']) and not re.search(
+            r'不是|并非|不|没|假设|如果|假如|他说|她说|朋友|同事|他|她', prefix)
+    sole_use = re.search(r"\b(?:room|bedroom|home|apartment|flat|accommodation)"
+        r"\s+for\s+(?:just|only)\s+me\b", quote, re.IGNORECASE)
+    if sole_use is None or re.search(r"\b(?:not|isn't|isnt|don't|do not|didn't|never)\b",
+            quote[:sole_use.end()], re.IGNORECASE):
+        return False
+    tail = quote[sole_use.end():]
+    residence = r'(?:move|moving|live|living|stay|staying|reside|residing|occupy|occupying)'
+    self_denial = (r'\bI\s+(?:(?:will|shall|would|do|am)\s+not|never|won\x27t|don\x27t)\s+'
+        r'(?:be\s+)?' + residence + r'\b|'
+        r'\bI\s+(?:am\s+)?(?:only\s+|just\s+)?helping\s+(?:and|but)\s+'
+        r'(?:(?:will|shall|would|do)\s+)?not\s+(?:be\s+)?' + residence + r'\b')
+    if re.search(self_denial, tail, re.IGNORECASE):
+        return False
+    if re.match(r"[\s,，;；—–-]*(?:and|with|plus|as well as)\b", tail, re.IGNORECASE):
+        return False
+    human = r'(?:partner|spouse|wife|husband|girlfriend|boyfriend|mother|father|parent|brother|sister|child|son|daughter|roommate|flatmate|friend)'
+    return not re.search(r'\b(?:(?:my|our|a|the)\s+)?' + human
+            + r'\s+(?:(?:will|shall|also|is|are|be)\s+)*'
+            r'(?:live|living|move|moving|stay|staying|reside|residing|occupy|occupying)\b', tail, re.IGNORECASE)
+
+
+def neutral_resident_count(quote: str) -> int | None:
+    """Literal count as the residence subject, without a person/actor claim.
+
+    This dimensional proof supplies no role, provenance or currentness. The
+    writer must connect it to an actual current role in the original report.
+    """
+    match = re.fullmatch(
+        rf"(?:(?:现在|目前|实际|实际上|总共|一共|共)\s*)*"
+        rf"(?P<zh>{NUMBER})\s*(?:个|位|名)?人\s*"
+        r"(?:将|会|要)?(?:一起|共同)?(?:入住|搬入|搬进去|居住|住)"
+        r"(?:这里|这(?:间|套)房(?:子)?)?|"
+        rf"(?P<en>{NUMBER})\s+(?:people|persons?|occupants?|residents?)\s+"
+        r"(?:will\s+)?(?:move\s+in|live|stay|reside)(?:\s+here)?",
+        quote.strip().rstrip('。.!！').strip(), re.IGNORECASE,
+    )
+    number = literal_number(match['zh'] or match['en']) if match else None
+    return int(number) if number is not None and number.is_integer() and 1 <= number <= 20 else None
+
+
 def household_counts(quote: str) -> set[int]:
     """Actual people-count evidence; pronouns, pets and bedroom counts are not it."""
     matches = re.finditer(
@@ -86,6 +148,11 @@ def household_counts(quote: str) -> set[int]:
     if re.search(r"情侣|夫妻|两口子|我们俩|\b(?:couple|two of us)\b", quote, re.IGNORECASE) and not re.search(r"孩子|儿童|父母|室友|\b(?:children|child|kids?|parents?|roommates?)\b", quote, re.IGNORECASE):
         counts.add(2)
     if re.search(r"我独自|我自己住|\b(?:live alone|just myself)\b", quote, re.IGNORECASE):
+        counts.add(1)
+    # An exclusive person object of residence/room use is explicit count,
+    # unlike "my room" or a room-size adjective. Full source/actor/modality
+    # checks remain at the strict writer; this never creates a proposal.
+    if sole_room_use(quote):
         counts.add(1)
     return counts
 

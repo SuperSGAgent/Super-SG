@@ -8,8 +8,8 @@ from api.domain.advisor_ranking import (
     ordinal_utility,
     rank_search_result,
 )
+from api.domain.normalization import FieldStatus
 from api.domain.preferences import PreferenceState, PreferenceValue
-from api.domain.screening import CriterionDecision
 from api.domain.search import CandidateEligibility, ListingSearchResult
 
 
@@ -33,47 +33,50 @@ def preferences(cooking="primary", bath="nice_to_have", hard=False):
     )
 
 
-def candidate(cook="SOFT_MATCH", bath="SOFT_MISS"):
-    row = _listing(eligibility=CandidateEligibility.ELIGIBLE, rent=1300)
-    decisions = tuple(
-        CriterionDecision(
-            criterion_id="preference:" + field,
-            kind="HARD" if result.startswith("HARD") else "SOFT",
-            type=attr,
-            operator="EQUAL",
-            target=True,
-            status=result,
-            rule_id="test",
-            rule_set_version="m05-search-v1",
-            listing_id=row.listing_id,
-            observation_id=row.observation_id,
-            evidence={
-                "field": attr,
-                "normalized_value": None
-                if result == "UNKNOWN"
-                else result in ("HARD_PASS", "SOFT_MATCH"),
-                "field_status": "MISSING" if result == "UNKNOWN" else "PRESENT",
-                "normalization_provenance_reference": "observation:"
-                + str(row.observation_id),
-            },
-            reason_code="MISSING_VALID_EVIDENCE"
-            if result == "UNKNOWN"
-            else "CRITERION_SATISFIED"
-            if result.endswith(("MATCH", "PASS"))
-            else "CRITERION_NOT_SATISFIED",
-            explanation="fixture",
-        )
-        for field, attr, result in (
-            ("cooking.required", "cooking_allowed", cook),
-            ("private_bathroom.required", "private_bathroom", bath),
-        )
+def candidate(cook="SOFT_MATCH", bath="SOFT_MISS", *, state=None, price=1300, monthly=True):
+    """Status labels select source facts, never construct a passed verdict.
+
+    Party1 is an actually bound answer to this fixture's preceding owned
+    occupants question; it is context, not an additional ranking goal/weight.
+    """
+    import hashlib
+
+    from api.domain.rental_candidate_evidence import inspect_candidate
+    from api.domain.rental_decision import (
+        CandidateAssessmentContext,
+        assess_candidate,
+        assessment_input,
     )
-    return row.model_copy(
-        update={
-            "screening": row.screening.model_copy(update={"decisions": decisions}),
-            "fact_observed_at": datetime(2026, 10, 19, tzinfo=UTC),
-        }
-    )
+    from api.domain.rental_eligibility_answers import bind_eligibility_answer
+    from api.domain.search import SearchScreening
+    from api.services.rental_search import search_request_for_preferences
+
+    state = state or preferences(hard=cook.startswith("HARD") or bath.startswith("HARD"))
+    cooking = None if cook == "UNKNOWN" else cook in {"HARD_PASS", "SOFT_MATCH"}
+    bathroom = None if bath == "UNKNOWN" else bath in {"HARD_PASS", "SOFT_MATCH"}
+    source = (
+        f"普通房{price}/月。" if monthly else f"普通房价格{price}，计价周期未提供。"
+    ) + {True: "可以正常做饭。", False: "不可以煮饭。", None: "做饭政策资料未提供。"}[cooking]
+    source += {True: "独立卫生间。", False: "共用卫生间。", None: "浴室资料未提供。"}[bathroom]
+    row = _listing(eligibility=CandidateEligibility.ELIGIBLE, rent=price)
+    row = row.model_copy(update={
+        "description": source, "cooking_allowed": cooking, "private_bathroom": bathroom,
+        "field_statuses": {**row.field_statuses,
+            "cooking_allowed": FieldStatus.MISSING if cooking is None else FieldStatus.PRESENT,
+            "private_bathroom": FieldStatus.MISSING if bathroom is None else FieldStatus.PRESENT},
+        "advisor_evidence": inspect_candidate(title=row.title, description=source,
+            listing_type="room", metadata={}, lease_term=None),
+        "fact_observed_at": datetime(2026, 10, 19, tzinfo=UTC),
+    })
+    answer = bind_eligibility_answer("一个人", topic="occupants",
+        question_signature=hashlib.sha256("fixture-owned-question:实际几个人住？".encode()).hexdigest(),
+        question_owned=True)
+    request = search_request_for_preferences(state, infer_legacy_evidence=False)
+    decision = assess_candidate(assessment_input(row), CandidateAssessmentContext(
+        state=state, eligibility_answers=(answer,), criteria=request.criteria,
+        catalog_revision="unavailable", owner_id="fixture-owner", task_id="fixture-task"))
+    return row.model_copy(update={"screening": SearchScreening(**decision.screening_result.model_dump()),
+        "candidate_assessment": decision})
 
 
 def inventory(*rows):
@@ -160,8 +163,10 @@ def test_two_explicit_competing_primary_goals_require_a_useful_tradeoff():
 
 
 def test_no_positive_reward_from_duplicate_rule_with_unknown_evidence():
-    row = candidate("SOFT_MATCH", "SOFT_MATCH")
-    duplicate = row.screening.decisions[0].model_copy(update={"status": "UNKNOWN"})
+    # The duplicate now repeats a real current source gap, rather than lying
+    # about an already clear permission in an untrusted handmade result.
+    row = candidate("UNKNOWN", "SOFT_MATCH")
+    duplicate = row.screening.decisions[0].model_copy()
     row = row.model_copy(
         update={
             "screening": row.screening.model_copy(
@@ -176,8 +181,6 @@ def test_no_positive_reward_from_duplicate_rule_with_unknown_evidence():
 
 def test_explicit_price_priority_orders_known_same_group_prices_without_rewarding_unknown():
     from api.domain.preferences import PreferenceValue
-    from api.domain.rental_candidate_evidence import CandidateEvidence
-
     state = preferences()
     state.values += (
         PreferenceValue(
@@ -188,25 +191,13 @@ def test_explicit_price_priority_orders_known_same_group_prices_without_rewardin
             evidence_text="价格优先",
         ),
     )
-    cheap = candidate("SOFT_MATCH", "SOFT_MATCH").model_copy(
-        update={
-            "monthly_rent_sgd": Decimal(1000),
-            "advisor_evidence": CandidateEvidence(monthly_status="verified"),
-        }
-    )
-    costly = candidate("SOFT_MATCH", "SOFT_MATCH").model_copy(
-        update={
-            "monthly_rent_sgd": Decimal(1500),
-            "advisor_evidence": CandidateEvidence(monthly_status="verified"),
-        }
-    )
+    cheap = candidate("SOFT_MATCH", "SOFT_MATCH", state=state, price=1000)
+    costly = candidate("SOFT_MATCH", "SOFT_MATCH", state=state, price=1500)
     result = rank_search_result(state, inventory(costly, cheap))
     assert result.listings[0].listing_id == cheap.listing_id
     assert result.listings[0].ranking_components[0].quality == 3
     assert result.listings[1].ranking_components[0].quality == 1
-    unknown = costly.model_copy(
-        update={"advisor_evidence": CandidateEvidence(monthly_status="unknown")}
-    )
+    unknown = candidate("SOFT_MATCH", "SOFT_MATCH", state=state, price=1500, monthly=False)
     result = rank_search_result(state, inventory(unknown))
     assert not result.listings[0].ranking_components
 
@@ -234,8 +225,6 @@ def test_importance_is_applied_before_the_fifty_candidate_page_not_only_after_it
     from datetime import timedelta
     from types import SimpleNamespace
 
-    from api.domain.rental_candidate_evidence import CandidateEvidence
-    from api.domain.screening import SoftSummary
     from api.domain.search import ListingSearchRequest
     from api.services.rental_candidate_evidence import advisor_rank_key
 
@@ -253,10 +242,10 @@ def test_importance_is_applied_before_the_fifty_candidate_page_not_only_after_it
                     source_updated_at=datetime(2026, 10, 19, tzinfo=UTC)
                     - timedelta(seconds=index),
                 ),
-                screening=source.screening.model_copy(
-                    update={"soft_summary": SoftSummary(match_count=1, miss_count=1)}
-                ),
-                eligibility=CandidateEligibility.ELIGIBLE,
+                screening=source.candidate_assessment.screening_result,
+                assessment=source.candidate_assessment,
+                facts=source.advisor_evidence,
+                eligibility=source.eligibility,
                 match_reasons=(),
             )
         )
@@ -270,7 +259,7 @@ def test_importance_is_applied_before_the_fifty_candidate_page_not_only_after_it
     ordered = sorted(
         rows,
         key=lambda row: advisor_rank_key(
-            row, request, CandidateEvidence(monthly_status="verified")
+            row, request, row.facts
         ),
     )
     assert ordered[0].document.listing_id == rows[-1].document.listing_id
@@ -285,7 +274,7 @@ def test_importance_is_applied_before_the_fifty_candidate_page_not_only_after_it
     ordered = sorted(
         rows,
         key=lambda row: advisor_rank_key(
-            row, request, CandidateEvidence(monthly_status="verified")
+            row, request, row.facts
         ),
     )
     assert rows[-1].document.listing_id not in {
@@ -334,8 +323,6 @@ def test_competing_primary_question_has_observed_impact_and_no_redundant_confirm
 def test_unrelated_importance_edit_does_not_erase_price_goal_but_explicit_price_weight_wins():
     from api.domain.advisor_ranking import explicit_price_component
     from api.domain.preferences import PreferenceValue
-    from api.domain.rental_candidate_evidence import CandidateEvidence
-
     state = preferences()
     state.values = tuple(
         v.model_copy(
@@ -356,9 +343,7 @@ def test_unrelated_importance_edit_does_not_erase_price_goal_but_explicit_price_
             evidence_text="价格优先",
         ),
     )
-    row = candidate().model_copy(
-        update={"advisor_evidence": CandidateEvidence(monthly_status="verified")}
-    )
+    row = candidate(state=state)
     assert explicit_price_component(state, row, (row,)).weight == 3
     state.values += (
         PreferenceValue(
@@ -372,5 +357,8 @@ def test_unrelated_importance_edit_does_not_erase_price_goal_but_explicit_price_
             evidence_text="最多1500",
         ),
     )
+    # New accepted importance context is assessed with the same real source,
+    # not with a stale private judgment from before the preference edit.
+    row = candidate(state=state)
     component = explicit_price_component(state, row, (row,))
     assert component.weight == 2 and "new-order" in component.importance_evidence_ref

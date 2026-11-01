@@ -27,6 +27,9 @@ _DOMAIN = Path(__file__).parents[1] / "domain"
 _PARSER_INPUTS = ("rental_candidate_evidence.py", "reference_points.py", "location_catalog.py",
     "room_offer.py", "advertised_offers.py", "listing_scope.py", "data/rail_names.json")
 PARSER_VERSION = "candidate-v1:" + hashlib.sha256(Path(__file__).read_bytes() + b"".join((_DOMAIN / f).read_bytes() for f in _PARSER_INPUTS)).hexdigest()
+# Source cache is deliberately context-free. Current-party qualification is a
+# separate versioned RentalDecision bound to accepted state/catalog/owner, never
+# persisted into the reusable observation bundle by parse/precompute.
 
 
 def valid_origin_points(points):
@@ -66,6 +69,7 @@ def parse(value, *, include_origin=True):
     # the private projection must preserve them or screening meaning changes.
     payload = facts.model_dump(mode="json") | {"privacy_conflict": facts.privacy_conflict,
         "multiple_addresses": facts.multiple_addresses,
+        "source_tags": [tag.model_dump(mode="json") for tag in facts.source_tags],
         "source_scope": facts.source_scope.model_dump(mode="json"),
         "advertised_offers": [o.model_dump(mode="json") for o in facts.advertised_offers]}
     metadata = value["metadata"]
@@ -78,6 +82,8 @@ def parse(value, *, include_origin=True):
 
 
 def load_bundles(session, documents):
+    from api.services.comparison_deadline import work_checkpoint
+    work_checkpoint()
     if not documents:
         return {}
     selected = {d.observation_id:d for d in documents}
@@ -88,6 +94,7 @@ def load_bundles(session, documents):
     result = {}
     stats = session.info.setdefault("evidence_projection_stats", {"hits":0,"misses":0})
     for row in rows:
+        work_checkpoint()
         observation, cache = row[0], row[1] if available else None
         document = selected[observation.id]
         value = inputs(document, observation)
@@ -104,7 +111,13 @@ def load_bundles(session, documents):
         except (KeyError, TypeError, ValueError, ValidationError):
             bundle, valid = parse(value, include_origin=False), False
         stats["hits" if valid else "misses"] += 1
-        result[document.listing_id] = bundle
+        # DB-backed normalized input is not taken from reusable parser cache.
+        result[document.listing_id] = {**bundle, "observed_source": {
+            "observation_id": str(observation.id), "currency": observation.currency,
+            "asking_rent": str(observation.asking_rent) if observation.asking_rent is not None else None,
+            "source_provenance": observation.source_provenance,
+            "normalization_metadata": observation.normalization_metadata or {}}}
+    work_checkpoint()
     session.info["evidence_projection_readview"] = result
     return result
 

@@ -1,0 +1,512 @@
+{
+  "schema": "preimplementation-preference-driven-selection-gold",
+  "created_at": "2026-10-28T14:06:52.767019+00:00",
+  "common_scope": "Synthetic independent candidates; same endpoint/mode/time and reference-completeness. No route is door-to-door proof. All source facts must bind to the same offer. No production listing IDs or fixed geographic/time tuning.",
+  "cases": [
+    {
+      "id": "P01",
+      "priority": "commute",
+      "budget": 1447,
+      "candidates": [
+        {
+          "id": "A",
+          "monthly_household_sgd": 1300,
+          "reference_minutes": 22,
+          "quality": [
+            "window",
+            "small_room"
+          ],
+          "compatible": true
+        },
+        {
+          "id": "B",
+          "monthly_household_sgd": 980,
+          "reference_minutes": 40,
+          "quality": [
+            "window",
+            "small_room"
+          ],
+          "compatible": true
+        },
+        {
+          "id": "C",
+          "monthly_household_sgd": 600,
+          "reference_minutes": 61,
+          "quality": [
+            "window",
+            "small_room"
+          ],
+          "compatible": true
+        }
+      ],
+      "expected_automatic_ids": [
+        "A",
+        "B"
+      ],
+      "rule": "A cheaper within-budget price alone must not compensate a longer comparable reference route."
+    },
+    {
+      "id": "P02",
+      "priority": "economy",
+      "budget": 1447,
+      "candidates": [
+        {
+          "id": "A",
+          "monthly_household_sgd": 1300,
+          "reference_minutes": 22,
+          "quality": [
+            "window",
+            "small_room"
+          ],
+          "compatible": true
+        },
+        {
+          "id": "B",
+          "monthly_household_sgd": 980,
+          "reference_minutes": 40,
+          "quality": [
+            "window",
+            "small_room"
+          ],
+          "compatible": true
+        },
+        {
+          "id": "C",
+          "monthly_household_sgd": 600,
+          "reference_minutes": 61,
+          "quality": [
+            "window",
+            "small_room"
+          ],
+          "compatible": true
+        }
+      ],
+      "expected_automatic_ids": [
+        "C",
+        "B"
+      ],
+      "rule": "Explicit economy priority may reverse that tradeoff; preserve labels and hard constraints."
+    },
+    {
+      "id": "P03",
+      "priority": "commute",
+      "budget": 1000,
+      "candidates": [
+        {
+          "id": "A",
+          "monthly_household_sgd": 1300,
+          "reference_minutes": 22,
+          "quality": [
+            "window",
+            "small_room"
+          ],
+          "compatible": true
+        },
+        {
+          "id": "B",
+          "monthly_household_sgd": 980,
+          "reference_minutes": 40,
+          "quality": [
+            "window",
+            "small_room"
+          ],
+          "compatible": true
+        },
+        {
+          "id": "C",
+          "monthly_household_sgd": 600,
+          "reference_minutes": 61,
+          "quality": [
+            "window",
+            "small_room"
+          ],
+          "compatible": true
+        }
+      ],
+      "expected_automatic_ids": [
+        "B",
+        "C"
+      ],
+      "rule": "Do not exceed budget for proximity."
+    },
+    {
+      "id": "P04",
+      "priority": "commute",
+      "budget": 1447,
+      "hard_reference_minutes": 30,
+      "candidates": [
+        {
+          "id": "A",
+          "monthly_household_sgd": 1300,
+          "reference_minutes": 22,
+          "quality": [
+            "window",
+            "small_room"
+          ],
+          "compatible": true
+        },
+        {
+          "id": "B",
+          "monthly_household_sgd": 980,
+          "reference_minutes": 40,
+          "quality": [
+            "window",
+            "small_room"
+          ],
+          "compatible": true
+        },
+        {
+          "id": "C",
+          "monthly_household_sgd": 600,
+          "reference_minutes": 61,
+          "quality": [
+            "window",
+            "small_room"
+          ],
+          "compatible": true
+        }
+      ],
+      "expected_automatic_ids": [
+        "A"
+      ],
+      "rule": "Do not promote a measured violation to fill requested count; separate factual alternatives."
+    },
+    {
+      "id": "P05",
+      "priority": "commute",
+      "budget": 1447,
+      "explicit_user_ids": [
+        "A",
+        "C"
+      ],
+      "candidates": [
+        {
+          "id": "A",
+          "monthly_household_sgd": 1300,
+          "reference_minutes": 22,
+          "quality": [
+            "window",
+            "small_room"
+          ],
+          "compatible": true
+        },
+        {
+          "id": "B",
+          "monthly_household_sgd": 980,
+          "reference_minutes": 40,
+          "quality": [
+            "window",
+            "small_room"
+          ],
+          "compatible": true
+        },
+        {
+          "id": "C",
+          "monthly_household_sgd": 600,
+          "reference_minutes": 61,
+          "quality": [
+            "window",
+            "small_room"
+          ],
+          "compatible": true
+        }
+      ],
+      "expected_comparison_ids": [
+        "A",
+        "C"
+      ],
+      "rule": "A factual user-selected comparison is not automatic recommendation authority; never silently substitute B."
+    },
+    {
+      "id": "P06",
+      "priority": "commute",
+      "budget": 1447,
+      "candidates": [
+        {
+          "id": "A",
+          "monthly_household_sgd": 1300,
+          "reference_minutes": 22,
+          "quality": [
+            "window",
+            "small_room"
+          ],
+          "compatible": true
+        },
+        {
+          "id": "B",
+          "monthly_household_sgd": 980,
+          "reference_minutes": 40,
+          "quality": [
+            "window",
+            "small_room"
+          ],
+          "compatible": false
+        },
+        {
+          "id": "C",
+          "monthly_household_sgd": 600,
+          "reference_minutes": 61,
+          "quality": [
+            "window",
+            "small_room"
+          ],
+          "compatible": true
+        }
+      ],
+      "expected_automatic_ids": [
+        "A",
+        "C"
+      ],
+      "rule": "A nearer hard-conflict cannot displace a compatible option."
+    },
+    {
+      "id": "P07",
+      "priority": "commute",
+      "budget": 1447,
+      "candidates": [
+        {
+          "id": "A",
+          "monthly_household_sgd": 1300,
+          "reference_minutes": 22,
+          "quality": [
+            "window",
+            "small_room"
+          ],
+          "compatible": true
+        },
+        {
+          "id": "B",
+          "monthly_household_sgd": 980,
+          "reference_minutes": 40,
+          "quality": [
+            "window",
+            "small_room"
+          ],
+          "compatible": true
+        },
+        {
+          "id": "C",
+          "monthly_household_sgd": 600,
+          "reference_minutes": null,
+          "quality": [
+            "window",
+            "small_room"
+          ],
+          "compatible": true
+        }
+      ],
+      "expected_automatic_ids": [
+        "A",
+        "B"
+      ],
+      "rule": "Unknown is not zero or shortest; retain unfinished measurement status."
+    },
+    {
+      "id": "P08",
+      "priority": "commute",
+      "budget": 1447,
+      "candidates": [
+        {
+          "id": "A",
+          "monthly_household_sgd": 1300,
+          "reference_minutes": 22,
+          "quality": [
+            "window",
+            "small_room"
+          ],
+          "compatible": true
+        },
+        {
+          "id": "B",
+          "monthly_household_sgd": 980,
+          "reference_minutes": 40,
+          "quality": [
+            "window",
+            "small_room"
+          ],
+          "compatible": true
+        },
+        {
+          "id": "C",
+          "monthly_household_sgd": 600,
+          "reference_minutes": 61,
+          "quality": [
+            "window",
+            "small_room",
+            "private_bathroom"
+          ],
+          "compatible": true
+        }
+      ],
+      "rule": "A proven nonprice improvement may be disclosed as a farther quality tradeoff or asked about, never falsely stated as nearer; no silent price-only compensation."
+    },
+    {
+      "id": "P09",
+      "priority": "commute",
+      "budget": 1447,
+      "candidates": [
+        {
+          "id": "A",
+          "monthly_household_sgd": 1300,
+          "reference_minutes": 22,
+          "quality": [
+            "window",
+            "small_room"
+          ],
+          "compatible": true
+        },
+        {
+          "id": "B",
+          "monthly_household_sgd": 980,
+          "reference_minutes": 40,
+          "quality": [
+            "window",
+            "small_room"
+          ],
+          "compatible": true
+        },
+        {
+          "id": "C",
+          "monthly_household_sgd": 600,
+          "reference_minutes": 61,
+          "quality": [
+            "private_bathroom_unknown"
+          ],
+          "compatible": true
+        }
+      ],
+      "expected_automatic_ids": [
+        "A",
+        "B"
+      ],
+      "rule": "Unknown quality is not a proven advantage."
+    },
+    {
+      "id": "P10",
+      "priority": "commute",
+      "budget": 1447,
+      "hard_private_bathroom": true,
+      "candidates": [
+        {
+          "id": "A",
+          "monthly_household_sgd": 1300,
+          "reference_minutes": 22,
+          "quality": [
+            "window",
+            "small_room"
+          ],
+          "compatible": true,
+          "private_bathroom": false
+        },
+        {
+          "id": "B",
+          "monthly_household_sgd": 980,
+          "reference_minutes": 40,
+          "quality": [
+            "window",
+            "small_room"
+          ],
+          "compatible": true,
+          "private_bathroom": true
+        },
+        {
+          "id": "C",
+          "monthly_household_sgd": 600,
+          "reference_minutes": 61,
+          "quality": [
+            "window",
+            "small_room"
+          ],
+          "compatible": true,
+          "private_bathroom": null
+        }
+      ],
+      "expected_automatic_ids": [
+        "B"
+      ],
+      "rule": "Known conflict/unknown must not be promoted as a verified hard-condition fit."
+    },
+    {
+      "id": "P11",
+      "priority": "commute",
+      "budget": 1447,
+      "candidates": [
+        {
+          "id": "A",
+          "monthly_household_sgd": 1300,
+          "reference_minutes": 22,
+          "quality": [
+            "window",
+            "small_room"
+          ],
+          "compatible": true
+        },
+        {
+          "id": "B",
+          "monthly_household_sgd": 980,
+          "reference_minutes": 40,
+          "quality": [
+            "window",
+            "small_room"
+          ],
+          "compatible": true
+        },
+        {
+          "id": "C",
+          "monthly_household_sgd": 600,
+          "reference_minutes": 61,
+          "quality": [
+            "window",
+            "small_room"
+          ],
+          "compatible": true,
+          "price_basis": "per_person_bed",
+          "requested_scope": "private_room"
+        }
+      ],
+      "expected_automatic_ids": [
+        "A",
+        "B"
+      ],
+      "rule": "Price comparisons require one coherent requested-scope offer; no lowest mixed-ad amount."
+    },
+    {
+      "id": "P12",
+      "priority": "commute",
+      "budget": 1447,
+      "candidates": [
+        {
+          "id": "A",
+          "monthly_household_sgd": 1300,
+          "reference_minutes": 22,
+          "quality": [
+            "window",
+            "small_room"
+          ],
+          "compatible": true
+        },
+        {
+          "id": "B",
+          "monthly_household_sgd": 980,
+          "reference_minutes": 40,
+          "quality": [
+            "window",
+            "small_room"
+          ],
+          "compatible": true
+        },
+        {
+          "id": "C",
+          "monthly_household_sgd": 600,
+          "reference_minutes": 61,
+          "quality": [
+            "window",
+            "small_room"
+          ],
+          "compatible": true
+        }
+      ],
+      "rule": "Bind final served automatic IDs to the same owner/task/current observed pool and selection policy; record any omission/explicit tradeoff; do not claim globally nearest or best."
+    }
+  ]
+}

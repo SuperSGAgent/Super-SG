@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from api.domain.advisor_facts import preference_facts
-from api.domain.candidate_evaluation import ListingFactEvidence, evaluate_candidate
+from api.domain.candidate_evaluation import evaluate_candidate
 from api.domain.preferences import PreferenceState
 from api.persistence.models import ListingSearchDocument, UserTask
 from api.services.rental_candidate_evidence import load_candidate_evidence
@@ -15,7 +15,8 @@ from api.services.rental_preferences import (
     RentalPreferenceNotFoundError,
     RentalPreferenceRevisionConflictError,
 )
-from api.services.search import _projection_metadata, _projection_snapshot
+from api.services.rental_search import search_request_for_preferences
+from api.services.search import _projection_metadata
 
 
 def evaluate_task_candidates(
@@ -55,45 +56,27 @@ def evaluate_task_candidates(
     catalog = _projection_metadata(session).catalog_revision
     raw = load_candidate_evidence(session, documents)
     facts = preference_facts(state)
+    request = search_request_for_preferences(state, infer_legacy_evidence=False)
     now = datetime.now(UTC)
     evaluations = []
     for document in sorted(documents, key=lambda d: str(d.listing_id)):
-        normalized = _projection_snapshot(document)
-        evidence = {
-            field: ListingFactEvidence(
-                value=item.normalized_value,
-                status=item.field_status.value.lower(),
-                reference=f"observation:{document.observation_id}:{field}",
-                revision=str(document.observation_id),
-                observed_at=document.source_updated_at,
-            )
-            for field, item in normalized.evidence.items()
-        }
-        for field, value in (
-            (
-                "rental_mode",
-                "shared" if document.listing_type == "room" else "whole_unit",
-            ),
-            ("rental.privacy", raw[document.listing_id].privacy),
-        ):
-            scope = raw[document.listing_id].source_scope.value
-            if field == "rental_mode" and (scope == "conflict" or (
-                    scope in {"room", "whole_unit"} and scope != document.listing_type)):
-                value = "unknown"
-            evidence[field] = ListingFactEvidence(
-                value=None if value == "unknown" else value,
-                status="missing" if value == "unknown" else "present",
-                reference=f"observation:{document.observation_id}:{field}",
-                revision=str(document.observation_id),
-                observed_at=document.source_updated_at,
-            )
+        from api.domain.rental_decision import (
+            CandidateAssessmentContext,
+            assess_candidate,
+            assessment_input,
+        )
+        assessed = assess_candidate(assessment_input(document).model_copy(update={"advisor_evidence": raw[document.listing_id],
+            "canonical_owner_monthly_source": getattr(session, "info", {}).get("canonical_owner_monthly_sources", {}).get(document.listing_id)}),
+            CandidateAssessmentContext(state=state, catalog_revision=catalog, owner_id=str(owner), task_id=str(task_id),
+                criteria=request.criteria, requested_rental_mode=request.rental_mode))
         evaluations.append(
             evaluate_candidate(
                 listing_id=document.listing_id,
                 preferences=facts,
-                facts=evidence,
+                facts={},
                 catalog_revision=catalog,
                 as_of=now,
+                candidate_assessment=assessed,
                 listing_type="shared"
                 if document.listing_type == "room"
                 else "whole_unit",

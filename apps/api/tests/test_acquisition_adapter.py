@@ -17,7 +17,7 @@ FIXTURES = Path(__file__).parent / "fixtures" / "acquisition"
 
 
 def snapshot(**changes):
-    values = {"adapter_version": "1.1.0", "parser_version": "shichengzufang-html-v6", "start_url": "https://www.shichengzufang.com/rentals", "executor_mode": ExecutorMode.HTTP}
+    values = {"adapter_version": "1.2.0", "parser_version": "shichengzufang-html-v6", "start_url": "https://www.shichengzufang.com/rentals", "executor_mode": ExecutorMode.HTTP}
     values.update(changes)
     return SourceSnapshot(**values)
 
@@ -40,17 +40,17 @@ def test_discovery_is_stable_deduplicated_and_bounded_to_origin() -> None:
 
 def test_current_site_shape_skips_external_links_and_supports_numeric_listings() -> None:
     page = ShichengzufangAdapter().discover(
-        (FIXTURES / "shichengzufang_live_shape.html").read_text(),
-        "https://www.shichengzufang.com/",
+        '<h1 class="category-identity__title">单间租房</h1>' + (FIXTURES / "shichengzufang_live_shape.html").read_text().replace('/?page=2', '/c15?page=2'),
+        "https://www.shichengzufang.com/c15",
     )
     assert page.listing_urls == ("https://www.shichengzufang.com/192066",)
-    assert page.next_page_url == "https://www.shichengzufang.com/?page=2"
+    assert page.next_page_url == "https://www.shichengzufang.com/c15?page=2"
 
 
 def test_pagination_rejects_a_regressive_active_next_link() -> None:
     page = ShichengzufangAdapter().discover(
-        '<a class="page-item next" href="/?page=1">Next</a>',
-        "https://www.shichengzufang.com/?page=2",
+        '<h1 class="category-identity__title">单间租房</h1><a class="listing-card" href="/123">Room</a><a class="page-item next" href="/c15?page=1">Next</a>',
+        "https://www.shichengzufang.com/c15?page=2",
     )
 
     assert page.next_page_url is None
@@ -59,8 +59,8 @@ def test_pagination_rejects_a_regressive_active_next_link() -> None:
 
 def test_pagination_treats_a_disabled_next_link_as_exhausted() -> None:
     page = ShichengzufangAdapter().discover(
-        '<a class="page-item next disabled" href="/?page=2">Next</a>',
-        "https://www.shichengzufang.com/?page=2",
+        '<h1 class="category-identity__title">单间租房</h1><section class="listing-empty">没有符合条件的广告</section><a class="page-item next disabled" href="/c15?page=2">Next</a>',
+        "https://www.shichengzufang.com/c15?page=2",
     )
 
     assert page.next_page_url is None

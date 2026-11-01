@@ -12,7 +12,11 @@ from api.domain.furnishing import normalize_furnishing
 from api.domain.normalization import FieldStatus
 from api.domain.preferences import PreferenceField, PreferenceImportance
 from api.domain.rental_candidate_evidence import CandidateEvidence
-from api.domain.rental_decision import AdvertisedPriceField
+from api.domain.rental_decision import (
+    AdvertisedPriceField,
+    NormalizedSourcePrice,
+    RentalDecision,
+)
 from api.domain.screening import CriterionDecision, ScreeningCriterion
 
 
@@ -117,6 +121,7 @@ class SearchScreening(SearchModel):
     decisions: tuple[CriterionDecision, ...]
     overall_hard_outcome: str
     soft_summary: dict[str, int]
+    comparison_scope: Literal["source_filter", "current_party", "legacy_unqualified"] = "legacy_unqualified"
 
 
 class SearchMedia(SearchModel):
@@ -127,7 +132,24 @@ class SearchMedia(SearchModel):
     source_url: str | None = None
 
 
+from api.domain.rental_decision import (
+    CanonicalOwnerMonthlySource,
+    ValidatedRouteEvidence,
+)
+
+_SERVER_SEARCH_EVIDENCE_CONTEXT = object()
+
+
 class SearchListing(SearchModel):
+    @model_validator(mode="before")
+    @classmethod
+    def private_evidence_is_not_public_input(cls, value, info):
+        if (isinstance(value, dict) and any(value.get(key) is not None for key in
+                ("canonical_owner_monthly_source", "validated_route_evidence", "candidate_assessment", "normalized_source_prices"))
+                and (info.context or {}).get("server_search_evidence") is not _SERVER_SEARCH_EVIDENCE_CONTEXT):
+            raise ValueError("SERVER_DERIVED_SEARCH_EVIDENCE_NOT_PUBLIC_INPUT")
+        return value
+
     listing_id: UUID
     observation_id: UUID
     is_active: bool
@@ -140,8 +162,11 @@ class SearchListing(SearchModel):
     property_type: str | None = None
     media: tuple[SearchMedia, ...] = ()
     monthly_rent_sgd: Decimal | None = None
+    canonical_owner_monthly_source: CanonicalOwnerMonthlySource | None = Field(default=None, exclude=True)
+    validated_route_evidence: ValidatedRouteEvidence | None = Field(default=None, exclude=True)
     # Retain source-normalized amounts separately from party-comparable prices.
     advertised_price_fields: tuple[AdvertisedPriceField, ...] = Field(default=(), exclude=True)
+    normalized_source_prices: tuple[NormalizedSourcePrice, ...] = Field(default=(), exclude=True)
     bedrooms: int | None = None
     bathrooms: Decimal | None = None
     floor_area_sqft: Decimal | None = None
@@ -165,6 +190,7 @@ class SearchListing(SearchModel):
     hard_failure_reasons: tuple[SearchReason, ...] = ()
     diversity_group: str
     advisor_evidence: CandidateEvidence | None = None
+    candidate_assessment: RentalDecision | None = Field(default=None, exclude=True)
     advisor_group: Literal["primary", "alternative", "pending"] | None = None
     advisor_evaluation: CandidateEvaluation | None = None
     ranking_policy_version: str | None = None
@@ -188,3 +214,41 @@ class ListingSearchResult(SearchModel):
     projection: SearchProjectionMetadata | None = None
     next_cursor: str | None = None
     unavailable_dimensions: tuple[str, ...] = ()
+
+
+def restore_server_search_result(payload, *, owner_id: str, task_id: str):
+    """Decode ONLY after the existing owned workflow checkpoint fence.
+
+    This helper does not authenticate the supplied owner/task, fetch records or
+    grant permission. The authorized caller must supply its already-bound
+    principal/task, never identity from the payload. Public DTO validation has
+    no access to this validation context. Producer source/context hashes detect
+    damaged persisted observations; they are integrity checks, not signatures.
+    """
+    from api.domain.rental_decision import assessment_input
+    result = ListingSearchResult.model_validate(payload,
+        context={"server_search_evidence": _SERVER_SEARCH_EVIDENCE_CONTEXT})
+    for row in result.listings:
+        evidence = row.canonical_owner_monthly_source or row.validated_route_evidence or row.candidate_assessment
+        if evidence is None:
+            continue
+        decision = row.candidate_assessment
+        context = getattr(decision, "assessment_context", None)
+        if (context is None or context.owner_id != str(owner_id) or context.task_id != str(task_id)):
+            raise ValueError("SERVER_SEARCH_EVIDENCE_CONTEXT_MISMATCH")
+        raw = assessment_input(row)
+        # Expiry is evaluated by currentness, not by pretending a faithfully
+        # retained old observation was never committed. Reject altered bytes.
+        if (decision.source_identity != raw.source_identity
+                or decision.listing_id != str(row.listing_id)
+                or decision.observation_id != str(row.observation_id)
+                or decision.assessment_context_identity != context.identity):
+            raise ValueError("SERVER_SEARCH_EVIDENCE_IDENTITY_MISMATCH")
+        if row.validated_route_evidence is not None:
+            route = row.validated_route_evidence
+            if (route.owner_id != str(owner_id) or route.task_id != str(task_id)
+                    or route.listing_id != str(row.listing_id)
+                    or route.observation_id != str(row.observation_id)
+                    or route.catalog_revision != context.catalog_revision):
+                raise ValueError("SERVER_SEARCH_EVIDENCE_CONTEXT_MISMATCH")
+    return result

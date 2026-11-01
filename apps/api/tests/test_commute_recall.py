@@ -38,7 +38,7 @@ def test_full_search_pagination_and_model_continuation(inventory, monkeypatch):
     with Session(inventory) as session:
         first = t.execute(SearchHomes(tool="listings.search"), session=session, explicit_selection=True)
         assert first["total"] == 60
-        assert first["locality_coverage"]["retrieved_pages"] == 2
+        assert first["locality_coverage"]["retrieved_pages"] == 1  # One full-pool compilation, all60 retained.
         assert len(t.search_result.listings) == 60
         assert len(first["listings"]) == 12 and first["next_offset"] == 12
         assert len(first["candidate_index"]) == 60

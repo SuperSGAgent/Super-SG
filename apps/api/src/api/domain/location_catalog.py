@@ -28,6 +28,9 @@ class AreaDefinition:
 
 
 AREA_CATALOG = (
+    # Residential town only. Never synthesize an MRT from its name.
+    # HDB: /about-us/our-towns-and-estates/tengah; bilingual Parc Flora document.
+    AreaDefinition("tengah", ("tengah", "登加"), ("tengah", "登加")),
     AreaDefinition(
         "farrer_park", ("farrer park", "花拉公园", "花拉公園"),
         ("farrer park", "花拉公园", "花拉公園"), "FARRER PARK",
@@ -285,8 +288,18 @@ def residential_alternatives(text: str) -> tuple[str, ...]:
     The literal accepted value stays intact in preference history. SQL receives
     OR alternatives rather than an impossible concatenated area name.
     """
-    parts = tuple(dict.fromkeys(p.strip() for p in re.split(
-        r"[、,，/]|\s+(?:or|and)\s+|或者|或|和|及", text, flags=re.IGNORECASE) if p.strip()))
-    if len(parts) > 1 and all(registered_area(p) is not None for p in parts):
-        return parts
+    parts = tuple(p.strip() for p in re.split(
+        r"[、,，/]|\s+(?:or|and)\s+|或者|或|和|及", text, flags=re.IGNORECASE))
+    # A qualifier belongs to an AREA scope, not to an address recognizer or
+    # station proof. Remove it only when the entire remainder is registered.
+    # Empty/unknown list members make the original expression indivisible.
+    resolved = []
+    for part in parts:
+        candidate = re.sub(r"\s*(?:附近|一带|周边|周围|\bnearby)\s*$", "", part,
+            flags=re.IGNORECASE).strip()
+        if not candidate or registered_area(candidate) is None:
+            return (text,)
+        resolved.append(candidate)
+    if resolved:
+        return tuple(dict.fromkeys(resolved))
     return (text,)

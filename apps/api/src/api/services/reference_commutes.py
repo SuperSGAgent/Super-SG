@@ -25,6 +25,7 @@ from api.domain.preferences import PreferenceState
 from api.domain.reference_points import ReferencePoint, origin_reference_points
 from api.enrichment.providers import (
     AddressProvider,
+    AddressProviderAuthenticationError,
     AddressProviderError,
     OneMapAddressProvider,
 )
@@ -49,6 +50,9 @@ def _fence(
     observation_id: UUID,
     catalog: str,
 ) -> ListingSearchDocument:
+    from api.services.comparison_deadline import bound_session, checkpoint
+    checkpoint()
+    bound_session(session)
     service = CommuteService(session)
     task = service._owned_task(user_id, task_id)
     service._require_revision(task, revision)
@@ -66,7 +70,7 @@ def _fence(
     return doc
 
 
-def reference_candidate_commute(
+def _reference_candidate_steps(
     session: Session,
     *,
     user_id: str,
@@ -79,7 +83,10 @@ def reference_candidate_commute(
     route_provider: RouteProvider | None = None,
     qualified_pool: dict[str, dict[str, Any]] | None = None,
     catalog_fence: str | None = None,
+    defer_alternatives=False,
 ) -> dict[str, Any]:
+    from api.services.comparison_deadline import checkpoint
+    checkpoint()
     started = monotonic()
     doc = session.get(ListingSearchDocument, listing_id, populate_existing=True)
     if doc is None:
@@ -156,7 +163,9 @@ def reference_candidate_commute(
     from api.services.conversation_commutes import DestinationLookup
 
     try:
-        point, origin, origin_attempts = resolve_origin_reference(points, lookup)
+        attempted_queries = set() if defer_alternatives else None
+        point, origin, origin_attempts = resolve_origin_reference(
+            points, lookup, attempted_queries=attempted_queries)
         from api.services.dynamic_places import OwnedPlaceLookup
         destination = OwnedPlaceLookup(session, user_id=user_id, task_id=task_id,
             provider=DestinationLookup(lookup)).resolve(anchor)
@@ -211,20 +220,94 @@ def reference_candidate_commute(
         MeasuredReference,
         choose_measured_reference,
     )
+    from api.services.comparison_deadline import checkpoint
 
     measured, attempts = [], []
     last_route_error = None
     physical_calls = 0
-    remaining_points = [p for p in points if p != point]
+    remaining_points = [p for p in points if p != point and (attempted_queries is None
+        or _origin_query_key(p) not in attempted_queries)]
     options = [point] + (remaining_points[:1] if point.basis != "advertised_address" else [])
+    def result():
+        selected = choose_measured_reference(measured)
+        point, origin, result = selected.point, selected.origin, selected.result
+        first = result.itineraries[0]
+        return {
+            "status": "succeeded",
+            "verified_route": False,
+            "measured_reference_route": True,
+            "measurement_scope": "reference_endpoints_not_property_doorstep",
+            "origin_reference": {
+                "label": point.label,
+                "basis": point.basis,
+                "source_field": point.source_field,
+                "query": point.query,
+                "address": origin.standardized_address,
+            },
+            "destination_reference": {
+                "label": anchor,
+                "address": destination.standardized_address,
+            },
+            "origin_comparison": {
+                "selection_policy": "lowest_mean_among_measured_references_not_global_or_doorstep",
+                "selected_label": point.label, "attempts": list(attempts),
+                "source_reference_count": len(points), "measured_reference_count": len(measured),
+                "advertised_access_minutes": point.advertised_access_minutes,
+                "source_quote": point.source_quote,
+            },
+            "origin_measurements": [{"label": m.point.label, "source_field": m.point.source_field,
+                "source_quote": m.point.source_quote, "origin": m.origin.model_dump(mode="json"),
+                "result": m.result.model_dump(mode="json")} for m in measured],
+            "other_origin_references_not_compared": [p.label for p in points if p.label not in {a["label"] for a in attempts}],
+            "missing_access_legs": [
+                "房源门口到参考起点未核实",
+                "参考终点到实际公司/学校门口未核实",
+            ],
+            "assumptions": scenario_disclosure(state, scenario),
+            "destination_assumption": (campus_disclosure(anchor) if default_campus(anchor) else None),
+            "route": {
+                "status": "available",
+                "comparison": compare_itineraries([i.model_dump(mode="json") for i in result.itineraries]),
+                "total_minutes": first.total_seconds / 60,
+                "expires_at": (result.queried_at + timedelta(minutes=15)).isoformat(),
+                "travel_at": query.travel_at.isoformat(),
+                "mode": query.mode.value,
+                "itineraries": [r.model_dump(mode="json") for r in result.itineraries],
+                "provider": result.provider,
+                "provider_version": result.provider_version,
+            },
+            "binding": {
+                "task_id": str(task_id),
+                "listing_id": str(listing_id),
+                "observation_id": str(observation_id),
+                "preference_revision": preference_revision,
+                "catalog_revision": catalog,
+            },
+            "provider_calls": physical_calls,
+            "provider_cache_hit": selected.cache_hit,
+            "instruction": "可以解释真实参考线路、换乘、工具总分钟数；必须明确这是参考点之间行程，未知接驳未计入。不能说已核实房源门到门通勤或因此宣称全部条件满足。",
+        }
+
     for index, candidate in enumerate(options):
-        if index and monotonic() - started > 4.5:
+        checkpoint()
+        if index and monotonic() - started > 4.5 and not defer_alternatives:
             break  # leave room for one bounded address and route call
         if index:
+            _fence(session, user_id=user_id, task_id=task_id, revision=preference_revision,
+                   listing_id=listing_id, observation_id=observation_id, catalog=catalog)
+            if defer_alternatives:
+                fresh_destination = OwnedPlaceLookup(session, user_id=user_id, task_id=task_id,
+                    provider=DestinationLookup(lookup)).resolve(anchor)
+                if (not StationReferenceLookup._trusted(fresh_destination)
+                        or (fresh_destination.latitude, fresh_destination.longitude) != (destination.latitude, destination.longitude)):
+                    raise PreferenceRevisionStaleError("comparison destination reference changed")
             try:
-                candidate, candidate_origin, extra = resolve_origin_reference((candidate,), lookup, max_attempts=1)
+                candidate, candidate_origin, extra = resolve_origin_reference((candidate,), lookup, max_attempts=1,
+                    attempted_queries=attempted_queries)
                 origin_attempts.extend(extra)
             except AddressProviderError as exc:
+                if isinstance(exc, AddressProviderAuthenticationError):
+                    raise
                 attempts.append({"label": candidate.label, "status": "unavailable", "reason": exc.code})
                 continue
             if not StationReferenceLookup._trusted(candidate_origin):
@@ -238,112 +321,110 @@ def reference_candidate_commute(
             latitude=candidate_origin.latitude, longitude=candidate_origin.longitude)})
         calls_before = getattr(provider, "provider_calls", 0)
         try:
+            checkpoint()
             observed = provider.calculate(candidate_query)
+            checkpoint()
         except RouteProviderError as exc:
+            from api.services.comparison_deadline import ComparisonStopped
+            if isinstance(exc, ComparisonStopped) or exc.code == "ROUTE.PROVIDER_AUTHENTICATION_FAILED":
+                raise
             last_route_error = exc
             attempts.append({"label": candidate.label, "status": "unavailable", "reason": exc.code})
-            continue
+            if not defer_alternatives:
+                continue
+            observed = None
         finally:
             physical_calls += getattr(provider, "provider_calls", calls_before + 1) - calls_before
             _fence(session, user_id=user_id, task_id=task_id, revision=preference_revision,
                    listing_id=listing_id, observation_id=observation_id, catalog=catalog)
+        if observed is None:
+            yield {"status": "unavailable", "reason": last_route_error.code, "provider_calls": physical_calls,
+                "origin_comparison": {"attempts": list(attempts)}}
+            continue
         if observed.status == "available" and observed.itineraries:
             measured.append(MeasuredReference(candidate, candidate_origin, observed,
                 bool(getattr(provider, "last_cache_hit", False))))
             attempts.append({"label": candidate.label, "status": "measured"})
         else:
             attempts.append({"label": candidate.label, "status": "unavailable"})
+        checkpoint()
+        if measured:
+            yield result()
+        else:
+            yield {"status": "unavailable", "reason": last_route_error.code if last_route_error else "ROUTE.NO_ROUTE",
+                "origin_attempts": list(origin_attempts), "origin_comparison": {"attempts": list(attempts)},
+                "provider_calls": physical_calls, "message": "本次未查到参考路线，不代表该区域没有适合房源。"}
     if not measured:
         if last_route_error is not None:
             raise last_route_error
         return {"status": "unavailable", "origin_attempts": origin_attempts,
                 "origin_comparison": {"attempts": attempts},
                 "message": "本次未查到参考路线，不代表该区域没有适合房源。"}
-    selected = choose_measured_reference(measured)
-    point, origin, result = selected.point, selected.origin, selected.result
-    first = result.itineraries[0]
-    return {
-        "status": "succeeded",
-        "verified_route": False,
-        "measured_reference_route": True,
-        "measurement_scope": "reference_endpoints_not_property_doorstep",
-        "origin_reference": {
-            "label": point.label,
-            "basis": point.basis,
-            "source_field": point.source_field,
-            "query": point.query,
-            "address": origin.standardized_address,
-        },
-        "destination_reference": {
-            "label": anchor,
-            "address": destination.standardized_address,
-        },
-        "origin_comparison": {
-            "selection_policy": "lowest_mean_among_measured_references_not_global_or_doorstep",
-            "selected_label": point.label, "attempts": attempts,
-            "source_reference_count": len(points), "measured_reference_count": len(measured),
-            "advertised_access_minutes": point.advertised_access_minutes,
-            "source_quote": point.source_quote,
-        },
-        "origin_measurements": [{"label": m.point.label, "source_field": m.point.source_field,
-            "source_quote": m.point.source_quote, "origin": m.origin.model_dump(mode="json"),
-            "result": m.result.model_dump(mode="json")} for m in measured],
-        "other_origin_references_not_compared": [p.label for p in points if p.label not in {a["label"] for a in attempts}],
-        "missing_access_legs": [
-            "房源门口到参考起点未核实",
-            "参考终点到实际公司/学校门口未核实",
-        ],
-        "assumptions": scenario_disclosure(state, scenario),
-        "destination_assumption": (campus_disclosure(anchor) if default_campus(anchor) else None),
-        "route": {
-            "status": "available",
-            "comparison": compare_itineraries([i.model_dump(mode="json") for i in result.itineraries]),
-            "total_minutes": first.total_seconds / 60,
-            "expires_at": (result.queried_at + timedelta(minutes=15)).isoformat(),
-            "travel_at": query.travel_at.isoformat(),
-            "mode": query.mode.value,
-            "itineraries": [r.model_dump(mode="json") for r in result.itineraries],
-            "provider": result.provider,
-            "provider_version": result.provider_version,
-        },
-        "binding": {
-            "task_id": str(task_id),
-            "listing_id": str(listing_id),
-            "observation_id": str(observation_id),
-            "preference_revision": preference_revision,
-            "catalog_revision": catalog,
-        },
-        "provider_calls": physical_calls,
-        "provider_cache_hit": selected.cache_hit,
-        "instruction": "可以解释真实参考线路、换乘、工具总分钟数；必须明确这是参考点之间行程，未知接驳未计入。不能说已核实房源门到门通勤或因此宣称全部条件满足。",
-    }
 
 
-def resolve_origin_reference(points, lookup, *, max_attempts=2):
+def reference_candidate_commute(session, *, deferred_steps=None, **kwargs):
+    steps = _reference_candidate_steps(session, defer_alternatives=deferred_steps is not None, **kwargs)
+    if deferred_steps is not None:
+        try:
+            result = next(steps)
+        except StopIteration as terminal:
+            return terminal.value
+        deferred_steps[kwargs['listing_id']] = steps
+        return result
+    result = None
+    while True:
+        try:
+            result = next(steps)
+        except StopIteration as terminal:
+            return terminal.value if terminal.value is not None else result
+
+
+def _origin_query(point):
+    """Use the same source-bound postal/station query for dispatch and identity."""
+    import re
+
+    postal = re.fullmatch(
+        r"\s*(?:(?:邮编|postal(?:\s+code)?|singapore)\s*[:：]?\s*)?(\d{6})\s*",
+        point.query, re.IGNORECASE,
+    )
+    query = postal.group(1) if postal else point.query
+    if point.basis == "advertised_station":
+        from api.domain.location_catalog import station_reference
+        station = station_reference(point.label)
+        if station:
+            query = station.query
+    return query
+
+
+def _origin_query_key(point):
+    return " ".join(_origin_query(point).split()).casefold()
+
+
+def resolve_origin_reference(points, lookup, *, max_attempts=2, attempted_queries=None):
     """Try at most two source-linked alternatives, never invent a closest stop.
 
     A malformed first advertised address must not hide an explicit station in
     another native/source field. Each result remains bound to its exact span.
     """
-    import re
-
     attempts = []
     last_error = None
     last = None
-    for point in points[:min(2, max(1, max_attempts))]:
-        postal = re.fullmatch(
-            r"\s*(?:(?:邮编|postal(?:\s+code)?|singapore)\s*[:：]?\s*)?(\d{6})\s*",
-            point.query, re.IGNORECASE,
-        )
-        query = postal.group(1) if postal else point.query
-        if point.basis == "advertised_station":
-            from api.domain.location_catalog import station_reference
-            station = station_reference(point.label)
-            if station:
-                query = station.query
+    for point in points if attempted_queries is not None else points[:min(2, max(1, max_attempts))]:
+        query = _origin_query(point)
+        if attempted_queries is not None:
+            key = _origin_query_key(point)
+            if key in attempted_queries:
+                continue
+            if len(attempts) >= min(2, max(1, max_attempts)):
+                break
+            # Comparison-local dispatch ledger, not a result/negative cache.
+            # A failed or untrusted lookup was still attempted in this generator.
+            attempted_queries.add(key)
         try:
             result = lookup.resolve(query)
         except AddressProviderError as exc:
+            if isinstance(exc, AddressProviderAuthenticationError):
+                raise
             attempts.append({"query": query, "source_field": point.source_field, "status": exc.code})
             last_error = exc
             continue

@@ -129,6 +129,12 @@ class DiscoveryPage(BaseModel):
     listing_urls: tuple[str, ...]
     next_page_url: str | None = None
     pagination_anomaly: bool = False
+    # Adapter-owned routing pages are not listing inventories. Their frozen
+    # link/label evidence is retained in the job checkpoint, not source config.
+    catalog_urls: tuple[str, ...] = ()
+    catalog_evidence: dict[str, str] = Field(default_factory=dict)
+    source_catalog_scope: bool = False
+    catalog_label: str | None = None
 
 
 @dataclass(frozen=True)

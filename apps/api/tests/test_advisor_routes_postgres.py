@@ -120,7 +120,7 @@ def case(engine, monkeypatch):
                     ListingObservation(
                         observed_at=now - timedelta(seconds=index),
                         title=f"NOT REAL SPEC049-{index}",
-                        description="明确月租计价 / monthly rental synthetic fixture.",
+                        description=f"整套月租{9999 if index == 11 else 1500}新币。合成路线测试广告。",
                         currency="SGD",
                         asking_rent=9999 if index == 11 else 1500,
                         bedrooms=1,

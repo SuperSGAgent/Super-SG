@@ -5,6 +5,10 @@ SPEC是版本化合同及验收记录，不是待办列表。旧合同保留原�
 
 ## 当前维护优先入口
 
+- [SPEC095 租房 Agent 统一状态与资格架构](095-rental-agent-architecture/SPEC.md)
+  ／[实施证据（尚未准入）](095-rental-agent-architecture/EVIDENCE.md)。
+- [SPEC094 多 Agent 压力审计与任务完成加固](094-multi-agent-stress/SPEC.md)
+  ／[证据与未通过项](094-multi-agent-stress/EVIDENCE.md)。
 - [SPEC093 推荐准入与任务完成](093-rental-readiness-and-goal-completion/SPEC.md)
   ／[证据及未通过项](093-rental-readiness-and-goal-completion/EVIDENCE.md)。
 - [SPEC092 需求与比较一致性](092-audit111-requirement-and-comparison-consistency/SPEC.md)

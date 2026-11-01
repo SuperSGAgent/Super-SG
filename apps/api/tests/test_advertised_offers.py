@@ -121,3 +121,38 @@ def test_contextual_period_is_rejected_for_multiple_premises():
 
 def test_explicit_other_deposit_amount_is_not_another_rent_offer():
     assert unique_offer_price(advertised_offers("单人$850；押金$1000；一个月房租"), 1) == Decimal(850)
+
+
+@pytest.mark.parametrize("source, expected", [
+    ("普通房 1人：$1,100/月 👥 2人：$1,300/月", {(1, 1100), (2, 1300)}),
+    ("单人990新元/月 | 双人/情侣1,300新元/月", {(1, 990), (2, 1300)}),
+    ("Pricing: S$990 / month (1 Pax) | S$1,300 / month (2 Pax / Couple)", {(1, 990), (2, 1300)}),
+    ("普通房 1人：$1,200/月 • 2人：$1,500/月。Excellent access to food and daily amenities.", {(1, 1200), (2, 1500)}),
+])
+def test_same_clause_explicit_party_month_variants_have_independent_exact_spans(source, expected):
+    result = advertised_offers(source)
+    assert {(o.occupants, o.monthly_total) for o in result} == expected
+    for offer in result:
+        assert offer.period_basis == "explicit_month"
+        assert source[slice(*offer.source_spans[0])] == offer.text
+
+
+@pytest.mark.parametrize("source", [
+    "1人$1200/月，2人$1500",  # Only the first party has a period.
+    "1人或2人$1200/月",
+    "普通房1人$1200/月，主人房2人$1500/月",
+    "两间普通房：1人$1200/月，2人$1500/月",
+    "1人$1200/月，另有2人$1500/月",
+    "1人押金$1200/月，2人押金$1500/月",
+    "每人1人$1200/月，2人$1500/月",
+    "1人$1200-1300/月，2人$1500/月",
+])
+def test_same_clause_variant_ambiguity_never_fabricates_two_person_total(source):
+    assert all(o.occupants != 2 or o.monthly_total is None for o in advertised_offers(source))
+
+
+def test_same_clause_variants_do_not_cross_multiple_premises_or_short_periods():
+    source = "1人$1200/月，2人$1500/月"
+    assert advertised_offers(source, multiple_addresses=True) == ()
+    assert advertised_offers(source + "；Daily room rate $80")  # Separate source offers remain inspectable.
+    assert advertised_offers(source + " daily room rate $80") == ()

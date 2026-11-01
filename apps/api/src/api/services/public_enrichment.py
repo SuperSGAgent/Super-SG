@@ -333,8 +333,10 @@ def reserve_search(session, job):
     daily = state.get("day_count", 0) if state.get("day") == day else 0
     monthly = state.get("month_count", 0) if state.get("month") == month else 0
     if (
-        daily >= settings.ENRICHMENT_DAY_CALL_BUDGET
-        or monthly >= settings.ENRICHMENT_MONTH_CALL_BUDGET
+        (settings.ENRICHMENT_DAY_CALL_BUDGET is not None
+         and daily >= settings.ENRICHMENT_DAY_CALL_BUDGET)
+        or (settings.ENRICHMENT_MONTH_CALL_BUDGET is not None
+            and monthly >= settings.ENRICHMENT_MONTH_CALL_BUDGET)
     ):
         raise PublicBudgetUnavailable
     # Count only currently reserved public HTTP attempts, never private routes.

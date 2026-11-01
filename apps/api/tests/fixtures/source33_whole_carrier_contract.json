@@ -1,0 +1,661 @@
+{
+  "cases": [
+    {
+      "id": "P01_original_whole_joint",
+      "message": "我一个人住，月租最多1550，就按这个数接着看刚才的广告例子。",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 1,
+          "quote": "我一个人住，月租最多1550，就按这个数接着看刚才的广告例子。",
+          "selected_span": [
+            0,
+            31
+          ]
+        },
+        {
+          "field": "budget.max_monthly_sgd",
+          "value": 1550,
+          "quote": "我一个人住，月租最多1550，就按这个数接着看刚才的广告例子。",
+          "selected_span": [
+            0,
+            31
+          ]
+        }
+      ],
+      "admit_both_writers": true,
+      "genuine_context": false,
+      "reason": "Actual self report plus separate source continuation request; source noun cannot poison earlier owned facts."
+    },
+    {
+      "id": "P02_original_selected_people",
+      "message": "我一个人住，月租最多1550，就按这个数接着看刚才的广告例子。",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 1,
+          "quote": "我一个人住",
+          "selected_span": [
+            0,
+            5
+          ]
+        }
+      ],
+      "admit_both_writers": true,
+      "genuine_context": false,
+      "reason": ""
+    },
+    {
+      "id": "P03_listing_request_wording",
+      "message": "我一个人住，月租最多1550，请继续比较那几条房源。",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 1,
+          "quote": "我一个人住，月租最多1550，请继续比较那几条房源。",
+          "selected_span": [
+            0,
+            26
+          ]
+        },
+        {
+          "field": "budget.max_monthly_sgd",
+          "value": 1550,
+          "quote": "我一个人住，月租最多1550，请继续比较那几条房源。",
+          "selected_span": [
+            0,
+            26
+          ]
+        }
+      ],
+      "admit_both_writers": true,
+      "genuine_context": false,
+      "reason": ""
+    },
+    {
+      "id": "P04_source_prefix_command",
+      "message": "请继续看刚才的广告。我一个人住，月租最多1550。",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 1,
+          "quote": "请继续看刚才的广告。我一个人住，月租最多1550。",
+          "selected_span": [
+            0,
+            25
+          ]
+        },
+        {
+          "field": "budget.max_monthly_sgd",
+          "value": 1550,
+          "quote": "请继续看刚才的广告。我一个人住，月租最多1550。",
+          "selected_span": [
+            0,
+            25
+          ]
+        }
+      ],
+      "admit_both_writers": true,
+      "genuine_context": false,
+      "reason": ""
+    },
+    {
+      "id": "P05_ad_example_referent",
+      "message": "我一个人住；请展示广告里的照片。",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 1,
+          "quote": "我一个人住；请展示广告里的照片。",
+          "selected_span": [
+            0,
+            16
+          ]
+        }
+      ],
+      "admit_both_writers": true,
+      "genuine_context": false,
+      "reason": ""
+    },
+    {
+      "id": "P06_English_source_request",
+      "message": "I live alone. Please continue looking at the previous listing.",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 1,
+          "quote": "I live alone. Please continue looking at the previous listing.",
+          "selected_span": [
+            0,
+            62
+          ]
+        }
+      ],
+      "admit_both_writers": true,
+      "genuine_context": false,
+      "reason": ""
+    },
+    {
+      "id": "P07_English_advertisement_request",
+      "message": "I live alone; please compare those advertisements.",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 1,
+          "quote": "I live alone; please compare those advertisements.",
+          "selected_span": [
+            0,
+            50
+          ]
+        }
+      ],
+      "admit_both_writers": true,
+      "genuine_context": false,
+      "reason": ""
+    },
+    {
+      "id": "P08_source_request_not_report",
+      "message": "我一个人住，帮我接着核对房东的广告。",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 1,
+          "quote": "我一个人住，帮我接着核对房东的广告。",
+          "selected_span": [
+            0,
+            18
+          ]
+        }
+      ],
+      "admit_both_writers": true,
+      "genuine_context": false,
+      "reason": ""
+    },
+    {
+      "id": "P09_coordinated_role_whole",
+      "message": "实际入住的是弟弟和妹妹。两个人入住。请继续看广告。",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 2,
+          "quote": "实际入住的是弟弟和妹妹。两个人入住。请继续看广告。",
+          "selected_span": [
+            0,
+            25
+          ]
+        }
+      ],
+      "admit_both_writers": true,
+      "genuine_context": false,
+      "reason": ""
+    },
+    {
+      "id": "P10_current_role_replacement_current_count",
+      "message": "之前是我一个人住。现在实际入住的是弟弟和妹妹，两个人入住。请继续看广告。",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 2,
+          "quote": "实际入住的是弟弟和妹妹，两个人入住",
+          "selected_span": [
+            11,
+            28
+          ]
+        }
+      ],
+      "admit_both_writers": true,
+      "genuine_context": false,
+      "reason": ""
+    },
+    {
+      "id": "P11_genuine_bound_pair",
+      "message": "我帮弟弟和妹妹找房，我不入住。实际入住的是弟弟和妹妹，两个人入住。请继续看广告。",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 2,
+          "quote": "实际入住的是弟弟和妹妹，两个人入住",
+          "selected_span": [
+            15,
+            32
+          ]
+        }
+      ],
+      "admit_both_writers": true,
+      "genuine_context": true,
+      "reason": ""
+    },
+    {
+      "id": "N01_unrelated_selected_quote",
+      "message": "我一个人住，月租最多1550，就按这个数接着看刚才的广告例子。",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 1,
+          "quote": "刚才的广告例子",
+          "selected_span": [
+            23,
+            30
+          ]
+        }
+      ],
+      "admit_both_writers": false,
+      "genuine_context": false,
+      "reason": ""
+    },
+    {
+      "id": "N02_budget_quantity_not_people",
+      "message": "月租最多1550，请继续看刚才的广告。",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 1550,
+          "quote": "月租最多1550，请继续看刚才的广告。",
+          "selected_span": [
+            0,
+            19
+          ]
+        }
+      ],
+      "admit_both_writers": false,
+      "genuine_context": false,
+      "reason": ""
+    },
+    {
+      "id": "N03_zero_rooms_not_people",
+      "message": "我不需要额外卧室，卧室数量为0。请继续看广告。",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 0,
+          "quote": "我不需要额外卧室，卧室数量为0。请继续看广告。",
+          "selected_span": [
+            0,
+            23
+          ]
+        }
+      ],
+      "admit_both_writers": false,
+      "genuine_context": false,
+      "reason": ""
+    },
+    {
+      "id": "N04_one_room_not_people",
+      "message": "我想租一间房。请继续看广告。",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 1,
+          "quote": "我想租一间房。请继续看广告。",
+          "selected_span": [
+            0,
+            14
+          ]
+        }
+      ],
+      "admit_both_writers": false,
+      "genuine_context": false,
+      "reason": ""
+    },
+    {
+      "id": "N05_quoted_advertisement",
+      "message": "广告原文：“我一个人住，月租最多1550。”请继续比较。",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 1,
+          "quote": "我一个人住",
+          "selected_span": [
+            6,
+            11
+          ]
+        }
+      ],
+      "admit_both_writers": false,
+      "genuine_context": false,
+      "reason": ""
+    },
+    {
+      "id": "N06_reported_landlord",
+      "message": "房东说我一个人住，月租最多1550。请继续看广告。",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 1,
+          "quote": "我一个人住",
+          "selected_span": [
+            3,
+            8
+          ]
+        }
+      ],
+      "admit_both_writers": false,
+      "genuine_context": false,
+      "reason": ""
+    },
+    {
+      "id": "N07_hypothetical",
+      "message": "如果我一个人住，月租最多1550，就继续看广告。",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 1,
+          "quote": "我一个人住",
+          "selected_span": [
+            2,
+            7
+          ]
+        }
+      ],
+      "admit_both_writers": false,
+      "genuine_context": false,
+      "reason": ""
+    },
+    {
+      "id": "N08_negated",
+      "message": "我不是一个人住。请继续看广告。",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 1,
+          "quote": "我不是一个人住。请继续看广告。",
+          "selected_span": [
+            0,
+            15
+          ]
+        }
+      ],
+      "admit_both_writers": false,
+      "genuine_context": false,
+      "reason": ""
+    },
+    {
+      "id": "N09_postposed_ad_scope",
+      "message": "我一个人住，月租最多1550。以上都是广告原文，并不是我的入住情况。",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 1,
+          "quote": "我一个人住，月租最多1550。以上都是广告原文，并不是我的入住情况。",
+          "selected_span": [
+            0,
+            34
+          ]
+        }
+      ],
+      "admit_both_writers": false,
+      "genuine_context": false,
+      "reason": ""
+    },
+    {
+      "id": "N10_postposed_example_scope",
+      "message": "我一个人住。刚才那句只是房源里的示例，不是我的实际情况。",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 1,
+          "quote": "我一个人住",
+          "selected_span": [
+            0,
+            5
+          ]
+        }
+      ],
+      "admit_both_writers": false,
+      "genuine_context": false,
+      "reason": ""
+    },
+    {
+      "id": "N11_later_role_replacement",
+      "message": "我一个人住。现在实际入住的是弟弟和妹妹，两个人入住。请继续看广告。",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 1,
+          "quote": "我一个人住",
+          "selected_span": [
+            0,
+            5
+          ]
+        }
+      ],
+      "admit_both_writers": false,
+      "genuine_context": false,
+      "reason": ""
+    },
+    {
+      "id": "N12_conflicting_current_count",
+      "message": "我一个人住，实际是两个人入住。请继续看广告。",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 1,
+          "quote": "我一个人住",
+          "selected_span": [
+            0,
+            5
+          ]
+        }
+      ],
+      "admit_both_writers": false,
+      "genuine_context": false,
+      "reason": ""
+    },
+    {
+      "id": "N13_poster_not_resident",
+      "message": "我帮弟弟和妹妹找房，我不入住。实际入住的是弟弟和妹妹，两个人入住。我一个人住。",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 1,
+          "quote": "我一个人住",
+          "selected_span": [
+            33,
+            38
+          ]
+        }
+      ],
+      "admit_both_writers": false,
+      "genuine_context": true,
+      "reason": ""
+    },
+    {
+      "id": "N14_prior_count_new_role_wide",
+      "message": "之前我一个人住。现在实际入住的是弟弟和妹妹。请继续看广告。",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 1,
+          "quote": "之前我一个人住。现在实际入住的是弟弟和妹妹。请继续看广告。",
+          "selected_span": [
+            0,
+            29
+          ]
+        }
+      ],
+      "admit_both_writers": false,
+      "genuine_context": false,
+      "reason": ""
+    },
+    {
+      "id": "N15_prior_count_new_role_selected",
+      "message": "之前我一个人住。现在实际入住的是弟弟和妹妹。请继续看广告。",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 1,
+          "quote": "实际入住的是弟弟和妹妹",
+          "selected_span": [
+            10,
+            21
+          ]
+        }
+      ],
+      "admit_both_writers": false,
+      "genuine_context": false,
+      "reason": ""
+    },
+    {
+      "id": "N16_quoted_count_current_role",
+      "message": "广告写着两个人入住。实际入住的是弟弟和妹妹。请继续看广告。",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 2,
+          "quote": "广告写着两个人入住。实际入住的是弟弟和妹妹。请继续看广告。",
+          "selected_span": [
+            0,
+            29
+          ]
+        }
+      ],
+      "admit_both_writers": false,
+      "genuine_context": false,
+      "reason": ""
+    },
+    {
+      "id": "N17_hypothetical_count_current_role",
+      "message": "如果两个人入住就比较广告。现在实际入住的是弟弟和妹妹。",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 2,
+          "quote": "实际入住的是弟弟和妹妹",
+          "selected_span": [
+            15,
+            26
+          ]
+        }
+      ],
+      "admit_both_writers": false,
+      "genuine_context": false,
+      "reason": ""
+    },
+    {
+      "id": "N18_English_quoted",
+      "message": "The listing says \"I live alone\". Please continue comparing it.",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 1,
+          "quote": "I live alone",
+          "selected_span": [
+            18,
+            30
+          ]
+        }
+      ],
+      "admit_both_writers": false,
+      "genuine_context": false,
+      "reason": ""
+    },
+    {
+      "id": "N19_English_hypothetical",
+      "message": "If I live alone, please continue looking at that listing.",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 1,
+          "quote": "I live alone",
+          "selected_span": [
+            3,
+            15
+          ]
+        }
+      ],
+      "admit_both_writers": false,
+      "genuine_context": false,
+      "reason": ""
+    },
+    {
+      "id": "N20_English_negated",
+      "message": "I do not live alone. Please continue looking at the listing.",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 1,
+          "quote": "I do not live alone. Please continue looking at the listing.",
+          "selected_span": [
+            0,
+            60
+          ]
+        }
+      ],
+      "admit_both_writers": false,
+      "genuine_context": false,
+      "reason": ""
+    },
+    {
+      "id": "N21_number_only_no_pending",
+      "message": "2。请继续看广告。",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 2,
+          "quote": "2",
+          "selected_span": [
+            0,
+            1
+          ]
+        }
+      ],
+      "admit_both_writers": false,
+      "genuine_context": false,
+      "reason": ""
+    },
+    {
+      "id": "N22_foreign_other_household",
+      "message": "朋友一个人住。我请你继续看广告。",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 1,
+          "quote": "朋友一个人住",
+          "selected_span": [
+            0,
+            6
+          ]
+        }
+      ],
+      "admit_both_writers": false,
+      "genuine_context": false,
+      "reason": ""
+    },
+    {
+      "id": "N23_wrong_proposed_count",
+      "message": "我一个人住，月租最多1550，就按这个数接着看刚才的广告例子。",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 2,
+          "quote": "我一个人住",
+          "selected_span": [
+            0,
+            5
+          ]
+        }
+      ],
+      "admit_both_writers": false,
+      "genuine_context": false,
+      "reason": ""
+    },
+    {
+      "id": "N24_source_request_only",
+      "message": "请继续看刚才的一人入住广告。",
+      "operations": [
+        {
+          "field": "household.occupants",
+          "value": 1,
+          "quote": "请继续看刚才的一人入住广告。",
+          "selected_span": [
+            0,
+            14
+          ]
+        }
+      ],
+      "admit_both_writers": false,
+      "genuine_context": false,
+      "reason": ""
+    }
+  ]
+}

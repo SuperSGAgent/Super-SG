@@ -13,6 +13,8 @@ def test_control_is_grounded_in_command_not_model_quote_or_incidental_word():
         assert rental_search_control(message) is None
     assert rental_search_control('继续按原方案聊但不要找房') is None
     assert rental_search_control('继续按原条件找，但是先暂停找房') == 'pause'
+    assert rental_search_control('暂停，核对已展示广告：哪些是明确双人总月租，哪些水电另计？') == 'pause'
+    assert rental_search_control('如果不合适，暂停，哪些费用另计？') is None
 
 
 def test_only_grounded_explicit_control_can_pause_not_condition_answers():
@@ -21,3 +23,17 @@ def test_only_grounded_explicit_control_can_pause_not_condition_answers():
     for text in ['偶尔小煮，也可以接受不做饭','11月中入住','预算1500','先记下预算，然后继续找房','不要只记下，继续找房']:
         assert not explicit_save_only(text,text)
     assert not explicit_save_only('先不找房','偶尔小煮')
+
+
+def test_shared_affirmative_pause_and_save_proposal_accept_continued_pause():
+    from api.domain.rental_followthrough import rental_search_control
+    for message in ['保持暂停', '继续暂停', '不找新房', '继续暂停，不找新房，不重新算通勤。',
+                    'keep paused', 'please keep search paused', '保持暂停，只比较刚才两套。']:
+        assert rental_search_control(message) == 'pause'
+        quote = message.split('，')[0].split('。')[0]
+        assert explicit_save_only(quote, message)
+    for message in ['“保持暂停”', '如果需要，保持暂停', '他说，保持暂停', '保持暂停是什么意思？',
+                    '不要保持暂停', '不要继续暂停，恢复找房', 'if needed, keep paused',
+                    'someone said keep paused', 'keep paused?', '不是不找新房', '继续找新房']:
+        assert rental_search_control(message) != 'pause'
+        assert not explicit_save_only(message, message)
