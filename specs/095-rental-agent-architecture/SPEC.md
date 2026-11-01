@@ -399,3 +399,16 @@ exhaustive independent route coverage, and fine-grained latency targets. Report 
 unverified or incomplete status explicitly; do not describe the core release as
 full production/global or exhaustive business acceptance. Per-turn provider/token
 budgets remain unchanged.
+
+
+### Core answer price scopes
+
+Advertisement price authority remains strict and source-local. Answer-only direct
+budget restatements may include an explicit water/electricity cost basis without
+becoming an advertisement assertion. A current accepted v2 factual-only purpose,
+without selected listings or citations, may explain deposit/prepaid-rent arithmetic
+using a clearly introduced generic example. The exemption is per occurrence,
+requires a closed two-month calculation, and cannot cross a named/specific offer,
+address or confirmed-price sentence. Actual advertisement and source proof parsing
+retain their original default semantics; no state, budget or search authorization
+is granted by answer classification.

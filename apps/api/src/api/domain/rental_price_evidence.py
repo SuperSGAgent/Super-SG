@@ -74,7 +74,7 @@ class PriceClaim:
     number_end: int
 
 
-def monthly_claims(text, *, source_names=()):
+def monthly_claims(text, *, source_names=(), answer_cost_basis=False, factual_examples=False):
     claims = {}
     for pattern in (SUFFIX, PREFIX):
         for match in pattern.finditer(text):
@@ -87,9 +87,29 @@ def monthly_claims(text, *, source_names=()):
             # room costs...' remains an advertisement assertion to validate.
             source_context = (any(name.casefold() in prefix.casefold() for name in source_names)
                 or re.search(r'广告|房源|这套|这间|普通房|小房|主人房|\b(?:room|listing|advertisement|house|view)\b', prefix, re.IGNORECASE))
+            goal_prefix = prefix[budgets[-1].end():] if budgets else ''
+            if answer_cost_basis:
+                # Answer-only cost basis; raw advertisement proof keeps the
+                # strict default. This is not an arbitrary budget keyword waiver.
+                goal_prefix = re.sub(r'(?:含|包|连)(?:水电网|水电|水费和电费)', '', goal_prefix)
             if budgets and not source_context and re.fullmatch(r'(?:\s|[:：=]|仍|还是|保持|是|为|约|大概|降到|降至|降低到|提高到|提高至|增加到|调整到|调整为|总月租|月租|房租|租金|每月|每个月|新币|新元|S\$|SGD|\$|is|of|about|monthly|rent)*',
-                    prefix[budgets[-1].end():], re.IGNORECASE):
+                    goal_prefix, re.IGNORECASE):
                 continue
+            if factual_examples and re.fullmatch(r'\s*(?:例如|比如|举例(?:来说)?|for example)\s*', prefix, re.IGNORECASE):
+                # Exempt this arithmetic example only, never a whole factual
+                # answer. Any actual/named offer in its sentence stays grounded.
+                sentence_left = max((m.end() for m in re.finditer(r'[。！？!?\n]', text[:match.start()])), default=0)
+                sentence_right = next((m.start() for m in re.finditer(r'[。！？!?\n]', text) if m.start() >= match.end()), len(text))
+                sentence = text[sentence_left:sentence_right]
+                tail = text[match.end():sentence_right]
+                arithmetic = re.fullmatch(rf'\s*(?:新币|新元|元|SGD)?\s*[，,]\s*'
+                    rf'(?:起租时|入住时)?(?:这两项|押金和预付租金|押金加首月租金)'
+                    rf'(?:合计|共|总计)\s*(?P<total>{NUMBER})\s*(?:新币|新元|元|SGD)?'
+                    r'(?:[；;](?:中介费|印花税|水电|等|若|如|另计|还要|另外|准备|费用|、|，|,|\s)+)?\s*', tail)
+                if (arithmetic and Decimal(arithmetic.group('total').replace(',', '')) == 2 * Decimal(match.group('amount').replace(',', ''))
+                        and not any(name.casefold() in sentence.casefold() for name in source_names)
+                        and not re.search(r'这[套间个]|那[套间个]|该房|此房|房源|广告|出租|可租|有房|推荐|适合你|地址|报价|已确认|独立房间|普通房|主人房|\b(?:listing|advertisement|available|this room|that room|address|recommend)\b', sentence, re.IGNORECASE)):
+                    continue
             if re.match(r'\s*(?:分钟|分鐘|小时|小時|秒|年|日|天|个?月|minutes?\b|hours?\b|seconds?\b)', text[end:], re.IGNORECASE):
                 continue
             claims[(start, end)] = PriceClaim(Decimal(match.group('amount').replace(',', '')),

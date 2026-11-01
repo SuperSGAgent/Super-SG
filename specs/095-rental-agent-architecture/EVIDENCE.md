@@ -728,3 +728,27 @@ unknown network supply remains unsupported/needs-source, never a verified fact.
 782 related pure and SQL checks passed, including actual CORE development
 counterexamples, prior regression failures and unchanged amenity/source gold.
 Full regression and a new nonblind real functional recheck are pending.
+
+
+## SOURCE37 actual core results and SOURCE38 price-scope correction
+
+SOURCE37 full backend passed 7197 tests, contacts7 and Ruff; actual full ROOT32970
+was collected exit0, all children waited. Ten actual nonblind first submissions
+and their inert replays were completed by ROOT5404/wait18402. The independent
+final grade retained A PASS_CORE and correct role/need storage, pause, hypothetical
+budget isolation and resume, but HARD_FAIL_CORE_REPLY_DELIVERY for two false
+price rejections: budget含水电每月900 and an explicit押一付一月租700/合计1400
+arithmetic example. Missing destination remains an honest partial, not a fixed
+route/offer quota. All source761, original replies/model observations/audit, full
+logs and independent grade are sealed by the SOURCE37 preservation-to38 receipt.
+Cumulative original firsts619; no retrospective rescoring or serving switch.
+
+SOURCE38 changes only answer price scopes. Raw monthly/source proof defaults
+are unchanged. An independent initial draft review rejected overly broad例如
+exemptions using specific-room/address counterexamples; that BLOCKED receipt
+ced1fbc2 remains. The repair now requires exactv2 factual purpose with no listing
+selection/citations, closed correct two-month arithmetic, no actual/named source
+context, plus a narrow direct budget cost-basis extension. Earlier targeted
+collection/fixture failures remain in private attempt1/2 logs; they were observer
+setup defects, not discarded business submissions. Final-source complete regression
+and new real functional outcomes remain required before delivery.
