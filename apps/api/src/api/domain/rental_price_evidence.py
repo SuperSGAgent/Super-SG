@@ -95,6 +95,19 @@ def monthly_claims(text, *, source_names=(), answer_cost_basis=False, factual_ex
             if budgets and not source_context and re.fullmatch(r'(?:\s|[:：=]|仍|还是|保持|是|为|约|大概|降到|降至|降低到|提高到|提高至|增加到|调整到|调整为|总月租|月租|房租|租金|每月|每个月|新币|新元|S\$|SGD|\$|is|of|about|monthly|rent)*',
                     goal_prefix, re.IGNORECASE):
                 continue
+            if (answer_cost_basis and not source_context
+                    and re.match(r'\s*(?:新币|新元|元|SGD)?\s*(?:的)?\s*(?:预算|預算|上限)(?!房)', text[match.end():])):
+                # Budget may follow its monthly amount. Do not constrain the
+                # hypothetical/discussion wording, but retain an earlier named
+                # or specific offer antecedent across the sentence's commas.
+                sentence_left = max((m.end() for m in re.finditer(r'[。！？!?\n]', text[:match.start()])), default=0)
+                sentence_right = next((m.start() for m in re.finditer(r'[。！？!?\n]', text) if m.start() >= match.end()), len(text))
+                antecedent = text[sentence_left:match.start()]
+                postcedent = text[match.end():sentence_right]
+                if (not any(name.casefold() in text[sentence_left:sentence_right].casefold() for name in source_names)
+                        and not re.search(r'这[套间个]|那[套间个]|该房|此房|本房|房源|广告|出租|可租|有房|推荐|适合你|地址|报价|已确认|\b(?:listing|advertisement|this room|that room|address)\b', antecedent, re.IGNORECASE)
+                        and not re.search(r'这[套间个]|那[套间个]|(?:这|那)些房源|该房|此房|本房|报价|已确认|地址|\b(?:this room|that room|this listing|that listing|quoted|confirmed|address)\b', postcedent, re.IGNORECASE)):
+                    continue  # "讨论每月700新元的预算" is not an offer.
             if factual_examples and re.fullmatch(r'\s*(?:例如|比如|举例(?:来说)?|假设|假如|假定|for example)\s*', prefix, re.IGNORECASE):
                 # Exempt this arithmetic example only, never a whole factual
                 # answer. Any actual/named offer in its sentence stays grounded.

@@ -750,30 +750,36 @@ def link_committed_goals(session, tools):
             tools.task_state = tools.task_state.observe_node(node.model_copy(update={'goal_ids': links}))
 
 
-def canonical_source_scope(tools, purpose):
-    """Existing selector resolver over disclosed refs, never all stored ads."""
+def _selected_source_scope(tools, goal):
+    """Resolve only the current quote over disclosed, owned source references."""
     from api.domain.rental_source_references import scoped_source_refs
     from api.services.rental_owned_comparison import comparison_ids
     from api.services.rental_source_consultation import consultation_ids
+
+    refs, scope = scoped_source_refs(goal.quote, tools.source_consultation_refs)
+    if scope.hidden or scope.ambiguous:
+        raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
+    # Latest saved answer is authoritative even if it had no source cards.
+    latest = {ref.get('latest_turn_sequence') for ref in refs if ref.get('latest_turn_sequence') is not None}
+    if not scope.latest and not scope.role:
+        if len(latest) != 1:
+            raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
+        refs = tuple(ref for ref in refs if ref.get('display_sequence') == next(iter(latest)))
+    by_id = {str(key): key for key in tools.historical_listing_ids}
+    ids = tuple(dict.fromkeys(by_id[ref['listing_id']] for ref in refs if ref.get('listing_id') in by_id))
+    view = SimpleNamespace(task_protocol=False, message=goal.quote, context_reset=tools.context_reset,
+        historical_listing_ids=set(ids), baseline_listing_ids=ids, source_consultation_refs=refs)
+    selected = comparison_ids(view) if goal.kind == 'owned_comparison' else consultation_ids(view)
+    return tuple(map(str, selected))
+
+
+def canonical_source_scope(tools, purpose):
+    """Existing selector resolver over disclosed refs, never all stored ads."""
     allowed = set()
     for goal in purpose.goals:
         if goal.kind not in {'source_inspection', 'owned_comparison', 'explanation'}:
             continue
-        refs, scope = scoped_source_refs(goal.quote, tools.source_consultation_refs)
-        if scope.hidden or scope.ambiguous:
-            raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
-        # Latest saved answer is authoritative even if it had no source cards.
-        latest = {ref.get('latest_turn_sequence') for ref in refs if ref.get('latest_turn_sequence') is not None}
-        if not scope.latest and not scope.role:
-            if len(latest) != 1:
-                raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
-            refs = tuple(ref for ref in refs if ref.get('display_sequence') == next(iter(latest)))
-        by_id = {str(key): key for key in tools.historical_listing_ids}
-        ids = tuple(dict.fromkeys(by_id[ref['listing_id']] for ref in refs if ref.get('listing_id') in by_id))
-        view = SimpleNamespace(task_protocol=False, message=goal.quote, context_reset=tools.context_reset,
-            historical_listing_ids=set(ids), baseline_listing_ids=ids, source_consultation_refs=refs)
-        selected = comparison_ids(view) if goal.kind == 'owned_comparison' else consultation_ids(view)
-        selected = set(map(str, selected))
+        selected = set(_selected_source_scope(tools, goal))
         if not selected or set(goal.listing_ids) != selected:
             raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
         allowed.update(selected)
@@ -1268,6 +1274,14 @@ def reconcile_goal_scope(tools, purpose, *, independent_requirements=False):
             accepted.append(goal)
             continue
         try:
+            if protocol_version(tools) == PROTOCOL_V2 and goal.kind == 'source_inspection':
+                selected_ids = _selected_source_scope(tools, goal)
+                proposed_ids = set(goal.listing_ids)
+                if proposed_ids and proposed_ids < set(selected_ids):
+                    # The current literal user selector, not a model subset,
+                    # determines the complete scope. No foreign/extraneous or
+                    # empty proposal is repaired into read authorization.
+                    goal = goal.model_copy(update={'listing_ids': selected_ids})
             selected = canonical_source_scope(tools, purpose.model_copy(update={'goals': (goal,)}))
         except ValueError as exc:
             if str(exc) != 'TASK.SOURCE_SCOPE_NOT_BOUND':
@@ -1288,6 +1302,8 @@ def reconcile_goal_scope(tools, purpose, *, independent_requirements=False):
             return None, scope
         controls = {'control': 'unchanged', 'control_quote': None, 'control_span': None} if purpose.control == 'resume' else {}
         purpose = purpose.model_copy(update={'goals': tuple(accepted), **controls})
+    elif tuple(accepted) != purpose.goals:
+        purpose = purpose.model_copy(update={'goals': tuple(accepted)})
     return purpose, scope
 
 

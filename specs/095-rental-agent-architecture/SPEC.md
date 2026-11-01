@@ -412,3 +412,21 @@ requires a closed two-month calculation, and cannot cross a named/specific offer
 address or confirmed-price sentence. Actual advertisement and source proof parsing
 retain their original default semantics; no state, budget or search authorization
 is granted by answer classification.
+
+
+### Current source selector completion and postfix budget objects
+
+A v2 source_inspection goal may have its nonempty proper subset of listing IDs
+completed to the exact ordered set independently resolved from the current owned
+user quote over disclosed source references. The raw model proposal stays in the
+visible audit; the accepted purpose carries the complete current-user scope.
+Canonical scope validation remains exact. Empty, foreign, extraneous, wrong
+ordinal, hidden, ambiguous, undisclosed or latest-empty selectors remain
+non-authorizing; comparison/explanation/legacy goals gain no exception. This
+only completes an already explicit user source request, not preference mutation,
+new discovery, hidden history, resumption or permission expansion.
+
+Answer price classification recognizes budget/ceiling nouns after their monthly
+amount as well as before it. Specific or named source antecedents/postcedents
+remain source assertions to validate; generic room-size/location tradeoffs do
+not become advertisement prices. The raw-source parser default is unchanged.

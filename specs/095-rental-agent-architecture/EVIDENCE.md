@@ -802,3 +802,36 @@ expected700 for their literal1000/900 inputs. Its original7a54 log is retained;
 only that new observer oracle was parameterized, not product/gold logic. Final
 230 related pure/PostgreSQL checks and Ruff passed actual0/wait21548/21555.
 Full and new real outcomes remain pending before protected local handoff.
+
+
+## SOURCE40 complete technical PASS, two retained real boundaries, SOURCE41
+
+Full40 ROOT67271 actual0/waited backend7237/contact7/Ruff0, terminalb69ac553.
+OwnHEADa0d5a82 CI41262713106 completed allfourSUCCESS, but real10/649 cumulative
+originals remained businessHARDFAIL2d93c67a. A3 proposed one legitimate displayed
+Holland ID while the current quote resolved both displayed ads; strict equality
+rejected this proper subset. C9 first monthly example correctly passed, but
+“如果只是讨论每月700新元的预算” introduced a second monthly token with a
+postfix budget noun, incorrectly classified as a listing assertion. Model-call
+observations were joined by turn_original_index (B1 used3 calls), not fileindex.
+All source/full/core/grade retained by4330b872 before edits; no retrospectivePASS.
+
+SOURCE41 resolves these two shared boundaries only. The existing disclosed-ref
+selector is extracted unchanged; public canonical_source_scope remains strict,
+while current v2 source_inspection completes a nonempty proper model subset to
+the exact current quote's owned selected set before accepting purpose. Invalid,
+empty, hidden, wrong ordinal, legacy and comparison inputs remain denied. A
+first new test caught the normalized goal not returned on the all-success path;
+that actual360pass/3fail loga0d1 is retained and the atomic return was repaired.
+Later two NEW PG tests incorrectly demanded whole2000-character source bodies
+from a renderer explicitly capped to700-character原文节选; original176da/bcb logs
+remain. The corrected oracle verifies actual delivered per-occurrence attested
+source spans, both IDs/titles, two source reads, unchanged needs, cold state and
+inert replay. No renderer or original gold was changed.
+
+Answer-only postfix budget recognition preserves specific/named source context
+through the whole sentence. Independent initial reviewc113 rejected missing
+postcedent protection; final focuseda1a14afd passed after explicit room-price
+and named-offer negatives. Final365 related pure/PostgreSQL checks and Ruff
+passed actual0/wait23173/23176; source reconstruction, complete regression and
+new real core outcomes remain required before protected local handoff.
