@@ -4,6 +4,7 @@ No new model evidence schema: unclear prose/source association is bounded review
 feedback, not permission to borrow a number or period from another advertisement.
 """
 from api.domain.preference_identity import state_identity
+from api.domain.preferences import PreferenceField
 from api.domain.rental_price_evidence import (
     ROOMS,
     monthly_claims,
@@ -36,8 +37,10 @@ def validate_advertised_monthly_prices(answer, tools):
     factual_examples = (getattr(tools, 'task_protocol', None) == 'rental-task-context-v2' and bool(goals)
         and all(goal.kind == 'factual' for goal in goals)
         and not answer.listing_ids and not answer.citations)
+    accepted_budget = next((item.value for item in tools.state.values
+        if item.field == PreferenceField.BUDGET_MAX_MONTHLY_SGD), None)
     claims = monthly_claims(answer.reply, source_names=source_names,
-        answer_cost_basis=True, factual_examples=factual_examples)
+        answer_cost_basis=True, factual_examples=factual_examples, accepted_budget=accepted_budget)
     if not claims:
         return
     if result is None or tools.search_identity != state_identity(tools.state):

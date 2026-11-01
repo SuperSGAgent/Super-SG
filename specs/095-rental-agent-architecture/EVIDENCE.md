@@ -835,3 +835,32 @@ postcedent protection; final focuseda1a14afd passed after explicit room-price
 and named-offer negatives. Final365 related pure/PostgreSQL checks and Ruff
 passed actual0/wait23173/23176; source reconstruction, complete regression and
 new real core outcomes remain required before protected local handoff.
+
+
+### SOURCE41 first results and SOURCE42 saved-budget acknowledgement
+
+SOURCE41 full regression passed7260 backend+7 contacts/Ruff (b6590a58).
+Its real10 originals/replays retained659 total; independent d727fb28 credits
+A/C corePASS and B correct role/state, but the actual budget acknowledgement
+“预算和地区维持每月900新元以内、北部或东北部” was falsely rejected as an offer.
+Model observation06 joins originalturn05; no hypothetical700 adoption or source
+read failure remains. The764-file archive and74 full/core/grade artifacts were
+preserved61ed0865 before SOURCE42 development; no retrospective PASS.
+
+SOURCE42 supplies the actual saved budget to an answer-only restatement relation:
+matching amount, preceding budget noun and no full-sentence source/availability
+assertion. This avoids enumerating connective phrases. Raw-source defaults stay
+strict. The first new suite recorded379pass/1fail for a comma-separated budget
+restatement; that receipt464758ba is retained. Sentence-level budget binding fixed
+the actual general boundary; final380 targeted pure/PostgreSQL cases and Ruff
+passed4ecf570b actualwait24430/24436. Independent focused review, exact frozen
+full regression and fresh real core verification remain necessary.
+
+Independent first focused review07681a3 retained two genuine same-budget
+room-price counterexamples across comma/after the amount. The answer-only
+relation now applies shared room-type patterns and explicit room/bed/unit
+references over the entire sentence; saved budget equality cannot lend evidence
+to an independent room rental. Five new negative cases include both original
+counterexamples, common-room, bedspace and English-bedroom assertions. Final385
+related pure/PostgreSQL checks plus Ruff passed37968cf2, actualwait24525/24543;
+no original test/gold was modified. Final focused/code binding remains separate.

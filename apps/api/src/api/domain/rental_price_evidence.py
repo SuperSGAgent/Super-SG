@@ -74,7 +74,7 @@ class PriceClaim:
     number_end: int
 
 
-def monthly_claims(text, *, source_names=(), answer_cost_basis=False, factual_examples=False):
+def monthly_claims(text, *, source_names=(), answer_cost_basis=False, factual_examples=False, accepted_budget=None):
     claims = {}
     for pattern in (SUFFIX, PREFIX):
         for match in pattern.finditer(text):
@@ -95,6 +95,21 @@ def monthly_claims(text, *, source_names=(), answer_cost_basis=False, factual_ex
             if budgets and not source_context and re.fullmatch(r'(?:\s|[:：=]|仍|还是|保持|是|为|约|大概|降到|降至|降低到|提高到|提高至|增加到|调整到|调整为|总月租|月租|房租|租金|每月|每个月|新币|新元|S\$|SGD|\$|is|of|about|monthly|rent)*',
                     goal_prefix, re.IGNORECASE):
                 continue
+            if (answer_cost_basis and accepted_budget is not None
+                    and Decimal(match.group('amount').replace(',', '')) == Decimal(str(accepted_budget))):
+                # A saved requirement can be restated alongside other fields,
+                # without enumerating every connective in natural language.
+                # Numeric equality alone never authorizes an actual offer.
+                sentence_left = max((m.end() for m in re.finditer(r'[。！？!?\n]', text[:match.start()])), default=0)
+                sentence_right = next((m.start() for m in re.finditer(r'[。！？!?\n]', text) if m.start() >= match.end()), len(text))
+                sentence = text[sentence_left:sentence_right]
+                sentence_budgets = re.search(r'预算|預算|\b(?:budget|ceiling|cap|goal|maximum|limit)\b', text[sentence_left:match.start()], re.IGNORECASE)
+                if (sentence_budgets and not source_context
+                        and not any(name.casefold() in sentence.casefold() for name in source_names)
+                        and not any(re.search(pattern, sentence, re.IGNORECASE) for pattern in ROOMS.values())
+                        and not re.search(r'独立房|单间|套房|床位|(?:是|为).{0,20}的租金|\b(?:bedspace|bedroom|room|unit)\b', sentence, re.IGNORECASE)
+                        and not re.search(r'这[套间个]|那[套间个]|该房|此房|本房|房源|广告|报价|地址|出租|可租|有房|找到|找到了|租到|租下|拿下|可用|供应|已确认|推荐|适合你|成交|\b(?:listing|advertisement|available|this room|that room|address|offer|found|rentable|quoted|confirmed|recommend)\b', sentence, re.IGNORECASE)):
+                    continue
             if (answer_cost_basis and not source_context
                     and re.match(r'\s*(?:新币|新元|元|SGD)?\s*(?:的)?\s*(?:预算|預算|上限)(?!房)', text[match.end():])):
                 # Budget may follow its monthly amount. Do not constrain the

@@ -430,3 +430,14 @@ Answer price classification recognizes budget/ceiling nouns after their monthly
 amount as well as before it. Specific or named source antecedents/postcedents
 remain source assertions to validate; generic room-size/location tradeoffs do
 not become advertisement prices. The raw-source parser default is unchanged.
+
+
+### Saved-budget acknowledgements across mixed fields
+
+Answer validation may recognize a budget restatement across natural mixed-field
+wording when the monthly amount equals the actual accepted max-monthly budget.
+The preceding sentence must explicitly identify a budget, and the entire sentence
+must not assert a named/specific offer, price quotation, availability or transaction.
+This is answer-only classification, never a source proof, preference update or
+new authorization. Raw-source default parsing and actual offer grounding remain
+unchanged. Unaccepted/different amounts do not acquire this exemption.
