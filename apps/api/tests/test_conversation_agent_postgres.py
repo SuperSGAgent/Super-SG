@@ -201,7 +201,7 @@ def test_staged_update_then_answer_commits_once_and_returns_context(agent):
     assert r.status_code == 200, r.text
     b = r.json()
     assert b["preference_revision"] == 1
-    assert b["reply"].startswith("会按1500")
+    assert "1500" in b["reply"] and "几个人入住" in b["reply"]
     assert b["conversation_agent"]["notes"][0]["quote"] == "希望安静"
     assert b["conversation_agent"]["tool_calls"] == 1
     assert len(agent.calls) == 3
@@ -710,7 +710,7 @@ def test_nus_introduction_stages_needs_then_asks_without_inventory_or_route_work
     first = post(agent, "我是 NUS 学生，想找合租", message_id=mid)
     assert first.status_code == 200, first.text
     body = first.json()
-    assert body["reply"] == "可以，你每月预算大概多少？"
+    assert "每月租金预算" in body["reply"] and "NUS" in body["reply"]
     assert not body["advisor"]["candidate_ids"]
     assert {v["field"]: v["value"] for v in body["preference_state"]["values"]} == {
         "destination.school": "NUS", "rental_mode": "shared"}
@@ -977,7 +977,8 @@ def test_clarification_answer_continues_existing_search_not_receipt(agent,monkey
     assert result.status_code==200,result.text
     b=result.json();assert b['conversation_agent']['final_answer_valid']
     assert observed and observed[-1]['cooking.required'] is False
-    assert b['conversation_agent']['model_calls']>=2
+    assert b['conversation_agent']['model_calls'] >= 1
+    assert not b['advisor']['candidate_ids']  # Source gaps are not suitable homes.
     with agent.factory() as session:
         runs=select(RentalWorkflowRun.id).where(RentalWorkflowRun.task_id==agent.task,RentalWorkflowRun.client_message_id==mid)
         events=list(session.scalars(select(RentalWorkflowEvent).where(RentalWorkflowEvent.run_id.in_(runs))))
@@ -1117,7 +1118,7 @@ def test_reset_clears_search_pause_without_erasing_history(agent,monkeypatch):
         assert len(list(s.scalars(select(RentalPreferenceTurn.id).where(RentalPreferenceTurn.task_id==agent.task))))==2
 
 
-def test_followthrough_model_timeout_preserves_answered_need_not_false_completion(agent,monkeypatch):
+def test_source_gap_stops_before_optional_timeout_and_preserves_answered_need(agent,monkeypatch):
     seed_personalized_intake(agent)
     repair_only_review(monkeypatch)
     agent.actions.extend([{'action':'tools','calls':[{'tool':'preferences.propose','operations':[
@@ -1128,9 +1129,12 @@ def test_followthrough_model_timeout_preserves_answered_need_not_false_completio
     agent.actions.extend([{'action':'tools','intent':'update','calls':[{'tool':'preferences.propose','operations':[
         {'f':'cooking.required','v':False,'s':'hard','q':'不需要做饭'}]}]},LLMRuntimeError(LLMErrorCode.TIMEOUT)])
     result=post(agent,'不需要做饭',revision=first['preference_revision']).json()
-    assert not result['conversation_agent']['final_answer_valid']
+    assert result['conversation_agent']['final_answer_valid']
     assert any(v['field']=='cooking.required' and v['value'] is False for v in result['preference_state']['values'])
-    assert '未能完成' in result['reply']
+    assert not result['advisor']['candidate_ids']
+    assert result['conversation_agent']['model_calls'] == 1
+    assert "LLM.TIMEOUT" not in result['conversation_agent']['errors']
+    assert any(isinstance(item, LLMRuntimeError) for item in agent.actions)  # Fault was never executed.
 
 
 def test_explicit_pause_does_not_depend_on_model_intent_or_execute_proposed_search(agent,monkeypatch):
@@ -1387,3 +1391,91 @@ def test_unresolved_school_preview_is_replaced_by_blocked_receipt_not_ads(agent,
     assert result['recommendation']['advisor']['reason_codes']==['RENTAL.DESTINATION_UNRESOLVED']
     assert '不需要具体楼栋' in result['reply'] and '不代表没有房源' in result['reply']
     assert result['conversation_agent']['selected_commute_coverage']=={}
+
+
+def test_exact_pause_persists_across_clarification_and_next_turn(agent, monkeypatch):
+    from api.services.conversation_context import load_conversation_context
+    repair_only_review(monkeypatch)
+    agent.actions.append({'action': 'answer', 'reply': '请说明要比较哪两条已展示广告。', 'intent': 'ask'})
+    first = post(agent, '保持暂停，只比较刚才两套，不找新房，不重新算通勤。').json()
+    assert first['conversation_agent']['final_answer_valid']
+    with agent.factory() as session:
+        assert load_conversation_context(session, user_id=USER_ID, task_id=agent.task).search_paused
+    agent.actions.append({'action': 'answer', 'reply': '请提供已展示的两条广告标识。', 'intent': 'ask'})
+    result = post(agent, '刚才那两条', revision=first['preference_revision']).json()
+    assert result['conversation_agent']['tool_calls'] == 0
+    with agent.factory() as session:
+        assert load_conversation_context(session, user_id=USER_ID, task_id=agent.task).search_paused
+
+
+def test_final_timeout_renders_two_source_bound_options_from_three_measured(agent, monkeypatch):
+    from dataclasses import replace
+
+    from test_rental_comparison_diversity import comparison_fixture
+
+    from api.domain.conversation_agent import SearchHomes
+    from api.domain.preference_identity import state_identity
+    from api.domain.search import ListingSearchRequest
+    from api.services import conversation_commutes
+    from api.services.conversation_tools import ConversationTools
+    from api.services.search import _projection_metadata
+    sample, rows = comparison_fixture()
+    rows[1] = rows[1].model_copy(update={'address': 'Independent Road 1'})
+    resolver = rental_chat.resolve_agent_release_plan
+    def resolve(*args, **kwargs):
+        selected = resolver(*args, **kwargs)
+        return replace(selected, served=replace(selected.served, policy={**selected.served.policy,
+            'conversation_route_tool_enabled': True, 'conversation_review_mode': 'on_rejection',
+            'conversation_prompt_payload_mode': 'compact_schema_v1'}))
+    monkeypatch.setattr(rental_chat, 'resolve_agent_release_plan', resolve)
+    with agent.factory.begin() as session:
+        session.get(UserTask, agent.task).preference_state = sample.state.model_copy(update={'revision': 0}).model_dump(mode='json')
+    original = ConversationTools.execute
+    def execute(self, call, **kwargs):
+        if isinstance(call, SearchHomes):
+            self.search_request = ListingSearchRequest(destination_anchors=('NUS',))
+            self.search_locality = SimpleNamespace(reference_address='NUS University Hall address')
+            self.search_result = sample.search_result.model_copy(update={
+                'listings': tuple(rows), 'projection': _projection_metadata(kwargs['session'])})
+            self.search_identity = state_identity(self.state)
+            self.observed_listing_ids.update(row.listing_id for row in rows)
+            return {'status': 'succeeded', 'catalog_revision': self.search_result.projection.catalog_revision,
+                'binding': {'task_id': str(agent.task)},
+                'listings': [self.card(row) for row in rows]}
+        return original(self, call, **kwargs)
+    monkeypatch.setattr(ConversationTools, 'execute', execute)
+    def check(*args, **kwargs):
+        row = next(row for row in rows if row.listing_id == kwargs['listing_id'])
+        return {'status': 'succeeded', 'measured_reference_route': True,
+            'measurement_scope': 'reference_endpoints_not_property_doorstep',
+            'binding': {'task_id': str(agent.task), 'listing_id': str(row.listing_id),
+                'observation_id': str(row.observation_id), 'catalog_revision': kwargs['catalog_fence'],
+                'preference_revision': 0},
+            'origin_reference': {'label': 'Station A'},
+            'destination_reference': {'label': 'NUS University Hall', 'address': 'NUS University Hall address'},
+            'route': {'mode': 'transit', 'travel_at': '2026-10-28T08:30:00+08:00',
+                'expires_at': '2099-01-01T00:00:00+00:00',
+                'itineraries': [{'total_seconds': 840, 'walking_seconds': 120, 'transfers': 0, 'legs': []}]}}
+    monkeypatch.setattr(conversation_commutes, 'check_candidate_commute', check)
+    runtime = rental_chat.AgentRuntime
+    class FinalTimeout(runtime):
+        def generate_structured(self, **kwargs):
+            if kwargs.get('schema_name') == 'rental_agent_answer_review':
+                agent.calls.append(kwargs)
+                raise LLMRuntimeError(LLMErrorCode.TIMEOUT)
+            return super().generate_structured(**kwargs)
+    monkeypatch.setattr(rental_chat, 'AgentRuntime', FinalTimeout)
+    agent.actions.append({'action': 'tools', 'intent': 'preview', 'calls': [{'tool': 'listings.search'}]})
+    mid = uuid4().hex
+    message = '请先比较两套的房间条件和公共交通'
+    response = post(agent, message, message_id=mid)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body['conversation_agent']['final_answer_valid'] and 'LLM.TIMEOUT' in body['conversation_agent']['errors']
+    assert body['advisor']['candidate_ids'] == [str(row.listing_id) for row in rows[:2]]
+    assert rows[0].address in body['reply'] and rows[1].address in body['reply']
+    assert rows[2].address not in body['reply'] and '3.' not in body['reply']
+    assert body['reply'].count('广告月租S$1300') == 2
+    assert body['conversation_agent']['model_calls'] == 3 and body['conversation_agent']['tool_calls'] == 2
+    before = len(agent.calls)
+    assert post(agent, message, message_id=mid).json()['replayed'] and len(agent.calls) == before

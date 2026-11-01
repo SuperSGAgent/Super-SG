@@ -105,9 +105,18 @@ def test_common_space_windows_and_future_wishes_are_not_room_quality():
 
 def test_comparison_contains_upgrade_and_economical_choice_without_quota_expansion():
     from api.domain.preference_identity import state_identity
-    rows = list(ordered(room(1480, "有窗独卫"), room(1400, "有窗独卫"),
-        room(1300, "有窗"), room(1200, "有窗"), room(800)))
-    state = PreferenceState()
+    from api.domain.rental_candidate_evidence import inspect_candidate
+    state = PreferenceState(values=(PreferenceValue(field="household.occupants", value=1,
+        strength="hard", source_message_id="party", evidence_text="一人入住"),))
+    priced = []
+    for amount, quality in ((1480, "有窗独卫"), (1400, "有窗独卫"),
+                            (1300, "有窗"), (1200, "有窗"), (800, "")):
+        row = room(amount, quality)
+        source = f"普通房，单人{amount}/月。{quality}"
+        priced.append(row.model_copy(update={"description": source,
+            "advisor_evidence": inspect_candidate(title=row.title, description=source,
+                listing_type="room", metadata={})}))
+    rows = list(ordered(*priced, state=state))
     tools = SimpleNamespace(state=state, search_identity=state_identity(state),
         search_result=SimpleNamespace(listings=rows), observations={},
         observed_listing_ids={r.listing_id for r in rows})
@@ -155,5 +164,8 @@ def test_response_request_is_grounded_execution_metadata_not_a_saved_amenity():
         preferences=PreferenceState()), message=text, message_id='source')
     patch, _ = t.proposed_patch(call)
     assert [op.field for op in patch.operations] == ['budget.max_monthly_sgd']
-    with pytest.raises(ValueError, match='RESPONSE_REQUEST_QUOTE_NOT_GROUNDED'):
-        t.proposed_patch(call.model_copy(update={'response_request_quote': 'not supplied by this user'}))
+    # An unproven communication purpose cannot discard an independently valid
+    # budget delta, or grant a response-purpose bypass from its own literal.
+    result = t.execute(call.model_copy(update={'response_request_quote': 'not supplied by this user'}))
+    assert t.state.values[0].value == 1400
+    assert result['response_request']['status'] == 'rejected'

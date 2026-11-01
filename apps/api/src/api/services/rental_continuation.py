@@ -10,6 +10,11 @@ from api.platform.continuation import PendingInput, values_fingerprint
 def pending_rental_input(session, task, state):
     turns=list(session.scalars(select(RentalPreferenceTurn).where(
         RentalPreferenceTurn.task_id==task.id).order_by(RentalPreferenceTurn.sequence.desc()).limit(12)))
+    from api.services.rental_displayed_sources import persisted_response_object
+    if turns and persisted_response_object(turns[0].response_payload) is None:
+        turns = []
+    else:
+        turns = [turn for turn in turns if persisted_response_object(turn.response_payload) is not None]
     epoch=turns[0].response_payload.get("conversation_agent",{}).get("context_epoch_start_turn",0) if turns else 0
     fingerprint=values_fingerprint(state.model_dump(mode="json")["values"])
     required_source = None
@@ -17,13 +22,18 @@ def pending_rental_input(session, task, state):
         if turn.sequence < epoch:
             break
         trace=turn.response_payload.get("conversation_agent",{})
+        closure = session.scalar(select(RentalWorkflowEvent).where(
+            RentalWorkflowEvent.run_id == turn.workflow_run_id,
+            RentalWorkflowEvent.event_type == 'agent.requirement_update_closure').limit(1))
+        unresolved_update = bool(closure and closure.payload.get('unresolved_targets')
+            and closure.payload.get('business_input_pending', True))
         # A failed recommendation with an applied validated delta is already
         # saved. Only an uncommitted input is eligible for reinterpretation.
-        if turn.patch.get("operations") or turn.patch.get("acknowledgements"):
+        if (turn.patch.get("operations") or turn.patch.get("acknowledgements")) and not unresolved_update:
             # Explicit cancellation of an unsaved field can leave values equal;
             # it still supersedes any older unresolved input.
             return None
-        if trace.get("final_answer_valid",True):
+        if trace.get("final_answer_valid",True) and not unresolved_update:
             continue
         pending_event = session.scalar(select(RentalWorkflowEvent).where(
             RentalWorkflowEvent.run_id==turn.workflow_run_id,

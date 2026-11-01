@@ -1,0 +1,87 @@
+{
+  "soft_window_message": "再看看其他的，有窗更好但不是必须，预算和学校不变。",
+  "soft_window_operation": {
+    "op": "set",
+    "field": "amenities",
+    "value": "有窗",
+    "strength": "soft",
+    "importance": null,
+    "evidence_text": "有窗更好但不是必须",
+    "source_message_id": "1f38907fe30a48f08f86eede78dcfaca"
+  },
+  "hard_commute_message": "现在两位女生同住一个独享卧室，每月总租金最多1879，在NTU南洋商学院上课。公共交通必须30分钟以内。没有宠物和访客，不抽烟，不做饭，可以与屋主同住，计划租一年。请先确认双人总月租再比较。",
+  "measured_over_goal": [
+    {
+      "status": "succeeded",
+      "reason": null,
+      "measured_reference_route": true,
+      "reference_goal_comparison": "over_reference_goal",
+      "reference_minutes": 77.93333333333334,
+      "listing": {
+        "listing_id": "f7787455-f1e6-4937-aba6-3b6f68f34f5e",
+        "observation_id": "900e21a8-0db8-4574-ab15-433340479d09"
+      },
+      "binding": {
+        "task_id": "c39a12d8-6147-4bf9-9670-b23a1a251c04",
+        "listing_id": "f7787455-f1e6-4937-aba6-3b6f68f34f5e",
+        "observation_id": "900e21a8-0db8-4574-ab15-433340479d09",
+        "catalog_revision": "catalog-v2:921:cdb9073c691c2ca6c25e6bb30edbd64f",
+        "preference_revision": 0
+      },
+      "route": {
+        "mode": "transit",
+        "travel_at": "2026-10-28T08:30:00+08:00",
+        "expires_at": "2026-10-27T03:09:06.447445+00:00",
+        "total_minutes": 76.26666666666667
+      }
+    },
+    {
+      "status": "succeeded",
+      "reason": null,
+      "measured_reference_route": true,
+      "reference_goal_comparison": "over_reference_goal",
+      "reference_minutes": 83.51666666666667,
+      "listing": {
+        "listing_id": "46289fea-f6a7-4912-a873-f182ce2d4b75",
+        "observation_id": "8eee4981-951e-45d8-91e5-e98d2968852d"
+      },
+      "binding": {
+        "task_id": "c39a12d8-6147-4bf9-9670-b23a1a251c04",
+        "listing_id": "46289fea-f6a7-4912-a873-f182ce2d4b75",
+        "observation_id": "8eee4981-951e-45d8-91e5-e98d2968852d",
+        "catalog_revision": "catalog-v2:921:cdb9073c691c2ca6c25e6bb30edbd64f",
+        "preference_revision": 0
+      },
+      "route": {
+        "mode": "transit",
+        "travel_at": "2026-10-28T08:30:00+08:00",
+        "expires_at": "2026-10-27T03:09:09.727240+00:00",
+        "total_minutes": 81.56666666666666
+      }
+    },
+    {
+      "status": "succeeded",
+      "reason": null,
+      "measured_reference_route": true,
+      "reference_goal_comparison": "over_reference_goal",
+      "reference_minutes": 64.00833333333333,
+      "listing": {
+        "listing_id": "a42cdc30-44e1-452b-a603-e85700480af2",
+        "observation_id": "9e9d43fe-0977-4d53-8141-0f46232085d5"
+      },
+      "binding": {
+        "task_id": "c39a12d8-6147-4bf9-9670-b23a1a251c04",
+        "listing_id": "a42cdc30-44e1-452b-a603-e85700480af2",
+        "observation_id": "9e9d43fe-0977-4d53-8141-0f46232085d5",
+        "catalog_revision": "catalog-v2:921:cdb9073c691c2ca6c25e6bb30edbd64f",
+        "preference_revision": 0
+      },
+      "route": {
+        "mode": "transit",
+        "travel_at": "2026-10-28T08:30:00+08:00",
+        "expires_at": "2026-10-27T03:09:13.241453+00:00",
+        "total_minutes": 62.55
+      }
+    }
+  ]
+}

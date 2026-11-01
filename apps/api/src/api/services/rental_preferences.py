@@ -195,6 +195,9 @@ class RentalPreferenceService:
         workflow_run_id: UUID | None = None,
         agent_managed: bool = False,
         recovered_source_id: str | None = None,
+        reset_reduction=None,
+        actor_context=None,
+        owned_context=None,
     ) -> dict[str, Any]:
         task = self._owned_task(user_id, task_id, lock=True)
         existing = self._existing_turn(task_id, client_message_id)
@@ -217,6 +220,18 @@ class RentalPreferenceService:
             evidence_messages = {adopted.source_message_id:adopted.message}
             reference_dates = {adopted.source_message_id:adopted.reported_at.astimezone(ZoneInfo("Asia/Singapore")).date()}
         try:
+            if actor_context is not None:
+                from api.domain.renter_actor import validate_renter_actor_context
+                latest = self.session.scalar(select(RentalPreferenceTurn).where(
+                    RentalPreferenceTurn.task_id == task.id)
+                    .order_by(RentalPreferenceTurn.sequence.desc()).limit(1))
+                epoch = (latest.response_payload.get('conversation_agent', {}).get('context_epoch_start_turn', 0)
+                    if latest is not None else 0)
+                expected = {'owner_id': str(user_id), 'task_id': str(task_id),
+                    'message_id': client_message_id, 'epoch': epoch}
+                if owned_context != expected:
+                    raise ValueError('RENTER_CONTEXT_OWNED_BINDING_REQUIRED')
+                validate_renter_actor_context(actor_context, owned_context=expected, message=message)
             transition = apply_preference_patch(
                 state,
                 patch,
@@ -226,6 +241,8 @@ class RentalPreferenceService:
                 accepted_at=datetime.now(UTC),
                 strict_proposal=agent_managed,
                 evidence_messages=evidence_messages, reference_dates=reference_dates,
+                reset_reduction=reset_reduction,
+                actor_context=actor_context, owned_context=owned_context,
             )
         except ValueError as exc:
             raise RentalPreferenceValidationError(str(exc)) from exc
@@ -591,6 +608,10 @@ def project_constraints(state: PreferenceState) -> list[dict[str, Any]]:
                 if item.value
                 else "不作要求"
             )
+        elif item.field == PreferenceField.POLICY_VISITORS:
+            value = {"required": "需要允许访客", "not_required": "不带访客", "flexible": "不作要求"}.get(str(item.value), str(item.value))
+        elif item.field == PreferenceField.HOUSEHOLD_PETS:
+            value = "不带宠物" if str(item.value).casefold() in {"none", "no", "false"} else str(item.value)
         elif item.field == PreferenceField.COMMUTE_MODE:
             value = {
                 "public_transport": "公共交通",

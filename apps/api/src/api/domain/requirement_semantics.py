@@ -1,6 +1,59 @@
 """Shared role/polarity evidence; not a place resolver or property fact source."""
 
 import re
+from dataclasses import dataclass
+
+_SENTENCE_BOUNDARY = re.compile(r'[。；;！!?？\n]|\.(?=\s|$)')
+
+
+def assertion_sentence_scopes(text: str):
+    """Complete original sentence spans; question stance and decimals survive."""
+    cursor = 0
+    for boundary in _SENTENCE_BOUNDARY.finditer(text):
+        end = boundary.end() if boundary.group() in {'?', '？'} else boundary.start()
+        if text[cursor:end].strip():
+            yield cursor, end
+        cursor = boundary.end()
+    if text[cursor:].strip():
+        yield cursor, len(text)
+
+
+@dataclass(frozen=True)
+class AssertionModality:
+    """Polarity of obligation words in one already attributed source clause.
+
+    This validates proposed strength, never extracts a preference or changes
+    its value. A negated obligation differs from an obligatory negation.
+    """
+    hard_spans: tuple[tuple[int, int], ...]
+    soft_spans: tuple[tuple[int, int], ...]
+    negated_obligation_spans: tuple[tuple[int, int], ...]
+
+
+def assertion_modality(clause: str, *, approximate=False) -> AssertionModality:
+    relaxed = tuple(match.span() for match in re.finditer(
+        r"(?:并不是|不是|并非|非|不再是|不一定是|不)\s*(?:必须|必需|只能|硬性要求)|"
+        r"不必|无需|无须|不用强求|不强求|可有可无|"
+        r"(?:不是|并非)(?:完全|一定|一概)?不(?:看|考虑|接受)|"
+        r"\b(?:not|isn't|aren't)(?:\s+necessarily)?(?:\s+a)?\s+(?:must|required|mandatory|essential|necessary|requirement)\b|"
+        r"\bno longer\s+(?:required|mandatory|essential|necessary)\b|"
+        r"\bnon[ -]?mandatory\b|\boptional\b", clause, re.IGNORECASE))
+    non_requirement = tuple(match.span() for match in re.finditer(r"\bnot only\b", clause, re.IGNORECASE))
+    negated_soft = tuple(match.span() for match in re.finditer(
+        r"(?:不是|并非|不)(?:最好|优先|希望|倾向)|"
+        r"\b(?:not|don't|do not)\s+(?:prefer|hope|wish)\b", clause, re.IGNORECASE))
+    def uncovered(match, ranges):
+        return not any(start <= match.start() and match.end() <= end for start, end in ranges)
+    hard = tuple(match.span() for match in re.finditer(r"必须|只能|\b(?:must|only|required|mandatory|essential|necessary)\b", clause, re.IGNORECASE)
+                 if uncovered(match, (*relaxed, *non_requirement)))
+    soft = tuple(match.span() for match in re.finditer(
+        r"最好|优先|尽量|希望|倾向|尽可能|更好|更喜欢|(?:当然)?方便|加分|nice.to.have|\bbonus\b|"
+        r"\b(?:prefer|preferably|ideally|hope)\b|would like", clause, re.IGNORECASE)
+        if uncovered(match, negated_soft))
+    if approximate and not hard:
+        soft += tuple(match.span() for match in re.finditer(
+            r"左右|大约|大概|约|\b(?:around|about|approximately)\b", clause, re.IGNORECASE))
+    return AssertionModality(hard, soft, relaxed)
 
 
 def requirement_clauses(text: str) -> list[str]:
@@ -10,6 +63,15 @@ def requirement_clauses(text: str) -> list[str]:
     tail = r"(?!\s*(?:都可以|都行|均可|无所谓|either (?:is |would be )?(?:fine|okay|ok|works?)))"
     boundaries = r"[。；;!?！？\n]|，" + tail + r"|(?<!\d)," + tail + r"|,(?!\d{3}(?:\D|$))" + tail + r"|\.(?=\s|$)"
     return [part.strip() for part in re.split(boundaries, text, flags=re.IGNORECASE) if part.strip()]
+
+
+def assertion_sentence_span(text: str, start: int, end: int) -> tuple[int, int]:
+    """Shared strong sentence scope, excluding decimal punctuation boundaries."""
+    boundaries = tuple(_SENTENCE_BOUNDARY.finditer(text))
+    left = max((m.end() for m in boundaries if m.end() <= start), default=0)
+    right = min((m.end() if m.group() in {'?', '？'} else m.start()
+        for m in boundaries if m.start() >= end), default=len(text))
+    return left, right
 
 
 def entity_pattern(value: str) -> str:
@@ -166,6 +228,10 @@ def normalized_frequency(value: str) -> str | None:
 
 def household_pet_literal(text: str) -> str | None:
     """Only affirmed possession/bringing; never a question about a listing."""
+    from api.domain.rental_user_choices import project_user_choices
+    choices = {f.value for f in project_user_choices((text,)) if f.topic == "pets"}
+    if choices == {"no_pets"}:
+        return "none"
     if tenant_has_no_pets(text):
         return "none"
     if re.search(r"不带|不养|没养|没有猫|没有狗|not bringing|no cats|no dogs|还没决定|不确定|not sure", text, re.IGNORECASE):

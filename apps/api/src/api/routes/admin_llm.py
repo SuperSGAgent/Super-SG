@@ -301,6 +301,9 @@ class PolicyProfileInput(BaseModel):
     conversation_time_budget_ms: int | None = Field(default=None, ge=1000, le=40000, strict=True,
         description="Explicit per-release conversation deadline; absent preserves configured default. Does not raise model/tool/provider-call caps or waive release qualification.")
     conversation_review_mode: Literal["always", "on_rejection"] = "always"
+    conversation_task_context_version: Literal[
+        "rental-task-context-v1", "rental-task-context-v2"
+    ] | None = None
     reasoning_effort: Literal["low", "medium", "high", "xhigh", "max"] | None = None
     max_tool_calls_per_turn: int = Field(default=4, ge=1, le=16)
     max_output_tokens: int = Field(default=800, ge=100, le=4000)

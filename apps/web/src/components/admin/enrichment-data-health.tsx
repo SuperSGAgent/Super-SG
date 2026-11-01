@@ -43,7 +43,7 @@ export function EnrichmentDataHealthPanel() {
         <dt>Retained HTTP attempts</dt><dd>{automation.actualSearchAttempts} · success {automation.searchSuccesses} · failed {automation.searchFailures} · reserved/unknown {automation.reservedSearchAttempts - automation.actualSearchAttempts}</dd>
         <dt>Geo cache reuse / dead letters</dt><dd>{automation.cacheHits} / {automation.deadLetters}</dd>
         <dt>Provider mean / P95</dt><dd>{automation.meanLatencyMs == null ? "Unknown" : `${Math.round(automation.meanLatencyMs)}ms`} / {automation.p95LatencyMs == null ? "Unknown" : `${Math.round(automation.p95LatencyMs)}ms`}</dd>
-        <dt>SG day / month reserved</dt><dd>{automation.budgetUsage.dayCount ?? 0}/{automation.limits.daily} · {automation.budgetUsage.monthCount ?? 0}/{automation.limits.monthly}</dd>
+        <dt>SG day / month reserved</dt><dd>{automation.budgetUsage.dayCount ?? 0}/{automation.limits.daily ?? "Unlimited"} · {automation.budgetUsage.monthCount ?? 0}/{automation.limits.monthly ?? "Unlimited"}</dd>
         <dt>Circuit open until</dt><dd>{date(automation.circuitOpenUntil)}</dd>
       </dl>
     </article>}
@@ -55,7 +55,7 @@ export function EnrichmentDataHealthPanel() {
         <dt>Retained attempts</dt><dd className="break-words">{Object.entries(routes.calls).map(([status,count])=>`${status}: ${count}`).join(" · ") || "None"}</dd>
         <dt>Cache / stale rejects</dt><dd>{routes.cacheHits} / {routes.staleBatchesRejected}</dd>
         <dt>Provider mean / P95</dt><dd>{routes.meanProviderLatencyMs == null ? "Unknown" : `${Math.round(routes.meanProviderLatencyMs)}ms`} / {routes.p95ProviderLatencyMs == null ? "Unknown" : `${Math.round(routes.p95ProviderLatencyMs)}ms`}</dd>
-        <dt>SG day / month reserved</dt><dd>{routes.budgetUsage.dayCount ?? 0}/{routes.limits.daily} · {routes.budgetUsage.monthCount ?? 0}/{routes.limits.monthly}</dd>
+        <dt>SG day / month reserved</dt><dd>{routes.budgetUsage.dayCount ?? 0}/{routes.limits.daily ?? "Unlimited"} · {routes.budgetUsage.monthCount ?? 0}/{routes.limits.monthly ?? "Unlimited"}</dd>
       </dl>
     </article>}
     {(automation || routes) && <p className="text-xs text-muted-foreground">Call counts and reservations are measured; monetary provider charges are not priced. Queue/call metrics cover retained evidence, budget counters use the Singapore calendar.</p>}

@@ -1,0 +1,36 @@
+{
+  "message": "有个词顺便问下，普通房和主人房通常差在有没有自带浴室，对吗？如果我以后只有每月900的预算，大概会少哪些选择？现在只是问问，实际找房还是按1250，其他也照旧。",
+  "proposal": {
+    "reply": "对，通常最主要的区别就是浴室：主人房一般有独立连接的浴室，普通房通常要与其他人共用浴室。主人房往往也更大，但广告叫法不完全统一，仍要核实浴室是否在房内、是否专用；普通房不等于要跟别人同卧室。\n\n如果以后租金上限降到每月900新币，一般会减少主人房、靠近市中心或热门地铁站，以及较新、空间较大的房间选择；普通房仍可能找到，但可能要在位置、房间大小、冷气或与多少人共用浴室之间取舍。这只是一般市场取舍，不代表已核实有900元的空房，水电另算也会增加实际月支出。\n\n实际找房仍按每月租金上限1250新币，其他条件不变，不改成900。刚才重复问了你已经说过的预算，抱歉；两处房源和乘车比较目前还未完成。",
+    "changes": {
+      "evidence_clauses": {
+        "budget_ceiling_sgd": 6
+      },
+      "budget_ceiling_sgd": 1250
+    },
+    "task_context": {
+      "goals": [
+        {
+          "kind": "factual",
+          "actor": "current_user",
+          "quote": "普通房和主人房通常差在有没有自带浴室，对吗？",
+          "modality": "request"
+        },
+        {
+          "kind": "factual",
+          "actor": "current_user",
+          "quote": "如果我以后只有每月900的预算，大概会少哪些选择？",
+          "modality": "request"
+        },
+        {
+          "kind": "needs",
+          "actor": "current_user",
+          "quote": "实际找房还是按1250",
+          "modality": "statement"
+        }
+      ],
+      "control": "unchanged",
+      "version": "rental-task-context-v2"
+    }
+  }
+}

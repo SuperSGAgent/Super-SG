@@ -48,10 +48,17 @@ class BudgetedRouteProvider:
         )
 
     def calculate(self, query):
+        from api.services.comparison_deadline import (
+            current_deadline,
+            work_checkpoint,
+        )
+        work_checkpoint()
+        scoped = current_deadline() is not None
         if not settings.ROUTE_PROVIDER_ENABLED or (hasattr(self.provider,"token") and not self.provider.token):
             raise RouteProviderConfigurationError
         if not self.cache_enabled:
-            self.provider_calls += 1
+            if not scoped:
+                self.provider_calls += 1
             return self._calculate_uncached(query)
         import hashlib
 
@@ -66,10 +73,18 @@ class BudgetedRouteProvider:
         except ProviderCacheBusy:
             raise RouteConcurrencyError("cache_in_flight") from None
         finally:
-            self.provider_calls += cache.provider_calls
+            if not scoped:
+                self.provider_calls += cache.provider_calls
             self.last_cache_hit = cache.last_hit
 
     def _calculate_uncached(self, query):
+        from api.services.comparison_deadline import (
+            bound_session,
+            checkpoint,
+            current_deadline,
+            work_checkpoint,
+        )
+        work_checkpoint()
         if not settings.ROUTE_PROVIDER_ENABLED or (
             hasattr(self.provider, "token") and not self.provider.token
         ):
@@ -77,6 +92,7 @@ class BudgetedRouteProvider:
         now = datetime.now(UTC)
         local = now.astimezone(ZoneInfo("Asia/Singapore"))
         with Session(self.bind) as session, session.begin():
+            bound_session(session)
             session.execute(
                 text("SELECT pg_advisory_xact_lock(hashtext(:provider))"),
                 {"provider": "route-budget:" + self.name},
@@ -104,9 +120,12 @@ class BudgetedRouteProvider:
                 int(state.get("month_count", 0)) if state.get("month") == month else 0
             )
             if (
-                task_count >= settings.ROUTE_TASK_CALL_BUDGET
-                or day_used >= settings.ROUTE_DAY_CALL_BUDGET
-                or month_used >= settings.ROUTE_MONTH_CALL_BUDGET
+                (settings.ROUTE_TASK_CALL_BUDGET is not None
+                 and task_count >= settings.ROUTE_TASK_CALL_BUDGET)
+                or (settings.ROUTE_DAY_CALL_BUDGET is not None
+                    and day_used >= settings.ROUTE_DAY_CALL_BUDGET)
+                or (settings.ROUTE_MONTH_CALL_BUDGET is not None
+                    and month_used >= settings.ROUTE_MONTH_CALL_BUDGET)
             ):
                 raise RouteBudgetError
             active = (
@@ -144,7 +163,11 @@ class BudgetedRouteProvider:
         started = time.monotonic()
         status, reason = "succeeded", None
         try:
+            work_checkpoint()
+            if current_deadline() is not None:
+                self.provider_calls += 1
             result = self.provider.calculate(query)
+            work_checkpoint()
             if result.status != "available" or not result.itineraries:
                 from api.commute.providers import RouteProviderMalformedError
 
@@ -163,8 +186,11 @@ class BudgetedRouteProvider:
             raise
         finally:
             with Session(self.bind) as session, session.begin():
+                bound_session(session)  # Same original D, never a new cleanup deadline.
                 call = session.get(RouteProviderCall, call_id)
                 if call:
                     call.finished_at = datetime.now(UTC)
                     call.latency_ms = round((time.monotonic() - started) * 1000)
                     call.status, call.reason_code = status, reason
+                    session.flush()
+                    checkpoint(control=False)

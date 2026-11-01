@@ -27,8 +27,10 @@ from api.domain.rental_language import (
     household_counts,
     lease_literal,
 )
+from api.domain.rental_user_choices import project_user_choices
 from api.domain.requirement_semantics import (
     approximate_date,
+    assertion_modality,
     bedroom_minimum_literal,
     budget_target_literal,
     flexible_residence,
@@ -196,24 +198,9 @@ def requirement_clause(message: str, evidence: str) -> str:
 def explicit_strength(
     clause: str, *, approximate: bool = False
 ) -> tuple[PreferenceStrength | None, bool]:
-    soft = bool(
-        re.search(
-            r"最好|优先|尽量|希望|倾向|尽可能|加分|nice.to.have|\bbonus\b|\b(?:prefer|preferably|ideally|hope)\b|would like",
-            clause,
-            re.IGNORECASE,
-        )
-    )
-    hard = bool(re.search(r"必须|只能|\b(?:must|only)\b", clause, re.IGNORECASE))
-    if (
-        approximate
-        and not hard
-        and re.search(
-            r"左右|大约|大概|约|\b(?:around|about|approximately)\b",
-            clause,
-            re.IGNORECASE,
-        )
-    ):
-        soft = True
+    modality = assertion_modality(clause, approximate=approximate)
+    soft = bool(modality.soft_spans or modality.negated_obligation_spans)
+    hard = bool(modality.hard_spans)
     return (
         PreferenceStrength.SOFT if soft else PreferenceStrength.HARD if hard else None
     ), soft and hard
@@ -622,14 +609,75 @@ _REMOVAL_MARKERS = re.compile(
     re.IGNORECASE,
 )
 
-_PROFILE_MARKERS = {
-    RentalProfile.STUDENT: re.compile(r"学生|留学生|student", re.IGNORECASE),
-    RentalProfile.PROFESSIONAL: re.compile(
-        r"上班族|工作|公司|professional|working", re.IGNORECASE
-    ),
-    RentalProfile.FAMILY: re.compile(r"家庭|一家|孩子|父母|family", re.IGNORECASE),
-    RentalProfile.GENERAL: re.compile(r"普通需求|一般需求|general", re.IGNORECASE),
-}
+def _rental_profile_assertion(profile, clause, *, implicit_subject=False):
+    """Bind a status predicate to self/explicit renter, not another person."""
+    text = clause.strip()
+    uncertain = r"可能|也许|或许|大概|似乎|好像|貌似|假如|假装|冒充|扮演|不确定|未确定|听说|据说|曾经|以前|之前|曾是|\b(?:maybe|perhaps|possibly|might|was|were|used to|not sure|think)\b"
+    if re.search(uncertain, text, re.IGNORECASE):
+        return False
+    if profile == RentalProfile.GENERAL:
+        return bool(re.fullmatch(r"(?:(?:我的|我们)(?:是)?|(?:按|就按))?(?:普通需求|一般需求|general)", text, re.IGNORECASE))
+    actor = r"(?:我(?:们)?|本人|(?:实际)?(?:入住人|入住者|租住人|租客))"
+    current = r"(?:(?:现在|目前|实际|确实|仍然|还|已经|白天|平时|工作日)\s*)*"
+    assertion = re.fullmatch(actor + current + r"(?:是|为)\s*(?P<status>.+)", text)
+    english = re.fullmatch(r"(?:I am|I'm|we are|we're|the (?:actual )?(?:renter|occupant) is)\s+(?P<status>.+)", text, re.IGNORECASE)
+    status = (assertion or english)['status'] if assertion or english else None
+    family_count = r"(?:[1-9][0-9]?|one|two|three|four|five|six|seven|eight|nine|ten)"
+    family_subject = r"(?:一家[一二两三四五六七八九十0-9]+口|(?:a )?family of " + family_count + r")"
+    if status is not None:
+        # A second predicate/coordinate actor is not a descriptor of the first.
+        if re.search(r"(?:是|并非|不是|但|而|说|想找|想租)|\b(?:but|and|he|she|they|is|are|says?)\b", status, re.IGNORECASE):
+            return False
+        if profile == RentalProfile.STUDENT:
+            return bool(re.fullmatch(r"[^，,。；;!?！？]{0,64}(?:留学生|学生)|(?:an? )?student(?: at [A-Za-z0-9 .&()-]{1,64})?", status, re.IGNORECASE))
+        if profile == RentalProfile.PROFESSIONAL:
+            return bool(re.fullmatch(r"(?:一(?:名|位|个))?(?:上班族|职场人士)|(?:an? )?(?:working )?professional", status, re.IGNORECASE))
+        if profile == RentalProfile.FAMILY:
+            return bool(re.fullmatch(r"(?:一(?:个|户))?家庭|一家|(?:an? )?family|" + family_subject, status, re.IGNORECASE))
+    if profile == RentalProfile.PROFESSIONAL:
+        subject = '(?:' + actor + ')?' if implicit_subject else actor
+        return bool(re.fullmatch(subject + current + r"(?:在[^，,。；;!?！？]{1,64}(?:上班|工作)|做[^，,。；;!?！？]{1,64}工作|(?:办公室|公司|工厂|学校|医院|餐厅|酒店)(?:里)?(?:上班|工作))", text)
+                    or re.fullmatch(r"(?:I|we) (?:work|am working|are working) (?:at|in) [A-Za-z0-9 .&()-]{1,64}", text, re.IGNORECASE))
+    if profile == RentalProfile.FAMILY:
+        # A closed household declaration carries its own renter subject; a
+        # mention of someone else's children/family does not.
+        housing = r"(?:(?:想|要|准备)?(?:整租|租|找|住|入住)[^，,。；;!?！？]*|\s+(?:looking for|want(?:s)?|need(?:s)?|seeking|renting|moving)[^，,。；;!?！？]*)"
+        return bool(re.fullmatch(r"(?:我们)?" + family_subject + r"(?:" + housing + r")?", text, re.IGNORECASE))
+    return False
+
+
+def grounded_rental_profile(profile, message, *, quote=None, span=None, actor_context=None):
+    """Current actual renter assertion, preserving whole-report ownership."""
+    from api.domain.rental_user_choices import (
+        owned_assertion_clauses,
+        owned_assertion_scope,
+    )
+    def current_assertion(clause, start, end):
+        # A modal-only lead-in scopes a later comma clause; do not drop it by
+        # selecting just the status assertion as the model's evidence.
+        left = max((message.rfind(p, 0, start) for p in "。；;！!\n"), default=-1) + 1
+        lead = message[left:start]
+        if re.search(r"(?:可能|也许|或许|大概|似乎|好像|貌似|不确定|\b(?:maybe|perhaps|possibly|not sure)\b)\s*[，,]\s*$", lead, re.IGNORECASE):
+            return False
+        proof = None
+        if actor_context is not None:
+            from api.domain.renter_actor import renter_assertion
+            proof = renter_assertion(message, start, end, actor_context=actor_context)
+            if proof is None:
+                return False
+        if _rental_profile_assertion(profile, clause) and owned_assertion_scope(message, start, end):
+            return True
+        if profile == RentalProfile.PROFESSIONAL:
+            from api.domain.renter_actor import renter_assertion
+            proof = proof or renter_assertion(message, start, end, actor_context=actor_context)
+            if proof is not None:
+                return _rental_profile_assertion(profile, message[slice(*proof.predicate_span)],
+                    implicit_subject=True)
+        return False
+    if span is not None:
+        return message[slice(*span)] == quote and current_assertion(quote, *span)
+    return any(current_assertion(clause, start, end) and (quote is None or clause in quote)
+               for clause, start, end in owned_assertion_clauses(message, actor_context=actor_context))
 
 
 class PreferencePatchError(ValueError):
@@ -675,7 +723,13 @@ def apply_preference_patch(
     strict_proposal: bool = False,
     evidence_messages: dict[str, str] | None = None,
     reference_dates: dict | None = None,
+    actor_context=None,
+    owned_context=None,
+    reset_reduction=None,
 ) -> PreferenceTransition:
+    if actor_context is not None:
+        from api.domain.renter_actor import validate_renter_actor_context
+        validate_renter_actor_context(actor_context, owned_context=owned_context, message=user_message)
     if strict_proposal:
         # Model-led consultation has a distinct authority contract. Its typed
         # reducer does not re-run legacy lexical intent/number extraction.
@@ -684,7 +738,9 @@ def apply_preference_patch(
         return apply_model_preference_patch(prior, patch,
             client_message_id=client_message_id, user_message=user_message,
             proposed_profile=proposed_profile, accepted_at=accepted_at,
-            evidence_messages=evidence_messages, reference_dates=reference_dates)
+            evidence_messages=evidence_messages, reference_dates=reference_dates,
+            actor_context=actor_context, owned_context=owned_context,
+            reset_reduction=reset_reduction)
     if evidence_messages:
         raise ValueError("recovered evidence requires model reducer")
     if patch.base_revision != prior.revision:
@@ -1193,6 +1249,7 @@ def apply_preference_patch(
         PreferenceField.LANDLORD_RESIDENT_ACCEPTED: r"房东|屋主|landlord|owner",
         PreferenceField.PRIVATE_BATHROOM_REQUIRED: r"独卫|独立卫生间|浴室|bathroom|ensuite",
         PreferenceField.COOKING_REQUIRED: r"做饭|煮饭|cook",
+        PreferenceField.POLICY_VISITORS: r"访客|来访|visitors?|guests?",
         PreferenceField.UTILITIES_INCLUDED_REQUIRED: r"水电|utilities",
         PreferenceField.TWO_OCCUPANTS_REQUIRED: r"两人|双人|two people|two occupants",
         PreferenceField.TWO_OCCUPANT_BUDGET: r"双人|两人|two.person",
@@ -1221,6 +1278,9 @@ def apply_preference_patch(
             or not any(
                 (re.search(marker, clause, re.IGNORECASE) or (
                     ack.field == PreferenceField.LOCATION_AREA and ack.status == "flexible" and flexible_residence(clause)
+                ) or (
+                    ack.field == PreferenceField.POLICY_VISITORS and ack.status == "flexible"
+                    and any(f.topic == "visitors" and f.value == "flexible" for f in project_user_choices((clause,)))
                 ))
                 and (
                     re.search(
@@ -1282,7 +1342,7 @@ def apply_preference_patch(
         )
     profile = prior.profile
     if proposed_profile is not None and proposed_profile != profile:
-        if not _PROFILE_MARKERS[proposed_profile].search(user_message):
+        if not grounded_rental_profile(proposed_profile, user_message):
             raise PreferencePatchError(
                 "profile evidence is not grounded in the current message",
                 path="profile",

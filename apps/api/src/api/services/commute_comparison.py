@@ -2,7 +2,10 @@
 from time import monotonic
 
 from api.commute.providers import RouteProviderAuthenticationError, RouteProviderError
-from api.enrichment.providers import AddressProviderError
+from api.enrichment.providers import (
+    AddressProviderAuthenticationError,
+    AddressProviderError,
+)
 
 
 class MemoProvider:
@@ -15,11 +18,40 @@ class MemoProvider:
         self.version = getattr(provider, "version", None)
 
     def resolve(self, query):
+        from api.services.comparison_deadline import checkpoint, current_deadline
+        checkpoint()
+        if self.terminal_failure is not None:
+            raise self.terminal_failure
+        if current_deadline() is not None:
+            try:
+                result = self.provider.resolve(query)
+                checkpoint()
+                return result
+            except AddressProviderAuthenticationError as exc:
+                self.terminal_failure = exc
+                raise
         if query not in self.cache:
             self.cache[query] = self.provider.resolve(query)
         return self.cache[query]
 
     def calculate(self, query):
+        from api.services.comparison_deadline import checkpoint, current_deadline
+        checkpoint()
+        if self.terminal_failure is not None:
+            raise self.terminal_failure
+        if current_deadline() is not None:
+            # Preserve original owned cache expiry; do not memo-renew evidence.
+            before = getattr(self.provider, "provider_calls", 0)
+            try:
+                value = self.provider.calculate(query)
+                checkpoint()
+                return value
+            except RouteProviderAuthenticationError as exc:
+                self.terminal_failure = exc
+                raise
+            finally:
+                self.provider_calls += getattr(self.provider, "provider_calls", before + 1) - before
+                self.last_cache_hit = getattr(self.provider, "last_cache_hit", False)
         if self.terminal_failure is not None:
             raise self.terminal_failure
         key = query.model_dump_json()
@@ -37,7 +69,7 @@ class MemoProvider:
         return self.cache[key]
 
 
-def compare_candidates(rows, check, *, offset=0, limit=4, seconds=25, goal=None, clock=monotonic):
+def compare_candidates(rows, check, *, offset=0, limit=4, seconds=25, goal=None, clock=monotonic, refine=None):
     if offset > len(rows):
         raise ValueError("ROUTE.COMPARISON_OFFSET_OUT_OF_RANGE")
     start = clock()
@@ -45,10 +77,21 @@ def compare_candidates(rows, check, *, offset=0, limit=4, seconds=25, goal=None,
     blocked_reason = None
     for row in rows[offset:offset + limit]:
         # Individual calls retain their existing bounded timeouts; leave room for one.
-        if clock() - start > seconds - 7:
+        if clock() - start > seconds - (0 if refine is not None else 7):
             break
+        from api.services.comparison_deadline import (
+            ComparisonStopped,
+            ComparisonWorkStopped,
+            work_checkpoint,
+        )
+        try:
+            work_checkpoint()
+        except ComparisonStopped as exc:
+            blocked_reason = exc.code
+            break  # Nothing was dispatched; do not invent an attempted child.
         try:
             value = check(row)
+            work_checkpoint()
         except (AddressProviderError, RouteProviderError) as exc:
             value = {"status": "unavailable", "reason": exc.code,
                      "listing": {"listing_id": str(row.listing_id),
@@ -60,13 +103,45 @@ def compare_candidates(rows, check, *, offset=0, limit=4, seconds=25, goal=None,
             "no_goal" if goal is None else "within_reference_goal" if minutes <= goal else "over_reference_goal")
         value["hard_doorstep_compliance"] = "unknown"
         observations.append(value)
-        if value.get("reason") == "ROUTE.PROVIDER_AUTHENTICATION_FAILED":
+        if value.get("reason") in {"ROUTE.PROVIDER_AUTHENTICATION_FAILED", "ENRICHMENT.ADDRESS_AUTHENTICATION_FAILED", "ROUTE.COMPARISON_DEADLINE", "ROUTE.COMPARISON_WORK_DEADLINE", "ROUTE.COMPARISON_CANCELLED"}:
             blocked_reason = value["reason"]
             break  # A shared credential failure cannot be fixed by trying other homes.
+    # A second reference for one home must not starve another authorized home.
+    # Both passes share the caller's original absolute deadline and allowances.
+    refinement_failures = []
+    refinement_stop_reason = None
+    if refine is not None and not blocked_reason and len(observations) == len(rows[offset:offset + limit]):
+        for index, row in enumerate(rows[offset:offset + limit]):
+            if clock() - start >= seconds:
+                break
+            try:
+                work_checkpoint()
+                refined = refine(row)
+                work_checkpoint()
+            except ComparisonWorkStopped as exc:
+                # Four real primary observations stay four observations. Running
+                # out of optional-refinement time is not an unmeasured primary.
+                refinement_stop_reason = exc.code
+                break
+            except (AddressProviderError, RouteProviderError) as exc:
+                refinement_failures.append({"listing_id": str(row.listing_id), "reason": exc.code})
+                if exc.code in {"ROUTE.PROVIDER_AUTHENTICATION_FAILED", "ENRICHMENT.ADDRESS_AUTHENTICATION_FAILED", "ROUTE.COMPARISON_DEADLINE", "ROUTE.COMPARISON_WORK_DEADLINE", "ROUTE.COMPARISON_CANCELLED"}:
+                    blocked_reason = exc.code
+                    break
+                continue
+            if refined is not None:
+                minutes = refined.get("route", {}).get("comparison", {}).get("mean_minutes")
+                refined["reference_minutes"] = minutes
+                refined["reference_goal_comparison"] = ("unmeasured" if minutes is None else
+                    "no_goal" if goal is None else "within_reference_goal" if minutes <= goal else "over_reference_goal")
+                refined["hard_doorstep_compliance"] = "unknown"
+                observations[index] = refined
     end = offset + len(observations)
     measured = [v["listing"]["listing_id"] for v in observations
                 if v.get("verified_route") or v.get("measured_reference_route")]
     return {"status": "succeeded", "route_observations": observations, "blocked_reason": blocked_reason,
+            "refinement_failures": refinement_failures,
+            "refinement_stop_reason": refinement_stop_reason,
             "coverage": {"candidate_total": len(rows), "batch_offset": offset,
                          "attempted_ids": [v["listing"]["listing_id"] for v in observations],
                          "measured_ids": measured,

@@ -30,16 +30,31 @@ class OwnedResultCache:
         self.provider_calls = 0
 
     def get(self, request, compute, *, model, ttl_seconds, usable):
+        from api.services.comparison_deadline import (
+            SETTLEMENT_RESERVE_SECONDS,
+            bound_session,
+            checkpoint,
+            current_deadline,
+            work_checkpoint,
+        )
+        work_checkpoint()
         self.last_hit = False
         if not inspect(self.bind).has_table("owned_provider_results"):
             self.provider_calls += 1
-            return compute()
+            value = compute()
+            checkpoint()
+            return value
         key = hashlib.sha256(json.dumps([self.owner,self.kind,request],sort_keys=True,default=str).encode()).hexdigest()
         claim = uuid4()
         stop = monotonic() + self.wait_seconds
+        deadline = current_deadline()
+        if deadline is not None:
+            stop = min(stop, deadline.expires_at - SETTLEMENT_RESERVE_SECONDS)
         while True:
+            work_checkpoint(control=False)
             now = datetime.now(UTC)
             with Session(self.bind) as session, session.begin():
+                bound_session(session)
                 expired = select(OwnedProviderResult.cache_key).where(
                     OwnedProviderResult.owner_user_id==self.owner,
                     or_((OwnedProviderResult.expires_at<=now) & OwnedProviderResult.lease_owner.is_(None),
@@ -54,6 +69,7 @@ class OwnedResultCache:
                     except (ValueError, TypeError):
                         valid = False
                     if valid:
+                        checkpoint()
                         self.last_hit = True
                         return result
                     session.execute(delete(OwnedProviderResult).where(OwnedProviderResult.cache_key==key,
@@ -69,26 +85,38 @@ class OwnedResultCache:
             if claimed == claim:
                 break
             if monotonic() >= stop:
+                # Claim I/O can consume the comparison work allowance after
+                # the loop's admission check. Preserve that shared stop reason;
+                # an earlier cache-only wait still reports CACHE_IN_FLIGHT.
+                work_checkpoint(control=False)
                 raise ProviderCacheBusy("PROVIDER.CACHE_IN_FLIGHT")
-            sleep(0.04)
+            sleep(min(0.04, max(0, stop - monotonic())))
         try:
+            work_checkpoint()
             self.provider_calls += 1
             result = compute()
+            work_checkpoint()
             now = datetime.now(UTC)
             if usable(result,now):
                 expires = now+timedelta(seconds=ttl_seconds)
                 if getattr(result,"queried_at",None):
                     expires = min(expires,result.queried_at+timedelta(seconds=ttl_seconds))
                 with Session(self.bind) as session, session.begin():
+                    checkpoint()
+                    bound_session(session)
                     session.execute(update(OwnedProviderResult).where(OwnedProviderResult.cache_key==key,
                         OwnedProviderResult.owner_user_id==self.owner,OwnedProviderResult.lease_owner==claim).values(
                         payload=result.model_dump(mode="json"),expires_at=expires,lease_owner=None,lease_expires_at=None))
+                    checkpoint()  # Roll back a late/cancelled publication before commit.
+            checkpoint()
             return result
         finally:
             # Also releases failures/unresolved results; no other claimant is touched.
             with Session(self.bind) as session, session.begin():
+                bound_session(session)  # Cleanup has only the original absolute D left.
                 session.execute(delete(OwnedProviderResult).where(OwnedProviderResult.cache_key==key,
                     OwnedProviderResult.owner_user_id==self.owner,OwnedProviderResult.lease_owner==claim))
+                checkpoint(control=False)
 
 
 class CachedAddressProvider:

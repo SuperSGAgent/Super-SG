@@ -1,0 +1,69 @@
+{
+  "intro": {
+    "message": "我是 NUS 学生，想找合租",
+    "proposal": {
+      "action": "tools",
+      "calls": [
+        {
+          "tool": "preferences.propose",
+          "school": "NUS",
+          "profile": "student",
+          "rental_mode": "shared",
+          "evidence_clauses": {
+            "school": 0,
+            "profile": 0,
+            "rental_mode": 1
+          }
+        }
+      ]
+    },
+    "original_issues": [
+      {
+        "path": "calls.0.[unknown].evidence_clauses.profile.[unknown].[unknown]",
+        "reason": "invalid_value"
+      },
+      {
+        "path": "calls.0.[unknown].evidence_clauses.profile.[unknown].[unknown]",
+        "reason": "invalid_value"
+      }
+    ]
+  },
+  "habits": {
+    "message": "就我自己住，男生。不抽烟，没有宠物和访客，平时需要小煮，不想和屋主一起住。",
+    "proposal": {
+      "action": "tools",
+      "calls": [
+        {
+          "tool": "preferences.propose",
+          "occupants": 1,
+          "pets": "没有宠物",
+          "visitors_policy": "not_required",
+          "cooking_required": true,
+          "cooking_minimum": "light",
+          "landlord_cohabitation_accepted": false,
+          "context_clause_indices": [
+            1,
+            2
+          ],
+          "evidence_clauses": {
+            "occupants": 0,
+            "pets": 3,
+            "visitors_policy": 3,
+            "cooking_required": 4,
+            "cooking_minimum": 4,
+            "landlord_cohabitation_accepted": 5
+          }
+        },
+        {
+          "tool": "listings.search"
+        }
+      ]
+    },
+    "original_issues": [
+      {
+        "path": "cooking_minimum",
+        "reason": "COOKING_MINIMUM_REQUIRES_CURRENT_LITERAL"
+      }
+    ]
+  }
+}

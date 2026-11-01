@@ -125,7 +125,8 @@ def test_missing_data_cannot_be_selected_as_fully_qualified():
     t.observed_listing_ids = {key}
     t.source_listing_ids["source-1"] = {key}
     t.search_identity = state_identity(t.state)
-    t.search_result = SimpleNamespace(listings=[SimpleNamespace(listing_id=key, advisor_group="pending")])
+    t.search_result = SimpleNamespace(listings=[SimpleNamespace(listing_id=key, observation_id=uuid4(),
+        title="普通房", description="租金面议。", advisor_group="pending")])
     with pytest.raises(ValueError, match="NOT_FULLY_QUALIFIED"):
         validate_answer(AgentStep(action="answer", reply="完全符合", intent="recommend",
                                   listing_ids=[key], citations=["source-1"]), t)
@@ -212,23 +213,29 @@ def test_backend_binds_real_listing_provenance_but_never_accepts_invented_source
 def test_historical_owned_detail_revalidates_current_conditions_once(monkeypatch):
     from uuid import uuid4
 
+    from test_advisor_ranking import inventory
+    from test_progressive_recommendations import _listing
+
     from api.domain.conversation_agent import ReadHome
+    from api.domain.search import CandidateEligibility
     from api.services import conversation_tools as module
     from api.services.enrichment import EnrichmentNotFoundError, EnrichmentService
 
-    key = uuid4()
+    row = _listing(eligibility=CandidateEligibility.NEEDS_CONFIRMATION, rent=900)
+    key = row.listing_id
     t = ConversationTools(ConversationContext(preferences=PreferenceState(),
         historical_candidate_refs=[{'listing_id': str(key), 'title': 'prior candidate'}]),
         message='这套两个人多少钱', message_id='next')
     calls = []
-    result = SimpleNamespace(listings=[SimpleNamespace(listing_id=key)], total=1, projection=None)
+    # The real query returns typed current rows with observation provenance;
+    # old historical references supply IDs, not replacement source objects.
+    result = inventory(row)
     def search(session, request, **kwargs):
         assert kwargs['only_listing_ids'] == (key,)
         calls.append(request)
         return result
     monkeypatch.setattr(module, 'search_listings', search)
     monkeypatch.setattr(module, 'rank_search_result', lambda state, rows: rows)
-    monkeypatch.setattr(t, 'card', lambda row, detail=False: {'listing_id': str(row.listing_id)})
     def no_geo(*args):
         raise EnrichmentNotFoundError('missing')
     monkeypatch.setattr(EnrichmentService, 'listing_payload', no_geo)
@@ -238,6 +245,13 @@ def test_historical_owned_detail_revalidates_current_conditions_once(monkeypatch
     assert one['search_revalidation']['scope'] == 'owned_historical_subset_not_inventory'
     assert two['search_revalidation'] is None
     assert len(calls) == 1
+    assert one['listing']['listing_id'] == str(key)
+    assert one['listing']['observation_id'] == str(row.observation_id)
+    assert one['listing']['rental_decision']['listing_id'] == str(key)
+    assert one['listing']['rental_decision']['observation_id'] == str(row.observation_id)
+    assert one['listing']['claim_assessment']['live_availability'] == 'not_checked'
+    assert one['listing']['evidence_authority']['source_excerpt'] == 'advertisement_claims_not_independently_verified'
+    assert t.search_is_partial
     with pytest.raises(ValueError, match='LISTING_OUTSIDE_CURRENT_SEARCH'):
         t.execute(ReadHome(tool='listings.detail', listing_id=uuid4()))
 

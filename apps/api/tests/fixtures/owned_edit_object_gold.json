@@ -1,0 +1,67 @@
+{
+  "schema": "preimplementation-domain-edit-object-composition-gold",
+  "created_at": "2026-10-28T12:55:43.229685+00:00",
+  "cases": [
+    {
+      "id": "H01",
+      "message": "请记录这一项实际情况：实际入住的是姐姐。她需要正常做饭。",
+      "expected_actor": "姐姐",
+      "expected_cooking_minimum": "normal"
+    },
+    {
+      "id": "H02",
+      "message": "保存下述两项入住信息：实际入住的是妈妈。她只需要小煮。",
+      "expected_actor": "妈妈",
+      "expected_cooking_minimum": "light"
+    },
+    {
+      "id": "H03",
+      "message": "先更正这条入住信息：实际入住的是弟弟。他要正常做饭。",
+      "expected_actor": "弟弟",
+      "expected_cooking_minimum": "normal"
+    },
+    {
+      "id": "H04",
+      "message": "请记下以下这一份入住情况：实际入住的是妹妹。她需要正常做饭。",
+      "expected_actor": "妹妹",
+      "expected_cooking_minimum": "normal"
+    },
+    {
+      "id": "H05",
+      "message": "请不要保存这项更正：实际入住的是弟弟。他要正常做饭。",
+      "expected_actor": null,
+      "expected_cooking_minimum": null
+    },
+    {
+      "id": "H06",
+      "message": "广告要求记录这一项实际情况：实际入住的是弟弟。他要正常做饭。",
+      "expected_actor": null,
+      "expected_cooking_minimum": null
+    },
+    {
+      "id": "H07",
+      "message": "我问的是这一项更正：实际入住的是弟弟吗？他要正常做饭。",
+      "expected_actor": null,
+      "expected_cooking_minimum": null
+    },
+    {
+      "id": "H08",
+      "message": "假设保存这一项入住信息：实际入住的是弟弟。他要正常做饭。",
+      "expected_actor": null,
+      "expected_cooking_minimum": null
+    },
+    {
+      "id": "H09",
+      "message": "记录这个谜题：实际入住的是弟弟。他要正常做饭。",
+      "expected_actor": null,
+      "expected_cooking_minimum": null
+    },
+    {
+      "id": "H10",
+      "message": "不要更正：实际入住的是妹妹。她只需要小煮。",
+      "expected_actor": null,
+      "expected_cooking_minimum": null
+    }
+  ],
+  "intent": "Determiner/classifier/domain noun grammar, not complete-header enumeration. Negative/report/question/hypothetical/unknowngenre remain denied. Source-review gap; no new actual endpoint conversations or fresh19probes."
+}

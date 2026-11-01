@@ -22,6 +22,9 @@ def measured_pool():
     t.search_result.projection=SimpleNamespace(catalog_revision='catalog-A')
     for index,row in enumerate(rows):
         row.address='文礼';row.observation_id=uuid4();row.advisor_group='pending'
+        # This is a monthly-price-positive route fixture, not a bare-price test.
+        row.title='Synthetic common room';row.description='普通房月租1000新币。'
+        row.rental_mode='shared';row.room_privacy='private_room'
         source=f'source-{index+1}';t.sources[source]={'tool':'commute.check'};t.source_listing_ids[source]={row.listing_id}
         t.observations[source]={'tool':'commute.check','status':'succeeded',
             'preference_identity':t.search_identity,'listing':{'listing_id':str(row.listing_id)},

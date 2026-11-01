@@ -35,27 +35,13 @@ class OpenAICompatibleAdapter:
         timeout_seconds: float,
         reasoning_effort: str | None = None,
     ) -> tuple[BaseModel, GenerationResult]:
-        capabilities = endpoint.capabilities
-        if capabilities.get("json_schema"):
-            schema = response_model.model_json_schema()
-            if capabilities.get("strict_schema_normalization"):
-                from api.llm.structured_schema import strict_schema
-                schema = strict_schema(schema)
-            response_format: dict[str, Any] = {
-                "type": "json_schema",
-                "json_schema": {
-                    "name": schema_name,
-                    "strict": True,
-                    "schema": schema,
-                },
-            }
-        elif capabilities.get("json_object", True):
-            response_format = {"type": "json_object"}
-        else:
-            raise LLMRuntimeError(LLMErrorCode.CAPABILITY_UNSUPPORTED)
+        from api.llm.structured_messages import prepare_structured_request
+
+        prepared, response_format = prepare_structured_request(endpoint,
+            messages=messages, response_model=response_model, schema_name=schema_name)
         result = self._generate(
             endpoint,
-            messages=messages,
+            messages=prepared,
             temperature=temperature,
             max_output_tokens=max_output_tokens,
             timeout_seconds=timeout_seconds,

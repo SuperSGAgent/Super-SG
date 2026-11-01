@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -202,6 +202,7 @@ class ScreeningEvidence(ScreeningModel):
     normalized_value: Any = None
     field_status: FieldStatus
     normalization_provenance_reference: str
+    authority: Literal["source_filter", "current_party", "source_fact", "legacy_unqualified"] = "legacy_unqualified"
 
     @model_validator(mode="after")
     def enforce_status_value(self) -> "ScreeningEvidence":
@@ -303,6 +304,7 @@ class ScreeningResult(ScreeningModel):
     decisions: tuple[CriterionDecision, ...]
     overall_hard_outcome: HardOutcome
     soft_summary: SoftSummary
+    comparison_scope: Literal["source_filter", "current_party", "legacy_unqualified"] = "legacy_unqualified"
 
 
 def _comparison(criterion_type: str, value: Any, target: Any) -> bool:
@@ -329,7 +331,8 @@ def _comparison(criterion_type: str, value: Any, target: Any) -> bool:
 
 
 def evaluate_listing_screening(
-    request: ScreenListingRequest, snapshot: ListingSnapshot
+    request: ScreenListingRequest, snapshot: ListingSnapshot, *, candidate_assessment=None,
+    comparison_scope: Literal["source_filter", "current_party", "legacy_unqualified"] = "source_filter",
 ) -> ScreeningResult:
     if (request.listing_id, request.observation_id) != (
         snapshot.listing_id,
@@ -383,6 +386,21 @@ def evaluate_listing_screening(
             ) from error
         if evidence.field != field:
             raise ValueError(f"snapshot evidence key does not match field {field}")
+        if criterion.type in {CriterionType.MAX_MONTHLY_RENT_SGD, "maximum_two_occupant_monthly_rent_sgd"}:
+            if comparison_scope == "current_party":
+                from api.domain.rental_decision import ASSESSMENT_POLICY_VERSION
+                qualified = (getattr(candidate_assessment, "qualified_monthly_price", None)
+                    if getattr(candidate_assessment, "assessment_policy_version", None) == ASSESSMENT_POLICY_VERSION
+                    and str(getattr(candidate_assessment, "listing_id", "")) == str(snapshot.listing_id)
+                    and str(getattr(candidate_assessment, "observation_id", "")) == str(snapshot.observation_id)
+                    else None)
+                evidence = ScreeningEvidence(field=field,
+                    normalized_value=qualified.amount if qualified else None,
+                    field_status=FieldStatus.PRESENT if qualified else FieldStatus.MISSING,
+                    normalization_provenance_reference=getattr(candidate_assessment, "assessment_identity", None) or "assessment:unavailable",
+                    authority="current_party")
+            else:
+                evidence = evidence.model_copy(update={"authority": "source_filter"})
         if evidence.field_status != FieldStatus.PRESENT:
             status = DecisionStatus.UNKNOWN
             reason = ReasonCode.MISSING_VALID_EVIDENCE
@@ -443,6 +461,7 @@ def evaluate_listing_screening(
         outcome = HardOutcome.HARD_PASS
     soft = [item.status for item in decisions if item.kind == CriterionKind.SOFT]
     return ScreeningResult(
+        comparison_scope=comparison_scope,
         listing_id=snapshot.listing_id,
         observation_id=snapshot.observation_id,
         rule_set_version=request.rule_set_version,

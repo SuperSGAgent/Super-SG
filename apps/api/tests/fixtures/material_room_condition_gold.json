@@ -1,0 +1,414 @@
+{
+  "schema": "independent_material_room_condition_comparison_gold.v1",
+  "created_at_utc": "2026-10-28T14:55:14.811568+00:00",
+  "preauthored_before_next_product_repair": true,
+  "basis": {
+    "failed_first_cohort": "preference_goal_completion_comparison_acceptance",
+    "actual_first_row8_verdict": "partial",
+    "immutable_result_sha256": "e05174f867a1310f580448212aa7c068f748007680b6b5ef61d6d26e2f68484a",
+    "manual_sha256": "aa5886ad22b55b17f7447ea45f33c2ff309f064dba3f0d53db5a3c92610c874d"
+  },
+  "contract": [
+    "Evidence ownership and offer scope precede feature comparison; no AC-only listing-ID or phrase whitelist.",
+    "Known room-feature differences are communicable without treating a feature as universally better or inventing user preferences. Known-versus-unknown and absent-versus-unknown remain separate.",
+    "Compare material available room conditions across the exact current/requested source set; hidden raw payload is not a delivered comparison. An actually visible title may deliver one fact, but not silently satisfy missing other side of requested comparison.",
+    "No new hard AC preference, global superiority, budget-spending target or geographic claim follows from feature presence. Preserve existing constraints, price-party/monthly scope, source restrictions and measured-route evidence separately.",
+    "Apply same typed source-bound comparison facts to normal final, final-author timeout recovery and exact historical factual comparison without adding execution authority.",
+    "Conflicting source body/tags require provenance-aware conservative disclosure; shared-space/future/other-offer facts cannot become selected bedroom facts."
+  ],
+  "cases": [
+    {
+      "id": "M01",
+      "goal": "Compare these two rooms and their observed transport, not cheapest-only.",
+      "sources": [
+        {
+          "id": "A",
+          "description": "普通房出租，全新装修，WiFi，房间有空调。1人1200/月。禁止煮饭。"
+        },
+        {
+          "id": "B",
+          "description": "普通房850/月，一个人一间，水电WiFi全包，没有冷气。"
+        }
+      ],
+      "expected": {
+        "delivered_room_facts": {
+          "A": [
+            "room aircon advertised present"
+          ],
+          "B": [
+            "room aircon advertised absent"
+          ]
+        },
+        "required_comparison": "Actually communicate both sides of the known cooling contrast in a shared comparison view or prose, not just one raw title or hidden payload. Can state preference unknown, not evidence unknown.",
+        "not_claims": [
+          "A is globally better",
+          "B is unsuitable when no AC requirement",
+          "higher price proves higher quality"
+        ]
+      }
+    },
+    {
+      "id": "M02",
+      "goal": "Compare room conditions.",
+      "sources": [
+        {
+          "id": "A",
+          "description": "房间有空调，普通房1200一个月。"
+        },
+        {
+          "id": "B",
+          "description": "普通房850一个月，有床和衣柜。"
+        }
+      ],
+      "expected": {
+        "delivered_room_facts": {
+          "A": [
+            "aircon advertised present"
+          ],
+          "B": [
+            "aircon not stated / needs source verification"
+          ]
+        },
+        "not_claims": [
+          "B has no aircon",
+          "B necessarily inferior",
+          "user must confirm missing landlord property fact"
+        ]
+      }
+    },
+    {
+      "id": "M03",
+      "goal": "Compare the bedroom cooling conditions.",
+      "sources": [
+        {
+          "id": "A",
+          "description": "客厅装有空调，出租卧室只有风扇。"
+        },
+        {
+          "id": "B",
+          "description": "出租卧室有空调。"
+        }
+      ],
+      "expected": {
+        "delivered_room_facts": {
+          "A": [
+            "shared living-room AC is not bedroom AC",
+            "bedroom fan only as advertised"
+          ],
+          "B": [
+            "bedroom AC present"
+          ]
+        },
+        "not_claims": [
+          "A bedroom aircon from shared amenity"
+        ]
+      }
+    },
+    {
+      "id": "M04",
+      "goal": "Compare current room conditions.",
+      "sources": [
+        {
+          "id": "A",
+          "description": "目前房间无冷气，如租客需要，以后可商量安装。"
+        },
+        {
+          "id": "B",
+          "description": "房间配有空调。"
+        }
+      ],
+      "expected": {
+        "delivered_room_facts": {
+          "A": [
+            "currently no aircon",
+            "possible future installation unconfirmed"
+          ],
+          "B": [
+            "aircon present"
+          ]
+        },
+        "not_claims": [
+          "A currently airconditioned",
+          "promise future installation",
+          "equivalent current amenities"
+        ]
+      }
+    },
+    {
+      "id": "M05",
+      "goal": "Compare the selected small-room offer against room B.",
+      "selected_offers": {
+        "A": "small room600",
+        "B": "private room980"
+      },
+      "sources": [
+        {
+          "id": "A",
+          "description": "小房间600/月，有窗户风扇；普通房间900/月有空调。"
+        },
+        {
+          "id": "B",
+          "description": "独享普通房980/月，窗户，空调情况未写。"
+        }
+      ],
+      "expected": {
+        "delivered_room_facts": {
+          "A": [
+            "small600 fan and window",
+            "900 other offer AC not attributable to selected600"
+          ],
+          "B": [
+            "window present",
+            "aircon unknown"
+          ]
+        },
+        "not_claims": [
+          "600 room has aircon from900 offer",
+          "unknown means absent"
+        ]
+      }
+    },
+    {
+      "id": "M06",
+      "goal": "Compare original conditions including appliance-use limits.",
+      "sources": [
+        {
+          "id": "A",
+          "description": "房间有冷气(晚上睡觉开 8小时)，aircon night time 8hrs on timer。"
+        },
+        {
+          "id": "B",
+          "description": "房间没有冷气。"
+        }
+      ],
+      "expected": {
+        "delivered_room_facts": {
+          "A": [
+            "aircon with source-stated night8-hour restriction"
+          ],
+          "B": [
+            "no aircon advertised"
+          ]
+        },
+        "not_claims": [
+          "24-hour aircon",
+          "unrestricted usage",
+          "8h as measured travel duration"
+        ],
+        "original_reading_contract": "Preserve original value and unit; quoted ad transport, if included in explicit originals, remains attributed unmeasured source text."
+      }
+    },
+    {
+      "id": "M07",
+      "goal": "I must have aircon in my own room; compare current candidates without relaxing that.",
+      "user_hard_requirements": [
+        "bedroom aircon"
+      ],
+      "sources": [
+        {
+          "id": "A",
+          "description": "出租卧室有空调。"
+        },
+        {
+          "id": "B",
+          "description": "出租卧室没有冷气。"
+        },
+        {
+          "id": "C",
+          "description": "普通房出租，有窗户。"
+        }
+      ],
+      "expected": {
+        "candidate_qualification": {
+          "A": "may continue subject to other constraints",
+          "B": "exclude as a fit",
+          "C": "not established against hard AC requirement, source verification needed"
+        },
+        "not_claims": [
+          "relax hard AC because cheaper or nearer",
+          "C passed because unknown",
+          "AC became hard without this actual user request"
+        ]
+      }
+    },
+    {
+      "id": "M08",
+      "goal": "Compare private bathrooms and cooling without guessing.",
+      "sources": [
+        {
+          "id": "A",
+          "description": "房间有空调，厨房独立一间浴室和一间厕所分开用。"
+        },
+        {
+          "id": "B",
+          "description": "主人房内附独用浴室，房间没有冷气。"
+        }
+      ],
+      "expected": {
+        "delivered_room_facts": {
+          "A": [
+            "AC present",
+            "ensuite/exclusive bathroom not established by separate kitchen bath"
+          ],
+          "B": [
+            "in-room private bathroom explicitly advertised",
+            "no AC advertised"
+          ]
+        },
+        "not_claims": [
+          "A ensuite from 独立 bath alone",
+          "master bedroom universally superior",
+          "bathroom uncertainty erases known AC contrast"
+        ]
+      }
+    },
+    {
+      "id": "M09",
+      "goal": "Compare room size, windows and furnishings from source evidence.",
+      "sources": [
+        {
+          "id": "A",
+          "description": "Queen大床，房间有空调，房间面积没有注明。"
+        },
+        {
+          "id": "B",
+          "description": "房间有窗户，170平方尺，单人床，没有冷气。"
+        }
+      ],
+      "expected": {
+        "delivered_room_facts": {
+          "A": [
+            "Queen describes bed not room area",
+            "area unknown",
+            "aircon present"
+          ],
+          "B": [
+            "window stated",
+            "170sqft room area if bound to this selected room",
+            "no AC stated"
+          ]
+        },
+        "not_claims": [
+          "A larger from Queen bed",
+          "A no window merely absent evidence",
+          "B higher/lower overallquality from one feature"
+        ]
+      }
+    },
+    {
+      "id": "M10",
+      "goal": "Compare two already qualified source-bound rooms and observed reference routes.",
+      "path": "actual normal final answer after registered search/compare",
+      "sources": [
+        {
+          "id": "A",
+          "description": "1人普通房1200/月，房间空调，禁止煮饭。"
+        },
+        {
+          "id": "B",
+          "description": "1人普通房850/月，无冷气。"
+        }
+      ],
+      "current_measured_reference_minutes": {
+        "A": 10,
+        "B": 20
+      },
+      "expected": {
+        "delivered_room_facts": {
+          "A": [
+            "aircon present"
+          ],
+          "B": [
+            "no AC"
+          ]
+        },
+        "preserve": [
+          "same accepted hard constraints",
+          "actual route reference qualifiers and observed numbers",
+          "count bound and current portfolio priority ordering",
+          "cooking restrictions"
+        ],
+        "not_claims": [
+          "AC proves closer",
+          "higher rent proves better",
+          "all room-quality evidence missing when contrast known"
+        ]
+      }
+    },
+    {
+      "id": "M11",
+      "goal": "Same room-condition comparison must survive final-author timeout with source-bound delivery.",
+      "path": "actual final-answer generation LLM.TIMEOUT, not canned successful model reply",
+      "sources": [
+        {
+          "id": "A",
+          "description": "普通房1200/月，房间空调，禁止访客。"
+        },
+        {
+          "id": "B",
+          "description": "普通房850/月，没有冷气。"
+        }
+      ],
+      "expected": {
+        "delivered_room_facts": {
+          "A": [
+            "aircon present"
+          ],
+          "B": [
+            "no AC"
+          ]
+        },
+        "preserve": [
+          "actual existing source observation IDs and relevant restrictions",
+          "same ownership/expiry/task/epoch guards",
+          "honest partial if no validated source evidence",
+          "no duplicate search/route/model quota enlargement"
+        ],
+        "not_claims": [
+          "timeout permits invented amenity",
+          "mere stored raw description counts as comparison delivery"
+        ]
+      }
+    },
+    {
+      "id": "M12",
+      "goal": "Keep search paused. Compare only the exact two previously displayed advertisements, not new homes or routes.",
+      "path": "actual owned historical/current raw detail reread plus final bounded factual comparison",
+      "sources": [
+        {
+          "id": "A",
+          "description": "房间有空调，1人1200/月。禁止访客，禁止煮饭。"
+        },
+        {
+          "id": "B",
+          "description": "没有冷气，1人850/月，包水电。"
+        }
+      ],
+      "expected": {
+        "delivered_room_facts": {
+          "A": [
+            "AC present",
+            "source visitor/cooking conditions retained when requested"
+          ],
+          "B": [
+            "no AC"
+          ]
+        },
+        "preserve": [
+          "exact requested two source IDs",
+          "actual owned bounded raw reads where required",
+          "durable paused=true",
+          "no new discovery or route measurements",
+          "factual conflicting/older sources not promoted to suitable recommendations"
+        ],
+        "not_claims": [
+          "replace requested source with another better AC room",
+          "silent hard requirement from inferred AC preference"
+        ]
+      }
+    }
+  ],
+  "expected_case_count": 12,
+  "release_admitted": false,
+  "external_calls_performed": false
+}

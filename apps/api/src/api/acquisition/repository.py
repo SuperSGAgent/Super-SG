@@ -628,6 +628,8 @@ class AcquisitionRepository:
               SELECT id,source_id,source_snapshot,parameters,checkpoint,created_at
               FROM acquisition_jobs WHERE id=CAST(:job AS uuid)
                 AND checkpoint->>'coverage_complete'='true'
+                AND (COALESCE(source_snapshot->>'adapter_key','shichengzufang')<>'shichengzufang'
+                     OR checkpoint->>'source_coverage_complete'='true')
                 AND parameters->>'mode'='inventory_reconciliation'
             ), comparable AS (
               SELECT prior.id FROM acquisition_jobs prior,current_job current
@@ -635,6 +637,8 @@ class AcquisitionRepository:
                 AND prior.source_snapshot=current.source_snapshot
                 AND prior.parameters=current.parameters
                 AND prior.checkpoint->>'coverage_complete'='true'
+                AND (COALESCE(prior.source_snapshot->>'adapter_key','shichengzufang')<>'shichengzufang'
+                     OR prior.checkpoint->>'source_coverage_complete'='true')
                 AND prior.created_at < current.created_at
               ORDER BY prior.created_at DESC,prior.id DESC LIMIT 1
             ), current_range AS (
@@ -768,6 +772,8 @@ class AcquisitionRepository:
             WHERE job.id=CAST(:job AS uuid)
               AND source.id=job.source_id
               AND job.checkpoint->>'coverage_complete'='true'
+              AND (COALESCE(job.source_snapshot->>'adapter_key','shichengzufang')<>'shichengzufang'
+                   OR job.checkpoint->>'source_coverage_complete'='true')
         """),
             {"job": job_id},
         )

@@ -1,0 +1,150 @@
+{
+  "schema": "preimplementation-owned-correction-actor-gold",
+  "created_at": "2026-10-28T12:31:53.432366+00:00",
+  "purpose": "Full report ownership and original spans across a domain edit discourse wrapper; no phrase-specific cooking bypass",
+  "cases": [
+    {
+      "id": "A01",
+      "message": "现在只暂停，先保存这个更正：实际入住的是弟弟，一个男生，不是我住。他要正常做饭。",
+      "expected_actor": "brother",
+      "expected_cooking_minimum": "normal",
+      "reason": "actual correction owns declaration after colon"
+    },
+    {
+      "id": "A02",
+      "message": "请记下：真正住的是妹妹。她只需要小煮。",
+      "expected_actor": "sister",
+      "expected_cooking_minimum": "light",
+      "reason": "owned note header, grammatical actor target"
+    },
+    {
+      "id": "A03",
+      "message": "更正一下：实际入住的人是我本人。我需要正常做饭。",
+      "expected_actor": "self",
+      "expected_cooking_minimum": "normal",
+      "reason": "self correction header"
+    },
+    {
+      "id": "A04",
+      "message": "保存以下实际情况：实际入住的是妈妈。她需要正常做饭。",
+      "expected_actor": "mother",
+      "expected_cooking_minimum": "normal",
+      "reason": "role not enumerated phrase with one actual anchor"
+    },
+    {
+      "id": "A05",
+      "message": "请更新入住信息：实际入住的是弟弟。他要小煮就行。",
+      "expected_actor": "brother",
+      "expected_cooking_minimum": "light",
+      "reason": "domain-limited edit wrapper with typed light need"
+    },
+    {
+      "id": "A06",
+      "message": "先暂停；只保存：实际入住的是妹妹。她要正常做饭。",
+      "expected_actor": "sister",
+      "expected_cooking_minimum": "normal",
+      "reason": "semicolon control then owned declaration"
+    },
+    {
+      "id": "A07",
+      "message": "请不要搜索。更正：实际入住的是弟弟。他要正常做饭。",
+      "expected_actor": "brother",
+      "expected_cooking_minimum": "normal",
+      "reason": "negative discovery does not deny need"
+    },
+    {
+      "id": "A08",
+      "message": "更正：实际入住的是妹妹。实际入住者改为弟弟。他需要正常做饭。",
+      "expected_actor": "brother",
+      "expected_cooking_minimum": "normal",
+      "reason": "last affirmed actor epoch replaces earlier"
+    },
+    {
+      "id": "N01",
+      "message": "广告写：实际入住的是弟弟。他要正常做饭。",
+      "expected_actor": null,
+      "expected_cooking_minimum": null,
+      "reason": "source attribution does not grant actor authority"
+    },
+    {
+      "id": "N02",
+      "message": "房东说：请保存这个更正：实际入住的是弟弟。他要正常做饭。",
+      "expected_actor": null,
+      "expected_cooking_minimum": null,
+      "reason": "nested command inside report is not owned"
+    },
+    {
+      "id": "N03",
+      "message": "假设更正为：实际入住的是弟弟。他要正常做饭。",
+      "expected_actor": null,
+      "expected_cooking_minimum": null,
+      "reason": "hypothetical header retains taint"
+    },
+    {
+      "id": "N04",
+      "message": "如果实际入住的是弟弟，他要正常做饭。",
+      "expected_actor": null,
+      "expected_cooking_minimum": null,
+      "reason": "conditional world not actual need"
+    },
+    {
+      "id": "N05",
+      "message": "我想问：实际入住的是弟弟吗？他要正常做饭。",
+      "expected_actor": null,
+      "expected_cooking_minimum": null,
+      "reason": "question cannot create actual actor"
+    },
+    {
+      "id": "N06",
+      "message": "请核对原文：“实际入住的是弟弟。他要正常做饭。”",
+      "expected_actor": null,
+      "expected_cooking_minimum": null,
+      "reason": "quoted original remains source"
+    },
+    {
+      "id": "N07",
+      "message": "朋友建议我保存：实际入住的是弟弟。他要正常做饭。",
+      "expected_actor": null,
+      "expected_cooking_minimum": null,
+      "reason": "reported suggestion not current actual assertion"
+    },
+    {
+      "id": "N08",
+      "message": "更正：可能是弟弟入住。他要正常做饭。",
+      "expected_actor": null,
+      "expected_cooking_minimum": null,
+      "reason": "uncertain actor not affirmed"
+    },
+    {
+      "id": "N09",
+      "message": "更正：实际入住的是弟弟或妹妹。他要正常做饭。",
+      "expected_actor": null,
+      "expected_cooking_minimum": null,
+      "reason": "unresolved competing actors"
+    },
+    {
+      "id": "N10",
+      "message": "保存这个问题：谁实际入住？他要正常做饭。",
+      "expected_actor": null,
+      "expected_cooking_minimum": null,
+      "reason": "unknown pronoun has no actual anchor"
+    },
+    {
+      "id": "N11",
+      "message": "广告上写更正：实际入住的是妹妹。她需要小煮。",
+      "expected_actor": null,
+      "expected_cooking_minimum": null,
+      "reason": "surface correction words do not erase source"
+    },
+    {
+      "id": "N12",
+      "message": "之前的记录是：实际入住的是弟弟。他要正常做饭。",
+      "expected_actor": null,
+      "expected_cooking_minimum": null,
+      "reason": "historical record not current owned declaration"
+    }
+  ],
+  "gold_independent_of_implementation": true,
+  "source_mutations": false,
+  "fresh_live_probe": false
+}

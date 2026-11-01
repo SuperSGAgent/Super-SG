@@ -51,8 +51,9 @@ class OneMapAddressProvider:
         headers = {"Accept": "application/json", "User-Agent": "Super-SG/1.0"}
         if self.token:
             headers["Authorization"] = self.token
+        from api.services.comparison_deadline import provider_get, request_timeout
         try:
-            response = httpx.get(
+            response = provider_get(
                 ONEMAP_SEARCH_URL,
                 params={
                     "searchVal": normalized,
@@ -61,7 +62,7 @@ class OneMapAddressProvider:
                     "pageNum": "1",
                 },
                 headers=headers,
-                timeout=self.timeout_seconds,
+                timeout=request_timeout(self.timeout_seconds),
             )
             if response.status_code in {401, 403}:
                 raise AddressProviderAuthenticationError

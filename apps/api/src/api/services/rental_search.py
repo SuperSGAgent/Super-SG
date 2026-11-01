@@ -36,6 +36,11 @@ def search_request_for_preferences(state: PreferenceState, *, infer_legacy_evide
             PreferenceField.UTILITIES_INCLUDED_REQUIRED: "utilities_included",
             PreferenceField.TWO_OCCUPANTS_REQUIRED: "two_occupants_allowed",
         }
+        if item.field == PreferenceField.POLICY_VISITORS and str(item.value).casefold() in {
+            "not_required", "flexible", "no_visitors"
+        }:
+            # A renter's lack of need is not a positive property-permission filter.
+            continue
         if item.field == PreferenceField.POLICY_COOKING and str(item.value).strip().casefold() in COOKING_ALLOWED_ALIASES:
             if not redundant_cooking_policy(state):
                 criteria.append(ScreeningCriterion(criterion_id="preference:policy.cooking", kind=kind,

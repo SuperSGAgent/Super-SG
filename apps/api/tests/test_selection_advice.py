@@ -100,20 +100,10 @@ def test_explicit_price_priority_with_actual_advantage_not_cheapest_by_default()
             evidence_text="价格最重要",
         ),
     )
-    rows = tuple(candidate("SOFT_MATCH", "SOFT_MATCH") for _ in range(2))
-    # Verified period evidence is required by the existing price ranking policy.
-    from api.domain.rental_candidate_evidence import CandidateEvidence
-
-    priced = []
-    for index, row in enumerate(rows):
-        row = row.model_copy(update={"monthly_rent_sgd": 1000 + index * 300})
-        priced.append(
-            row.model_copy(
-                update={
-                    "advisor_evidence": CandidateEvidence(monthly_status="verified")
-                }
-            )
-        )
+    # Prices are source-backed offers, not a normalized amount paired with an
+    # unrelated manually asserted billing flag.
+    priced = tuple(candidate("SOFT_MATCH", "SOFT_MATCH", state=state,
+                             price=price) for price in (1000, 1300))
     result = advice(state, *priced)
     assert result.first_choice_id == priced[0].listing_id
     assert result.reason_code == "EXPLICIT_PRIORITY_ADVANTAGE"

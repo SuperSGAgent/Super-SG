@@ -69,6 +69,12 @@ def test_legacy_cooking_uses_same_aliases_and_cancellation_as_executed_search():
     ("resume searching", "Please resume searching", True),
     ("resume searching", "Do not resume searching", False),
     ("resume searching", "If we resume searching tomorrow", False),
+    ("继续找房", "广告写着“继续找房”", False),
+    ("继续找房", "她说继续找房", False),
+    ("并不是要恢复搜索", "并不是要恢复搜索", False),
+    ("恢复搜索", "并不是要恢复搜索", False),
+    ("resume searching", "I am not asking you to resume searching", False),
+    ("继续找房", "广告写着“继续找房”。现在继续找房", True),
 ])
 def test_typed_resume_control_is_grounded_and_not_a_field_or_consultation(quote, message, valid):
     from api.domain.rental_followthrough import valid_resume_quote
@@ -116,8 +122,11 @@ def test_confirmed_literal_roommate_report_prevents_wasting_measurement_on_known
     assert decision_evidence(rows[0], tools.state, reports=tools.user_reports).restrictions[0].condition == "roommate_occupant"
 
 
-def test_contradictory_occupant_reports_remain_unknown_not_silent_identity_selection():
-    assert reported_roommate(("我一个女生", "我是男生")) is None
+def test_latest_actual_report_wins_but_same_report_contradiction_remains_unknown():
+    assert reported_roommate(("我一个女生", "我是男生")) == "male"
+    assert reported_roommate(("我一个女生，我是男生",)) is None
+    assert reported_roommate(("我一个女生", "广告说，我是男生")) == "female"
+    assert reported_roommate(("我一个女生", "如果我是男生呢？")) == "female"
 
 
 def test_poster_to_sibling_correction_does_not_keep_posters_attribute():
@@ -139,7 +148,13 @@ def test_explicit_two_female_occupants_are_not_inferred_from_kinship_alone():
 def test_accepted_source_evidence_survives_compact_dialogue_window():
     state = PreferenceState(values=(PreferenceValue(field="budget.max_monthly_sgd", value=1400,
         strength="hard", source_message_id="original", evidence_text="我一个女生，预算1400"),))
-    assert decision_evidence(room(title="限男生"), state, reports=("还有别的吗",)).automatic_route == "excluded_known_conflict"
+    # Full owned history is supplied independently of the compact prompt and
+    # of the budget field's decontextualized evidence snippet.
+    assert decision_evidence(room(title="限男生"), state,
+        reports=("我一个女生，预算1400", "还有别的吗")).automatic_route == "excluded_known_conflict"
+    absent = decision_evidence(room(title="限男生"), state, reports=("还有别的吗",))
+    assert absent.eligibility == "needs_clarification"
+    assert any(c.topic == "occupant_gender" and c.outcome == "needs_user" for c in absent.conditions)
 
 
 @pytest.mark.parametrize("report", ["我是一个女生", "我一个女生", "我们是两个女生"])
@@ -226,9 +241,9 @@ def test_offer_identity_party_period_and_span_remain_distinct():
     assert all(o.source_spans for o in d.offers)
 
 
-def test_source_conflicts_are_removed_before_shortlist_but_unknowns_preserved():
+def test_source_conflicts_and_unproved_required_cooking_are_not_automatically_routed():
     tools, rows = fixture_pool(8)
-    tools.state = cooking_state()
+    tools.state = PreferenceState(values=(*tools.state.values, *cooking_state().values))
     from api.domain.preference_identity import state_identity
     tools.search_identity = state_identity(tools.state)
     for r in rows:
@@ -236,7 +251,11 @@ def test_source_conflicts_are_removed_before_shortlist_but_unknowns_preserved():
     rows[0].description = "不可煮"
     shortlist = shortlist_rows(tools)
     assert rows[0] not in shortlist
-    assert rows[1] in shortlist
+    assert rows[1] not in shortlist
+    # Unknown evidence stays in retrieval, not a false suitability exclusion;
+    # routing cannot resolve an unknown required cooking policy.
+    assert rows[1] in tools.search_result.listings
+    assert decision_evidence(rows[1], tools.state).eligibility == "needs_clarification"
     assert rows[0].listing_id not in comparison_ids(SimpleNamespace(listing_ids=(rows[0].listing_id,)), tools)
 
 
@@ -244,7 +263,9 @@ def test_all_retrieved_rows_can_supply_shortlist_not_only_first_twelve_or_ninety
     tools, rows = fixture_pool(110)
     for r in rows:
         r.monthly_rent_sgd = None
+        r.description = "普通房，租金面议。"
     rows[100].monthly_rent_sgd = Decimal(1300)
+    rows[100].description = "单人1300/月。"
     assert shortlist_rows(tools)[0] is rows[100]
     # Actual adapter must expose this ID before any route execution.
     tools.observed_listing_ids = {rows[0].listing_id}
@@ -269,15 +290,31 @@ def test_enough_measured_comparable_options_has_explicit_non_optimality_stop():
     observed(tools, rows[0])
     observed(tools, rows[1])
     a = assessment(tools)
-    assert a.stop_reason == "enough_comparable_reference_options"
+    from api.services.candidate_pool import assess_execution, comparison_delivery_status
+
+    # Two measurements alone cannot manufacture sufficient authorized coverage.
+    # This fixture supplies no worklist or observed execution stop.
+    assert a.stop_reason is None
+    status = comparison_delivery_status(tools)
+    assert status.status == "partial"
+    assert status.reason == "comparison_evidence_incomplete"
+    assert status.scope == "current_authorized_worklist_not_global_optimum"
     assert a.remaining_unmeasured == 6
     assert all(c.doorstep_compliance == "unknown" for c in a.candidates)
+    assert all(c.current_availability == "not_checked" for c in a.candidates)
+    allowance = {"extended": False, "seconds_remaining": 30, "tokens_remaining": 20000,
+        "final_author_available": True, "control_allows_work": True}
+    assert assess_execution(tools, tools_remaining=2, **allowance).action == "advance"
+    exhausted = assess_execution(tools, tools_remaining=0, **allowance)
+    assert exhausted.action == "compose" and exhausted.reason == "tool_budget_reserved"
+    assert comparison_delivery_status(tools).status == "partial"
 
 
 def test_insufficient_evidence_advances_only_distinct_unattempted_items_inside_budget():
     tools, rows = fixture_pool(8)
     for r in rows[:4]:
         r.monthly_rent_sgd = None
+        r.description = "普通房，租金面议。"
         observed(tools, r)
     assert comparison_ids(SimpleNamespace(listing_ids=()), tools) == ()
     tools.exploration_extended = True
@@ -290,6 +327,7 @@ def test_exploration_gate_is_reachable_inside_existing_thirty_second_budget(rema
     from api.services.candidate_pool import exploration_gate
     tools, rows = fixture_pool(8)
     rows[0].monthly_rent_sgd = None
+    rows[0].description = "普通房，租金面议。"
     observed(tools, rows[0])
     gate = exploration_gate(assessment(tools), extended=False, tools_remaining=3,
         seconds_remaining=remaining, tokens_remaining=20000, final_author_available=True,
@@ -432,9 +470,9 @@ def test_actual_search_view_exposes_full_pool_shortlist_with_owned_source_ids():
     from api.domain.preference_identity import state_identity
     from api.domain.search import ListingSearchRequest
     from api.services.conversation_tools import ConversationTools
-    t = ConversationTools(ConversationContext(preferences=PreferenceState()),
+    t = ConversationTools(ConversationContext(preferences=fixture_pool(0)[0].state),
         message="找房", message_id="owned-view")
-    rows = tuple(_listing(eligibility="needs_confirmation", rent=1200).model_copy(update={"monthly_rent_sgd": None})
+    rows = tuple(_listing(eligibility="needs_confirmation", rent=1200).model_copy(update={"monthly_rent_sgd": None, "description": "普通房，租金面议。"})
                  for _ in range(100))
     best = _listing(eligibility="needs_confirmation", rent=1300)
     t.search_result = inventory(*rows, best)
@@ -452,10 +490,11 @@ def test_nearer_pending_tradeoff_is_auditable_but_not_a_proven_dominance_rejecti
     from api.domain.preference_identity import state_identity
     from api.services.candidate_pool import unaddressed_priority_tradeoffs
     tools, rows = fixture_pool(3)
-    tools.state = PreferenceState(values=(PreferenceValue(field="priority", value="commute", strength="soft",
+    tools.state = PreferenceState(values=(*tools.state.values, PreferenceValue(field="priority", value="commute", strength="soft",
         source_message_id="priority", evidence_text="近学校最重要"),))
     tools.search_identity = state_identity(tools.state)
     rows[0].monthly_rent_sgd = None
+    rows[0].description = "普通房，租金面议。"
     for r in rows:
         observed(tools, r)
     tools.observations[str(rows[0].listing_id)]["reference_minutes"] = 12

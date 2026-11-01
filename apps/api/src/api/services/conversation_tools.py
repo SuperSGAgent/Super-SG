@@ -16,6 +16,7 @@ from api.domain.conversation_agent import (
     SearchHomes,
     UpdatePreferences,
 )
+from api.domain.conversation_language import response_language
 from api.domain.journeys import JourneyEndpoint, JourneyState, PlanJourney
 from api.domain.listing_claims import assess_listing_claims
 from api.domain.place_information import place_search_name
@@ -27,8 +28,10 @@ from api.domain.preferences import (
     RentalProfile,
     apply_preference_patch,
 )
+from api.domain.rental_user_choices import user_choice_projection_scope
 from api.domain.requirement_semantics import entity_pattern
 from api.domain.room_offer import private_room_default
+from api.domain.search import ListingSearchRequest
 from api.enrichment.providers import OneMapAddressProvider
 from api.services.rental_search import search_request_for_preferences
 from api.services.search import search_listings
@@ -75,7 +78,9 @@ def grounded_destination_refinement(op, prior, *, reset):
 class ConversationTools:
     """One request-local staging area. No preference writes before final commit."""
 
-    def __init__(self, context, *, message, message_id, user_id=None, task_id=None, allow_commute=False):
+    def __init__(self, context, *, message, message_id, user_id=None, task_id=None, allow_commute=False, task_protocol=False):
+        self.task_protocol = task_protocol
+        self.task_state = None
         self.allow_commute = allow_commute
         self.user_id, self.task_id = user_id, task_id
         self.pending_input = context.pending_input
@@ -90,21 +95,36 @@ class ConversationTools:
         self.search_is_partial = False
         self.journey = context.journey
         self.user_reports = tuple(m["content"] for m in context.recent_dialogue if m["role"] == "user") + (message,)
+        self.language_reports = self.user_reports
+        self.response_language = response_language(self.language_reports)
+        self.reset_response_language = response_language((message,))
         self.route_refs = {}
         self.sources = {}
         self.source_listing_ids = {}
         self.observed_listing_ids = set()
         self.observations = {}
         self.context_reset = False
+        self.reset_reduction_scope = None
         self.comparison_providers = None
         self.comparison_seconds_budget = 25.0
+        self.comparison_deadline = None
+        self.comparison_control = None
         self.comparison_history = context.comparison_history
+        self.context_epoch_start_turn = context.epoch_start_turn
         self.discovery_history = context.discovery_history
         self.route_admission = {}
+        self._decision_cache = {}
+        self.eligibility_answers = ()
         self.exploration_stop_reason = None
         self.exploration_extended = False
-        from api.domain.rental_followthrough import explicit_more_options
-        self.discovery_advance = explicit_more_options(message)
+        from api.domain.rental_followthrough import (
+            continued_comparison_requested,
+            explicit_more_options,
+            rationale_request_goal,
+        )
+        self.response_goal = None if task_protocol else rationale_request_goal(message)
+        self.comparison_continuation = False if task_protocol else continued_comparison_requested(message)
+        self.discovery_advance = False if task_protocol else explicit_more_options(message)
         # Context was loaded through the owned task/epoch fence. Historical IDs
         # authorize revalidation, never bypass the current search or publication.
         self.historical_listing_ids = {UUID(r["listing_id"])
@@ -176,9 +196,6 @@ class ConversationTools:
             from api.domain.rental_followthrough import valid_resume_quote
             if not valid_resume_quote(call.resume_search_quote, self.message):
                 raise ValueError("RESUME_CONTROL_QUOTE_NOT_GROUNDED")
-        if call.response_request_quote is not None and (not call.response_request_quote.strip()
-                or call.response_request_quote not in self.message):
-            raise ValueError('RESPONSE_REQUEST_QUOTE_NOT_GROUNDED')
         adopted = self.adoption(call)
         recovering = adopted if call.recover_source_message_id else None
         current = call.patch(self.original.revision,
@@ -230,62 +247,151 @@ class ConversationTools:
                                 acknowledgements=tuple(acknowledgements.values()))
         return patch, call.profile or (RentalProfile.GENERAL if call.reset_search else self.profile)
 
+    def current_renter_actor_binding(self, *, reset_search=False):
+        """Rebuild ephemeral proof from the actual owned task's user reports.
+
+        Never accept an actor context from a model action or concatenate past
+        reports into the current evidence string. Legacy paths remain strict.
+        """
+        if self.task_protocol != 'rental-task-context-v2':
+            return {}
+        state = self.task_state
+        if (state is None or state.owner_id != str(self.user_id)
+                or state.task_id != str(self.task_id)
+                or state.message_id != self.message_id
+                or state.epoch != self.context_epoch_start_turn):
+            raise ValueError('RENTER_CONTEXT_OWNED_BINDING_REQUIRED')
+        from api.domain.renter_actor import bind_renter_actor_context
+        owned = {key: getattr(state, key)
+            for key in ('owner_id', 'task_id', 'epoch', 'message_id')}
+        reports = (self.message,) if reset_search or self.context_reset else self.user_reports
+        actor = bind_renter_actor_context(reports=reports,
+            current_message=self.message, owned_context=owned)
+        return {'actor_context': actor, 'owned_context': owned}
+
+    def prepare_preference_change(self, call):
+        """Validate through the sole writer reducer without mutating task state."""
+        patch, profile = self.proposed_patch(call)
+        adopted = self.adoption(call)
+        evidence_messages, reference_dates = self.evidence(adopted)
+        actor_binding = self.current_renter_actor_binding(reset_search=call.reset_search)
+        reset_scope = self.reset_scope_for(patch, call) if call.reset_search else self.reset_reduction_scope
+        reset_reduction = self.reset_reduction_for(patch, scope=reset_scope)
+        if call.profile is not None:
+            from api.domain.preferences import grounded_rental_profile
+            profile_report = adopted.message if call.recover_source_message_id else self.message
+            profile_actor = None if call.recover_source_message_id else actor_binding.get('actor_context')
+            if not grounded_rental_profile(call.profile, profile_report, actor_context=profile_actor):
+                raise ValueError('PROFILE_REQUIRES_CURRENT_LITERAL')
+        transition = apply_preference_patch(self.original, patch,
+            client_message_id=self.message_id, user_message=self.message,
+            proposed_profile=profile, strict_proposal=True,
+            evidence_messages=evidence_messages,reference_dates=reference_dates,
+            reset_reduction=reset_reduction, **actor_binding)
+        fields = {v.field for v in transition.state.values}
+        if PreferenceField.RENTAL_PRIVACY in fields and PreferenceField.RENTAL_MODE not in fields:
+            raise ValueError("PRIVACY_REQUIRES_EXPLICIT_RENTAL_MODE")
+        values = {v.field: v.value for v in transition.state.values}
+        if values.get(PreferenceField.RENTAL_MODE) == "whole_unit" and PreferenceField.RENTAL_PRIVACY in fields:
+            raise ValueError("ROOM_PRIVACY_FIELD_DOES_NOT_APPLY_TO_WHOLE_UNIT")
+        notes = dict(self.notes)
+        if call.reset_search:
+            notes = {k: n.model_copy(update={"status": "withdrawn"}) for k, n in notes.items()}
+        note_message = adopted.message if call.recover_source_message_id else self.message
+        note_source = adopted.source_message_id if call.recover_source_message_id else self.message_id
+        for quote in call.note_quotes(note_message):
+            if any(n.quote == quote and n.status == "unverified" for n in notes.values()):
+                continue
+            if not quote.strip() or len(quote) > 500 or quote not in note_message:
+                raise ValueError("NOTE_QUOTE_NOT_GROUNDED")
+            key = hashlib.sha256((note_source + quote).encode()).hexdigest()[:24]
+            notes[key] = ContextNote(id=key, source_message_id=note_source, quote=quote)
+        if call.withdraw_notes:
+            if not call.withdrawal_quote or call.withdrawal_quote not in self.message:
+                raise ValueError("WITHDRAWAL_NOT_GROUNDED")
+            for key in call.withdraw_notes:
+                if key not in notes:
+                    raise ValueError("NOTE_NOT_FOUND")
+                notes[key] = notes[key].model_copy(update={"status": "withdrawn"})
+        if len(notes) > 30:
+            # Prune only withdrawn read-view entries; original turn/audit
+            # records remain immutable. Active user concerns are not lost.
+            for key in list(notes):
+                if len(notes) <= 30:
+                    break
+                if notes[key].status == "withdrawn":
+                    del notes[key]
+            if len(notes) > 30:
+                raise ValueError("CONTEXT_NOTE_LIMIT")
+        return patch, profile, adopted, transition, notes
+
+    def reset_scope_for(self, patch, call):
+        from api.domain.reset_reduction import make_server_reset_scope
+        return make_server_reset_scope(self, patch, call.reset_quote or self.message)
+
+    def reset_reduction_for(self, patch, *, scope=None):
+        scope = scope if scope is not None else self.reset_reduction_scope
+        if scope is None:
+            return None
+        from api.domain.reset_reduction import (
+            bind_server_reset,
+            validate_server_reset_scope,
+        )
+        descriptors = validate_server_reset_scope(scope, self)
+        return bind_server_reset(prior=self.original, patch=patch, message=self.message,
+            source_id=self.message_id, quote=scope['quote'], fields={operation.field for operation in descriptors})
+
+    def validated_requirement_resolution(self, resolution):
+        """Preflight independent dependency groups against the same writer.
+
+        This is not another preference authority: each cumulative accepted
+        action is checked with prepare_preference_change, and actual execution
+        repeats that validation before the sole final transaction. Rejected
+        targets remain declared, never silently accepted or counted as saved.
+        """
+        from dataclasses import replace
+
+        from api.domain.rental_need_changes import merge_need_change_groups
+
+        accepted, groups = [], []
+        issues = list(resolution.issues)
+        rejected = list(resolution.rejected_targets)
+        for group in resolution.groups:
+            if group.action is None or group.issues:
+                groups.append(group)
+                continue
+            candidate = merge_need_change_groups((*accepted, group))
+            try:
+                self.prepare_preference_change(candidate)
+            except ValueError as exc:
+                issue = {"path": "changes." + group.key,
+                    "reason": str(exc).split(":", 1)[0]}
+                groups.append(replace(group, action=None, issues=(issue,)))
+                issues.append(issue)
+                rejected.extend(group.targets)
+            else:
+                accepted.append(group)
+                groups.append(group)
+        return replace(resolution, accepted_action=merge_need_change_groups(tuple(accepted)),
+            groups=tuple(groups), rejected_targets=tuple(dict.fromkeys(rejected)), issues=tuple(issues))
+
     def execute(self, call, *, session=None, provider=None, explicit_selection=False, background_routes=True):
         if isinstance(call, (SearchHomes, CheckCommute, CompareCommutes)):
             from api.domain.cooking_need import validate_cooking_transition
             validate_cooking_transition(self.original, self.state, self.message)
         if isinstance(call, UpdatePreferences):
-            patch, profile = self.proposed_patch(call)
-            adopted = self.adoption(call)
-            evidence_messages, reference_dates = self.evidence(adopted)
-            transition = apply_preference_patch(self.original, patch,
-                client_message_id=self.message_id, user_message=self.message,
-                proposed_profile=profile, strict_proposal=True,
-                evidence_messages=evidence_messages,reference_dates=reference_dates)
-            fields = {v.field for v in transition.state.values}
-            if PreferenceField.RENTAL_PRIVACY in fields and PreferenceField.RENTAL_MODE not in fields:
-                raise ValueError("PRIVACY_REQUIRES_EXPLICIT_RENTAL_MODE")
-            values = {v.field: v.value for v in transition.state.values}
-            if values.get(PreferenceField.RENTAL_MODE) == "whole_unit" and PreferenceField.RENTAL_PRIVACY in fields:
-                raise ValueError("ROOM_PRIVACY_FIELD_DOES_NOT_APPLY_TO_WHOLE_UNIT")
-            notes = dict(self.notes)
-            if call.reset_search:
-                notes = {k: n.model_copy(update={"status": "withdrawn"}) for k, n in notes.items()}
-            note_message = adopted.message if call.recover_source_message_id else self.message
-            note_source = adopted.source_message_id if call.recover_source_message_id else self.message_id
-            for quote in call.note_quotes(note_message):
-                if any(n.quote == quote and n.status == "unverified" for n in notes.values()):
-                    continue
-                if not quote.strip() or len(quote) > 500 or quote not in note_message:
-                    raise ValueError("NOTE_QUOTE_NOT_GROUNDED")
-                key = hashlib.sha256((note_source + quote).encode()).hexdigest()[:24]
-                notes[key] = ContextNote(id=key, source_message_id=note_source, quote=quote)
-            if call.withdraw_notes:
-                if not call.withdrawal_quote or call.withdrawal_quote not in self.message:
-                    raise ValueError("WITHDRAWAL_NOT_GROUNDED")
-                for key in call.withdraw_notes:
-                    if key not in notes:
-                        raise ValueError("NOTE_NOT_FOUND")
-                    notes[key] = notes[key].model_copy(update={"status": "withdrawn"})
-            if len(notes) > 30:
-                # Prune only withdrawn read-view entries; original turn/audit
-                # records remain immutable. Active user concerns are not lost.
-                for key in list(notes):
-                    if len(notes) <= 30:
-                        break
-                    if notes[key].status == "withdrawn":
-                        del notes[key]
-                if len(notes) > 30:
-                    raise ValueError("CONTEXT_NOTE_LIMIT")
+            patch, profile, adopted, transition, notes = self.prepare_preference_change(call)
             if {n.quote for n in self.notes.values() if n.status == "unverified"} != {n.quote for n in notes.values() if n.status == "unverified"}:
                 # New user clarifications can change who an offer suits even
                 # when no canonical field exists yet (for example occupant sex).
                 # Old work remains auditable, but must not hide newly useful IDs.
                 self.comparison_history = ()
+            reset_scope = self.reset_scope_for(patch, call) if call.reset_search else self.reset_reduction_scope
             self.patch, self.profile, self.state, self.notes = patch, profile, transition.state, notes
             self.recovered_input = adopted
             if call.reset_search:
                 self.context_reset = True
+                self.reset_reduction_scope = reset_scope
                 self.pending_input = None
                 self.recovered_input = None
                 self.journey = None
@@ -300,7 +406,26 @@ class ConversationTools:
                 self.observed_listing_ids.clear()
                 self.historical_listing_ids.clear()
                 self.discovery_history = ()
+            from api.domain.rental_followthrough import valid_response_request_quote
+            response_requested = not self.task_protocol and valid_response_request_quote(call.response_request_quote, self.message)
+            response_purpose = {
+                "status": "accepted" if response_requested else (
+                    "rejected" if call.response_request_quote is not None else "not_requested"),
+                "quote": call.response_request_quote,
+                "code": ("RESPONSE_REQUEST_QUOTE_NOT_GROUNDED"
+                    if call.response_request_quote is not None and not response_requested else None),
+                "instruction": ("This auxiliary response purpose was not established. The independently validated "
+                    "requirements above are staged; do not claim this quote requested an answer or granted housing work."
+                    if call.response_request_quote is not None and not response_requested else None),
+            }
+            if self.task_protocol:
+                purpose = self.task_state.purpose if self.task_state else None
+                response_goal = next((goal for goal in purpose.goals if goal.kind != 'needs'), None) if purpose else None
+                response_purpose = {'status': 'accepted' if response_goal else 'not_requested',
+                    'quote': response_goal.quote if response_goal else None, 'code': None,
+                    'origin': 'accepted_typed_task_context', 'permission_granted': False}
             return {"status": "staged_not_committed", "preferences": model_state_view(self.state),
+                    "response_request": response_purpose,
                     "context_reset": call.reset_search,
                     "notes": [n.model_dump(mode="json") for n in notes.values()
                               if n.status == "unverified"]}
@@ -342,12 +467,14 @@ class ConversationTools:
             addresses, routes = self.comparison_providers
             from api.services.conversation_commutes import check_candidate_commute
             pool = {str(r.listing_id): {"observation_id": str(r.observation_id)} for r in self.search_result.listings}
+            reference_steps = {}
             def check(row):
                 self.observed_listing_ids.add(row.listing_id)
                 result = check_candidate_commute(session, user_id=self.user_id, task_id=self.task_id,
                     preference_revision=self.original.revision, listing_id=row.listing_id,
                     address_provider=addresses, route_provider=routes, validated_state=self.state,
-                    qualified_pool=pool, catalog_fence=self.search_result.projection.catalog_revision if self.search_result.projection else None)
+                    qualified_pool=pool, catalog_fence=self.search_result.projection.catalog_revision if self.search_result.projection else None,
+                    deferred_reference_steps=reference_steps)
                 return {**result, "listing": self.decision_card(row), "preference_identity": state_identity(self.state)}
             candidates = self.search_result.listings
             if call.listing_ids:
@@ -358,16 +485,44 @@ class ConversationTools:
                     raise ValueError("ROUTE.SELECTION_NOT_CURRENT_SEARCH")
                 candidates = tuple(by_id[i] for i in call.listing_ids)
             decisions = {str(r.listing_id): self.decision(r) for r in candidates}
+            from api.services.rental_progressive_gate import measurement_allowed
             blocked = {key: value for key, value in decisions.items()
-                       if value.automatic_route == "excluded_known_conflict"}
+                       if not measurement_allowed(next(r for r in candidates if str(r.listing_id) == key), self)}
             # Explicit single-item inspection remains available via commute.check.
             # Batch exploration never spends provider budget on known conflicts.
             candidates = tuple(r for r in candidates if str(r.listing_id) not in blocked)
             self.route_admission.update(blocked)
-            result = compare_candidates(candidates, check, offset=call.offset, limit=call.limit,
-                seconds=self.comparison_seconds_budget,
-                goal=next((v.value for v in self.state.values if v.field == PreferenceField.COMMUTE_MAX_MINUTES), None))
+            def refine(row):
+                steps = reference_steps.get(row.listing_id)
+                if steps is None:
+                    return None
+                try:
+                    refined = next(steps)
+                except StopIteration:
+                    return None
+                return {**refined, "listing": self.decision_card(row), "preference_identity": state_identity(self.state)}
+            from time import monotonic
+
+            from api.services.comparison_deadline import (
+                ComparisonDeadline,
+                comparison_scope,
+            )
+            expires = self.comparison_deadline
+            if expires is None:
+                expires = monotonic() + min(15, self.comparison_seconds_budget)
+            deadline = ComparisonDeadline(expires, control=self.comparison_control)
+            try:
+                with comparison_scope(deadline):
+                    result = compare_candidates(candidates, check, offset=call.offset, limit=call.limit,
+                        seconds=min(self.comparison_seconds_budget, deadline.remaining()), refine=refine,
+                        goal=next((v.value for v in self.state.values if v.field == PreferenceField.COMMUTE_MAX_MINUTES), None))
+            finally:
+                for steps in reference_steps.values():
+                    steps.close()
             result["excluded_before_measurement"] = [v.model_dump(mode="json") for v in blocked.values()]
+            from api.services.rental_progressive_gate import current_plan
+            progression = current_plan(self)
+            result["rental_progressive_plan"] = progression.model_dump(mode="json") if progression else None
             for child in result["route_observations"]:
                 # Failures are attempts in THIS owned state too. Without this
                 # identity the selection closer mistakes a provider failure for
@@ -391,11 +546,13 @@ class ConversationTools:
             from api.domain.rental_decision import explicit_conflict_inspection
             admission = detail["listing"].get("rental_decision", {})
             inspection = explicit_conflict_inspection(self.message)
-            if admission.get("automatic_route") == "excluded_known_conflict" and not inspection:
+            selected_row = next(r for r in self.search_result.listings if r.listing_id == call.listing_id)
+            from api.services.rental_progressive_gate import measurement_allowed
+            if not measurement_allowed(selected_row, self) and not inspection:
                 return {"status": "succeeded", "reason": "RENTAL.KNOWN_CONFLICT_BEFORE_MEASUREMENT",
                     "preference_identity": state_identity(self.state), "listing": detail["listing"],
                     "excluded_before_measurement": [admission], "provider_attempted": False,
-                    "instruction": "Explain the evidenced incompatibility. An explicit user request to inspect a conflicting option may still calculate a reference route; it does not make the home suitable."}
+                    "instruction": "Clarify material advertised eligibility before automatic routes. Unknown user eligibility is not a match; source facts cannot be supplied by user preference. Explicit inspection of a conflicting option does not make the home suitable."}
             from api.services.conversation_commutes import check_candidate_commute
             result = check_candidate_commute(session,user_id=self.user_id,task_id=self.task_id,
                 preference_revision=self.original.revision,listing_id=call.listing_id,
@@ -423,38 +580,51 @@ class ConversationTools:
                 if self.search_result.projection and _projection_metadata(session).catalog_revision == self.search_result.projection.catalog_revision:
                     return self.search_page(call, background_routes=background_routes)
             request = search_request_for_preferences(self.state, infer_legacy_evidence=False)
+            from api.services.rental_progressive_gate import is_source_task
+            source_only = is_source_task(self)
+            assessment_context = self.assessment_context()
+            if source_only:
+                # An explicitly factual advertisement browse is not matching
+                # against accepted personal conditions. The same source-only
+                # role is used by exact owned reads, cards and final validation.
+                request = ListingSearchRequest(advisor_policy=request.advisor_policy,
+                    locations=request.locations, soft_locations=request.soft_locations)
+                assessment_context = assessment_context.model_copy(update={'scope': 'source_browse'})
             rejected = self.state.consultation.listing_feedback.rejected_listing_ids
             place_provider = provider or address_provider()
             if isinstance(place_provider, OneMapAddressProvider):
-                # At most three bounded lookups must fit the existing 5s search-tool budget.
+                # Bounded lookups share the caller's registered search deadline;
+                # the local per-request cap never expands that allowance.
                 place_provider = OneMapAddressProvider(token=place_provider.token,
                     timeout_seconds=min(place_provider.timeout_seconds, 1.2))
             locality = resolve_owned_locality(session, request, user_id=self.user_id,
                 task_id=self.task_id, preference_revision=self.original.revision,
                 provider=place_provider)
-            offer_default = not explicit_selection and private_room_default(self.state)
+            offer_default = not source_only and not explicit_selection and private_room_default(self.state)
             locality_diagnostics = {}
-            # Exhaust current published search pages before adviser reranking.
-            # Catalog-bound cursor rejects concurrent source changes, not partial success.
+            # Compile the entire authorized pool once before adviser reranking;
+            # do not re-evaluate the corpus for each public-sized result page.
             result = search_listings(session, request, excluded_listing_ids=rejected,
                 locality=locality, locality_diagnostics=locality_diagnostics,
-                default_private_rooms=offer_default)
+                default_private_rooms=offer_default, _all_candidates=True, assessment_context=assessment_context)
             candidates = list(result.listings)
             cursor = result.next_cursor
             page_count = 1
             while cursor:
                 page = search_listings(session, request.model_copy(update={"cursor": cursor}),
                     excluded_listing_ids=rejected, locality=locality,
-                    default_private_rooms=offer_default)
+                    default_private_rooms=offer_default, assessment_context=assessment_context)
                 candidates.extend(page.listings)
                 cursor = page.next_cursor
                 page_count += 1
-            result = rank_search_result(self.state, result.model_copy(update={
-                "listings": tuple(candidates), "next_cursor": None}))
+            result = result.model_copy(update={"listings": tuple(candidates), "next_cursor": None})
+            if not source_only:
+                from api.services.comparison_deadline import work_checkpoint
+                result = rank_search_result(self.state, result, check_work=work_checkpoint)
             self.search_request, self.search_result = request, result
             self.search_is_partial = False
             self.search_identity = state_identity(self.state)
-            if self.route_refs:
+            if self.route_refs and not source_only:
                 from api.commute.advisor_evaluation import apply_route_evidence
                 from api.services.conversation_route_evidence import bound_route_records
                 rows = bound_route_records(session, user_id=self.user_id,
@@ -475,10 +645,21 @@ class ConversationTools:
                 # Revalidate the bounded owned references against the SAME live
                 # publication and requirement gates; this is not a discovery pool.
                 request = search_request_for_preferences(self.state, infer_legacy_evidence=False)
+                from api.services.rental_owned_comparison import comparison_ids
+                from api.services.rental_progressive_gate import is_source_task
+                source_only = is_source_task(self)
+                assessment_context = self.assessment_context()
+                if source_only:
+                    # Exact owned source reads retain current publication gates,
+                    # not the personal search/ranking predicate. Observing an
+                    # excluded ad does not make it a personally eligible home.
+                    request = ListingSearchRequest(advisor_policy=request.advisor_policy)
+                    assessment_context = assessment_context.model_copy(update={'scope': 'source_browse'})
+                requested_sources = comparison_ids(self)
                 result = search_listings(session, request,
                     excluded_listing_ids=self.state.consultation.listing_feedback.rejected_listing_ids,
-                    only_listing_ids=tuple(self.historical_listing_ids))
-                self.search_request, self.search_result = request, rank_search_result(self.state, result)
+                    only_listing_ids=requested_sources or tuple(self.historical_listing_ids), assessment_context=assessment_context)
+                self.search_request, self.search_result = request, result if source_only else rank_search_result(self.state, result)
                 self.search_identity = state_identity(self.state)
                 self.search_is_partial = True
                 self.search_locality = None
@@ -550,22 +731,34 @@ class ConversationTools:
                     "limitation": "Provider-verified public reference point, not a property coordinate or a user-confirmed entrance. Name the selected building/address; unknown remains unresolved. If search preceded this resolution, search again before selecting commute candidates."}
         raise ValueError("UNKNOWN_TOOL")
 
+    @user_choice_projection_scope()
     def search_page(self, call, *, background_routes=True):
         request, result = self.search_request, self.search_result
         locality_diagnostics = dict(self.search_diagnostics)
         locality, offer_default = self.search_locality, self.search_offer_default
         offset = call.offset
         from api.domain.candidate_discovery import discovery_identity
-        read_before = {key for history in self.discovery_history
+        same_scope_history = tuple(history for history in self.discovery_history
             if history.preference_identity == discovery_identity(self.state)
-            and result.projection and history.catalog_revision == result.projection.catalog_revision
-            for key in history.detailed_listing_ids}
+            and result.projection and history.catalog_revision == result.projection.catalog_revision)
+        read_before = {key for history in same_scope_history for key in history.detailed_listing_ids}
+        # Continuation advances source reads even when a soft reranking is not
+        # a request to discard the old baseline. Unlike explicit-more, it does
+        # not restrict the current eligibility plan to fresh IDs.
+        if self.comparison_continuation and not self.discovery_advance and not self.context_reset and not offset:
+            offset = next((i for i, row in enumerate(result.listings)
+                if row.listing_id not in read_before), len(result.listings))
         prior = set()
-        if not offset and self.discovery_advance and result.projection:
-            # Model exposure is not user exposure. Do not discard every nearby
-            # alternative merely because a previous tool page contained it.
-            prior = set(self.baseline_listing_ids)
-            if prior:
+        self.fresh_discovery_ids = None
+        if self.discovery_advance and not self.context_reset and same_scope_history:
+            # A request for new options must advance actual source detail reads,
+            # not just compact hints while recycling the same twelve ads. This
+            # coverage is hard-query/catalog fenced; it never certifies fit or
+            # removes old baselines from the internal current comparison pool.
+            prior = read_before | set(self.baseline_listing_ids)
+            self.fresh_discovery_ids = tuple(
+                row.listing_id for row in result.listings if row.listing_id not in prior)
+            if not offset and prior:
                 offset = next((i for i, row in enumerate(result.listings) if row.listing_id not in prior), len(result.listings))
         if offset > len(result.listings):
             raise ValueError("SEARCH.DISCOVERY_OFFSET_OUT_OF_RANGE")
@@ -579,7 +772,24 @@ class ConversationTools:
         page_end = selected_page[-1][0] + 1 if selected_page else len(result.listings)
         self.observed_listing_ids.update(r.listing_id for r in page)
         from api.services.candidate_pool import shortlist_rows
-        shortlist = shortlist_rows(self)
+        if prior:
+            from copy import copy
+            fresh_view = copy(self)
+            fresh_view.search_result = result.model_copy(update={
+                "listings": tuple(row for row in result.listings if row.listing_id not in prior)})
+            fresh_view.baseline_listing_ids = ()
+            shortlist = shortlist_rows(fresh_view)
+        else:
+            shortlist = shortlist_rows(self)
+        if self.response_goal is not None and not self.context_reset:
+            # A genuine new-options request may coexist with an explanation of
+            # the retained choice. Expose its current source in an existing
+            # shortlist slot; do not borrow the prior qualification or route.
+            from api.services.rental_progressive_gate import personalized_allowed
+            retained = [row for row in result.listings if row.listing_id in self.baseline_listing_ids
+                and personalized_allowed(row, self)][:1]
+            shortlist = retained + [row for row in shortlist if row not in retained]
+            shortlist = shortlist[:4]
         self.observed_listing_ids.update(r.listing_id for r in shortlist)
         locality_diagnostics["retrieved_unique_candidates"] = len({r.listing_id for r in result.listings})
         automatic = {}
@@ -590,7 +800,10 @@ class ConversationTools:
             automatic = {"commute_next_offset": 0,
                 "commute_instruction": "Select useful compatible observed listing IDs, then call commute.compare with listing_ids before displaying them. Search has NOT queried routes. Other inventory is not unsuitable merely because it remains unmeasured."}
         from api.commute.capabilities import route_capabilities
+        from api.services.rental_progressive_gate import current_plan
+        progression = current_plan(self)
         return {**discovery, **automatic, "status": "succeeded", "executed_criteria": request.model_dump(mode="json"),
+                "rental_progressive_plan": progression.model_dump(mode="json") if progression else None,
                 "catalog_revision": result.projection.catalog_revision if result.projection else None,
                 "route_capabilities": route_capabilities(self.state, admitted=self.allow_commute),
                 "retrieval_reference": locality.disclosure() if locality else None,
@@ -615,18 +828,60 @@ class ConversationTools:
                 "comparison_candidates": len(result.listings),
                 "limitation": "Search scope is bounded. Destinations alone do not prove proximity or commute; source reports are not independently verified."}
 
+    def assessment_context(self):
+        from api.domain.rental_decision import CandidateAssessmentContext
+        return CandidateAssessmentContext(state=self.state, reports=self.user_reports,
+            context_quotes=tuple(n.quote for n in self.notes.values() if n.status != 'withdrawn'),
+            eligibility_answers=getattr(self, 'eligibility_answers', ()),
+            catalog_revision=getattr(getattr(self.search_result, 'projection', None), 'catalog_revision', None),
+            owner_id=str(self.user_id) if self.user_id is not None else None,
+            task_id=str(self.task_id) if self.task_id is not None else None,
+            context_epoch=str(self.context_epoch_start_turn))
+
     def decision(self, row):
+        from api.services.comparison_deadline import work_checkpoint
+        work_checkpoint()
         from api.domain.rental_decision import decision_evidence
-        return decision_evidence(row, self.state, reports=self.user_reports,
-            context_quotes=tuple(n.quote for n in self.notes.values() if n.status != "withdrawn"))
+        quotes = tuple(n.quote for n in self.notes.values() if n.status != "withdrawn")
+        answers = getattr(self, "eligibility_answers", ())
+        key = (id(row), state_identity(self.state), quotes, self.user_reports,
+            tuple(answer.model_dump_json() for answer in answers), str(self.user_id),
+            str(self.task_id), str(self.context_epoch_start_turn),
+            getattr(getattr(self.search_result, 'projection', None), 'catalog_revision', None))
+        if not hasattr(self, "_decision_cache"):
+            self._decision_cache = {}
+        if key not in self._decision_cache:
+            self._decision_cache[key] = decision_evidence(row, self.state,
+                reports=self.user_reports, context_quotes=quotes,
+                eligibility_answers=answers,
+                catalog_revision=getattr(getattr(self.search_result, 'projection', None), 'catalog_revision', None),
+                owner_id=str(self.user_id) if self.user_id is not None else None,
+                task_id=str(self.task_id) if self.task_id is not None else None,
+                context_epoch=str(self.context_epoch_start_turn))
+        from api.services.rental_progressive_gate import apply_current_route_limit
+        return apply_current_route_limit(self._decision_cache[key], row, self)
 
     def paused_source_read_allowed(self, call):
+        if self.task_protocol:
+            purpose = self.task_state.purpose if self.task_state else None
+            from api.services.rental_active_goals import active_goals
+            allowed = {key for goal in active_goals(self) if goal.kind in {'source_inspection', 'owned_comparison'}
+                for key in goal.listing_ids} if purpose else set()
+            return isinstance(call, ReadHome) and str(call.listing_id) in allowed and call.listing_id in self.historical_listing_ids
         from api.domain.rental_followthrough import source_consultation_requested
-        return (isinstance(call, ReadHome) and call.listing_id in self.historical_listing_ids
-                and source_consultation_requested(self.message))
+        from api.services.rental_owned_comparison import comparison_ids
+        if not isinstance(call, ReadHome) or call.listing_id not in self.historical_listing_ids:
+            return False
+        if source_consultation_requested(self.message):
+            from api.services.rental_source_consultation import consultation_ids
+            return call.listing_id in consultation_ids(self)
+        return call.listing_id in comparison_ids(self)
 
     def decision_card(self, row, detail=False):
-        return {**self.card(row, detail=detail), "rental_decision": self.decision(row).model_dump(mode="json")}
+        decision = self.decision(row)
+        return {**self.card(row, detail=detail),
+            "claim_assessment": assess_listing_claims(row, decision).model_dump(mode="json"),
+            "rental_decision": decision.model_dump(mode="json")}
 
     @staticmethod
     def card(row, detail=False):

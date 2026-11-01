@@ -40,6 +40,18 @@ def test_verified_first_choice_persists_with_backups_and_legacy_missing_is_unkno
         task.preference_revision = state.revision
         best, backup = candidate("SOFT_MATCH", "SOFT_MATCH"), candidate()
         ranked = rank_search_result(state, inventory(best, backup))
+        # Store the same source/accepted-state assessment under the actual
+        # persisted subject, not the generic ranking fixture's owner/task.
+        from api.domain.rental_decision import assess_candidate, assessment_input
+        from api.domain.search import SearchScreening
+        rows = []
+        for row in ranked.listings:
+            context = row.candidate_assessment.assessment_context.model_copy(update={
+                "owner_id": case.owner, "task_id": str(case.task_id), "catalog_revision": None})
+            current = assess_candidate(assessment_input(row), context)
+            rows.append(row.model_copy(update={"candidate_assessment": current,
+                "screening": SearchScreening(**current.screening_result.model_dump())}))
+        ranked = ranked.model_copy(update={"listings": tuple(rows)})
         prior = session.get(RentalWorkflowRun, original.binding.workflow_run_id)
         values = {
             c.name: getattr(prior, c.name)

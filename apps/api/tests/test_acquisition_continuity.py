@@ -385,7 +385,7 @@ def test_incremental_runner_filters_a_listing_outside_the_publication_window() -
         id="job",
         source_id="source",
         snapshot=SourceSnapshot(
-            adapter_version="1.1.0",
+            adapter_version="1.2.0",
             parser_version="parser-v1",
             start_url="https://www.shichengzufang.com/",
         ),
@@ -501,7 +501,7 @@ def test_incremental_runner_repeats_an_exact_window_until_it_converges() -> None
             id="job",
             source_id="source",
             snapshot=SourceSnapshot(
-                adapter_version="1.1.0",
+                adapter_version="1.2.0",
                 parser_version="parser-v1",
                 start_url="https://www.shichengzufang.com/",
             ),
@@ -600,7 +600,7 @@ def test_strict_window_excludes_a_pinned_listing_without_time_evidence() -> None
             id="job",
             source_id="source",
             snapshot=SourceSnapshot(
-                adapter_version="1.1.0",
+                adapter_version="1.2.0",
                 parser_version="parser-v1",
                 start_url="https://www.shichengzufang.com/",
             ),

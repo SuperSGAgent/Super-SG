@@ -28,6 +28,24 @@ FastAPI + Python3.13，PostgreSQL是业务状态权威。
 
 ## 验证
 
+### 隔离开发／测试累计调用额度
+
+以下累计配额支持显式环境值 `null`，表示不设累计上限；缺省值不变，
+`0` 仍表示禁止调用，不使用超大整数代替无限：
+
+```dotenv
+ROUTE_TASK_CALL_BUDGET=null
+ROUTE_DAY_CALL_BUDGET=null
+ROUTE_MONTH_CALL_BUDGET=null
+ENRICHMENT_DAY_CALL_BUDGET=null
+ENRICHMENT_MONTH_CALL_BUDGET=null
+```
+
+只在明确隔离的开发／测试进程中配置上述覆盖，不修改生产环境。
+缺省路由任务／日／月额度仍为20／100／1000，公开地址检索日／月额度为100／1000。
+关闭累计配额不停止真实调用计数，不扩大提供商或模型授权，也不取消每轮调用、
+令牌、截止时间、并发、熔断及提供商自身限流。健康接口以 JSON `null` 表示无限额度。
+
 ```bash
 uv sync --locked
 uv run ruff check .

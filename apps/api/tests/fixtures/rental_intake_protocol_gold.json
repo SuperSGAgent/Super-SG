@@ -1,0 +1,90 @@
+{
+  "message": "实际是两位女生同住一个独享卧室，每月总租金最多1887，在NTU南洋商学院上课，公共交通必须30分钟内。没有宠物和访客，不抽烟，不需要做饭，可以与屋主同住，计划租一年。请核实双人总月租，再比较。",
+  "rejected_proposals": [
+    {
+      "action": "tools",
+      "calls": [
+        {
+          "tool": "preferences.propose",
+          "occupants": 2,
+          "budget_ceiling_sgd": 1887,
+          "rental_mode": "shared",
+          "room_privacy": "private_room",
+          "school": "NTU南洋商学院",
+          "commute_limit_minutes": 30,
+          "commute_is_mandatory": true,
+          "commute_mode": "public_transport",
+          "pets": "没有宠物",
+          "visitors_policy": "not_required",
+          "cooking_required": false,
+          "landlord_cohabitation_accepted": true,
+          "lease_term": "一年",
+          "context_clause_indices": [
+            5,
+            9
+          ]
+        },
+        {
+          "tool": "places.lookup",
+          "query": "NTU南洋商学院",
+          "search_queries": [
+            "Nanyang Business School NTU"
+          ]
+        },
+        {
+          "tool": "listings.search"
+        }
+      ]
+    },
+    {
+      "action": "tools",
+      "calls": [
+        {
+          "tool": "preferences.propose",
+          "budget_ceiling_sgd": 1887,
+          "occupants": 2,
+          "rental_mode": "shared",
+          "room_privacy": "private_room",
+          "school": "NTU南洋商学院",
+          "commute_limit_minutes": 30,
+          "commute_is_mandatory": true,
+          "commute_mode": "public_transport",
+          "visitors_policy": "not_required",
+          "cooking_required": false,
+          "landlord_cohabitation_accepted": true,
+          "lease_term": "一年",
+          "context_clause_indices": [
+            0,
+            4,
+            5,
+            9
+          ],
+          "evidence_clauses": {
+            "budget_ceiling_sgd": 1,
+            "occupants": 0,
+            "rental_mode": 0,
+            "room_privacy": 0,
+            "school": 2,
+            "commute_limit_minutes": 3,
+            "commute_is_mandatory": 3,
+            "commute_mode": 3,
+            "visitors_policy": 4,
+            "cooking_required": 6,
+            "landlord_cohabitation_accepted": 7,
+            "lease_term": 8
+          }
+        },
+        {
+          "tool": "places.lookup",
+          "query": "NTU南洋商学院",
+          "search_queries": [
+            "Nanyang Technological University Nanyang Business School"
+          ]
+        },
+        {
+          "tool": "listings.search"
+        }
+      ]
+    }
+  ]
+}

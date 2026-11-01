@@ -1,0 +1,147 @@
+{
+  "schema": "preimplementation-household-dimension-evidence-gold",
+  "created_at": "2026-10-28T13:01:16.186235+00:00",
+  "cases": [
+    {
+      "id": "P01",
+      "message": "两个人入住",
+      "proposed_occupants": 2,
+      "pending_question_field": null,
+      "admit": true
+    },
+    {
+      "id": "P02",
+      "message": "两位女生合住一个独享卧室",
+      "proposed_occupants": 2,
+      "pending_question_field": null,
+      "admit": true
+    },
+    {
+      "id": "P03",
+      "message": "实际入住的是我，一位女生，一个人独享卧室",
+      "proposed_occupants": 1,
+      "pending_question_field": null,
+      "admit": true
+    },
+    {
+      "id": "P04",
+      "message": "实际两位女生合住，每月总房租最多1860",
+      "proposed_occupants": 2,
+      "pending_question_field": null,
+      "admit": true
+    },
+    {
+      "id": "P05",
+      "message": "我们一家三口入住",
+      "proposed_occupants": 3,
+      "pending_question_field": null,
+      "admit": true
+    },
+    {
+      "id": "P06",
+      "message": "2",
+      "proposed_occupants": 2,
+      "pending_question_field": "household.occupants",
+      "admit": true
+    },
+    {
+      "id": "P07",
+      "message": "我们夫妻两人入住",
+      "proposed_occupants": 2,
+      "pending_question_field": null,
+      "admit": true
+    },
+    {
+      "id": "P08",
+      "message": "我独自入住",
+      "proposed_occupants": 1,
+      "pending_question_field": null,
+      "admit": true
+    },
+    {
+      "id": "N01",
+      "message": "我有两项信息。实际入住的是妈妈。她需要正常做饭。",
+      "proposed_occupants": 2,
+      "pending_question_field": null,
+      "admit": false
+    },
+    {
+      "id": "N02",
+      "message": "保存下述两项入住信息：实际入住的是妈妈。她只需要小煮。",
+      "proposed_occupants": 2,
+      "pending_question_field": null,
+      "admit": false
+    },
+    {
+      "id": "N03",
+      "message": "预算2000，入住人数还没确定",
+      "proposed_occupants": 2,
+      "pending_question_field": null,
+      "admit": false
+    },
+    {
+      "id": "N04",
+      "message": "想找两间卧室",
+      "proposed_occupants": 2,
+      "pending_question_field": null,
+      "admit": false
+    },
+    {
+      "id": "N05",
+      "message": "我每天做两顿饭",
+      "proposed_occupants": 2,
+      "pending_question_field": null,
+      "admit": false
+    },
+    {
+      "id": "N06",
+      "message": "租期一年",
+      "proposed_occupants": 1,
+      "pending_question_field": null,
+      "admit": false
+    },
+    {
+      "id": "N07",
+      "message": "2",
+      "proposed_occupants": 2,
+      "pending_question_field": "budget.max_monthly_sgd",
+      "admit": false
+    },
+    {
+      "id": "N08",
+      "message": "广告说两个人可以住",
+      "proposed_occupants": 2,
+      "pending_question_field": null,
+      "admit": false
+    },
+    {
+      "id": "N09",
+      "message": "假设两人合住会怎样",
+      "proposed_occupants": 2,
+      "pending_question_field": null,
+      "admit": false
+    },
+    {
+      "id": "N10",
+      "message": "我一个人住。广告说“两个人住1200一个月”。",
+      "proposed_occupants": 2,
+      "pending_question_field": null,
+      "admit": false
+    },
+    {
+      "id": "N11",
+      "message": "实际入住的是妈妈",
+      "proposed_occupants": 2,
+      "pending_question_field": null,
+      "admit": false
+    }
+  ],
+  "rules": [
+    "Actual household value must have owned people count, not information/bedroom/currency/meal/lease number.",
+    "Full-report positive proof may support an actor clause when the same current report unambiguously provides the actual people quantity; retain original source span.",
+    "Bare numeric reply requires an owned outstanding occupant-count question; another field cannot confer authority.",
+    "Do not rewrite prior first results or pretend a staged assertion proves actual SQL adoption."
+  ],
+  "old326_preserved": true,
+  "no_external_or_new_first_submissions": true
+}

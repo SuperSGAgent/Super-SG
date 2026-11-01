@@ -1,0 +1,1408 @@
+{
+  "private_bathroom": {
+    "message": "独立卫生间更好但不是必须，只比较刚才已经看过的选择，不找新的，也不重新查路线。",
+    "rows": [
+      {
+        "title": "惹兰勿刹/武吉士普通房1-2人 Jalan Besar/Bugis Common Room 1-2pax WIFI",
+        "description": "🏠 普通房出租 BLK 28 Kelantan Road ✨ 全新装修｜WiFi｜空调 家具齐全，包括： • 床 • 衣柜 • 书桌及椅子 *如有需要，房东可提供家具。 💰 租金 • 1人：$1,200/月 • 2人：$1,500/月 ⚡ 电费另计 房间已安装独立电表，电费根据实际用量计算。 根据过往记录，正常使用约 $30–$50/月。 📌 租赁条件 • 最短租期：1年 • 欢迎上班族及学生 🚫 重要规定 • 禁止吸烟 • 禁止养宠物 • 禁止访客 • 禁止煮饭 🛍️ 生活配套 • 步行1分钟：3间咖啡店 • 步行5分钟：小贩中心 • 步行5分钟：Sheng Siong 昇松超市 • 步行7分钟：Mustafa Centre 慕达发购物中心 • 步行15分钟：City Square Mall（靠近 Farrer Park 芙蓉地铁站） 🚇 地铁及巴士 • 步行5分钟：Jalan Besar 惹兰勿刹地铁站 • 步行10分钟：Bugis 武吉士地铁站 • 步行10分钟：Lavender 劳明达地铁站 🚌 附近巴士站 Opp Verasamy Road 巴士：23、64、65、67、147、139、130、857 Aft Victoria Lane 巴士：2、7、12、32、33、51、61、63、80、130、133、145、175、197 • 步行5分钟：Queen Street 巴士总站 • 可搭乘 CW2 直达 Woodlands Checkpoint 及马来西亚新山（Johor Bahru） 📍 交通便利，周边生活机能齐全，适合长期居住。 🏠 COMMON ROOM FOR RENT ✨ Newly Renovated | WiFi & Aircon 🛏️ Furniture Provided • Bed • Wardrobe • Desk & chair • Landlord can provide furniture if needed 💰 Rental • 1 pax: $1,200/month • 2 pax: $1,500/month ⚡ Electricity Bill Not Included • Separate electricity meter installed • Electricity charged based on actual usage • Based on past records, normal usage is around $30–$50/month 📌 Rental Terms • Minimum 1-year lease • Welcome working professionals and students 🚫 IMPORTANT HOUSE RULES • No smoking • No pets • No visitors • No cooking 🛍️ Convenient Amenities • 1-minute walk to 3 coffee shops • 5-minute walk to hawker centre • 5-minute walk to Sheng Siong Supermarket • 7-minute walk to Mustafa Shopping Centre • 15-minute walk to City Square Mall / Farrer Park MRT 🚇 MRT & TRANSPORT • 5-minute walk to Jalan Besar MRT • 10-minute walk to Bugis MRT • 10-minute walk to Lavender MRT 🚌 Nearby Bus Stops Opp Verasamy Road Bus services: 23, 64, 65, 67, 147, 139, 130, 857 Aft Victoria Lane Bus services: 2, 7, 12, 32, 33, 51, 61, 63, 80, 130, 133, 145, 175, 197 • 5-minute walk to Queen Street Bus Terminal • Direct CW2 bus to Woodlands Checkpoint & Johor Bahru 📍 Great location with excellent access to transport, food and daily amenities. 可以马上入住 Available to move-in immediately 看房请联系 Contact for viewing: Jess",
+        "source_url": "https://www.shichengzufang.com/192856"
+      },
+      {
+        "title": "布莱德地铁站公寓有大间普通房出租",
+        "description": "🏡 Braddell View 公寓房间出租（全设施｜无中介费） 📍 地点： Braddell View 公寓 🚇 步行约10分钟可达 Braddell MRT 或 Caldecott MRT（红色，黄色和咖色线） 🚌 乘搭巴士约10分钟可达 乌节路 Orchard 楼下有巴士通全岛 ⸻ 🛏️ 可租房间（仅限一人入住）： • 小房间：$980/月 普通房1180 不包水电和Wi-Fi ⸻ 🏢 房屋亮点： ✔房间宽敞明亮， 安静无噪音，窗外绿景 ✔ 房间有窗户 ✔ 无屋主同住 ✔ 新装修，布局宽敞，厨房整洁 ✔ 洗衣机齐全 ✔ 无需中介费 ✔ 欢迎各族裔单人入住（目前租客皆为华人） ⸻ 🏊 公寓设施齐全： • 游泳池 • 健身房 • 网球场 • 舞蹈室 • 会所内有餐厅 ⸻ 📅 租期： 12 或 24 个月（优先长期租约） 🚪 入住时间： 立即可入住 📞 联系号码： [contact removed] 📸 可提供房间照片",
+        "source_url": "https://www.shichengzufang.com/193551"
+      }
+    ]
+  },
+  "hard_goal": {
+    "message": "实际是两位女生同住一个独享卧室，在NTU南洋商学院上课，总房租每月最多1848。公共交通必须30分钟内。没有宠物和访客，不抽烟，不做饭，可以与屋主同住，租一年。先核查一套有双人总月租依据的候选；超出30分钟就如实说，不放宽条件。",
+    "state": {
+      "schema_version": "1",
+      "revision": 1,
+      "profile": "general",
+      "values": [
+        {
+          "field": "budget.max_monthly_sgd",
+          "value": 1848.0,
+          "strength": "hard",
+          "source_message_id": "99d1631e3f1b48109394fc1609547f51",
+          "evidence_text": "实际是两位女生同住一个独享卧室，在NTU南洋商学院上课，总房租每月最多1848。公共交通必须30分钟内。没有宠物和访客，不抽烟，不做饭，可以与屋主同住，租一年。先核查一套有双人总月租依据的候选；超出30分钟就如实说，不放宽条件。",
+          "source": "user_message",
+          "memory_origin": null,
+          "importance": "important",
+          "importance_source_message_id": null,
+          "importance_evidence_text": null,
+          "updated_at": "2026-10-27T04:08:05.645950Z",
+          "task_revision": 1,
+          "evidence_span": [
+            0,
+            114
+          ]
+        },
+        {
+          "field": "commute.max_minutes",
+          "value": 30.0,
+          "strength": "hard",
+          "source_message_id": "99d1631e3f1b48109394fc1609547f51",
+          "evidence_text": "实际是两位女生同住一个独享卧室，在NTU南洋商学院上课，总房租每月最多1848。公共交通必须30分钟内。没有宠物和访客，不抽烟，不做饭，可以与屋主同住，租一年。先核查一套有双人总月租依据的候选；超出30分钟就如实说，不放宽条件。",
+          "source": "user_message",
+          "memory_origin": null,
+          "importance": "important",
+          "importance_source_message_id": null,
+          "importance_evidence_text": null,
+          "updated_at": "2026-10-27T04:08:05.645950Z",
+          "task_revision": 1,
+          "evidence_span": [
+            0,
+            114
+          ]
+        },
+        {
+          "field": "commute.mode",
+          "value": "public_transport",
+          "strength": "hard",
+          "source_message_id": "99d1631e3f1b48109394fc1609547f51",
+          "evidence_text": "实际是两位女生同住一个独享卧室，在NTU南洋商学院上课，总房租每月最多1848。公共交通必须30分钟内。没有宠物和访客，不抽烟，不做饭，可以与屋主同住，租一年。先核查一套有双人总月租依据的候选；超出30分钟就如实说，不放宽条件。",
+          "source": "user_message",
+          "memory_origin": null,
+          "importance": "important",
+          "importance_source_message_id": null,
+          "importance_evidence_text": null,
+          "updated_at": "2026-10-27T04:08:05.645950Z",
+          "task_revision": 1,
+          "evidence_span": [
+            0,
+            114
+          ]
+        },
+        {
+          "field": "cooking.required",
+          "value": false,
+          "strength": "hard",
+          "source_message_id": "99d1631e3f1b48109394fc1609547f51",
+          "evidence_text": "实际是两位女生同住一个独享卧室，在NTU南洋商学院上课，总房租每月最多1848。公共交通必须30分钟内。没有宠物和访客，不抽烟，不做饭，可以与屋主同住，租一年。先核查一套有双人总月租依据的候选；超出30分钟就如实说，不放宽条件。",
+          "source": "user_message",
+          "memory_origin": null,
+          "importance": "important",
+          "importance_source_message_id": null,
+          "importance_evidence_text": null,
+          "updated_at": "2026-10-27T04:08:05.645950Z",
+          "task_revision": 1,
+          "evidence_span": [
+            0,
+            114
+          ]
+        },
+        {
+          "field": "destination.school",
+          "value": "NTU南洋商学院",
+          "strength": "hard",
+          "source_message_id": "99d1631e3f1b48109394fc1609547f51",
+          "evidence_text": "实际是两位女生同住一个独享卧室，在NTU南洋商学院上课，总房租每月最多1848。公共交通必须30分钟内。没有宠物和访客，不抽烟，不做饭，可以与屋主同住，租一年。先核查一套有双人总月租依据的候选；超出30分钟就如实说，不放宽条件。",
+          "source": "user_message",
+          "memory_origin": null,
+          "importance": "important",
+          "importance_source_message_id": null,
+          "importance_evidence_text": null,
+          "updated_at": "2026-10-27T04:08:05.645950Z",
+          "task_revision": 1,
+          "evidence_span": [
+            0,
+            114
+          ]
+        },
+        {
+          "field": "household.occupants",
+          "value": 2,
+          "strength": "hard",
+          "source_message_id": "99d1631e3f1b48109394fc1609547f51",
+          "evidence_text": "实际是两位女生同住一个独享卧室，在NTU南洋商学院上课，总房租每月最多1848。公共交通必须30分钟内。没有宠物和访客，不抽烟，不做饭，可以与屋主同住，租一年。先核查一套有双人总月租依据的候选；超出30分钟就如实说，不放宽条件。",
+          "source": "user_message",
+          "memory_origin": null,
+          "importance": "important",
+          "importance_source_message_id": null,
+          "importance_evidence_text": null,
+          "updated_at": "2026-10-27T04:08:05.645950Z",
+          "task_revision": 1,
+          "evidence_span": [
+            0,
+            114
+          ]
+        },
+        {
+          "field": "household.pets",
+          "value": "none",
+          "strength": "hard",
+          "source_message_id": "99d1631e3f1b48109394fc1609547f51",
+          "evidence_text": "实际是两位女生同住一个独享卧室，在NTU南洋商学院上课，总房租每月最多1848。公共交通必须30分钟内。没有宠物和访客，不抽烟，不做饭，可以与屋主同住，租一年。先核查一套有双人总月租依据的候选；超出30分钟就如实说，不放宽条件。",
+          "source": "user_message",
+          "memory_origin": null,
+          "importance": "important",
+          "importance_source_message_id": null,
+          "importance_evidence_text": null,
+          "updated_at": "2026-10-27T04:08:05.645950Z",
+          "task_revision": 1,
+          "evidence_span": [
+            0,
+            114
+          ]
+        },
+        {
+          "field": "landlord_resident.accepted",
+          "value": true,
+          "strength": "hard",
+          "source_message_id": "99d1631e3f1b48109394fc1609547f51",
+          "evidence_text": "实际是两位女生同住一个独享卧室，在NTU南洋商学院上课，总房租每月最多1848。公共交通必须30分钟内。没有宠物和访客，不抽烟，不做饭，可以与屋主同住，租一年。先核查一套有双人总月租依据的候选；超出30分钟就如实说，不放宽条件。",
+          "source": "user_message",
+          "memory_origin": null,
+          "importance": "important",
+          "importance_source_message_id": null,
+          "importance_evidence_text": null,
+          "updated_at": "2026-10-27T04:08:05.645950Z",
+          "task_revision": 1,
+          "evidence_span": [
+            0,
+            114
+          ]
+        },
+        {
+          "field": "lease.term",
+          "value": "一年",
+          "strength": "soft",
+          "source_message_id": "99d1631e3f1b48109394fc1609547f51",
+          "evidence_text": "实际是两位女生同住一个独享卧室，在NTU南洋商学院上课，总房租每月最多1848。公共交通必须30分钟内。没有宠物和访客，不抽烟，不做饭，可以与屋主同住，租一年。先核查一套有双人总月租依据的候选；超出30分钟就如实说，不放宽条件。",
+          "source": "user_message",
+          "memory_origin": null,
+          "importance": "important",
+          "importance_source_message_id": null,
+          "importance_evidence_text": null,
+          "updated_at": "2026-10-27T04:08:05.645950Z",
+          "task_revision": 1,
+          "evidence_span": [
+            0,
+            114
+          ]
+        },
+        {
+          "field": "policy.visitors",
+          "value": "not_required",
+          "strength": "hard",
+          "source_message_id": "99d1631e3f1b48109394fc1609547f51",
+          "evidence_text": "实际是两位女生同住一个独享卧室，在NTU南洋商学院上课，总房租每月最多1848。公共交通必须30分钟内。没有宠物和访客，不抽烟，不做饭，可以与屋主同住，租一年。先核查一套有双人总月租依据的候选；超出30分钟就如实说，不放宽条件。",
+          "source": "user_message",
+          "memory_origin": null,
+          "importance": "important",
+          "importance_source_message_id": null,
+          "importance_evidence_text": null,
+          "updated_at": "2026-10-27T04:08:05.645950Z",
+          "task_revision": 1,
+          "evidence_span": [
+            0,
+            114
+          ]
+        },
+        {
+          "field": "rental.privacy",
+          "value": "private_room",
+          "strength": "hard",
+          "source_message_id": "99d1631e3f1b48109394fc1609547f51",
+          "evidence_text": "实际是两位女生同住一个独享卧室，在NTU南洋商学院上课，总房租每月最多1848。公共交通必须30分钟内。没有宠物和访客，不抽烟，不做饭，可以与屋主同住，租一年。先核查一套有双人总月租依据的候选；超出30分钟就如实说，不放宽条件。",
+          "source": "user_message",
+          "memory_origin": null,
+          "importance": "important",
+          "importance_source_message_id": null,
+          "importance_evidence_text": null,
+          "updated_at": "2026-10-27T04:08:05.645950Z",
+          "task_revision": 1,
+          "evidence_span": [
+            0,
+            114
+          ]
+        },
+        {
+          "field": "rental_mode",
+          "value": "shared",
+          "strength": "hard",
+          "source_message_id": "99d1631e3f1b48109394fc1609547f51",
+          "evidence_text": "实际是两位女生同住一个独享卧室，在NTU南洋商学院上课，总房租每月最多1848。公共交通必须30分钟内。没有宠物和访客，不抽烟，不做饭，可以与屋主同住，租一年。先核查一套有双人总月租依据的候选；超出30分钟就如实说，不放宽条件。",
+          "source": "user_message",
+          "memory_origin": null,
+          "importance": "important",
+          "importance_source_message_id": null,
+          "importance_evidence_text": null,
+          "updated_at": "2026-10-27T04:08:05.645950Z",
+          "task_revision": 1,
+          "evidence_span": [
+            0,
+            114
+          ]
+        }
+      ],
+      "pending_clarifications": [],
+      "migrated_from_legacy": false,
+      "consultation": {
+        "listing_feedback": {
+          "revision": 0,
+          "rejected_listing_ids": []
+        },
+        "acknowledgements": [],
+        "policy_version": "conversation-agent-v1",
+        "last_action": "advise",
+        "last_question_fields": [],
+        "question_history": []
+      }
+    },
+    "children": [
+      {
+        "row": {
+          "listing_id": "f7787455-f1e6-4937-aba6-3b6f68f34f5e",
+          "observation_id": "900e21a8-0db8-4574-ab15-433340479d09",
+          "title": "勿洛菜市大牌 37 有新装修主人房间出租，离勿洛地铁站走路 3 分钟，可以报任何行业本屋地址，可以炒菜做饭，包水电网，",
+          "address": "Bedok, 勿洛",
+          "source_excerpt": "勿洛菜市大牌 37 ，走路到勿洛地铁站 3 分钟，有新装修的主人房间出租，11 月可以入住，两个人住 1200 一个月，有空调包水电网，可以炒菜做饭，没有房东，可以报任何行业的本屋地址，邮编 461037，住合法人数， 联系请发信息 WhatsApp [contact removed]。",
+          "source_url": "https://www.shichengzufang.com/192616",
+          "monthly_rent_sgd": "1200",
+          "two_occupant_rent_sgd": "1200"
+        },
+        "measurement": {
+          "route": {
+            "mode": "transit",
+            "status": "available",
+            "provider": "onemap",
+            "travel_at": "2026-10-28T08:30:00+08:00",
+            "comparison": {
+              "scope": "available_distinct_plans_in_one_observed_query_not_global_optimum",
+              "policy": "route-comparison-v1",
+              "options": [
+                {
+                  "transfers": 1,
+                  "total_minutes": 76.26666666666667,
+                  "itinerary_index": 0,
+                  "walking_minutes": 14.45
+                },
+                {
+                  "transfers": 1,
+                  "total_minutes": 79.6,
+                  "itinerary_index": 1,
+                  "walking_minutes": 6.266666666666667
+                }
+              ],
+              "rankings": {
+                "fastest": [
+                  0,
+                  1
+                ],
+                "least_walking": [
+                  1,
+                  0
+                ],
+                "fewest_transfers": [
+                  0,
+                  1
+                ]
+              },
+              "max_minutes": 79.6,
+              "min_minutes": 76.26666666666667,
+              "mean_minutes": 77.93333333333334,
+              "option_count": 2,
+              "median_minutes": 77.93333333333334
+            },
+            "expires_at": "2026-10-27T04:22:58.466510+00:00",
+            "itineraries": [
+              {
+                "legs": [
+                  {
+                    "mode": "walk",
+                    "to_name": "BEDOK MRT STATION",
+                    "end_time": "2026-10-28T00:42:36Z",
+                    "sequence": 1,
+                    "from_name": "Origin",
+                    "route_name": null,
+                    "start_time": "2026-10-28T00:42:19Z",
+                    "agency_name": null,
+                    "distance_meters": 21,
+                    "duration_seconds": 17
+                  },
+                  {
+                    "mode": "subway",
+                    "to_name": "PIONEER MRT STATION",
+                    "end_time": "2026-10-28T01:35:59Z",
+                    "sequence": 2,
+                    "from_name": "BEDOK MRT STATION",
+                    "route_name": "EW",
+                    "start_time": "2026-10-28T00:42:36Z",
+                    "agency_name": "SMRT Corporation",
+                    "distance_meters": 31821,
+                    "duration_seconds": 3203
+                  },
+                  {
+                    "mode": "walk",
+                    "to_name": "PIONEER STN EXIT A",
+                    "end_time": "2026-10-28T01:38:47Z",
+                    "sequence": 3,
+                    "from_name": "PIONEER MRT STATION",
+                    "route_name": null,
+                    "start_time": "2026-10-28T01:35:59Z",
+                    "agency_name": null,
+                    "distance_meters": 184,
+                    "duration_seconds": 168
+                  },
+                  {
+                    "mode": "bus",
+                    "to_name": "BLK 932",
+                    "end_time": "2026-10-28T01:47:13Z",
+                    "sequence": 4,
+                    "from_name": "PIONEER STN EXIT A",
+                    "route_name": "241",
+                    "start_time": "2026-10-28T01:42:22Z",
+                    "agency_name": "SBS Transit",
+                    "distance_meters": 1413,
+                    "duration_seconds": 291
+                  },
+                  {
+                    "mode": "walk",
+                    "to_name": "Destination",
+                    "end_time": "2026-10-28T01:58:35Z",
+                    "sequence": 5,
+                    "from_name": "BLK 932",
+                    "route_name": null,
+                    "start_time": "2026-10-28T01:47:13Z",
+                    "agency_name": null,
+                    "distance_meters": 767,
+                    "duration_seconds": 682
+                  }
+                ],
+                "transfers": 1,
+                "total_seconds": 4576,
+                "walking_seconds": 867,
+                "total_distance_meters": 34206
+              },
+              {
+                "legs": [
+                  {
+                    "mode": "walk",
+                    "to_name": "BEDOK MRT STATION",
+                    "end_time": "2026-10-28T00:33:15Z",
+                    "sequence": 1,
+                    "from_name": "Origin",
+                    "route_name": null,
+                    "start_time": "2026-10-28T00:32:58Z",
+                    "agency_name": null,
+                    "distance_meters": 21,
+                    "duration_seconds": 17
+                  },
+                  {
+                    "mode": "subway",
+                    "to_name": "PIONEER MRT STATION",
+                    "end_time": "2026-10-28T01:26:38Z",
+                    "sequence": 2,
+                    "from_name": "BEDOK MRT STATION",
+                    "route_name": "EW",
+                    "start_time": "2026-10-28T00:33:15Z",
+                    "agency_name": "SMRT Corporation",
+                    "distance_meters": 31821,
+                    "duration_seconds": 3203
+                  },
+                  {
+                    "mode": "walk",
+                    "to_name": "PIONEER STN EXIT A",
+                    "end_time": "2026-10-28T01:29:26Z",
+                    "sequence": 3,
+                    "from_name": "PIONEER MRT STATION",
+                    "route_name": null,
+                    "start_time": "2026-10-28T01:26:38Z",
+                    "agency_name": null,
+                    "distance_meters": 184,
+                    "duration_seconds": 168
+                  },
+                  {
+                    "mode": "bus",
+                    "to_name": "ACADEMIC BLDG STH",
+                    "end_time": "2026-10-28T01:49:23Z",
+                    "sequence": 4,
+                    "from_name": "PIONEER STN EXIT A",
+                    "route_name": "179",
+                    "start_time": "2026-10-28T01:32:22Z",
+                    "agency_name": "SBS Transit",
+                    "distance_meters": 4610,
+                    "duration_seconds": 1021
+                  },
+                  {
+                    "mode": "walk",
+                    "to_name": "Destination",
+                    "end_time": "2026-10-28T01:52:34Z",
+                    "sequence": 5,
+                    "from_name": "ACADEMIC BLDG STH",
+                    "route_name": null,
+                    "start_time": "2026-10-28T01:49:23Z",
+                    "agency_name": null,
+                    "distance_meters": 220,
+                    "duration_seconds": 191
+                  }
+                ],
+                "transfers": 1,
+                "total_seconds": 4776,
+                "walking_seconds": 376,
+                "total_distance_meters": 36856
+              }
+            ],
+            "total_minutes": 76.26666666666667,
+            "provider_version": "routing-v2"
+          },
+          "status": "succeeded",
+          "binding": {
+            "task_id": "b87f4977-4f78-4b83-a487-7cd5f91f579f",
+            "listing_id": "f7787455-f1e6-4937-aba6-3b6f68f34f5e",
+            "observation_id": "900e21a8-0db8-4574-ab15-433340479d09",
+            "catalog_revision": "catalog-v2:921:cdb9073c691c2ca6c25e6bb30edbd64f",
+            "preference_revision": 0
+          },
+          "assumptions": "参考估算；方式为transit，本次按2026-10-28T08:30:00+08:00出发查询。未提供时段，采用下一个工作日08:30的服务假设。不是实时保证；只估算所示参考端点，不保证住宅门口通勤或当前可租。",
+          "instruction": "可以解释真实参考线路、换乘、工具总分钟数；必须明确这是参考点之间行程，未知接驳未计入。不能说已核实房源门到门通勤或因此宣称全部条件满足。",
+          "provider_calls": 1,
+          "verified_route": false,
+          "origin_reference": {
+            "basis": "advertised_station",
+            "label": "Bedok MRT",
+            "query": "勿洛地铁站",
+            "address": "315 NEW UPPER CHANGI ROAD BEDOK MRT STATION (EW5) SINGAPORE 467347",
+            "source_field": "title"
+          },
+          "measurement_scope": "reference_endpoints_not_property_doorstep",
+          "origin_comparison": {
+            "attempts": [
+              {
+                "label": "Bedok MRT",
+                "status": "measured"
+              }
+            ],
+            "source_quote": "勿洛菜市大牌 37 有新装修主人房间出租，离勿洛地铁站",
+            "selected_label": "Bedok MRT",
+            "selection_policy": "lowest_mean_among_measured_references_not_global_or_doorstep",
+            "source_reference_count": 1,
+            "measured_reference_count": 1,
+            "advertised_access_minutes": null
+          },
+          "reference_minutes": 77.93333333333334,
+          "provider_cache_hit": false,
+          "missing_access_legs": [
+            "房源门口到参考起点未核实",
+            "参考终点到实际公司/学校门口未核实"
+          ],
+          "origin_measurements": [
+            {
+              "label": "Bedok MRT",
+              "origin": {
+                "latitude": 1.323979968681596,
+                "provider": "onemap",
+                "ambiguous": false,
+                "longitude": 103.9299844950654,
+                "precision": "building",
+                "candidates": [
+                  {
+                    "road": "NEW UPPER CHANGI ROAD",
+                    "block": "315",
+                    "address": "315 NEW UPPER CHANGI ROAD BEDOK MRT STATION (EW5) SINGAPORE 467347",
+                    "building": "BEDOK MRT STATION (EW5)",
+                    "latitude": 1.323979968681596,
+                    "longitude": 103.9299844950654,
+                    "postal_code": "467347"
+                  }
+                ],
+                "confidence": 0.9,
+                "query_text": "BEDOK MRT STATION",
+                "postal_code": "467347",
+                "provider_version": "common-elastic-v2",
+                "standardized_address": "315 NEW UPPER CHANGI ROAD BEDOK MRT STATION (EW5) SINGAPORE 467347"
+              },
+              "result": {
+                "status": "available",
+                "evidence": {
+                  "endpoint": "/api/public/routingsvc/route",
+                  "route_type": "pt"
+                },
+                "provider": "onemap",
+                "queried_at": "2026-10-27T04:07:58.466510Z",
+                "request_id": null,
+                "itineraries": [
+                  {
+                    "legs": [
+                      {
+                        "mode": "walk",
+                        "to_name": "BEDOK MRT STATION",
+                        "end_time": "2026-10-28T00:42:36Z",
+                        "sequence": 1,
+                        "from_name": "Origin",
+                        "route_name": null,
+                        "start_time": "2026-10-28T00:42:19Z",
+                        "agency_name": null,
+                        "distance_meters": 21,
+                        "duration_seconds": 17
+                      },
+                      {
+                        "mode": "subway",
+                        "to_name": "PIONEER MRT STATION",
+                        "end_time": "2026-10-28T01:35:59Z",
+                        "sequence": 2,
+                        "from_name": "BEDOK MRT STATION",
+                        "route_name": "EW",
+                        "start_time": "2026-10-28T00:42:36Z",
+                        "agency_name": "SMRT Corporation",
+                        "distance_meters": 31821,
+                        "duration_seconds": 3203
+                      },
+                      {
+                        "mode": "walk",
+                        "to_name": "PIONEER STN EXIT A",
+                        "end_time": "2026-10-28T01:38:47Z",
+                        "sequence": 3,
+                        "from_name": "PIONEER MRT STATION",
+                        "route_name": null,
+                        "start_time": "2026-10-28T01:35:59Z",
+                        "agency_name": null,
+                        "distance_meters": 184,
+                        "duration_seconds": 168
+                      },
+                      {
+                        "mode": "bus",
+                        "to_name": "BLK 932",
+                        "end_time": "2026-10-28T01:47:13Z",
+                        "sequence": 4,
+                        "from_name": "PIONEER STN EXIT A",
+                        "route_name": "241",
+                        "start_time": "2026-10-28T01:42:22Z",
+                        "agency_name": "SBS Transit",
+                        "distance_meters": 1413,
+                        "duration_seconds": 291
+                      },
+                      {
+                        "mode": "walk",
+                        "to_name": "Destination",
+                        "end_time": "2026-10-28T01:58:35Z",
+                        "sequence": 5,
+                        "from_name": "BLK 932",
+                        "route_name": null,
+                        "start_time": "2026-10-28T01:47:13Z",
+                        "agency_name": null,
+                        "distance_meters": 767,
+                        "duration_seconds": 682
+                      }
+                    ],
+                    "transfers": 1,
+                    "total_seconds": 4576,
+                    "walking_seconds": 867,
+                    "total_distance_meters": 34206
+                  },
+                  {
+                    "legs": [
+                      {
+                        "mode": "walk",
+                        "to_name": "BEDOK MRT STATION",
+                        "end_time": "2026-10-28T00:33:15Z",
+                        "sequence": 1,
+                        "from_name": "Origin",
+                        "route_name": null,
+                        "start_time": "2026-10-28T00:32:58Z",
+                        "agency_name": null,
+                        "distance_meters": 21,
+                        "duration_seconds": 17
+                      },
+                      {
+                        "mode": "subway",
+                        "to_name": "PIONEER MRT STATION",
+                        "end_time": "2026-10-28T01:26:38Z",
+                        "sequence": 2,
+                        "from_name": "BEDOK MRT STATION",
+                        "route_name": "EW",
+                        "start_time": "2026-10-28T00:33:15Z",
+                        "agency_name": "SMRT Corporation",
+                        "distance_meters": 31821,
+                        "duration_seconds": 3203
+                      },
+                      {
+                        "mode": "walk",
+                        "to_name": "PIONEER STN EXIT A",
+                        "end_time": "2026-10-28T01:29:26Z",
+                        "sequence": 3,
+                        "from_name": "PIONEER MRT STATION",
+                        "route_name": null,
+                        "start_time": "2026-10-28T01:26:38Z",
+                        "agency_name": null,
+                        "distance_meters": 184,
+                        "duration_seconds": 168
+                      },
+                      {
+                        "mode": "bus",
+                        "to_name": "ACADEMIC BLDG STH",
+                        "end_time": "2026-10-28T01:49:23Z",
+                        "sequence": 4,
+                        "from_name": "PIONEER STN EXIT A",
+                        "route_name": "179",
+                        "start_time": "2026-10-28T01:32:22Z",
+                        "agency_name": "SBS Transit",
+                        "distance_meters": 4610,
+                        "duration_seconds": 1021
+                      },
+                      {
+                        "mode": "walk",
+                        "to_name": "Destination",
+                        "end_time": "2026-10-28T01:52:34Z",
+                        "sequence": 5,
+                        "from_name": "ACADEMIC BLDG STH",
+                        "route_name": null,
+                        "start_time": "2026-10-28T01:49:23Z",
+                        "agency_name": null,
+                        "distance_meters": 220,
+                        "duration_seconds": 191
+                      }
+                    ],
+                    "transfers": 1,
+                    "total_seconds": 4776,
+                    "walking_seconds": 376,
+                    "total_distance_meters": 36856
+                  }
+                ],
+                "provider_version": "routing-v2"
+              },
+              "source_field": "title",
+              "source_quote": "勿洛菜市大牌 37 有新装修主人房间出租，离勿洛地铁站"
+            }
+          ],
+          "preference_identity": "a4137955401e9834ce31cdd9443f3beaa03a8bc998383fdcaff45787a72565ed",
+          "destination_reference": {
+            "label": "NTU南洋商学院",
+            "address": "50 NANYANG AVENUE NANYANG TECHNOLOGICAL UNIVERSITY (S3) (NANYANG BUSINESS SCHOOL) SINGAPORE 639798"
+          },
+          "destination_assumption": null,
+          "hard_doorstep_compliance": "unknown",
+          "measured_reference_route": true,
+          "reference_goal_comparison": "over_reference_goal",
+          "other_origin_references_not_compared": []
+        }
+      },
+      {
+        "row": {
+          "listing_id": "46289fea-f6a7-4912-a873-f182ce2d4b75",
+          "observation_id": "8eee4981-951e-45d8-91e5-e98d2968852d",
+          "title": "单间出租",
+          "address": "Geylang Bahru, 芽笼巴鲁",
+          "source_excerpt": "Geylang Bahru 大牌72 有单间空调房出租，高楼通风采光好，包水电网，可小煮，楼下就是蓝线地铁站(downtown line)到牛车水仅需要9分钟！单人1000月租费，情侣1200月租费！马上可以入住！《已租》",
+          "source_url": "https://www.shichengzufang.com/193021",
+          "monthly_rent_sgd": "1200",
+          "two_occupant_rent_sgd": "1200"
+        },
+        "measurement": {
+          "reason": "ROUTE.PROVIDER_UNAVAILABLE",
+          "status": "unavailable",
+          "reference_minutes": null,
+          "preference_identity": "a4137955401e9834ce31cdd9443f3beaa03a8bc998383fdcaff45787a72565ed",
+          "hard_doorstep_compliance": "unknown",
+          "reference_goal_comparison": "unmeasured"
+        }
+      },
+      {
+        "row": {
+          "listing_id": "a42cdc30-44e1-452b-a603-e85700480af2",
+          "observation_id": "9e9d43fe-0977-4d53-8141-0f46232085d5",
+          "title": "惹兰勿刹/武吉士普通房1-2人 Jalan Besar/Bugis Common Room 1-2pax WIFI",
+          "address": "Bugis, 武吉士",
+          "source_excerpt": "🏠 普通房出租 BLK 28 Kelantan Road ✨ 全新装修｜WiFi｜空调 家具齐全，包括： • 床 • 衣柜 • 书桌及椅子 *如有需要，房东可提供家具。 💰 租金 • 1人：$1,200/月 • 2人：$1,500/月 ⚡ 电费另计 房间已安装独立电表，电费根据实际用量计算。 根据过往记录，正常使用约 $30–$50/月。 📌 租赁条件 • 最短租期：1年 • 欢迎上班族及学生 🚫 重要规定 • 禁止吸烟 • 禁止养宠物 • 禁止访客 • 禁止煮饭 🛍️ 生活配套 • 步行1分钟：3间咖啡店 • 步行5分钟：小贩中心 • 步行5分钟：Sheng Siong 昇松超市 • 步行7分钟：Mustafa Centre 慕达发购物中心 • 步行15分钟：City Square Mall（靠近 Farrer Park 芙蓉地铁站） 🚇 地铁及巴士 • 步行5分钟：Jalan Besar 惹兰勿刹地铁站 • 步行10分钟：Bugis 武吉士地铁站 • 步行10分钟：Lavender 劳明达地铁站 🚌 附近巴士站 Opp Verasamy Road 巴士：23、64、65、67、147、139、130、857 Aft Victoria Lane 巴士：2、7、12、32、33、51、61、63、80、130、133、145、175、197 • 步行5分钟：Queen Street 巴士总站 • 可搭乘 CW2 直达 Woodlands Checkpoint 及马来西亚新山（Johor Bahru） 📍 交通便利，周边生活机能齐全，适合长期居住。 🏠 COMMON ROOM FOR RENT ✨ Newly Renovated | WiFi & Aircon 🛏️ Furniture Provided • Bed • Wardrobe • Desk & chair • Landlord can provide furniture if needed 💰 Rental • 1 pax: $1,200/month • 2 pax: $1,500/month ⚡ Electricity Bill Not Included • Separate electricity meter installed • Electricity charged based on actual usage • Based on past records, normal usage is around $30–$50/month 📌 Rental Terms • Minimum 1-year lease • Welcome working professionals and students 🚫 IMPORTANT HOUSE RULES • No smoking • No pets •",
+          "source_url": "https://www.shichengzufang.com/192856",
+          "monthly_rent_sgd": "1500",
+          "two_occupant_rent_sgd": "1500"
+        },
+        "measurement": {
+          "route": {
+            "mode": "transit",
+            "status": "available",
+            "provider": "onemap",
+            "travel_at": "2026-10-28T08:30:00+08:00",
+            "comparison": {
+              "scope": "available_distinct_plans_in_one_observed_query_not_global_optimum",
+              "policy": "route-comparison-v1",
+              "options": [
+                {
+                  "transfers": 1,
+                  "total_minutes": 62.55,
+                  "itinerary_index": 0,
+                  "walking_minutes": 14.166666666666666
+                },
+                {
+                  "transfers": 1,
+                  "total_minutes": 65.46666666666667,
+                  "itinerary_index": 1,
+                  "walking_minutes": 5.983333333333333
+                }
+              ],
+              "rankings": {
+                "fastest": [
+                  0,
+                  1
+                ],
+                "least_walking": [
+                  1,
+                  0
+                ],
+                "fewest_transfers": [
+                  0,
+                  1
+                ]
+              },
+              "max_minutes": 65.46666666666667,
+              "min_minutes": 62.55,
+              "mean_minutes": 64.00833333333333,
+              "option_count": 2,
+              "median_minutes": 64.00833333333333
+            },
+            "expires_at": "2026-10-27T04:23:05.381514+00:00",
+            "itineraries": [
+              {
+                "legs": [
+                  {
+                    "mode": "subway",
+                    "to_name": "PIONEER MRT STATION",
+                    "end_time": "2026-10-28T01:35:59Z",
+                    "sequence": 1,
+                    "from_name": "LAVENDER MRT STATION",
+                    "route_name": "EW",
+                    "start_time": "2026-10-28T00:56:02Z",
+                    "agency_name": "SMRT Corporation",
+                    "distance_meters": 23974,
+                    "duration_seconds": 2397
+                  },
+                  {
+                    "mode": "walk",
+                    "to_name": "PIONEER STN EXIT A",
+                    "end_time": "2026-10-28T01:38:47Z",
+                    "sequence": 2,
+                    "from_name": "PIONEER MRT STATION",
+                    "route_name": null,
+                    "start_time": "2026-10-28T01:35:59Z",
+                    "agency_name": null,
+                    "distance_meters": 184,
+                    "duration_seconds": 168
+                  },
+                  {
+                    "mode": "bus",
+                    "to_name": "BLK 932",
+                    "end_time": "2026-10-28T01:47:13Z",
+                    "sequence": 3,
+                    "from_name": "PIONEER STN EXIT A",
+                    "route_name": "241",
+                    "start_time": "2026-10-28T01:42:22Z",
+                    "agency_name": "SBS Transit",
+                    "distance_meters": 1413,
+                    "duration_seconds": 291
+                  },
+                  {
+                    "mode": "walk",
+                    "to_name": "Destination",
+                    "end_time": "2026-10-28T01:58:35Z",
+                    "sequence": 4,
+                    "from_name": "BLK 932",
+                    "route_name": null,
+                    "start_time": "2026-10-28T01:47:13Z",
+                    "agency_name": null,
+                    "distance_meters": 767,
+                    "duration_seconds": 682
+                  }
+                ],
+                "transfers": 1,
+                "total_seconds": 3753,
+                "walking_seconds": 850,
+                "total_distance_meters": 26338
+              },
+              {
+                "legs": [
+                  {
+                    "mode": "subway",
+                    "to_name": "PIONEER MRT STATION",
+                    "end_time": "2026-10-28T01:11:03Z",
+                    "sequence": 1,
+                    "from_name": "LAVENDER MRT STATION",
+                    "route_name": "EW",
+                    "start_time": "2026-10-28T00:31:06Z",
+                    "agency_name": "SMRT Corporation",
+                    "distance_meters": 23974,
+                    "duration_seconds": 2397
+                  },
+                  {
+                    "mode": "walk",
+                    "to_name": "PIONEER STN EXIT A",
+                    "end_time": "2026-10-28T01:13:51Z",
+                    "sequence": 2,
+                    "from_name": "PIONEER MRT STATION",
+                    "route_name": null,
+                    "start_time": "2026-10-28T01:11:03Z",
+                    "agency_name": null,
+                    "distance_meters": 184,
+                    "duration_seconds": 168
+                  },
+                  {
+                    "mode": "bus",
+                    "to_name": "ACADEMIC BLDG STH",
+                    "end_time": "2026-10-28T01:33:23Z",
+                    "sequence": 3,
+                    "from_name": "PIONEER STN EXIT A",
+                    "route_name": "179",
+                    "start_time": "2026-10-28T01:16:22Z",
+                    "agency_name": "SBS Transit",
+                    "distance_meters": 4610,
+                    "duration_seconds": 1021
+                  },
+                  {
+                    "mode": "walk",
+                    "to_name": "Destination",
+                    "end_time": "2026-10-28T01:36:34Z",
+                    "sequence": 4,
+                    "from_name": "ACADEMIC BLDG STH",
+                    "route_name": null,
+                    "start_time": "2026-10-28T01:33:23Z",
+                    "agency_name": null,
+                    "distance_meters": 220,
+                    "duration_seconds": 191
+                  }
+                ],
+                "transfers": 1,
+                "total_seconds": 3928,
+                "walking_seconds": 359,
+                "total_distance_meters": 28988
+              }
+            ],
+            "total_minutes": 62.55,
+            "provider_version": "routing-v2"
+          },
+          "status": "succeeded",
+          "binding": {
+            "task_id": "b87f4977-4f78-4b83-a487-7cd5f91f579f",
+            "listing_id": "a42cdc30-44e1-452b-a603-e85700480af2",
+            "observation_id": "9e9d43fe-0977-4d53-8141-0f46232085d5",
+            "catalog_revision": "catalog-v2:921:cdb9073c691c2ca6c25e6bb30edbd64f",
+            "preference_revision": 0
+          },
+          "assumptions": "参考估算；方式为transit，本次按2026-10-28T08:30:00+08:00出发查询。未提供时段，采用下一个工作日08:30的服务假设。不是实时保证；只估算所示参考端点，不保证住宅门口通勤或当前可租。",
+          "instruction": "可以解释真实参考线路、换乘、工具总分钟数；必须明确这是参考点之间行程，未知接驳未计入。不能说已核实房源门到门通勤或因此宣称全部条件满足。",
+          "provider_calls": 2,
+          "verified_route": false,
+          "origin_reference": {
+            "basis": "advertised_station",
+            "label": "Lavender MRT",
+            "query": "劳明达地铁站",
+            "address": "50 KALLANG ROAD LAVENDER MRT STATION (EW11) SINGAPORE 208699",
+            "source_field": "description"
+          },
+          "measurement_scope": "reference_endpoints_not_property_doorstep",
+          "origin_comparison": {
+            "attempts": [
+              {
+                "label": "Jalan Besar MRT",
+                "status": "measured"
+              },
+              {
+                "label": "Lavender MRT",
+                "status": "measured"
+              }
+            ],
+            "source_quote": "刹地铁站 • 步行10分钟：Bugis 武吉士地铁站 • 步行10分钟：Lavender 劳明达地铁站",
+            "selected_label": "Lavender MRT",
+            "selection_policy": "lowest_mean_among_measured_references_not_global_or_doorstep",
+            "source_reference_count": 4,
+            "measured_reference_count": 2,
+            "advertised_access_minutes": 10.0
+          },
+          "reference_minutes": 64.00833333333333,
+          "provider_cache_hit": false,
+          "missing_access_legs": [
+            "房源门口到参考起点未核实",
+            "参考终点到实际公司/学校门口未核实"
+          ],
+          "origin_measurements": [
+            {
+              "label": "Jalan Besar MRT",
+              "origin": {
+                "latitude": 1.3051713878069,
+                "provider": "onemap",
+                "ambiguous": false,
+                "longitude": 103.855295713435,
+                "precision": "building",
+                "candidates": [
+                  {
+                    "road": "JALAN BESAR",
+                    "block": "90",
+                    "address": "90 JALAN BESAR JALAN BESAR MRT STATION (DT22) SINGAPORE 208826",
+                    "building": "JALAN BESAR MRT STATION (DT22)",
+                    "latitude": 1.3051713878069,
+                    "longitude": 103.855295713435,
+                    "postal_code": "208826"
+                  }
+                ],
+                "confidence": 0.9,
+                "query_text": "JALAN BESAR MRT STATION",
+                "postal_code": "208826",
+                "provider_version": "common-elastic-v2",
+                "standardized_address": "90 JALAN BESAR JALAN BESAR MRT STATION (DT22) SINGAPORE 208826"
+              },
+              "result": {
+                "status": "available",
+                "evidence": {
+                  "endpoint": "/api/public/routingsvc/route",
+                  "route_type": "pt"
+                },
+                "provider": "onemap",
+                "queried_at": "2026-10-27T04:08:04.415072Z",
+                "request_id": null,
+                "itineraries": [
+                  {
+                    "legs": [
+                      {
+                        "mode": "walk",
+                        "to_name": "CH OF OUR LADY OF LOURDES",
+                        "end_time": "2026-10-28T00:51:00Z",
+                        "sequence": 1,
+                        "from_name": "Origin",
+                        "route_name": null,
+                        "start_time": "2026-10-28T00:46:07Z",
+                        "agency_name": null,
+                        "distance_meters": 318,
+                        "duration_seconds": 293
+                      },
+                      {
+                        "mode": "bus",
+                        "to_name": "BUGIS STN EXIT B",
+                        "end_time": "2026-10-28T00:51:58Z",
+                        "sequence": 2,
+                        "from_name": "CH OF OUR LADY OF LOURDES",
+                        "route_name": "960",
+                        "start_time": "2026-10-28T00:51:00Z",
+                        "agency_name": "SMRT Corporation",
+                        "distance_meters": 379,
+                        "duration_seconds": 58
+                      },
+                      {
+                        "mode": "walk",
+                        "to_name": "BUGIS MRT STATION",
+                        "end_time": "2026-10-28T00:53:47Z",
+                        "sequence": 3,
+                        "from_name": "BUGIS STN EXIT B",
+                        "route_name": null,
+                        "start_time": "2026-10-28T00:51:58Z",
+                        "agency_name": null,
+                        "distance_meters": 99,
+                        "duration_seconds": 109
+                      },
+                      {
+                        "mode": "subway",
+                        "to_name": "PIONEER MRT STATION",
+                        "end_time": "2026-10-28T01:35:59Z",
+                        "sequence": 4,
+                        "from_name": "BUGIS MRT STATION",
+                        "route_name": "EW",
+                        "start_time": "2026-10-28T00:58:04Z",
+                        "agency_name": "SMRT Corporation",
+                        "distance_meters": 22845,
+                        "duration_seconds": 2275
+                      },
+                      {
+                        "mode": "walk",
+                        "to_name": "PIONEER STN EXIT A",
+                        "end_time": "2026-10-28T01:38:47Z",
+                        "sequence": 5,
+                        "from_name": "PIONEER MRT STATION",
+                        "route_name": null,
+                        "start_time": "2026-10-28T01:35:59Z",
+                        "agency_name": null,
+                        "distance_meters": 184,
+                        "duration_seconds": 168
+                      },
+                      {
+                        "mode": "bus",
+                        "to_name": "BLK 932",
+                        "end_time": "2026-10-28T01:47:13Z",
+                        "sequence": 6,
+                        "from_name": "PIONEER STN EXIT A",
+                        "route_name": "241",
+                        "start_time": "2026-10-28T01:42:22Z",
+                        "agency_name": "SBS Transit",
+                        "distance_meters": 1413,
+                        "duration_seconds": 291
+                      },
+                      {
+                        "mode": "walk",
+                        "to_name": "Destination",
+                        "end_time": "2026-10-28T01:58:35Z",
+                        "sequence": 7,
+                        "from_name": "BLK 932",
+                        "route_name": null,
+                        "start_time": "2026-10-28T01:47:13Z",
+                        "agency_name": null,
+                        "distance_meters": 767,
+                        "duration_seconds": 682
+                      }
+                    ],
+                    "transfers": 2,
+                    "total_seconds": 4348,
+                    "walking_seconds": 1252,
+                    "total_distance_meters": 26005
+                  },
+                  {
+                    "legs": [
+                      {
+                        "mode": "walk",
+                        "to_name": "CH OF OUR LADY OF LOURDES",
+                        "end_time": "2026-10-28T00:42:30Z",
+                        "sequence": 1,
+                        "from_name": "Origin",
+                        "route_name": null,
+                        "start_time": "2026-10-28T00:37:37Z",
+                        "agency_name": null,
+                        "distance_meters": 318,
+                        "duration_seconds": 293
+                      },
+                      {
+                        "mode": "bus",
+                        "to_name": "BUGIS STN EXIT B",
+                        "end_time": "2026-10-28T00:43:28Z",
+                        "sequence": 2,
+                        "from_name": "CH OF OUR LADY OF LOURDES",
+                        "route_name": "960",
+                        "start_time": "2026-10-28T00:42:30Z",
+                        "agency_name": "SMRT Corporation",
+                        "distance_meters": 379,
+                        "duration_seconds": 58
+                      },
+                      {
+                        "mode": "walk",
+                        "to_name": "BUGIS MRT STATION",
+                        "end_time": "2026-10-28T00:45:17Z",
+                        "sequence": 3,
+                        "from_name": "BUGIS STN EXIT B",
+                        "route_name": null,
+                        "start_time": "2026-10-28T00:43:28Z",
+                        "agency_name": null,
+                        "distance_meters": 99,
+                        "duration_seconds": 109
+                      },
+                      {
+                        "mode": "subway",
+                        "to_name": "PIONEER MRT STATION",
+                        "end_time": "2026-10-28T01:26:38Z",
+                        "sequence": 4,
+                        "from_name": "BUGIS MRT STATION",
+                        "route_name": "EW",
+                        "start_time": "2026-10-28T00:48:43Z",
+                        "agency_name": "SMRT Corporation",
+                        "distance_meters": 22845,
+                        "duration_seconds": 2275
+                      },
+                      {
+                        "mode": "walk",
+                        "to_name": "PIONEER STN EXIT A",
+                        "end_time": "2026-10-28T01:29:26Z",
+                        "sequence": 5,
+                        "from_name": "PIONEER MRT STATION",
+                        "route_name": null,
+                        "start_time": "2026-10-28T01:26:38Z",
+                        "agency_name": null,
+                        "distance_meters": 184,
+                        "duration_seconds": 168
+                      },
+                      {
+                        "mode": "bus",
+                        "to_name": "ACADEMIC BLDG STH",
+                        "end_time": "2026-10-28T01:49:23Z",
+                        "sequence": 6,
+                        "from_name": "PIONEER STN EXIT A",
+                        "route_name": "179",
+                        "start_time": "2026-10-28T01:32:22Z",
+                        "agency_name": "SBS Transit",
+                        "distance_meters": 4610,
+                        "duration_seconds": 1021
+                      },
+                      {
+                        "mode": "walk",
+                        "to_name": "Destination",
+                        "end_time": "2026-10-28T01:52:34Z",
+                        "sequence": 7,
+                        "from_name": "ACADEMIC BLDG STH",
+                        "route_name": null,
+                        "start_time": "2026-10-28T01:49:23Z",
+                        "agency_name": null,
+                        "distance_meters": 220,
+                        "duration_seconds": 191
+                      }
+                    ],
+                    "transfers": 2,
+                    "total_seconds": 4497,
+                    "walking_seconds": 761,
+                    "total_distance_meters": 28655
+                  },
+                  {
+                    "legs": [
+                      {
+                        "mode": "walk",
+                        "to_name": "JLN BESAR STN EXIT A",
+                        "end_time": "2026-10-28T00:34:36Z",
+                        "sequence": 1,
+                        "from_name": "Origin",
+                        "route_name": null,
+                        "start_time": "2026-10-28T00:33:07Z",
+                        "agency_name": null,
+                        "distance_meters": 102,
+                        "duration_seconds": 89
+                      },
+                      {
+                        "mode": "bus",
+                        "to_name": "BUGIS STN EXIT B",
+                        "end_time": "2026-10-28T00:36:47Z",
+                        "sequence": 2,
+                        "from_name": "JLN BESAR STN EXIT A",
+                        "route_name": "130",
+                        "start_time": "2026-10-28T00:34:36Z",
+                        "agency_name": "SBS Transit",
+                        "distance_meters": 700,
+                        "duration_seconds": 131
+                      },
+                      {
+                        "mode": "walk",
+                        "to_name": "BUGIS MRT STATION",
+                        "end_time": "2026-10-28T00:38:36Z",
+                        "sequence": 3,
+                        "from_name": "BUGIS STN EXIT B",
+                        "route_name": null,
+                        "start_time": "2026-10-28T00:36:47Z",
+                        "agency_name": null,
+                        "distance_meters": 99,
+                        "duration_seconds": 109
+                      },
+                      {
+                        "mode": "subway",
+                        "to_name": "PIONEER MRT STATION",
+                        "end_time": "2026-10-28T01:20:24Z",
+                        "sequence": 4,
+                        "from_name": "BUGIS MRT STATION",
+                        "route_name": "EW",
+                        "start_time": "2026-10-28T00:42:29Z",
+                        "agency_name": "SMRT Corporation",
+                        "distance_meters": 22845,
+                        "duration_seconds": 2275
+                      },
+                      {
+                        "mode": "walk",
+                        "to_name": "PIONEER STN EXIT A",
+                        "end_time": "2026-10-28T01:23:12Z",
+                        "sequence": 5,
+                        "from_name": "PIONEER MRT STATION",
+                        "route_name": null,
+                        "start_time": "2026-10-28T01:20:24Z",
+                        "agency_name": null,
+                        "distance_meters": 184,
+                        "duration_seconds": 168
+                      },
+                      {
+                        "mode": "bus",
+                        "to_name": "ACADEMIC BLDG STH",
+                        "end_time": "2026-10-28T01:45:23Z",
+                        "sequence": 6,
+                        "from_name": "PIONEER STN EXIT A",
+                        "route_name": "179",
+                        "start_time": "2026-10-28T01:28:22Z",
+                        "agency_name": "SBS Transit",
+                        "distance_meters": 4610,
+                        "duration_seconds": 1021
+                      },
+                      {
+                        "mode": "walk",
+                        "to_name": "Destination",
+                        "end_time": "2026-10-28T01:48:34Z",
+                        "sequence": 7,
+                        "from_name": "ACADEMIC BLDG STH",
+                        "route_name": null,
+                        "start_time": "2026-10-28T01:45:23Z",
+                        "agency_name": null,
+                        "distance_meters": 220,
+                        "duration_seconds": 191
+                      }
+                    ],
+                    "transfers": 2,
+                    "total_seconds": 4527,
+                    "walking_seconds": 557,
+                    "total_distance_meters": 28760
+                  }
+                ],
+                "provider_version": "routing-v2"
+              },
+              "source_field": "description",
+              "source_quote": "rrer Park 芙蓉地铁站） 🚇 地铁及巴士 • 步行5分钟：Jalan Besar 惹兰勿刹地铁站"
+            },
+            {
+              "label": "Lavender MRT",
+              "origin": {
+                "latitude": 1.307377817470643,
+                "provider": "onemap",
+                "ambiguous": false,
+                "longitude": 103.8627676338875,
+                "precision": "building",
+                "candidates": [
+                  {
+                    "road": "KALLANG ROAD",
+                    "block": "50",
+                    "address": "50 KALLANG ROAD LAVENDER MRT STATION (EW11) SINGAPORE 208699",
+                    "building": "LAVENDER MRT STATION (EW11)",
+                    "latitude": 1.307377817470643,
+                    "longitude": 103.8627676338875,
+                    "postal_code": "208699"
+                  }
+                ],
+                "confidence": 0.9,
+                "query_text": "LAVENDER MRT STATION",
+                "postal_code": "208699",
+                "provider_version": "common-elastic-v2",
+                "standardized_address": "50 KALLANG ROAD LAVENDER MRT STATION (EW11) SINGAPORE 208699"
+              },
+              "result": {
+                "status": "available",
+                "evidence": {
+                  "endpoint": "/api/public/routingsvc/route",
+                  "route_type": "pt"
+                },
+                "provider": "onemap",
+                "queried_at": "2026-10-27T04:08:05.381514Z",
+                "request_id": null,
+                "itineraries": [
+                  {
+                    "legs": [
+                      {
+                        "mode": "subway",
+                        "to_name": "PIONEER MRT STATION",
+                        "end_time": "2026-10-28T01:35:59Z",
+                        "sequence": 1,
+                        "from_name": "LAVENDER MRT STATION",
+                        "route_name": "EW",
+                        "start_time": "2026-10-28T00:56:02Z",
+                        "agency_name": "SMRT Corporation",
+                        "distance_meters": 23974,
+                        "duration_seconds": 2397
+                      },
+                      {
+                        "mode": "walk",
+                        "to_name": "PIONEER STN EXIT A",
+                        "end_time": "2026-10-28T01:38:47Z",
+                        "sequence": 2,
+                        "from_name": "PIONEER MRT STATION",
+                        "route_name": null,
+                        "start_time": "2026-10-28T01:35:59Z",
+                        "agency_name": null,
+                        "distance_meters": 184,
+                        "duration_seconds": 168
+                      },
+                      {
+                        "mode": "bus",
+                        "to_name": "BLK 932",
+                        "end_time": "2026-10-28T01:47:13Z",
+                        "sequence": 3,
+                        "from_name": "PIONEER STN EXIT A",
+                        "route_name": "241",
+                        "start_time": "2026-10-28T01:42:22Z",
+                        "agency_name": "SBS Transit",
+                        "distance_meters": 1413,
+                        "duration_seconds": 291
+                      },
+                      {
+                        "mode": "walk",
+                        "to_name": "Destination",
+                        "end_time": "2026-10-28T01:58:35Z",
+                        "sequence": 4,
+                        "from_name": "BLK 932",
+                        "route_name": null,
+                        "start_time": "2026-10-28T01:47:13Z",
+                        "agency_name": null,
+                        "distance_meters": 767,
+                        "duration_seconds": 682
+                      }
+                    ],
+                    "transfers": 1,
+                    "total_seconds": 3753,
+                    "walking_seconds": 850,
+                    "total_distance_meters": 26338
+                  },
+                  {
+                    "legs": [
+                      {
+                        "mode": "subway",
+                        "to_name": "PIONEER MRT STATION",
+                        "end_time": "2026-10-28T01:11:03Z",
+                        "sequence": 1,
+                        "from_name": "LAVENDER MRT STATION",
+                        "route_name": "EW",
+                        "start_time": "2026-10-28T00:31:06Z",
+                        "agency_name": "SMRT Corporation",
+                        "distance_meters": 23974,
+                        "duration_seconds": 2397
+                      },
+                      {
+                        "mode": "walk",
+                        "to_name": "PIONEER STN EXIT A",
+                        "end_time": "2026-10-28T01:13:51Z",
+                        "sequence": 2,
+                        "from_name": "PIONEER MRT STATION",
+                        "route_name": null,
+                        "start_time": "2026-10-28T01:11:03Z",
+                        "agency_name": null,
+                        "distance_meters": 184,
+                        "duration_seconds": 168
+                      },
+                      {
+                        "mode": "bus",
+                        "to_name": "ACADEMIC BLDG STH",
+                        "end_time": "2026-10-28T01:33:23Z",
+                        "sequence": 3,
+                        "from_name": "PIONEER STN EXIT A",
+                        "route_name": "179",
+                        "start_time": "2026-10-28T01:16:22Z",
+                        "agency_name": "SBS Transit",
+                        "distance_meters": 4610,
+                        "duration_seconds": 1021
+                      },
+                      {
+                        "mode": "walk",
+                        "to_name": "Destination",
+                        "end_time": "2026-10-28T01:36:34Z",
+                        "sequence": 4,
+                        "from_name": "ACADEMIC BLDG STH",
+                        "route_name": null,
+                        "start_time": "2026-10-28T01:33:23Z",
+                        "agency_name": null,
+                        "distance_meters": 220,
+                        "duration_seconds": 191
+                      }
+                    ],
+                    "transfers": 1,
+                    "total_seconds": 3928,
+                    "walking_seconds": 359,
+                    "total_distance_meters": 28988
+                  }
+                ],
+                "provider_version": "routing-v2"
+              },
+              "source_field": "description",
+              "source_quote": "刹地铁站 • 步行10分钟：Bugis 武吉士地铁站 • 步行10分钟：Lavender 劳明达地铁站"
+            }
+          ],
+          "preference_identity": "a4137955401e9834ce31cdd9443f3beaa03a8bc998383fdcaff45787a72565ed",
+          "destination_reference": {
+            "label": "NTU南洋商学院",
+            "address": "50 NANYANG AVENUE NANYANG TECHNOLOGICAL UNIVERSITY (S3) (NANYANG BUSINESS SCHOOL) SINGAPORE 639798"
+          },
+          "destination_assumption": null,
+          "hard_doorstep_compliance": "unknown",
+          "measured_reference_route": true,
+          "reference_goal_comparison": "over_reference_goal",
+          "other_origin_references_not_compared": [
+            "Bugis MRT",
+            "Farrer Park MRT"
+          ]
+        }
+      }
+    ]
+  }
+}

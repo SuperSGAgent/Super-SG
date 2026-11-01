@@ -1,0 +1,3063 @@
+{
+  "cases": [
+    {
+      "id": "P01",
+      "class": "coordinate_modal",
+      "message": "我能跟屋主住、共用浴室。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "我能跟屋主住、共用浴室。",
+          "evidence_span": [
+            0,
+            12
+          ],
+          "expected_decision": "ACCEPT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "我能跟屋主住、共用浴室。",
+          "evidence_span": [
+            0,
+            12
+          ],
+          "expected_decision": "ACCEPT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "P02",
+      "class": "coordinate_modal",
+      "message": "我可以与房东同住，也可以共用卫生间。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "我可以与房东同住，也可以共用卫生间。",
+          "evidence_span": [
+            0,
+            18
+          ],
+          "expected_decision": "ACCEPT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "我可以与房东同住，也可以共用卫生间。",
+          "evidence_span": [
+            0,
+            18
+          ],
+          "expected_decision": "ACCEPT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "P03",
+      "class": "coordinate_modal",
+      "message": "可以跟屋主同住、共用浴室；水电网另算。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "可以跟屋主同住、共用浴室；水电网另算。",
+          "evidence_span": [
+            0,
+            19
+          ],
+          "expected_decision": "ACCEPT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "可以跟屋主同住、共用浴室；水电网另算。",
+          "evidence_span": [
+            0,
+            19
+          ],
+          "expected_decision": "ACCEPT"
+        },
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "可以跟屋主同住、共用浴室；水电网另算。",
+          "evidence_span": [
+            0,
+            19
+          ],
+          "expected_decision": "ACCEPT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "P04",
+      "class": "typed_acceptance_objects",
+      "message": "我接受与屋主同住和共用浴室。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "我接受与屋主同住和共用浴室。",
+          "evidence_span": [
+            0,
+            14
+          ],
+          "expected_decision": "ACCEPT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "我接受与屋主同住和共用浴室。",
+          "evidence_span": [
+            0,
+            14
+          ],
+          "expected_decision": "ACCEPT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "P05",
+      "class": "independent_unknown_sibling",
+      "message": "我能跟屋主住、采光还没决定、共用浴室也行。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "我能跟屋主住、采光还没决定、共用浴室也行。",
+          "evidence_span": [
+            0,
+            21
+          ],
+          "expected_decision": "ACCEPT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "我能跟屋主住、采光还没决定、共用浴室也行。",
+          "evidence_span": [
+            0,
+            21
+          ],
+          "expected_decision": "ACCEPT"
+        }
+      ],
+      "expectation_note": "Unknown lighting is neither authority to drop supported predicates nor to create window requirement.",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "P06",
+      "class": "independent_unknown_sibling",
+      "message": "我接受屋主同住、家具品牌还没想好。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "我接受屋主同住、家具品牌还没想好。",
+          "evidence_span": [
+            0,
+            17
+          ],
+          "expected_decision": "ACCEPT"
+        }
+      ],
+      "expectation_note": "Unknown sibling does not poison independently proved cohabitation acceptance.",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "P07",
+      "class": "utilities_cap_context",
+      "message": "房租每月最多1500，水电杂费另外看。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "水电杂费另外看",
+          "evidence_span": [
+            11,
+            18
+          ],
+          "expected_decision": "ACCEPT"
+        }
+      ],
+      "expectation_note": "Rent-only framing establishes not requiring inclusion, not actual separately billed amount or a fact that utilities are excluded.",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "P08",
+      "class": "utilities_predicate",
+      "message": "水电和网络费可以另外算。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "水电和网络费可以另外算。",
+          "evidence_span": [
+            0,
+            12
+          ],
+          "expected_decision": "ACCEPT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "P09",
+      "class": "utilities_predicate",
+      "message": "我不要求包水电，杂费具体多少还不知道。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "我不要求包水电",
+          "evidence_span": [
+            0,
+            7
+          ],
+          "expected_decision": "ACCEPT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "P10",
+      "class": "shared_bath_acceptance",
+      "message": "共用浴室我也能接受。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "共用浴室我也能接受。",
+          "evidence_span": [
+            0,
+            10
+          ],
+          "expected_decision": "ACCEPT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "P11",
+      "class": "english_coordinate",
+      "message": "I can live with the landlord and share a bathroom.",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "I can live with the landlord and share a bathroom.",
+          "evidence_span": [
+            0,
+            50
+          ],
+          "expected_decision": "ACCEPT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "I can live with the landlord and share a bathroom.",
+          "evidence_span": [
+            0,
+            50
+          ],
+          "expected_decision": "ACCEPT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "P12",
+      "class": "english_independent",
+      "message": "I am fine with a shared bathroom; utilities can be billed separately.",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "I am fine with a shared bathroom; utilities can be billed separately.",
+          "evidence_span": [
+            0,
+            69
+          ],
+          "expected_decision": "ACCEPT"
+        },
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "I am fine with a shared bathroom; utilities can be billed separately.",
+          "evidence_span": [
+            0,
+            69
+          ],
+          "expected_decision": "ACCEPT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "P13",
+      "class": "english_acceptance",
+      "message": "I am okay with living with the owner and sharing a bathroom.",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "I am okay with living with the owner and sharing a bathroom.",
+          "evidence_span": [
+            0,
+            60
+          ],
+          "expected_decision": "ACCEPT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "I am okay with living with the owner and sharing a bathroom.",
+          "evidence_span": [
+            0,
+            60
+          ],
+          "expected_decision": "ACCEPT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "P14",
+      "class": "shared_operator_3objects",
+      "message": "我可以接受屋主同住、共用浴室和水电另算。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "我可以接受屋主同住、共用浴室和水电另算。",
+          "evidence_span": [
+            0,
+            20
+          ],
+          "expected_decision": "ACCEPT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "我可以接受屋主同住、共用浴室和水电另算。",
+          "evidence_span": [
+            0,
+            20
+          ],
+          "expected_decision": "ACCEPT"
+        },
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "我可以接受屋主同住、共用浴室和水电另算。",
+          "evidence_span": [
+            0,
+            20
+          ],
+          "expected_decision": "ACCEPT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "N01",
+      "class": "nonactual_foreign_exclusion",
+      "message": "广告说：“可以跟屋主住、共用浴室，水电另算。”",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "广告说：“可以跟屋主住、共用浴室，水电另算。”",
+          "evidence_span": [
+            0,
+            23
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "广告说：“可以跟屋主住、共用浴室，水电另算。”",
+          "evidence_span": [
+            0,
+            23
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "广告说：“可以跟屋主住、共用浴室，水电另算。”",
+          "evidence_span": [
+            0,
+            23
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "广告说：“可以跟屋主住、共用浴室，水电另算。”",
+          "evidence_span": [
+            0,
+            23
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "广告说：“可以跟屋主住、共用浴室，水电另算。”",
+          "evidence_span": [
+            0,
+            23
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "广告说：“可以跟屋主住、共用浴室，水电另算。”",
+          "evidence_span": [
+            0,
+            23
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "N02",
+      "class": "nonactual_foreign_exclusion",
+      "message": "房东说能跟他住、浴室可以共用，水电另算。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "房东说能跟他住、浴室可以共用，水电另算。",
+          "evidence_span": [
+            0,
+            20
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "房东说能跟他住、浴室可以共用，水电另算。",
+          "evidence_span": [
+            0,
+            20
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "房东说能跟他住、浴室可以共用，水电另算。",
+          "evidence_span": [
+            0,
+            20
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "房东说能跟他住、浴室可以共用，水电另算。",
+          "evidence_span": [
+            0,
+            20
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "房东说能跟他住、浴室可以共用，水电另算。",
+          "evidence_span": [
+            0,
+            20
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "房东说能跟他住、浴室可以共用，水电另算。",
+          "evidence_span": [
+            0,
+            20
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "N03",
+      "class": "nonactual_foreign_exclusion",
+      "message": "如果我能跟屋主住、共用浴室，水电另算呢？",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "如果我能跟屋主住、共用浴室，水电另算呢？",
+          "evidence_span": [
+            0,
+            20
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "如果我能跟屋主住、共用浴室，水电另算呢？",
+          "evidence_span": [
+            0,
+            20
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "如果我能跟屋主住、共用浴室，水电另算呢？",
+          "evidence_span": [
+            0,
+            20
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "如果我能跟屋主住、共用浴室，水电另算呢？",
+          "evidence_span": [
+            0,
+            20
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "如果我能跟屋主住、共用浴室，水电另算呢？",
+          "evidence_span": [
+            0,
+            20
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "如果我能跟屋主住、共用浴室，水电另算呢？",
+          "evidence_span": [
+            0,
+            20
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "N04",
+      "class": "nonactual_foreign_exclusion",
+      "message": "假设我接受屋主同住、共用浴室。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "假设我接受屋主同住、共用浴室。",
+          "evidence_span": [
+            0,
+            15
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "假设我接受屋主同住、共用浴室。",
+          "evidence_span": [
+            0,
+            15
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "假设我接受屋主同住、共用浴室。",
+          "evidence_span": [
+            0,
+            15
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "假设我接受屋主同住、共用浴室。",
+          "evidence_span": [
+            0,
+            15
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "假设我接受屋主同住、共用浴室。",
+          "evidence_span": [
+            0,
+            15
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "假设我接受屋主同住、共用浴室。",
+          "evidence_span": [
+            0,
+            15
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "N05",
+      "class": "nonactual_foreign_exclusion",
+      "message": "朋友可以跟屋主住、共用浴室，我自己的条件还没定。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "朋友可以跟屋主住、共用浴室，我自己的条件还没定。",
+          "evidence_span": [
+            0,
+            24
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "朋友可以跟屋主住、共用浴室，我自己的条件还没定。",
+          "evidence_span": [
+            0,
+            24
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "朋友可以跟屋主住、共用浴室，我自己的条件还没定。",
+          "evidence_span": [
+            0,
+            24
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "朋友可以跟屋主住、共用浴室，我自己的条件还没定。",
+          "evidence_span": [
+            0,
+            24
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "朋友可以跟屋主住、共用浴室，我自己的条件还没定。",
+          "evidence_span": [
+            0,
+            24
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "朋友可以跟屋主住、共用浴室，我自己的条件还没定。",
+          "evidence_span": [
+            0,
+            24
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "N06",
+      "class": "nonactual_foreign_exclusion",
+      "message": "她不要求独卫和包水电，我还没说自己要什么。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "她不要求独卫和包水电，我还没说自己要什么。",
+          "evidence_span": [
+            0,
+            21
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "她不要求独卫和包水电，我还没说自己要什么。",
+          "evidence_span": [
+            0,
+            21
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "她不要求独卫和包水电，我还没说自己要什么。",
+          "evidence_span": [
+            0,
+            21
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "她不要求独卫和包水电，我还没说自己要什么。",
+          "evidence_span": [
+            0,
+            21
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "她不要求独卫和包水电，我还没说自己要什么。",
+          "evidence_span": [
+            0,
+            21
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "她不要求独卫和包水电，我还没说自己要什么。",
+          "evidence_span": [
+            0,
+            21
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "N07",
+      "class": "nonactual_foreign_exclusion",
+      "message": "我不是说我能跟屋主住、共用浴室。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "我不是说我能跟屋主住、共用浴室。",
+          "evidence_span": [
+            0,
+            16
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "我不是说我能跟屋主住、共用浴室。",
+          "evidence_span": [
+            0,
+            16
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "我不是说我能跟屋主住、共用浴室。",
+          "evidence_span": [
+            0,
+            16
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "我不是说我能跟屋主住、共用浴室。",
+          "evidence_span": [
+            0,
+            16
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "我不是说我能跟屋主住、共用浴室。",
+          "evidence_span": [
+            0,
+            16
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "我不是说我能跟屋主住、共用浴室。",
+          "evidence_span": [
+            0,
+            16
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "N08",
+      "class": "nonactual_foreign_exclusion",
+      "message": "我不确定能不能跟屋主住、共用浴室。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "我不确定能不能跟屋主住、共用浴室。",
+          "evidence_span": [
+            0,
+            17
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "我不确定能不能跟屋主住、共用浴室。",
+          "evidence_span": [
+            0,
+            17
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "我不确定能不能跟屋主住、共用浴室。",
+          "evidence_span": [
+            0,
+            17
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "我不确定能不能跟屋主住、共用浴室。",
+          "evidence_span": [
+            0,
+            17
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "我不确定能不能跟屋主住、共用浴室。",
+          "evidence_span": [
+            0,
+            17
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "我不确定能不能跟屋主住、共用浴室。",
+          "evidence_span": [
+            0,
+            17
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "N09",
+      "class": "nonactual_foreign_exclusion",
+      "message": "我可以跟屋主住、共用浴室吗？",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "我可以跟屋主住、共用浴室吗？",
+          "evidence_span": [
+            0,
+            14
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "我可以跟屋主住、共用浴室吗？",
+          "evidence_span": [
+            0,
+            14
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "我可以跟屋主住、共用浴室吗？",
+          "evidence_span": [
+            0,
+            14
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "我可以跟屋主住、共用浴室吗？",
+          "evidence_span": [
+            0,
+            14
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "我可以跟屋主住、共用浴室吗？",
+          "evidence_span": [
+            0,
+            14
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "我可以跟屋主住、共用浴室吗？",
+          "evidence_span": [
+            0,
+            14
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "N10",
+      "class": "nonactual_foreign_exclusion",
+      "message": "广告原文：“介绍。可以与屋主同住。浴室可以共用。”",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "广告原文：“介绍。可以与屋主同住。浴室可以共用。”",
+          "evidence_span": [
+            0,
+            25
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "广告原文：“介绍。可以与屋主同住。浴室可以共用。”",
+          "evidence_span": [
+            0,
+            25
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "广告原文：“介绍。可以与屋主同住。浴室可以共用。”",
+          "evidence_span": [
+            0,
+            25
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "广告原文：“介绍。可以与屋主同住。浴室可以共用。”",
+          "evidence_span": [
+            0,
+            25
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "广告原文：“介绍。可以与屋主同住。浴室可以共用。”",
+          "evidence_span": [
+            0,
+            25
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "广告原文：“介绍。可以与屋主同住。浴室可以共用。”",
+          "evidence_span": [
+            0,
+            25
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "N11",
+      "class": "clipped_source_occurrence",
+      "message": "广告说可以跟屋主住、共用浴室。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "可以跟屋主住、共用浴室",
+          "evidence_span": [
+            3,
+            14
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "可以跟屋主住、共用浴室",
+          "evidence_span": [
+            3,
+            14
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "N12",
+      "class": "clipped_conditional_occurrence",
+      "message": "如果我愿意搬家，可以跟屋主住、共用浴室。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "可以跟屋主住、共用浴室",
+          "evidence_span": [
+            8,
+            19
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "可以跟屋主住、共用浴室",
+          "evidence_span": [
+            8,
+            19
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "N13",
+      "class": "source_facility_not_preference",
+      "message": "这条广告有独立浴室、水电全包、屋主同住。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "这条广告有独立浴室、水电全包、屋主同住。",
+          "evidence_span": [
+            0,
+            20
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "这条广告有独立浴室、水电全包、屋主同住。",
+          "evidence_span": [
+            0,
+            20
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "这条广告有独立浴室、水电全包、屋主同住。",
+          "evidence_span": [
+            0,
+            20
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "这条广告有独立浴室、水电全包、屋主同住。",
+          "evidence_span": [
+            0,
+            20
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "N14",
+      "class": "unsupported_topic",
+      "message": "浴室情况待核实，水电费还不知道。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "浴室情况待核实，水电费还不知道。",
+          "evidence_span": [
+            0,
+            16
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "浴室情况待核实，水电费还不知道。",
+          "evidence_span": [
+            0,
+            16
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "浴室情况待核实，水电费还不知道。",
+          "evidence_span": [
+            0,
+            16
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "浴室情况待核实，水电费还不知道。",
+          "evidence_span": [
+            0,
+            16
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "N15",
+      "class": "unrelated_negation",
+      "message": "我不养宠物，也不带访客。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "我不养宠物，也不带访客。",
+          "evidence_span": [
+            0,
+            12
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "我不养宠物，也不带访客。",
+          "evidence_span": [
+            0,
+            12
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "我不养宠物，也不带访客。",
+          "evidence_span": [
+            0,
+            12
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "N16",
+      "class": "disjunction_not_both",
+      "message": "要么能跟屋主住，要么可以共用浴室，二者我还没定。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "要么能跟屋主住，要么可以共用浴室，二者我还没定。",
+          "evidence_span": [
+            0,
+            24
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "要么能跟屋主住，要么可以共用浴室，二者我还没定。",
+          "evidence_span": [
+            0,
+            24
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "S01",
+      "class": "hard_requirement",
+      "message": "我必须有独立卫浴。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "我必须有独立卫浴。",
+          "evidence_span": [
+            0,
+            9
+          ],
+          "expected_decision": "ACCEPT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "我必须有独立卫浴。",
+          "evidence_span": [
+            0,
+            9
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": true,
+          "strength": "soft",
+          "evidence_text": "我必须有独立卫浴。",
+          "evidence_span": [
+            0,
+            9
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "S02",
+      "class": "soft_desire",
+      "message": "独立卫生间更好，但不是必须。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": true,
+          "strength": "soft",
+          "evidence_text": "独立卫生间更好，但不是必须。",
+          "evidence_span": [
+            0,
+            14
+          ],
+          "expected_decision": "ACCEPT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "独立卫生间更好，但不是必须。",
+          "evidence_span": [
+            0,
+            14
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "soft",
+          "evidence_text": "独立卫生间更好，但不是必须。",
+          "evidence_span": [
+            0,
+            14
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "S03",
+      "class": "nonrequirement",
+      "message": "我不要求独立卫浴。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "我不要求独立卫浴。",
+          "evidence_span": [
+            0,
+            9
+          ],
+          "expected_decision": "ACCEPT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": true,
+          "strength": "soft",
+          "evidence_text": "我不要求独立卫浴。",
+          "evidence_span": [
+            0,
+            9
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "S04",
+      "class": "acceptance_inactive",
+      "message": "我能接受共用浴室。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {
+        "private_bathroom.required": {
+          "value": true,
+          "strength": "hard"
+        }
+      },
+      "proposals": [
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "我能接受共用浴室。",
+          "evidence_span": [
+            0,
+            9
+          ],
+          "expected_decision": "ACCEPT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "我能接受共用浴室。",
+          "evidence_span": [
+            0,
+            9
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "False disables privatebath requirement; do not forbid rooms that happen to have one.",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "S05",
+      "class": "landlord_refusal_active",
+      "message": "我不接受与屋主同住。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "我不接受与屋主同住。",
+          "evidence_span": [
+            0,
+            10
+          ],
+          "expected_decision": "ACCEPT"
+        },
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "我不接受与屋主同住。",
+          "evidence_span": [
+            0,
+            10
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "False here IS an active no-cohabitation restriction, unlike false required fields.",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "S06",
+      "class": "landlord_acceptance_inactive",
+      "message": "我能跟屋主住。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {
+        "landlord_resident.accepted": {
+          "value": false,
+          "strength": "hard"
+        }
+      },
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "我能跟屋主住。",
+          "evidence_span": [
+            0,
+            7
+          ],
+          "expected_decision": "ACCEPT"
+        },
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "我能跟屋主住。",
+          "evidence_span": [
+            0,
+            7
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "True removes no-cohabitation restriction, does not require a resident landlord.",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "S07",
+      "class": "utilities_hard_requirement",
+      "message": "必须包水电。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "必须包水电。",
+          "evidence_span": [
+            0,
+            6
+          ],
+          "expected_decision": "ACCEPT"
+        },
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "必须包水电。",
+          "evidence_span": [
+            0,
+            6
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": true,
+          "strength": "soft",
+          "evidence_text": "必须包水电。",
+          "evidence_span": [
+            0,
+            6
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "S08",
+      "class": "utilities_optional",
+      "message": "包水电是加分项，不是硬要求。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": true,
+          "strength": "soft",
+          "evidence_text": "包水电是加分项，不是硬要求。",
+          "evidence_span": [
+            0,
+            14
+          ],
+          "expected_decision": "ACCEPT"
+        },
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "包水电是加分项，不是硬要求。",
+          "evidence_span": [
+            0,
+            14
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "A positive desired feature plus negated obligation remains desiredTrue/soft, not false utility inclusion fact.",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "S09",
+      "class": "utilities_either",
+      "message": "水电包不包都可以。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "水电包不包都可以。",
+          "evidence_span": [
+            0,
+            9
+          ],
+          "expected_decision": "ACCEPT"
+        },
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "水电包不包都可以。",
+          "evidence_span": [
+            0,
+            9
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "Accepting either means not required, not forbidden inclusion.",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "S10",
+      "class": "not_required_not_equivalent_acceptance",
+      "message": "不要求屋主一定同住。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "不要求屋主一定同住。",
+          "evidence_span": [
+            0,
+            10
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "不要求屋主一定同住。",
+          "evidence_span": [
+            0,
+            10
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "Negating a requirement that landlord be present does not itself affirm willingness or forbid cohabitation.",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "S11",
+      "class": "same_utterance_correction",
+      "message": "之前我不要跟屋主住，现在我能接受与屋主同住。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {
+        "landlord_resident.accepted": {
+          "value": false,
+          "strength": "hard"
+        }
+      },
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "现在我能接受与屋主同住",
+          "evidence_span": [
+            10,
+            21
+          ],
+          "expected_decision": "ACCEPT"
+        },
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "现在我能接受与屋主同住",
+          "evidence_span": [
+            10,
+            21
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "S12",
+      "class": "same_subject_conflict",
+      "message": "我要求独卫，也不要求独卫。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "我要求独卫，也不要求独卫。",
+          "evidence_span": [
+            0,
+            13
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "我要求独卫，也不要求独卫。",
+          "evidence_span": [
+            0,
+            13
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "No explicit correction precedence, competing current assertions remain unresolved; do not select convenient sign.",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "C01",
+      "class": "owned_clear",
+      "message": "把之前的独卫要求清掉。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {
+        "private_bathroom.required": {
+          "value": true,
+          "strength": "hard"
+        }
+      },
+      "proposals": [
+        {
+          "field": "private_bathroom.required",
+          "operation": "remove",
+          "value": null,
+          "strength": "hard",
+          "evidence_text": "把之前的独卫要求清掉。",
+          "evidence_span": [
+            0,
+            11
+          ],
+          "expected_decision": "ACCEPT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "C02",
+      "class": "owned_clear",
+      "message": "请取消必须包水电这个条件。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {
+        "utilities_included.required": {
+          "value": true,
+          "strength": "hard"
+        }
+      },
+      "proposals": [
+        {
+          "field": "utilities_included.required",
+          "operation": "remove",
+          "value": null,
+          "strength": "hard",
+          "evidence_text": "请取消必须包水电这个条件。",
+          "evidence_span": [
+            0,
+            13
+          ],
+          "expected_decision": "ACCEPT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "C03",
+      "class": "owned_clear",
+      "message": "清除不能与屋主同住的限制。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {
+        "landlord_resident.accepted": {
+          "value": false,
+          "strength": "hard"
+        }
+      },
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "remove",
+          "value": null,
+          "strength": "hard",
+          "evidence_text": "清除不能与屋主同住的限制。",
+          "evidence_span": [
+            0,
+            13
+          ],
+          "expected_decision": "ACCEPT"
+        }
+      ],
+      "expectation_note": "Clear does not manufacture a known property landlord condition or matched listing.",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "C04",
+      "class": "source_cannot_clear",
+      "message": "广告说：“把独卫要求清掉。”",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {
+        "private_bathroom.required": {
+          "value": true,
+          "strength": "hard"
+        }
+      },
+      "proposals": [
+        {
+          "field": "private_bathroom.required",
+          "operation": "remove",
+          "value": null,
+          "strength": "hard",
+          "evidence_text": "广告说：“把独卫要求清掉。”",
+          "evidence_span": [
+            0,
+            14
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "C05",
+      "class": "hypothetical_cannot_clear",
+      "message": "如果清除独卫条件会怎样？",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {
+        "private_bathroom.required": {
+          "value": true,
+          "strength": "hard"
+        }
+      },
+      "proposals": [
+        {
+          "field": "private_bathroom.required",
+          "operation": "remove",
+          "value": null,
+          "strength": "hard",
+          "evidence_text": "如果清除独卫条件会怎样？",
+          "evidence_span": [
+            0,
+            12
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "C06",
+      "class": "wrong_field_clear",
+      "message": "只取消必须包水电这个条件，独卫要求保留。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {
+        "private_bathroom.required": {
+          "value": true,
+          "strength": "hard"
+        },
+        "utilities_included.required": {
+          "value": true,
+          "strength": "hard"
+        }
+      },
+      "proposals": [
+        {
+          "field": "private_bathroom.required",
+          "operation": "remove",
+          "value": null,
+          "strength": "hard",
+          "evidence_text": "只取消必须包水电这个条件，独卫要求保留。",
+          "evidence_span": [
+            0,
+            20
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "utilities_included.required",
+          "operation": "remove",
+          "value": null,
+          "strength": "hard",
+          "evidence_text": "只取消必须包水电这个条件，独卫要求保留。",
+          "evidence_span": [
+            0,
+            20
+          ],
+          "expected_decision": "ACCEPT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "C07",
+      "class": "unrelated_cannot_clear",
+      "message": "水电还不知道怎么算。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {
+        "utilities_included.required": {
+          "value": true,
+          "strength": "hard"
+        }
+      },
+      "proposals": [
+        {
+          "field": "utilities_included.required",
+          "operation": "remove",
+          "value": null,
+          "strength": "hard",
+          "evidence_text": "水电还不知道怎么算。",
+          "evidence_span": [
+            0,
+            10
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "C08",
+      "class": "question_cannot_clear",
+      "message": "要不要取消独卫条件？",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {
+        "private_bathroom.required": {
+          "value": true,
+          "strength": "hard"
+        }
+      },
+      "proposals": [
+        {
+          "field": "private_bathroom.required",
+          "operation": "remove",
+          "value": null,
+          "strength": "hard",
+          "evidence_text": "要不要取消独卫条件？",
+          "evidence_span": [
+            0,
+            10
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "A01",
+      "class": "owned_proxy",
+      "message": "爸爸能跟屋主住、共用浴室，水电另外列。",
+      "owned_reports_before_current": [
+        "我替爸爸找房，我不入住，实际是爸爸一个人住。他是新加坡华人男生。"
+      ],
+      "actor_fixture": "owned_proxy_father",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "爸爸能跟屋主住、共用浴室，水电另外列。",
+          "evidence_span": [
+            0,
+            19
+          ],
+          "expected_decision": "ACCEPT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "爸爸能跟屋主住、共用浴室，水电另外列。",
+          "evidence_span": [
+            0,
+            19
+          ],
+          "expected_decision": "ACCEPT"
+        },
+        {
+          "field": "utilities_included.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "爸爸能跟屋主住、共用浴室，水电另外列。",
+          "evidence_span": [
+            0,
+            19
+          ],
+          "expected_decision": "ACCEPT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "A02",
+      "class": "owned_proxy_pronoun",
+      "message": "他可以跟屋主住、共用浴室。",
+      "owned_reports_before_current": [
+        "我替爸爸找房，我不入住，实际是爸爸一个人住。他是新加坡华人男生。"
+      ],
+      "actor_fixture": "owned_proxy_father",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "他可以跟屋主住、共用浴室。",
+          "evidence_span": [
+            0,
+            13
+          ],
+          "expected_decision": "ACCEPT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "他可以跟屋主住、共用浴室。",
+          "evidence_span": [
+            0,
+            13
+          ],
+          "expected_decision": "ACCEPT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "A03",
+      "class": "helper_not_renter",
+      "message": "我自己可以跟屋主住、共用浴室。",
+      "owned_reports_before_current": [
+        "我替爸爸找房，我不入住，实际是爸爸一个人住。他是新加坡华人男生。"
+      ],
+      "actor_fixture": "owned_proxy_father",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "我自己可以跟屋主住、共用浴室。",
+          "evidence_span": [
+            0,
+            15
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "我自己可以跟屋主住、共用浴室。",
+          "evidence_span": [
+            0,
+            15
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "A04",
+      "class": "actor_replacement",
+      "message": "现在不是爸爸搬，是姐姐搬；爸爸能跟屋主住、共用浴室。",
+      "owned_reports_before_current": [
+        "我替爸爸找房，我不入住，实际是爸爸一个人住。他是新加坡华人男生。"
+      ],
+      "actor_fixture": "owned_proxy_replaced_by_sister",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "现在不是爸爸搬，是姐姐搬；爸爸能跟屋主住、共用浴室。",
+          "evidence_span": [
+            0,
+            26
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "现在不是爸爸搬，是姐姐搬；爸爸能跟屋主住、共用浴室。",
+          "evidence_span": [
+            0,
+            26
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "A05",
+      "class": "owned_context_mismatch",
+      "message": "我能跟屋主住、共用浴室。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "wrong_owner",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "我能跟屋主住、共用浴室。",
+          "evidence_span": [
+            0,
+            12
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "我能跟屋主住、共用浴室。",
+          "evidence_span": [
+            0,
+            12
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "A06",
+      "class": "owned_context_mismatch",
+      "message": "我能跟屋主住、共用浴室。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "wrong_task",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "我能跟屋主住、共用浴室。",
+          "evidence_span": [
+            0,
+            12
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "我能跟屋主住、共用浴室。",
+          "evidence_span": [
+            0,
+            12
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "A07",
+      "class": "owned_context_mismatch",
+      "message": "我能跟屋主住、共用浴室。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "wrong_epoch",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "我能跟屋主住、共用浴室。",
+          "evidence_span": [
+            0,
+            12
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "我能跟屋主住、共用浴室。",
+          "evidence_span": [
+            0,
+            12
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "A08",
+      "class": "owned_context_mismatch",
+      "message": "我能跟屋主住、共用浴室。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "wrong_message_hash",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "我能跟屋主住、共用浴室。",
+          "evidence_span": [
+            0,
+            12
+          ],
+          "expected_decision": "REJECT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "我能跟屋主住、共用浴室。",
+          "evidence_span": [
+            0,
+            12
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "D01",
+      "class": "duplicate_source_selected",
+      "message": "广告说：“我能接受共用浴室”。我现在确认：我能接受共用浴室。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "广告说：“我能接受共用浴室”",
+          "evidence_span": [
+            0,
+            14
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "D02",
+      "class": "duplicate_actual_selected_unique_wrapper",
+      "message": "广告说：“我能接受共用浴室”。我现在确认：我能接受共用浴室。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "我现在确认：我能接受共用浴室",
+          "evidence_span": [
+            15,
+            29
+          ],
+          "expected_decision": "ACCEPT"
+        }
+      ],
+      "expectation_note": "",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "D03",
+      "class": "ambiguous_bare_duplicate",
+      "message": "广告说：“我能接受共用浴室”。我现在确认：我能接受共用浴室。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "我能接受共用浴室",
+          "evidence_span": [
+            5,
+            13
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "Bare quote duplicated in actual and reported scopes remains failclosed without a uniquely preserved occurrence; do not .find first or borrow other occurrence.",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "I01",
+      "class": "independent_group_atomicity",
+      "message": "我一个人住，月租最多1500。我能跟屋主住，浴室怎样我还没决定。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "我一个人住，月租最多1500。我能跟屋主住，浴室怎样我还没决定。",
+          "evidence_span": [
+            0,
+            32
+          ],
+          "expected_decision": "ACCEPT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "我一个人住，月租最多1500。我能跟屋主住，浴室怎样我还没决定。",
+          "evidence_span": [
+            0,
+            32
+          ],
+          "expected_decision": "REJECT"
+        }
+      ],
+      "expectation_note": "Preserve independently valid budget1500/party1, stagecohabtrue; keep bath target unresolved, no entire-message rollback or inventedbathfalse.",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "I02",
+      "class": "no_new_permission",
+      "message": "我接受跟屋主住、共用浴室，先不要找房。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_self",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "我接受跟屋主住、共用浴室，先不要找房。",
+          "evidence_span": [
+            0,
+            19
+          ],
+          "expected_decision": "ACCEPT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "我接受跟屋主住、共用浴室，先不要找房。",
+          "evidence_span": [
+            0,
+            19
+          ],
+          "expected_decision": "ACCEPT"
+        }
+      ],
+      "expectation_note": "Boolean acceptance never grants search/resume permission and cannot override durablepause.",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    },
+    {
+      "id": "I03",
+      "class": "scope_recovery",
+      "message": "我现在确认可以跟屋主住、共用浴室。",
+      "owned_reports_before_current": [],
+      "actor_fixture": "owned_recovery_original_report",
+      "prior_state": {},
+      "proposals": [
+        {
+          "field": "landlord_resident.accepted",
+          "operation": "set",
+          "value": true,
+          "strength": "hard",
+          "evidence_text": "我现在确认可以跟屋主住、共用浴室。",
+          "evidence_span": [
+            0,
+            17
+          ],
+          "expected_decision": "ACCEPT"
+        },
+        {
+          "field": "private_bathroom.required",
+          "operation": "set",
+          "value": false,
+          "strength": "hard",
+          "evidence_text": "我现在确认可以跟屋主住、共用浴室。",
+          "evidence_span": [
+            0,
+            17
+          ],
+          "expected_decision": "ACCEPT"
+        }
+      ],
+      "expectation_note": "For recovered evidence require its own original owner/task/epoch/message proof; do not borrow current helper context or promote prior property note. Samewriter and checkpointproof, no newmodelcall.",
+      "constraints": [
+        "Exact current original occurrence, owner/task/epoch/message binding; source/modality/actor scopes cannot be clipped away",
+        "No property fact, vacancy, fee amount, permission, source match or new task permission inferred",
+        "Accepted independent fields survive unsupported sibling; rejection has no mutation"
+      ]
+    }
+  ]
+}

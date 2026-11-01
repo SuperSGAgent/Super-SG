@@ -98,7 +98,7 @@ def test_page_bounded_run_records_incomplete_coverage_evidence() -> None:
         id="job-1",
         source_id="source-1",
         snapshot=SourceSnapshot(
-            adapter_version="1.1.0",
+            adapter_version="1.2.0",
             parser_version="parser-v1",
             start_url="https://www.shichengzufang.com/rentals",
         ),
@@ -169,7 +169,7 @@ def test_item_bounded_single_page_run_does_not_claim_complete_coverage() -> None
         id="job-1",
         source_id="source-1",
         snapshot=SourceSnapshot(
-            adapter_version="1.1.0",
+            adapter_version="1.2.0",
             parser_version="parser-v1",
             start_url="https://www.shichengzufang.com/rentals",
         ),

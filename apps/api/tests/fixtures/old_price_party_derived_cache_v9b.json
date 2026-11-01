@@ -1,0 +1,70 @@
+{
+  "schema": "native.old-parser-derived-cache.actual-fixture.v1",
+  "scope": "actual frozen preimage offer parser with unchanged CandidateEvidence/evidence_projection parser; local test fixture only",
+  "input": {
+    "title": "普通房",
+    "description": "三个人住1800一个月，单人价格请询问。",
+    "listing_type": "room",
+    "address": "Boon Keng",
+    "metadata": {
+      "fields": {}
+    },
+    "lease_term": null,
+    "observed_at": "2026-10-30T00:00:00+00:00"
+  },
+  "payload": {
+    "facts": {
+      "monthly_status": "verified",
+      "privacy": "private_room",
+      "short_only": false,
+      "lease_months": [],
+      "flexible_lease": false,
+      "references": [
+        "observation.title",
+        "observation.description",
+        "observation.normalization_metadata.source_details"
+      ],
+      "observed_at": "2026-10-30T00:00:00Z",
+      "privacy_conflict": false,
+      "multiple_addresses": false,
+      "source_tags": [],
+      "source_scope": {
+        "value": "unknown",
+        "references": []
+      },
+      "advertised_offers": [
+        {
+          "occupants": 1,
+          "monthly_total": "1800",
+          "occupant_limit": null,
+          "text": "三个人住1800一个月，单人价格请询问",
+          "period_basis": "explicit_month",
+          "period_context": null,
+          "source_spans": [
+            [
+              4,
+              23
+            ]
+          ]
+        }
+      ]
+    },
+    "location_texts": [
+      "Boon Keng"
+    ],
+    "origin_points": [
+      {
+        "query": "Boon Keng",
+        "label": "Boon Keng MRT",
+        "basis": "area_station",
+        "source_field": "normalized_address",
+        "advertised_access_minutes": null,
+        "source_quote": null
+      }
+    ]
+  },
+  "old_parser_version": "candidate-v1:3ae938ef5e89f765bf2a1d7ab6dec1ca07c865d19ffa7597f45d183dabb3c3ef",
+  "new_parser_version_at_preparation": "candidate-v1:dcd2f27fde646d2bfd5b04ff19fe8c429b15b24fc16ebb129d4a52e72fa6c351",
+  "preimage_advertised_offers_sha256": "68f90517ef239dde1231250dcbcc14e20862271f069a557e6764353f09cebbf1",
+  "current_evidence_projection_sha256": "57565b6add7917771e44c34cdb5d356c812f38cff766e180e0d57a1abb99f254"
+}

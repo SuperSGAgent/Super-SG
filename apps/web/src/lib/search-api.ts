@@ -14,7 +14,7 @@ export type BackendListing = {
   bathrooms: number | null; floor_area_sqft: number | null; furnished_status: string | null;
   media: Array<{ media_type: "image" | "video"; media_id?: string; url: string | null; media_scope: "unit" | "development"; source_url: string | null }>;
   field_statuses: Record<string, "PRESENT" | "MISSING" | "AMBIGUOUS" | "INVALID">;
-  screening: { overall_hard_outcome: "HARD_PASS" | "HARD_FAIL" | "UNKNOWN" | "NO_HARD_CRITERIA"; decisions: Array<{ criterion_id: string; kind: "HARD" | "SOFT"; type: string; status: "HARD_PASS" | "HARD_FAIL" | "SOFT_MATCH" | "SOFT_MISS" | "UNKNOWN" | "UNSUPPORTED"; explanation: string }> };
+  screening: { comparison_scope?: "source_filter" | "current_party" | "legacy_unqualified"; overall_hard_outcome: "HARD_PASS" | "HARD_FAIL" | "UNKNOWN" | "NO_HARD_CRITERIA"; decisions: Array<{ criterion_id: string; kind: "HARD" | "SOFT"; type: string; status: "HARD_PASS" | "HARD_FAIL" | "SOFT_MATCH" | "SOFT_MISS" | "UNKNOWN" | "UNSUPPORTED"; explanation: string }> };
   eligibility: "eligible" | "needs_confirmation";
   deterministic_score: number;
   score_version: string;
@@ -48,7 +48,7 @@ export type RecommendationExperience = {
     summary: string;
   } | null;
   status: "results" | "no_results" | "ambiguous";
-  binding: { feedback_revision?: number; snapshot_id: string; task_id: string; workflow_run_id: string; preference_revision: number; catalog_revision: string; rule_set_version: string; score_version: string; observation_ids: string[]; generated_at: string; ranking_policy_version?: string | null; context_current?: boolean | null; route_context_id?: string | null; route_policy_version?: string | null; route_evidence_revisions?: Record<string, string>; expires_at?: string | null };
+  binding: { feedback_revision?: number; snapshot_id: string; task_id: string; workflow_run_id: string; preference_revision: number; catalog_revision: string; rule_set_version: string; score_version: string; observation_ids: string[]; generated_at: string; ranking_policy_version?: string | null; assessment_policy_version?: string | null; assessment_context_identity?: string | null; candidate_assessment_revisions?: Record<string, string>; context_current?: boolean | null; route_context_id?: string | null; route_policy_version?: string | null; route_evidence_revisions?: Record<string, string>; expires_at?: string | null };
   search_result: BackendSearchResponse;
   confirmed_matches: RecommendationCandidate[];
   needs_confirmation: RecommendationCandidate[];

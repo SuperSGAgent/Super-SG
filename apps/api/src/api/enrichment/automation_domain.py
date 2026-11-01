@@ -32,7 +32,7 @@ class PublicEnrichmentHealth(BaseModel):
     mean_latency_ms: float | None
     p95_latency_ms: float | None
     budget_usage: dict
-    limits: dict[str, int]
+    limits: dict[str, int | None]
     circuit_open_until: str | None
     cost_status: Literal["calls_measured_provider_price_not_configured"] = (
         "calls_measured_provider_price_not_configured"

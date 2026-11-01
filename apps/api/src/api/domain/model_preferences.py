@@ -19,7 +19,17 @@ from api.domain.preferences import (
 
 
 def apply_model_preference_patch(prior, patch, *, client_message_id, user_message,
-                                 proposed_profile, accepted_at=None, evidence_messages=None, reference_dates=None):
+                                 proposed_profile, accepted_at=None, evidence_messages=None, reference_dates=None,
+                                 actor_context=None, owned_context=None, reset_reduction=None):
+    if reset_reduction is not None:
+        from api.domain.reset_reduction import ResetReduction
+        if not isinstance(reset_reduction, ResetReduction):
+            raise ValueError('RESET_REDUCTION_SERVER_COMMAND_REQUIRED')
+        reset_reduction.validate(prior=prior, patch=patch, message=user_message,
+                                 source_id=client_message_id)
+    if actor_context is not None:
+        from api.domain.renter_actor import validate_renter_actor_context
+        validate_renter_actor_context(actor_context, owned_context=owned_context, message=user_message)
     if patch.base_revision != prior.revision:
         raise PreferencePatchError("stale preference revision", path="patch.base_revision", reason="stale_revision")
     values = {v.field: v for v in prior.values}
@@ -47,9 +57,16 @@ def apply_model_preference_patch(prior, patch, *, client_message_id, user_messag
     for i, op in enumerate(operations):
         grounded(op, f"patch.operations.{i}")
         from api.domain.preference_evidence_contract import (
+            household_evidence_text,
             validate_requirement_evidence,
         )
-        validate_requirement_evidence(op, i)
+        if reset_reduction is None or not reset_reduction.owns(op):
+            validate_requirement_evidence(op, i, source_text=source(op),
+                pending_question_fields=prior.consultation.last_question_fields,
+                actor_context=actor_context if op.source_message_id == client_message_id else None)
+        evidence_text = household_evidence_text(op, source(op),
+            pending_question_fields=prior.consultation.last_question_fields,
+            actor_context=actor_context if op.source_message_id == client_message_id else None)
         pending.pop(op.field, None)
         acknowledgements.pop(op.field, None)
         if op.op == "remove":
@@ -70,12 +87,12 @@ def apply_model_preference_patch(prior, patch, *, client_message_id, user_messag
             from api.domain.requirement_semantics import singapore_today
             validate_move_in_precision(op.value, op.evidence_text,
                 today=reference_dates.get(op.source_message_id) or singapore_today())
-        start = source(op).find(op.evidence_text)
+        start = source(op).find(evidence_text)
         values[op.field] = PreferenceValue(field=op.field, value=op.value, strength=op.strength,
-            source_message_id=op.source_message_id, evidence_text=op.evidence_text,
+            source_message_id=op.source_message_id, evidence_text=evidence_text,
             importance=op.importance or (values[op.field].importance if op.field in values else "important"),
             updated_at=now, task_revision=prior.revision + 1,
-            evidence_span=(start, start + len(op.evidence_text)),
+            evidence_span=(start, start + len(evidence_text)),
             importance_source_message_id=op.source_message_id if op.importance else None,
             importance_evidence_text=op.evidence_text if op.importance else None)
     for i, clarification in enumerate(patch.clarifications):

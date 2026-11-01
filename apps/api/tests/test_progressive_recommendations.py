@@ -53,6 +53,8 @@ def _listing(*, eligibility: CandidateEligibility, rent: int) -> SearchListing:
         is_active=True,
         is_latest_observation=True,
         title=f"Home {rent}",
+        description=f"普通房月租{rent}新币。合成月租广告。",
+        rental_mode="shared",
         source_name="test",
         address="Toa Payoh",
         monthly_rent_sgd=Decimal(rent),

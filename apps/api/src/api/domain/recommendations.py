@@ -52,6 +52,9 @@ class RelaxationProposal(RecommendationModel):
 
 
 class RecommendationBinding(RecommendationModel):
+    assessment_policy_version: str | None = None
+    assessment_context_identity: str | None = None
+    candidate_assessment_revisions: dict[str, str] = Field(default_factory=dict)
     feedback_revision: int = Field(default=0, ge=0)
     snapshot_id: UUID
     task_id: UUID

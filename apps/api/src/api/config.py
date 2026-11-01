@@ -1,5 +1,6 @@
 from typing import Literal
 
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -52,7 +53,9 @@ class Settings(BaseSettings):
     LLM_TIMEOUT_SECONDS: float = 20.0
     LLM_MAX_OUTPUT_TOKENS: int = 800
     LLM_MODEL_POLICY: Literal["configured", "gpt_only"] = "configured"
-    CHATGPT_PLAN_LOCAL_SCOPE: Literal["task_allowlist", "owner_account"] = "task_allowlist"
+    CHATGPT_PLAN_LOCAL_SCOPE: Literal["task_allowlist", "owner_account"] = (
+        "task_allowlist"
+    )
     CHATGPT_PLAN_LOCAL_ENABLED: bool = False
     CHATGPT_PLAN_CREDENTIALS_FILE: str = ""
     CHATGPT_PLAN_TEST_USER_ID: str = ""
@@ -75,16 +78,34 @@ class Settings(BaseSettings):
     ROUTE_CACHE_TTL_SECONDS: int = 900
     ROUTE_WORKER_ID: str = "route-worker-local"
     ROUTE_PROVIDER_ENABLED: bool = True
-    ROUTE_TASK_CALL_BUDGET: int = 20
-    ROUTE_DAY_CALL_BUDGET: int = 100
-    ROUTE_MONTH_CALL_BUDGET: int = 1000
+    # Cumulative quotas: explicit null disables only that quota, not execution limits.
+    ROUTE_TASK_CALL_BUDGET: int | None = Field(default=20, ge=0)
+    ROUTE_DAY_CALL_BUDGET: int | None = Field(default=100, ge=0)
+    ROUTE_MONTH_CALL_BUDGET: int | None = Field(default=1000, ge=0)
     ROUTE_MAX_CONCURRENT_CALLS: int = 2
     PUBLIC_ENRICHMENT_ENABLED: bool = False
     ENRICHMENT_WORKER_ID: str = "public-enrichment-worker-local"
-    ENRICHMENT_DAY_CALL_BUDGET: int = 100
-    ENRICHMENT_MONTH_CALL_BUDGET: int = 1000
+    ENRICHMENT_DAY_CALL_BUDGET: int | None = Field(default=100, ge=0)
+    ENRICHMENT_MONTH_CALL_BUDGET: int | None = Field(default=1000, ge=0)
     AUTH_CAPTCHA_CONFIGURED: bool = False
     AUTH_EMAIL_DELIVERY_CONFIGURED: bool = False
+
+    @field_validator(
+        "ROUTE_TASK_CALL_BUDGET",
+        "ROUTE_DAY_CALL_BUDGET",
+        "ROUTE_MONTH_CALL_BUDGET",
+        "ENRICHMENT_DAY_CALL_BUDGET",
+        "ENRICHMENT_MONTH_CALL_BUDGET",
+        mode="before",
+    )
+    @classmethod
+    def explicit_unlimited_quota(cls, value):
+        # Pydantic settings otherwise leaves nullable integer env values as strings.
+        return (
+            None
+            if isinstance(value, str) and value.strip().lower() == "null"
+            else value
+        )
 
     @property
     def route_provider_ready(self) -> bool:

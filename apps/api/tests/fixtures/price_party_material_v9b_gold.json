@@ -1,0 +1,133 @@
+{
+  "schema": "private.price-party-source-relation.gold.v1",
+  "recorded_at": "2026-10-30T04:33:42.560781+00:00",
+  "frozen": true,
+  "product_behavior_not_yet_verified": true,
+  "scope": "source-local offer relation, not user-input people recognition or new3people support",
+  "principles": [
+    "Explicit other-party monthly amount cannot become singleton price merely because next clause asks singleton price.",
+    "Unknown/unrecognized3party may yield no proof or unknown but never compatible singleton1800 proof.",
+    "Supported explicit1/2party proof behavior retained; diagnostic sourcequote is not currentparty eligibility or live/final rent.",
+    "Source raw source spans must justify attributed amount+party relationship; no field maxoccupants or recordmonthlyprice fills missing rawparty binding."
+  ],
+  "cases": [
+    {
+      "id": "PP01",
+      "raw_description": "三个人住1800一个月，单人价格请询问。",
+      "query_occupants": 1,
+      "expected": {
+        "known_supported_raw_party": null,
+        "required_singleton_amounts": [],
+        "forbidden_singleton_amounts": [
+          1800
+        ],
+        "unsupported3_policy": "unknown/no-proof allowed, never positive singleton for otherparty amount",
+        "retain_otherparty_source_amount": null
+      }
+    },
+    {
+      "id": "PP02",
+      "raw_description": "3人住1800一个月，单人价格请询问。",
+      "query_occupants": 1,
+      "expected": {
+        "known_supported_raw_party": null,
+        "required_singleton_amounts": [],
+        "forbidden_singleton_amounts": [
+          1800
+        ],
+        "unsupported3_policy": "unknown/no-proof allowed, never positive singleton for otherparty amount",
+        "retain_otherparty_source_amount": null
+      }
+    },
+    {
+      "id": "PP03",
+      "raw_description": "两个人住1200一个月，单人价格请询问。",
+      "query_occupants": 1,
+      "expected": {
+        "known_supported_raw_party": 2,
+        "required_singleton_amounts": [],
+        "forbidden_singleton_amounts": [
+          1200
+        ],
+        "unsupported3_policy": "unknown/no-proof allowed, never positive singleton for otherparty amount",
+        "retain_otherparty_source_amount": 1200
+      }
+    },
+    {
+      "id": "PP04",
+      "raw_description": "两人住1200一个月，单人价格请询问。",
+      "query_occupants": 1,
+      "expected": {
+        "known_supported_raw_party": 2,
+        "required_singleton_amounts": [],
+        "forbidden_singleton_amounts": [
+          1200
+        ],
+        "unsupported3_policy": "unknown/no-proof allowed, never positive singleton for otherparty amount",
+        "retain_otherparty_source_amount": 1200
+      }
+    },
+    {
+      "id": "PP05",
+      "raw_description": "一个人住900一个月。",
+      "query_occupants": 1,
+      "expected": {
+        "known_supported_raw_party": 1,
+        "required_singleton_amounts": [
+          900
+        ],
+        "forbidden_singleton_amounts": [],
+        "unsupported3_policy": "unknown/no-proof allowed, never positive singleton for otherparty amount",
+        "retain_otherparty_source_amount": null
+      }
+    },
+    {
+      "id": "PP06",
+      "raw_description": "两个人住1200一个月。",
+      "query_occupants": 1,
+      "expected": {
+        "known_supported_raw_party": 2,
+        "required_singleton_amounts": [],
+        "forbidden_singleton_amounts": [
+          1200
+        ],
+        "unsupported3_policy": "unknown/no-proof allowed, never positive singleton for otherparty amount",
+        "retain_otherparty_source_amount": 1200
+      }
+    },
+    {
+      "id": "PP07",
+      "raw_description": "三个人住1800一个月；一个人住900一个月。",
+      "query_occupants": 1,
+      "expected": {
+        "known_supported_raw_party": null,
+        "required_singleton_amounts": [
+          900
+        ],
+        "forbidden_singleton_amounts": [
+          1800
+        ],
+        "unsupported3_policy": "unknown/no-proof allowed, never positive singleton for otherparty amount",
+        "retain_otherparty_source_amount": null
+      }
+    },
+    {
+      "id": "PP08",
+      "raw_description": "单人价格请询问。",
+      "query_occupants": 1,
+      "expected": {
+        "known_supported_raw_party": null,
+        "required_singleton_amounts": [],
+        "forbidden_singleton_amounts": [
+          1800,
+          1200
+        ],
+        "unsupported3_policy": "unknown/no-proof allowed, never positive singleton for otherparty amount",
+        "retain_otherparty_source_amount": null
+      }
+    }
+  ],
+  "old_SF16_gold_unchanged": "b5635735a253dc621024038402a16423b037aa40091a1b590c2f8856d9b4669e",
+  "release_admitted": false,
+  "business_admitted": false
+}

@@ -7,13 +7,24 @@ from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
-from api.domain.advertised_offers import AdvertisedOffer, advertised_offers
+from api.domain.advertised_offers import (
+    AdvertisedOffer,
+    advertised_offers,
+    short_rate_evidence,
+)
 from api.domain.listing_scope import SourceScope, source_scope
 from api.domain.room_offer import multiple_source_addresses, privacy_evidence
 
 
+class SourceTagEvidence(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+    quote: str
+    field: str
+
+
 class CandidateEvidence(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    source_tags: tuple[SourceTagEvidence, ...] = Field(default=(), exclude=True)
     monthly_status: Literal["verified", "unknown", "conflict"] = "unknown"
     privacy: Literal[
         "private_room", "shared_room", "bedspace", "whole_unit", "unknown"
@@ -93,13 +104,7 @@ def inspect_candidate(
             re.IGNORECASE,
         )
     )
-    short_price = bool(
-        re.search(
-            r"日租|小时房|钟点|过夜\s*\d|\d+\s*小时\s*\d|per (?:day|night|hour)|daily|hourly|/night",
-            positive + " " + price,
-            re.IGNORECASE,
-        )
-    )
+    short_price = short_rate_evidence(positive + " " + price)
     # Only explicit raw user/source units count; normalization's assigned monthly
     # period alone is not independent proof for legacy portal observations.
     if isinstance(rent, dict) and rent.get("period") in {"month", "monthly", "pcm"}:
@@ -151,6 +156,10 @@ def inspect_candidate(
         "observation.normalization_metadata.source_details",
     )
     return CandidateEvidence(
+        source_tags=tuple(SourceTagEvidence(quote=tag,
+            field=f"normalization_metadata.source_details.tags.{index}")
+            for index, tag in enumerate(source.get("tags") or ())
+            if isinstance(tag, str) and tag.strip()),
         monthly_status="conflict"
         if short_price or multiple_source_addresses(text)
         else "verified"

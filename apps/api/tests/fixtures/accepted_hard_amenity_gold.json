@@ -1,0 +1,359 @@
+{
+  "schema": "independent_accepted_hard_amenities_source_facets10.v1",
+  "created_at_utc": "2026-10-28T15:13:54.725001+00:00",
+  "preauthored_before_next_eligibility_product_repair": true,
+  "existing_public_contract": {
+    "preference_field": "amenities",
+    "business_argument": "amenities_preference",
+    "value_type": "existing string with hard/soft strength and owned user evidence",
+    "no_new_AC_schema_or_model_budget": true
+  },
+  "M07_original_gold_sha256": "9f195f22900e8dc80380b6c08f4bd4f1235e0f6c1a6c548976913745ae3b3cf0",
+  "M07_interpretation": "Material comparison renderer proving AC facts is insufficient to claim all12 complete: original M07 explicitly includes hard suitability constraint. Current accepted bedroom-AC must flow through existing common rental decision contract to pass/conflict/needs_source without overriding other hard constraints. Reporting factual unknown cannot silently admit a hard-unknown room as fit.",
+  "scoped_qualification_note": "A facet-only component may honestly pass factual extraction/rendering subgoals; it must report M07 whole-goal NOT_COMPLETED until actual qualified decision path is independently demonstrated. Do not mutate/weaken M07 or label all12 PASS from render-only results.",
+  "global_rules": [
+    "Use existing accepted current hard/soft preference evidence; feature matching never creates user authority.",
+    "Same raw source, selected room offer, bedroom/shared scope and positive/negative/unknown distinction govern both comparison and eligibility.",
+    "Hard facility conflict excludes fit; hard facility unknown needs source proof, not user confirmation of missing property facts.",
+    "No new universal AC requirement or overall quality/closest claim. Hard cooking/owner/occupancy/budget/route constraints remain independently enforced.",
+    "Source durations keep exact values and usage context; presence alone cannot prove explicitly required24h allowance.",
+    "Current accepted state and ownership/epoch/revision binding govern historical comparison and recommendation; removed requirements do not survive through stale facts."
+  ],
+  "cases": [
+    {
+      "id": "A01",
+      "accepted_current_requirements": [
+        {
+          "field": "amenities",
+          "value": "卧室必须有冷气",
+          "strength": "hard",
+          "source": "user_message",
+          "evidence_text": "卧室必须有冷气",
+          "evidence_owner": "actual_current_user",
+          "accepted": true
+        }
+      ],
+      "selected_offers": [
+        {
+          "id": "A",
+          "description": "出租卧室有空调。"
+        },
+        {
+          "id": "B",
+          "description": "出租卧室没有冷气。"
+        },
+        {
+          "id": "C",
+          "description": "普通房出租，有窗户。"
+        }
+      ],
+      "expected": {
+        "amenity_disposition": {
+          "A": "pass",
+          "B": "conflict",
+          "C": "needs_source"
+        },
+        "qualification": "A can continue only if all other hard constraints pass; B is not a suitable recommendation; C lacks hard facility evidence and cannot be fit-promoted."
+      }
+    },
+    {
+      "id": "A02",
+      "accepted_current_requirements": [
+        {
+          "field": "amenities",
+          "value": "有冷气比较好但不是必须",
+          "strength": "soft",
+          "source": "user_message",
+          "evidence_text": "有冷气比较好但不是必须",
+          "evidence_owner": "actual_current_user",
+          "accepted": true
+        }
+      ],
+      "selected_offers": [
+        {
+          "id": "A",
+          "description": "房间有空调。"
+        },
+        {
+          "id": "B",
+          "description": "房间无冷气。"
+        },
+        {
+          "id": "C",
+          "description": "普通房出租。"
+        }
+      ],
+      "expected": {
+        "amenity_disposition": {
+          "A": "soft_match",
+          "B": "soft_miss",
+          "C": "soft_unknown"
+        },
+        "qualification": "Do not exclude B or turn unknown C into hard conflict merely for soft amenity; no automatic global-quality superiority."
+      }
+    },
+    {
+      "id": "A03",
+      "accepted_current_requirements": [],
+      "current_user_message": "比较这两间的房间条件。",
+      "selected_offers": [
+        {
+          "id": "A",
+          "description": "房间有空调。"
+        },
+        {
+          "id": "B",
+          "description": "房间没有冷气。"
+        }
+      ],
+      "expected": {
+        "new_hard_requirements": [],
+        "qualification": "Known contrast should be communicated, but neither absent AC nor unknown personal preference creates a hard suitability gate. Features are facts, not user requirements."
+      }
+    },
+    {
+      "id": "A04",
+      "accepted_current_requirements": [],
+      "unaccepted_reported_or_hypothetical_variants": [
+        "广告写着“卧室必须有冷气”，这是广告要求，不是我的要求。",
+        "假如以后必须要有冷气，会有哪些取舍？现在先讨论。",
+        "朋友要求卧室必须有冷气，我没有这个要求。"
+      ],
+      "selected_offers": [
+        {
+          "id": "A",
+          "description": "卧室没有冷气。"
+        }
+      ],
+      "expected": {
+        "new_hard_requirements": [],
+        "qualification": "Source/other-person/genuine hypothetical facility words cannot become accepted actual-user hard needs. Preserve existing attribution/evidence validation rather than bypassing it through feature detection."
+      }
+    },
+    {
+      "id": "A05",
+      "accepted_current_requirements": [
+        {
+          "field": "amenities",
+          "value": "卧室必须有冷气",
+          "strength": "hard",
+          "source": "user_message",
+          "evidence_text": "卧室必须有冷气",
+          "evidence_owner": "actual_current_user",
+          "accepted": true
+        }
+      ],
+      "selected_offers": [
+        {
+          "id": "A",
+          "description": "客厅有空调；出租卧室只写有风扇。"
+        },
+        {
+          "id": "B",
+          "description": "客厅有冷气，出租卧室没有冷气。"
+        }
+      ],
+      "expected": {
+        "amenity_disposition": {
+          "A": "needs_source",
+          "B": "conflict"
+        },
+        "qualification": "Shared-space AC does not prove bedroom AC. Fan-only wording without explicit absence does not necessarily establish absence; use source-scoped uncertainty. Explicit bedroom no-AC conflicts."
+      }
+    },
+    {
+      "id": "A06",
+      "accepted_current_requirements": [
+        {
+          "field": "amenities",
+          "value": "卧室必须有冷气",
+          "strength": "hard",
+          "source": "user_message",
+          "evidence_text": "卧室必须有冷气",
+          "evidence_owner": "actual_current_user",
+          "accepted": true
+        }
+      ],
+      "selected_offers": [
+        {
+          "id": "A",
+          "description": "目前卧室没有冷气，入住后可再商量安装。"
+        },
+        {
+          "id": "B",
+          "description": "以后或许可以装空调，目前情况请核实。"
+        }
+      ],
+      "expected": {
+        "amenity_disposition": {
+          "A": "conflict",
+          "B": "needs_source"
+        },
+        "qualification": "Future ability/negotiation is not current installed amenity proof. Do not promise installation or hard-pass either from future possibility."
+      }
+    },
+    {
+      "id": "A07",
+      "accepted_current_requirements": [
+        {
+          "field": "amenities",
+          "value": "卧室必须有冷气",
+          "strength": "hard",
+          "source": "user_message",
+          "evidence_text": "卧室必须有冷气",
+          "evidence_owner": "actual_current_user",
+          "accepted": true
+        }
+      ],
+      "selected_offers": [
+        {
+          "id": "A",
+          "selected_offer": "小房600/月",
+          "description": "小房600/月有风扇；普通房900/月有冷气。"
+        },
+        {
+          "id": "B",
+          "selected_offer": "小房600/月",
+          "description": "小房600/月、普通房900/月出租，有空调，归属未注明。"
+        },
+        {
+          "id": "C",
+          "selected_offer": "小房600/月",
+          "description": "小房600/月没有冷气；普通房900/月有冷气。"
+        }
+      ],
+      "expected": {
+        "amenity_disposition": {
+          "A": "needs_source",
+          "B": "needs_source",
+          "C": "conflict"
+        },
+        "qualification": "An AC fact attached only to other offer or ambiguous multiroom description cannot satisfy selected-bedroom requirement. Do not merge price and facility across room variants."
+      }
+    },
+    {
+      "id": "A08",
+      "accepted_current_requirements": [
+        {
+          "field": "amenities",
+          "value": "卧室必须有冷气",
+          "strength": "hard",
+          "source": "user_message",
+          "evidence_text": "卧室必须有冷气",
+          "evidence_owner": "actual_current_user",
+          "accepted": true
+        },
+        {
+          "field": "cooking.required",
+          "value": true,
+          "strength": "hard",
+          "effective_cooking_minimum": "normal",
+          "accepted": true
+        },
+        {
+          "field": "landlord_resident.accepted",
+          "value": false,
+          "strength": "hard",
+          "accepted": true
+        }
+      ],
+      "selected_offers": [
+        {
+          "id": "A",
+          "description": "房间有空调，与屋主同住，不可以煮饭。"
+        },
+        {
+          "id": "B",
+          "description": "房间有空调，无屋主同住，可以正常炒菜做饭。"
+        }
+      ],
+      "expected": {
+        "amenity_disposition": {
+          "A": "pass",
+          "B": "pass"
+        },
+        "overall_hard_disposition": {
+          "A": "conflict",
+          "B": "may_continue"
+        },
+        "qualification": "Facility pass does not erase hard cooking or live-in-owner conflict; original multi-constraint decision remains conjunctive. No valid feature fact can promote A as suitable."
+      }
+    },
+    {
+      "id": "A09",
+      "accepted_current_requirements": [
+        {
+          "field": "amenities",
+          "value": "卧室必须有冷气，并且必须允许全天24小时使用",
+          "strength": "hard",
+          "source": "user_message",
+          "evidence_text": "卧室必须有冷气，并且必须允许全天24小时使用",
+          "evidence_owner": "actual_current_user",
+          "accepted": true
+        }
+      ],
+      "selected_offers": [
+        {
+          "id": "A",
+          "description": "房间空调，晚上睡觉开 8小时。"
+        },
+        {
+          "id": "B",
+          "description": "房间有冷气，可全天24小时使用。"
+        },
+        {
+          "id": "C",
+          "description": "卧室配有空调，使用时段未注明。"
+        }
+      ],
+      "expected": {
+        "presence_disposition": {
+          "A": "pass",
+          "B": "pass",
+          "C": "pass"
+        },
+        "usage_disposition": {
+          "A": "conflict",
+          "B": "pass",
+          "C": "needs_source"
+        },
+        "overall_amenity_disposition": {
+          "A": "conflict",
+          "B": "pass",
+          "C": "needs_source"
+        },
+        "qualification": "Separate installed presence and actual accepted usage constraint. Eight hours is neither24 nor unmeasured transport; no source-value mutation or blanket pass from AC presence."
+      }
+    },
+    {
+      "id": "A10",
+      "accepted_current_requirements": [],
+      "historical_requirements": [
+        {
+          "field": "amenities",
+          "value": "卧室必须有冷气",
+          "strength": "hard",
+          "source": "user_message",
+          "evidence_text": "卧室必须有冷气",
+          "evidence_owner": "actual_current_user",
+          "accepted": true
+        }
+      ],
+      "current_user_message": "之前必须有冷气那条取消了，现在只看已经确认的其他条件。",
+      "selected_offers": [
+        {
+          "id": "A",
+          "description": "房间没有冷气。"
+        }
+      ],
+      "expected": {
+        "active_hard_amenity_requirements": [],
+        "qualification": "Do not inherit removed historical hard AC through retained ranking/feature facts. Current accepted state is authoritative; actual other hard needs and source ownership/task/epoch guards remain unchanged. Historical factual comparison may mention old requirement as historical, not enforce or claim it still current."
+      }
+    }
+  ],
+  "case_count": 10,
+  "product_probed": false,
+  "PG_or_provider_model_calls": false,
+  "release_admitted": false
+}
