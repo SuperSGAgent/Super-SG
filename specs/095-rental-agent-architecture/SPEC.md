@@ -130,6 +130,10 @@ A new thin wrapper over all old interpretations is not completion. Evidence must
   completion ledger unchanged. A successful pause is not a completed housing
   search. No budget, permission, schema or release-scope changes are authorized
   by this presentation repair.
+- The v2 model read view must include the existing owned search-pause state and
+  independently accepted current control. Tell the model not to re-author an
+  already accepted control; this read view grants no new authority and does not
+  prevent requested saves or disclosed-source reads while search is paused.
 - Cover model failure and missing-purpose paths, Chinese/English, mixed requests,
   inherited pauses, persisted delivery/replay and no new search/route execution.
 

@@ -1,4 +1,5 @@
 """The actual leased endpoint persists a truthful pause receipt and replays it."""
+import json
 from uuid import uuid4
 
 import pytest
@@ -7,6 +8,7 @@ from sqlalchemy import select
 from test_conversation_agent_postgres import post, postgres_engine  # noqa: F401
 from test_rental_task_lifecycle_v2_postgres import qualified_runtime
 from test_source_purpose_claim_boundary_v8_postgres import agent  # noqa: F401
+from test_task_purpose_v2_binding import proposal
 
 from api.llm.contracts import LLMErrorCode, LLMRuntimeError
 from api.persistence.models import RentalWorkflowToolRun
@@ -48,3 +50,34 @@ def test_model_failure_keeps_pause_success_and_pending_work_on_replay(agent, mon
     replay = post(agent, message, message_id=mid)
     assert replay.status_code == 200 and replay.json()['replayed']
     assert replay.json()['reply'] == body['reply'] and len(agent.calls) == calls
+
+
+@pytest.mark.parametrize('native', [False, True])
+@pytest.mark.parametrize('mode', ['current', 'inherited', 'unpaused'])
+def test_actual_model_context_distinguishes_owned_current_control_from_inherited_pause(agent, monkeypatch, native, mode):  # noqa: F811
+    qualified_runtime(agent, monkeypatch, native=native)
+    revision = 0
+    if mode == 'inherited':
+        # The first turn is a real persisted control, not a test-only state edit.
+        agent.actions.append({'task_context': proposal('暂停找房和路线', 'factual'), 'reply': '已暂停找房。'})
+        first = post(agent, '暂停找房和路线。')
+        assert first.status_code == 200, first.text
+        revision = first.json()['preference_revision']
+        agent.calls.clear()
+    message = '暂停找房和路线。' if mode == 'current' else '押金是什么意思？'
+    quote = message.rstrip('。？')
+    agent.actions.append({'task_context': proposal(quote, 'factual'),
+        'reply': '已暂停找房。' if mode == 'current' else '押金是担保款，不会修改你的找房条件。'})
+    result = post(agent, message, revision=revision)
+    assert result.status_code == 200, result.text
+    packet = json.loads(agent.calls[0]['messages'][0]['content'])
+    control = packet['execution_control']
+    assert control['search_paused'] is (mode != 'unpaused')
+    if mode == 'current':
+        assert control['accepted_current_control'] == {
+            'action': 'pause', 'quote': '暂停找房和路线', 'span': [0, 7]}
+    else:
+        assert control['accepted_current_control'] is None
+    assert 'already been applied' in packet['instructions']
+    assert result.json()['conversation_agent']['tool_calls'] == 0
+    assert not result.json()['preference_state']['values']
