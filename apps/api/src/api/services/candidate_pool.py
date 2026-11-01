@@ -111,6 +111,10 @@ def decision_sufficiency(pool, coverage=None):
 
 def comparison_delivery_status(tools):
     """One renderer-facing status for normal, compact and recovery delivery."""
+    from api.domain.rental_route_work import route_work_policy
+    if route_work_policy(tools).deferred:
+        return ComparisonDeliveryStatus(status='partial', reason='route_work_deferred',
+            missing_evidence=('deferred_commute_evidence',), execution_stop_reason='ROUTE.WORK_DEFERRED')
     pool = assessment(tools)
     coverage = current_coverage(tools)
     if pool is None:

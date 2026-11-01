@@ -17,6 +17,9 @@ def selected_comparison_call(answer, tools):
     from api.commute.capabilities import route_capabilities
     from api.domain.conversation_agent import CompareCommutes
     from api.domain.rental_dialogue import rental_dialogue_policy
+    from api.domain.rental_route_work import route_work_policy
+    if not route_work_policy(tools).work_allowed:
+        return None
     if answer.intent == "ask":
         return None
     if getattr(tools, 'search_is_partial', False):

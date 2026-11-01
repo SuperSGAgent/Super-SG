@@ -27,8 +27,10 @@ def validate_advertised_monthly_prices(answer, tools):
     from api.services.rental_owned_comparison import is_canonical_owned_comparison
     from api.services.rental_source_browse import is_canonical_source_browse
     from api.services.rental_source_consultation import is_canonical_source_consultation
+    from api.services.rental_source_verification import is_source_verification_answer
     if (is_canonical_source_browse(answer, tools) or is_canonical_source_consultation(answer, tools)
-            or is_canonical_source_advice(answer, tools) or is_canonical_owned_comparison(answer, tools) or is_canonical_completion_evidence(answer, tools)):
+            or is_canonical_source_advice(answer, tools) or is_canonical_owned_comparison(answer, tools) or is_canonical_completion_evidence(answer, tools)
+            or is_source_verification_answer(answer, tools)):
         return  # Exact backend raw quotation only; never arbitrary quoted prose.
     result = getattr(tools, 'search_result', None)
     source_names = tuple(name for row in getattr(result, 'listings', ()) for name in aliases(row))

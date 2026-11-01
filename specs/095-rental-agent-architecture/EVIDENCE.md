@@ -1,8 +1,18 @@
 # SPEC095 evidence
 
-Current status: local named-account core accepted and delivered on 2026-11-01
-through PR #169. The chronological development records below retain their original
-failed/pending verdicts. See the final receipt verification at the end of this file.
+Historical delivery: the local named-account core was accepted and delivered on
+2026-11-01 through PR #169. The chronological records below retain their original
+failed/pending verdicts; that acceptance is not evidence for the later working tree.
+
+Follow-up qualification: systematic rental repair is tracked in PR #173. Known
+real failures, source freezes, development reruns and new independent cohorts are
+retained separately outside the repository. Entry identity, location continuation,
+source-fact partial delivery and pause/resume require final-source qualification;
+historical acceptance cannot substitute for those checks. The local runtime
+receipt records the actually deployed commit and its bounded acceptance evidence.
+An expired OneMap credential independently blocked real route authentication in
+the retained repair trials; passing source comparisons do not certify measured
+commute. See the historical final receipt below for the prior delivery only.
 
 Baseline: SPEC094 current candidate158components/278runtime;459 first submissions retained. Independent execution PASS does not override native claims BLOCKED. The reproduced defect is search/card budget-fit assertion despite party-incompatible/no comparable price. Personal recommendation snapshots were actually empty, so this is not evidence that an incompatible personal recommendation was persisted.
 

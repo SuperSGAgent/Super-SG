@@ -13,9 +13,12 @@ class RenterAssertion:
 
 _UNCERTAIN = re.compile(r"假设|如果|假如|比如|例如|是否|可能|也许|或许|大概|似乎|好像|貌似|听说|据说|不确定|曾经|以前|之前|住过|[?？“”「」『』\"]|\b(?:if|suppose|whether|maybe|perhaps|previously|used to|not sure)\b", re.IGNORECASE)
 _SOURCE = re.compile(r"广告|房源|(?:房东|屋主|朋友|其他人|别人|(?<!其)他|她|有人)(?:说|写|表示|提到)|\b(?:advertisement|ad|listing|(?:landlord|owner|friend|he|she|someone)\s+(?:said|says))\b", re.IGNORECASE)
-_POSTER_DENIAL = re.compile(r"(?:(?:不是|并非)(?:由)?(?:我|本人|我本人|我自己)(?:来)?(?:入住|住)|(?:我|本人|我本人|我自己)(?:并)?不(?:来)?(?:入住|住))")
+_POSTER_DENIAL = re.compile(r"(?:(?:不是|并非)(?:由)?(?:我|本人|我本人|我自己)(?:来)?(?:入住|住)|(?:我|本人|我本人|我自己)(?:并)?(?:不(?:来)?(?:入住|住)|不会(?:入住|住)(?=\s*(?:[，,。；;!?！？]|$))))")
 _SUBJECT = re.compile(r"(?:(?:但|但是)\s*|but\s+)?(?P<actor>我本人|我自己|我们|本人|我|实际入住者|实际入住人|入住者|入住人|他们|她们|他|她|\b(?:I|we|he|she|they)\b)\s*", re.IGNORECASE)
 _PLURAL_SUBJECTS = frozenset({'他们', '她们', 'they'})
+_HELPER = re.compile(r'(?:我本人|我自己|我们|本人|我)(?:现在|目前)?(?:在|是)?(?:帮|替|给)'
+    r'(?P<actor>[^，,。；;！!？?\n]{1,20}?)(?:了解|寻找|找|租)'
+    r'[^，,。；;！!？?\n]{0,60}(?:租房|房源|房间|房)')
 
 
 def _paired_target(target):
@@ -24,9 +27,22 @@ def _paired_target(target):
         r'(?:和|与|及|、)(?:他|她)(?:的)?(?:先生|妻子|丈夫|太太|配偶)', target))
 
 
-def _plural_target(target):
+def _named_pair_target(target):
+    """Two literal identities; never a couple proof without residence evidence."""
+    from api.domain.rental_user_choices import _ambiguous_actor_target
+    pair = re.fullmatch(r'(?P<left>[^，,。；;：:和与及、/或谁哪]{1,12})'
+        r'(?:和|与|及|、)(?P<right>[^，,。；;：:和与及、/或谁哪]{1,12})', target or '')
+    return bool(pair and pair['left'] != pair['right']
+        and not any(_ambiguous_actor_target(pair[key]) for key in ('left', 'right')))
+
+
+def _plural_target(target, *, reports=()):
     from api.domain.rental_language import household_counts
-    return _paired_target(target) or bool(target and household_counts(target) == {2})
+    if _paired_target(target) or bool(target and household_counts(target) == {2}):
+        return True
+    return bool(_named_pair_target(target) and any(
+        helper is not None and (pair := _current_helper_pair(report, helper)) is not None
+        and pair.actor == target for report in reports if (helper := _HELPER.search(report)) is not None))
 
 
 def _current_helper_pair(report, helper):
@@ -35,9 +51,12 @@ def _current_helper_pair(report, helper):
     Only the precise pair identity is adopted. This supplies no canonical
     people count, demographics, preferences, goal or execution permission.
     """
-    from api.domain.rental_user_choices import owned_assertion_scope
+    from api.domain.rental_user_choices import (
+        assertion_retracted_by_reference,
+        owned_assertion_scope,
+    )
     if (report[:helper.start()].strip() or len(tuple(helper.re.finditer(report))) != 1
-            or not _paired_target(helper['actor'].strip())
+            or not (_paired_target(helper['actor'].strip()) or _named_pair_target(helper['actor'].strip()))
             or not owned_assertion_scope(report, helper.start(), helper.end(), actual_target=helper['actor'].strip())):
         return None
     clauses = tuple(re.finditer(r'[^，,。；;！!？?\n]+', report))
@@ -61,6 +80,8 @@ def _current_helper_pair(report, helper):
     role_end = min(tails) if tails else len(report)
     role_scope = report[:role_end]
     if _SOURCE.search(role_scope) or _UNCERTAIN.search(role_scope):
+        return None
+    if assertion_retracted_by_reference(report, exclusion[0].end()):
         return None
     # A subsequent backward-looking qualifier may retract the complete role
     # proof across a sentence boundary. Unlike an independent ad-read request,
@@ -351,9 +372,7 @@ def bind_renter_actor_context(*, reports, current_message, owned_context):
     for index, report in enumerate(reports):
         declarations = list(renter_declarations(report))
         # Exact bounded role grammar, not a list of relative/person aliases.
-        helper = re.search(r'(?:我本人|我自己|我们|本人|我)(?:现在|目前)?(?:在|是)?(?:帮|替|给)'
-            r'(?P<actor>[^，,。；;！!？?\n]{1,20}?)(?:了解|寻找|找|租)'
-            r'[^，,。；;！!？?\n]{0,60}(?:租房|房源|房间|房)', report)
+        helper = _HELPER.search(report)
         denial = re.search(r'(?:我本人|我自己|本人|我)(?:并)?(?:不|不会|不来|不去)(?:入住|住|搬进去)', report)
         group = _current_helper_pair(report, helper) if helper is not None else None
         if group is not None:
@@ -410,7 +429,7 @@ def renter_assertion(report, start, end, *, actor_context=None):
     if subject and subject['actor'] in _SELF_ACTORS:
         return None  # A poster cannot replace the actual renter by changing pronoun.
     if (subject and subject['actor'].lower() in _PLURAL_SUBJECTS
-            and not _plural_target(actor_context.actor_label)):
+            and not _plural_target(actor_context.actor_label, reports=actor_context.reports)):
         return None
     if _SOURCE.search(text) or _uncertain_current_assertion(text):
         return None

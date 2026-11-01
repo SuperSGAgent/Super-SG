@@ -13,6 +13,10 @@ from api.domain.geo_math import distance_m
 from api.domain.location_catalog import place_key, station_reference
 from api.enrichment.geo_evidence import precise_geo_predicate
 from api.persistence.models import Listing, PropertyGeoFact, Unit
+from api.services.location_references import (
+    destination_reference_disclosure,
+    destination_reference_name,
+)
 
 
 @dataclass(frozen=True)
@@ -27,11 +31,11 @@ class SearchLocality:
     station_points: tuple[tuple[str, float, float], ...] = ()
 
     def disclosure(self):
-        ref = station_reference(self.anchor)
+        ref = station_reference(destination_reference_name(self.anchor))
         return {
             "anchor": self.anchor,
             "reference_address": self.reference_address,
-            "assumption": self.reference_disclosure or (ref.disclosure()
+            "assumption": self.reference_disclosure or destination_reference_disclosure(self.anchor) or (ref.disclosure()
             if ref
             else "具体目的地参考；并非已核实通勤。"),
             "radius_m": self.radius_m,
@@ -47,8 +51,9 @@ def default_locality(request):
     if len(anchors) != 1:
         return None
     anchor = anchors[0]
-    ref = station_reference(anchor)
-    terms = ref.area.search_terms if ref else campus_search_terms(anchor)
+    reference = destination_reference_name(anchor)
+    ref = station_reference(reference)
+    terms = ref.area.search_terms if ref else campus_search_terms(reference)
     if not terms and request.destination_anchors:
         # A department inherits coarse discovery context, never its parent's
         # actual route endpoint. This also works without warm station caches.
@@ -175,9 +180,8 @@ def resolve_owned_locality(
 
     from api.enrichment.providers import AddressProviderError
     from api.services.commutes import CommuteService
-    from api.services.dynamic_places import OwnedPlaceLookup
+    from api.services.dynamic_places import DestinationPlaceLookup, OwnedPlaceLookup
     from api.services.location_references import (
-        DestinationReferenceLookup,
         StationReferenceLookup,
     )
 
@@ -225,15 +229,18 @@ def resolve_owned_locality(
     )
     if destination is None:
         try:
+            lookup = OwnedPlaceLookup(session, user_id=user_id, task_id=task_id,
+                provider=DestinationPlaceLookup(provider))
             destination = service.resolve_destination(
                 user_id=user_id,
                 task_id=task_id,
                 kind="custom",
                 raw_text=locality.anchor,
                 preference_revision=preference_revision,
-                provider=OwnedPlaceLookup(
-                    session, user_id=user_id, task_id=task_id, provider=DestinationReferenceLookup(provider)),
+                provider=lookup,
             )
+            if lookup.reference_expires_at is not None:
+                destination.expires_at = min(destination.expires_at, lookup.reference_expires_at)
             session.commit()  # observational only; user's staged need updates remain uncommitted
         except AddressProviderError:
             return (
@@ -241,11 +248,16 @@ def resolve_owned_locality(
             )
     if destination.ambiguous or destination.latitude is None:
         return locality
+    from api.services.rental_destination_address import (
+        owned_address_reference_disclosure,
+    )
+    address_disclosure = owned_address_reference_disclosure(session, user_id=user_id, task_id=task_id,
+        query=locality.anchor, address=destination.standardized_address)
     return replace(
         locality,
         latitude=float(destination.latitude),
         longitude=float(destination.longitude),
         reference_address=destination.standardized_address,
         station_points=owned_station_points(session, user_id, provider),
-        reference_disclosure=("采用用户已确认的具体端点，不以默认MRT替换。" if destination.confirmed_by_user else None),
+        reference_disclosure=("采用用户已确认的具体端点，不以默认MRT替换。" if destination.confirmed_by_user else address_disclosure),
     )

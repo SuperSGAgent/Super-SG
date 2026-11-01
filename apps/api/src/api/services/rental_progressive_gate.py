@@ -53,13 +53,23 @@ def is_source_task(tools):
         source_consultation_requested(tools.message) and consultation_ids(tools)) or bool(comparison_ids(tools))
 
 
+def personal_publication_allowed(row, state):
+    """Explicit feedback gate, independent of canonical candidate quality.
+
+    Exact owned source inspection keeps its separate authority; this gate is
+    only for automatic personal planning/publication, never an implicit restore.
+    """
+    return row.listing_id not in state.consultation.listing_feedback.rejected_listing_ids
+
+
 def current_plan(tools):
     if (tools.search_result is None or tools.search_identity != state_identity(tools.state)
             or getattr(tools, "search_is_partial", False) or is_source_task(tools)):
         return None
     # Current whole-pool facts, not the first model page or the last draft IDs.
     from api.domain.advisor_ranking import prioritize_proximity, proximity_tier
-    rows = tools.search_result.listings
+    rows = tuple(row for row in tools.search_result.listings
+        if personal_publication_allowed(row, tools.state))
     fresh = getattr(tools, "fresh_discovery_ids", None)
     if fresh is not None:
         selected = set(fresh)
@@ -105,7 +115,7 @@ def current_plan(tools):
 
 
 def personalized_allowed(row, tools):
-    return decision_for(row, tools).eligibility == "eligible"
+    return personal_publication_allowed(row, tools.state) and decision_for(row, tools).eligibility == "eligible"
 
 
 def presentation_ids(tools):
@@ -230,6 +240,9 @@ def _validate_named_sources(answer, tools):
 
 
 def validate_personalized_selection(answer, tools):
+    from api.services.rental_source_verification import is_source_verification_answer
+    if is_source_verification_answer(answer, tools):
+        return
     _validate_named_sources(answer, tools)
     if not answer.listing_ids:
         return
@@ -263,13 +276,21 @@ def scoped_evidence_gaps(tools, *, decision_reader=None, chinese=True):
     labels = ({"party_monthly_price": "适用人数的月租口径", "cooking": "做饭规定",
         "landlord_resident": "屋主是否同住", "private_bathroom": "独立卫生间",
         "tenant_qualification": "入住资格条款", "unclassified_condition": "其他入住规则",
-        "required_source_evidence": "硬条件对应的广告依据"} if chinese else
+        "required_source_evidence": "硬条件对应的广告依据", "occupant_gender": "入住者性别条款",
+        "occupants": "入住人数", "pets": "宠物规定", "smoking": "吸烟规定"} if chinese else
         {"party_monthly_price": "party-specific monthly rent", "cooking": "cooking rules",
         "landlord_resident": "owner co-residence", "private_bathroom": "private bathroom",
         "tenant_qualification": "tenant qualification", "unclassified_condition": "other tenancy rules",
-        "required_source_evidence": "source proof of hard requirements"})
-    gaps = tuple(dict.fromkeys(labels[c.topic] for c in pending
-        if c.outcome == "needs_source" and c.topic in labels))
+        "required_source_evidence": "source proof of hard requirements", "occupant_gender": "occupant gender rules",
+        "occupants": "occupancy", "pets": "pet rules", "smoking": "smoking rules"})
+    field_labels = ({'lease.term': '租期', 'max_occupants': '可入住人数',
+        'monthly_rent_sgd': '月租计价口径', 'two_occupant_rent_sgd': '两人总月租口径',
+        'rental.privacy': '是否独享卧室'} if chinese else
+        {'lease.term': 'lease term', 'max_occupants': 'permitted occupancy',
+         'monthly_rent_sgd': 'monthly price basis', 'two_occupant_rent_sgd': 'two-person total monthly price',
+         'rental.privacy': 'exclusive bedroom scope'})
+    gaps = tuple(dict.fromkeys(field_labels.get(c.field, labels.get(c.topic, "其他广告条件" if chinese else "other source conditions"))
+        for c in pending if c.outcome == "needs_source"))
     parts = []
     if any(c.topic == "commute" and c.outcome == "conflict" for c in conditions):
         parts.append("已测得的参考路线超过你设定的通勤硬上限的候选，已排除。" if chinese else
@@ -297,6 +318,11 @@ def progressive_answer(tools, *, search_paused=False):
         tools.delivered_progressive_question = plan.question
         return AgentStep(action="answer", intent="ask", reply=plan.question.text)
     chinese = chinese_response(tools)
+    if (tools.search_result.listings and not any(personal_publication_allowed(row, tools.state)
+            for row in tools.search_result.listings)):
+        return AgentStep(action="answer", intent="advise", reply=(
+            "当前已读线索都已被你明确排除，我不会把它们重新推荐。你的条件保持不变；这不代表全市场没有房源。"
+            if chinese else "You explicitly rejected all current read leads; I will not recommend them again. Your requirements are unchanged, and this is not market-wide absence."))
     if plan.action == "verify_source":
         reply = ("目前找到的线索还有关键广告信息未确认，暂时不能当作符合要求的推荐。你的预算和硬条件没有放宽；我会把已确认适用的选择与待核实线索分开，不用未知信息替你作决定。"
             if chinese else "The current leads still lack material source evidence, so I cannot treat them as suitable matches. Your hard requirements are unchanged; confirmed-compatible options and unverified leads must remain separate.")
@@ -410,6 +436,9 @@ def validate_personalized_delivery(answer, tools):
         return
     if (answer.itinerary_references or any(plan.purpose != "estimate" for plan in answer.route_plans)):
         return  # Existing prior validation must ground this explicit itinerary.
+    from api.services.rental_source_verification import is_source_verification_answer
+    if is_source_verification_answer(answer, tools):
+        return
     from api.services.rental_advice_delivery import is_canonical_source_advice
     if is_canonical_source_advice(answer, tools):
         return
@@ -434,6 +463,9 @@ def validate_personalized_delivery(answer, tools):
     # Generic incomplete-work output carries no property or service-failure
     # assertion. More specific intake/destination status requires its real gate.
     if exact(blocked_answer(tools, "RENTAL.SELECTED_COMMUTE_NOT_ATTEMPTED")):
+        return
+    if ('ANSWER.SOURCE_PRESENTATION_LIMIT' in getattr(getattr(tools, 'task_state', None), 'execution_blockers', ())
+            and exact(blocked_answer(tools, 'ANSWER.SOURCE_PRESENTATION_LIMIT'))):
         return
     # A mixed batch can contain an over-limit measurement AND local-budget
     # failures. Neither negates the latter or makes this a provider outage.

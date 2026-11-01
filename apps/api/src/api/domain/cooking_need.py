@@ -50,7 +50,7 @@ def negative_cooking_pattern():
     temporal = r"(?:(?:现在|目前|平时|每天|入住时)\s*)*"
     cooking = r"(?:做饭|煮饭|开火|小煮|简单煮)"
     negative_need = r"(?:不(?:会)?|(?:不需要|不要求|不用|不必)(?:能|可以)?)"
-    return (r"(?:也)?(?:" + temporal + r"(?:(?:也)?(?:可以|能)?接受)?" + negative_need + cooking
+    return (r"(?:也)?(?:" + temporal + r"(?:(?:也)?(?:可以|能)(?:接受)?|接受)?" + negative_need + cooking
                 + r"|" + temporal + cooking + r"(?:不强求|不是必须|可有可无|无所谓|不作要求|不做要求)"
                 + r"|(?:取消|不再保留)(?:之前)?(?:的)?" + cooking + r"(?:要求|需求)"
                 + r"|(?:do not|don't|will not|won't) (?:need to cook|cook)|(?:do not|don't) (?:need|require) cooking"

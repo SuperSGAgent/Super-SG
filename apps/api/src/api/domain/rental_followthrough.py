@@ -258,6 +258,9 @@ def _legacy_affirmative_pause_clauses(message, *, save_proposal=False):
     for clause, start in (*scopes, *_complete_control_scopes(message, scopes)):
         start += len(clause) - len(clause.lstrip())
         clause = clause.strip()
+        from api.domain.rental_route_work import route_control_shape
+        if route_control_shape(clause) == 'hold':
+            continue  # Target-specific route restriction is not global STOP.
         if _turn_scoped_prohibition(message, clause, start):
             continue
         if re.search(r"不要只|别只|不只是|不能只|do not just|don't just", clause, re.IGNORECASE):
@@ -391,6 +394,9 @@ def rental_search_control(message):
     original_scope = r"(?:(?:按|用|依照|按照)(?:原|当前|现有)(?:的)?(?:条件|要求|偏好)\s*)?"
     for clause, _ in affirmative_request_clauses(message):
         clause = clause.strip()
+        from api.domain.rental_route_work import route_control_shape
+        if route_control_shape(clause) == 'clear':
+            continue  # A route-only permission cannot resume global search.
         if (re.search(lead + r"(?:继续|恢复)(?:按|用|依照|按照).{1,80}(?:找(?:房)?|搜索|匹配|比较|筛选)" + tail, clause)
                 and not re.search(r"(?:不要|别|不用|不需要|不再)(?:继续)?(?:找|搜|查|比较|匹配)", clause)):
             resume = True
@@ -802,9 +808,66 @@ def valid_resume_quote(quote, message):
     # A literal quote match is not consent: the occurrence must belong to an
     # actual current user-request scope, not quoted/source/conditional text.
     scopes = [clause for clause, _ in affirmative_request_clauses(message) if quote in clause]
-    if not scopes:
+    return (any(_affirmative_resume_scope(quote, scope) for scope in scopes)
+        or _elliptical_resume_with_current_target(quote, message))
+
+
+def _elliptical_resume_with_current_target(quote, message):
+    if message.count(quote) != 1:
         return False
-    return any(_affirmative_resume_scope(quote, scope) for scope in scopes)
+    start = message.index(quote)
+    span = (start, start + len(quote))
+    return any(candidate[0] == span[0] and candidate[1] <= span[1]
+        and not message[candidate[1]:span[1]].strip(' 。.!！\t\r\n')
+        for predicate, envelope in resume_control_spans(message)
+        for candidate in (predicate, envelope))
+
+
+def resume_control_spans(message):
+    """Bind a detached resume predicate to its adjacent owned search target.
+
+    A typed control may quote just ``现在恢复`` while the next comma clause
+    supplies ``按…条件继续找房``. Neither the bare predicate nor a model goal
+    supplies execution permission. Both original clauses must be current owned
+    requests, comprising one complete two-clause sentence, with a full explicit
+    search-resumption predicate. Additional qualifier clauses cannot be dropped.
+    Emit the original predicate AND its complete envelope, like STOP proof;
+    do not reconstruct text or require the model to clip an otherwise valid
+    complete instruction. No preference value is interpreted here.
+    """
+    from api.domain.rental_selection import (
+        affirmative_request_clauses,
+        current_user_request_occurrence,
+    )
+    lead = r'(?:(?:请|麻烦|我想|我要|现在|目前|此刻|这轮|这次|立即|马上)\s*)*'
+    owned = {(text.strip(), start + len(text) - len(text.lstrip()))
+        for text, start in affirmative_request_clauses(message)}
+    # Conditions are opaque literal adjuncts, not extracted needs or defaults.
+    conditions = r'(?:(?:按|按照|用|依照)[^，,。；;!?！？\n]{1,80}(?:条件|要求|偏好)\s*)?'
+    target = (lead + conditions + r'(?:继续|恢复|重新|开始)(?:帮我|替我)?'
+        r'(?:找房|搜索(?:房源)?|筛选房源|匹配房源|比较房源)(?:吧|一下)?\s*')
+    for sentence in re.finditer(r'[^。；;.!！?？\n]+[?？]?', message):
+        scope = sentence.group()
+        if (nonactual_request_scope(scope)
+                or has_reported_speech(scope) or re.search(r'[?？]', scope)):
+            continue
+        clauses = list(re.finditer(r'[^，,]+', scope))
+        if len(clauses) != 2:
+            continue
+        current, following = clauses
+        raw, next_raw = current.group(), following.group()
+        start = sentence.start() + current.start() + len(raw) - len(raw.lstrip())
+        next_start = sentence.start() + following.start() + len(next_raw) - len(next_raw.lstrip())
+        if (re.fullmatch(lead + r'恢复(?:吧|一下)?', raw.strip())
+                and (raw.strip(), start) in owned
+                and (next_raw.strip(), next_start) in owned
+                and current_user_request_occurrence(message, raw.strip(),
+                    (start, start + len(raw.strip())), personal_execution=False)
+                and current_user_request_occurrence(message, next_raw.strip(),
+                    (next_start, next_start + len(next_raw.strip())), personal_execution=False)
+                and re.fullmatch(target, next_raw.strip())
+                and _affirmative_resume_scope(next_raw.strip(), next_raw.strip())):
+            yield (start, start + len(raw.strip())), (start, next_start + len(next_raw.strip()))
 
 
 def _affirmative_resume_scope(quote, scope):
@@ -1003,7 +1066,7 @@ class ExistingSourceComparisonGoal:
     unresolved_addition: bool = False
 
 
-def existing_source_comparison_goal(message):
+def existing_source_comparison_goal(message, *, typed_owned_scope=False):
     """Separate owned comparison, displayed-set selector and inert aspects.
 
     This is read-only permission, not selection, discovery or route authority.
@@ -1016,6 +1079,8 @@ def existing_source_comparison_goal(message):
     no_search = re.search(r'(?:不|不要|不用|无需)(?:再|重新)?(?:找新房|找新(?:的)?|搜索|找房)|no new search|do not search', text, re.IGNORECASE)
     no_route = re.search(r'(?:也)?(?:不|不要|不用|无需)(?:再|重新|重)?(?:算|查|核查|计算)(?:通勤|路线|路)|no rerout|do not recalculate', text, re.IGNORECASE)
     anchor = r'刚才|之前|已展示|已显示|已经看过|看过|(?:上一|前一)(?:条|轮)(?:回答|回复)?|already shown|previously shown|(?:last|previous) (?:answer|reply)'
+    if typed_owned_scope:
+        anchor += r'|本轮实际查到'
     additions = bool(re.search(r'另(?:外)?(?:那|这|一|第[一二两三四五六七八九十\d]+)?(?:套|条|间)|(?:和|以及|及|再|把)[^。；;]{0,12}第[一二两三四五六七八九十\d]+(?:套|条|间)|(?:再|也)[^。；;]{0,30}(?:放进来|加进来|加入)|\b(?:another|additional)\s+(?:one|listing|source|room)\b', text, re.IGNORECASE))
     for clause in clauses:
         act = re.search(r'比较|对比|\bcompare\b', clause, re.IGNORECASE)
@@ -1033,14 +1098,18 @@ def existing_source_comparison_goal(message):
             r'I want to|I would like you to)\s*)*'
             r'(?:(?:按|按照|用|依照)(?:这(?:个)?|当前|现有|已保存|已确认)(?:的)?'
             r'(?:软|硬)?(?:偏好|条件|要求))?\s*')
+        if typed_owned_scope and lead.rstrip().endswith('把'):
+            lead = lead.rstrip()[:-1]
         if not re.fullmatch(request_lead, lead, re.IGNORECASE):
             continue
         exclusive = bool(re.search(r'(?:只|仅|就)(?:比较|对比)|^\s*(?:请|先)?就(?:刚才|之前|已展示|已显示)|\b(?:only|just)\s+compare\b', clause, re.IGNORECASE))
-        if not (no_search and no_route or rental_search_control(message) == 'pause' and exclusive):
+        if not typed_owned_scope and not (no_search and no_route or rental_search_control(message) == 'pause' and exclusive):
             continue
         # Both "compare [shown pair] [aspects]" and "[shown pair]'s
         # [aspects] compare" preserve the same contiguous reference proof.
         body = clause[prior.start():] if act.start() < prior.start() else clause[prior.start():act.start()]
+        if typed_owned_scope:
+            body = re.sub(r'放在一起\s*$', '', body).strip()
         counted = re.compile(r'(?<![第零一二两三四五六七八九十百\d])(?P<count>[两二三一\d]+)\s*(?:套|条|间)').search(
             body, prior.end() - prior.start())
         if counted:

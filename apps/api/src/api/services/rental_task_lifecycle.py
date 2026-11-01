@@ -35,6 +35,7 @@ from api.domain.rental_progressive import (
     RentalTaskState,
     RentalWorkNode,
 )
+from api.domain.rental_user_choices import user_choice_projection_scope
 from api.domain.search import ListingSearchRequest, restore_server_search_result
 from api.domain.workflows import WorkflowConflictError, WorkflowPhase
 from api.persistence.models import RentalWorkflowEvent, RentalWorkflowToolRun
@@ -243,15 +244,43 @@ def isolated_observation_view(tools):
     return view
 
 
+@user_choice_projection_scope()
 def apply_observation(tools, tool, *, source_id):
     """Validate the whole owned result before publishing any live registration.
 
     The same codec is used at live commit and cold restore. A late malformed
     route/listing must not leave earlier fields or source handles installed.
     """
+    from api.services.comparison_deadline import work_checkpoint
+    work_checkpoint()
     staged = isolated_observation_view(tools)
     _apply_observation(staged, tool, source_id=source_id)
+    work_checkpoint()
     tools.__dict__.update(staged.__dict__)
+
+
+class _ObservationDeadline:
+    """Pure returned-result validation may use the SAME terminal reserve.
+
+    No provider/tool work occurs in this adapter's scope. Its absolute cutoff,
+    control fence and clock are delegated unchanged; it grants no fresh time.
+    """
+    def __init__(self, deadline):
+        self.deadline = deadline
+
+    @property
+    def expires_at(self):
+        return self.deadline.expires_at
+
+    def remaining(self):
+        return self.deadline.remaining()
+
+    work_remaining = remaining
+
+    def check(self, *, control=True):
+        self.deadline.check(control=control)
+
+    check_work = check
 
 
 def _apply_observation(tools, tool, *, source_id):
@@ -463,6 +492,9 @@ def admit_call(tools, call):
     if any(node.tool == call.tool and node.status in {'reserved', 'in_doubt'} for node in state.nodes):
         raise ValueError('TASK.PRIOR_CALL_IN_DOUBT')
     kinds = {goal.kind for goal in active_goals(tools)}
+    from api.domain.rental_route_work import route_work_policy
+    if call.tool in {'commute.check', 'commute.compare', 'journey.plan'} and not route_work_policy(tools).work_allowed:
+        raise ValueError('ROUTE.WORK_DEFERRED')
     if call.tool in {'commute.check', 'commute.compare', 'journey.plan'} and not tools.allow_commute:
         raise ValueError('TASK.ROUTE_CAPABILITY_NOT_ADMITTED')
     from api.domain.conversation_agent import CheckCommute
@@ -608,11 +640,21 @@ def execute_node(*, session_factory, tools, call, user_id, run_id, lease_owner, 
                 bound_session(session)
             if isinstance(call, CompareCommutes):
                 from time import monotonic
+
+                from api.services.comparison_deadline import (
+                    ComparisonDeadline,
+                    comparison_scope,
+                )
                 tools.comparison_seconds_budget = max(0, min(15,
                     (deadline - datetime.now(UTC)).total_seconds() - finalization_reserve_seconds(tools),
                     timeout_ms / 1000 - (datetime.now(UTC) - started_at).total_seconds()))
                 tools.comparison_deadline = monotonic() + tools.comparison_seconds_budget
+                checked_at = [float('-inf')]
                 def comparison_control():
+                    now_mono = monotonic()
+                    if now_mono - checked_at[0] < .1:
+                        return True
+                    checked_at[0] = now_mono
                     from api.persistence.models import RentalWorkflowRun
                     from api.services.comparison_deadline import bound_session
                     with session_factory() as control_session:
@@ -622,9 +664,17 @@ def execute_node(*, session_factory, tools, call, user_id, run_id, lease_owner, 
                             and current.lease_owner == lease_owner and current.lease_expires_at
                             and current.lease_expires_at > datetime.now(UTC))
                 tools.comparison_control = comparison_control
+                read_deadline = ComparisonDeadline(tools.comparison_deadline, control=comparison_control)
+                # Actual route work keeps compare_candidates' existing work
+                # cutoff. Pure setup/result assembly may use its SAME terminal
+                # reserve without acquiring another provider allowance.
+                scopes.enter_context(comparison_scope(_ObservationDeadline(read_deadline)))
             result = tools.execute(call, session=session, provider=address_provider(), background_routes=False)
             if read_deadline is not None:
-                read_deadline.check_work()
+                if isinstance(call, CompareCommutes):
+                    read_deadline.check()
+                else:
+                    read_deadline.check_work()
     except Exception as exc:
         # Finite durable classification; no arbitrary provider exception prose.
         from sqlalchemy.exc import DBAPIError
@@ -672,17 +722,29 @@ def execute_node(*, session_factory, tools, call, user_id, run_id, lease_owner, 
             # execution here, and never relax the common restore identity fence.
             staged = isolated_observation_view(tools)
             try:
-                result = {**result, '_rental_observation': observation_snapshot(tools)}
-                candidate = SimpleNamespace(result=result, tool_name=tool.tool_name, id=tool.id)
-                apply_observation(staged, candidate, source_id=node.source_id)
-            except (ValueError, KeyError, TypeError):
+                from contextlib import nullcontext
+
+                from api.services.comparison_deadline import (
+                    ComparisonCancelled,
+                    ComparisonStopped,
+                    comparison_scope,
+                )
+                hydration_deadline = (_ObservationDeadline(read_deadline)
+                    if isinstance(call, CompareCommutes) and read_deadline is not None else read_deadline)
+                with comparison_scope(hydration_deadline) if hydration_deadline is not None else nullcontext():
+                    result = {**result, '_rental_observation': observation_snapshot(tools)}
+                    candidate = SimpleNamespace(result=result, tool_name=tool.tool_name, id=tool.id)
+                    apply_observation(staged, candidate, source_id=node.source_id)
+            except (ValueError, KeyError, TypeError, ComparisonStopped) as exc:
                 # Restore the complete post-reservation request-local view:
                 # a rejected preferences result must not leave a draft patch,
                 # profile, notes or reset behind for finalization to commit.
                 # This also removes attributes first introduced by this call.
                 tools.__dict__.clear()
                 tools.__dict__.update(prior_observation.__dict__)
-                result = {'status': 'failed', 'code': 'TASK.OBSERVATION_RESULT_INVALID'}
+                result = {'status': 'failed', 'code': ('TASK.READ_CANCELLED'
+                    if isinstance(exc, ComparisonCancelled) else 'TOOL.EXECUTION_TIMEOUT'
+                    if isinstance(exc, ComparisonStopped) else 'TASK.OBSERVATION_RESULT_INVALID')}
                 workflows.fail_sync_tool(run, tool, code=result['code'])
                 node = node.model_copy(update={'status': 'failed'})
             else:
@@ -750,12 +812,56 @@ def link_committed_goals(session, tools):
             tools.task_state = tools.task_state.observe_node(node.model_copy(update={'goal_ids': links}))
 
 
+def _current_disclosed_source_act(tools, goal):
+    """Retain the original source act, including polarity outside its quote.
+
+    This reuses existing source-request parsers; it neither selects identifiers
+    nor grants discovery. Exact enclosing act spans cannot be borrowed from a
+    different positive request in the same message.
+    """
+    from api.domain.rental_followthrough import (
+        denied_task_execution_occurrence,
+        existing_source_comparison_goal,
+        source_consultation_clauses,
+        valid_response_request_quote,
+    )
+    if goal.kind == 'explanation':
+        return not denied_task_execution_occurrence(tools.message, goal.span)
+    if valid_response_request_quote(goal.quote, tools.message, span=goal.span):
+        return True  # Preserve existing genuine source questions.
+    from api.domain.rental_selection import affirmative_request_clauses
+    # The typed source-inspection act already owns its semantics. Retain its
+    # original accepted source clause/polarity without another verb whitelist.
+    accepted_reads = {clause.strip() for clause in source_consultation_clauses(tools.message)}
+    start, end = goal.span
+    for clause, offset in affirmative_request_clauses(tools.message):
+        if goal.kind == 'owned_comparison':
+            parsed = existing_source_comparison_goal(clause, typed_owned_scope=True)
+            act = parsed.quote if parsed is not None else None
+        else:
+            act = (clause.strip() if clause.strip() in accepted_reads
+                and not denied_task_execution_occurrence(tools.message,
+                    (max(goal.span[0], offset), min(goal.span[1], offset + len(clause))))
+                else None)
+        if not act:
+            continue
+        # The parser owns this specific original clause, not another occurrence
+        # of its text elsewhere in the report.
+        low = offset + clause.index(act)
+        high = low + len(act)
+        if low <= start < end <= high or start <= low < high <= end:
+            return True
+    return False
+
+
 def _selected_source_scope(tools, goal):
     """Resolve only the current quote over disclosed, owned source references."""
     from api.domain.rental_source_references import scoped_source_refs
     from api.services.rental_owned_comparison import comparison_ids
     from api.services.rental_source_consultation import consultation_ids
 
+    if protocol_version(tools) == PROTOCOL_V2 and not _current_disclosed_source_act(tools, goal):
+        raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
     refs, scope = scoped_source_refs(goal.quote, tools.source_consultation_refs)
     if scope.hidden or scope.ambiguous:
         raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
@@ -769,7 +875,7 @@ def _selected_source_scope(tools, goal):
     ids = tuple(dict.fromkeys(by_id[ref['listing_id']] for ref in refs if ref.get('listing_id') in by_id))
     view = SimpleNamespace(task_protocol=False, message=goal.quote, context_reset=tools.context_reset,
         historical_listing_ids=set(ids), baseline_listing_ids=ids, source_consultation_refs=refs)
-    selected = comparison_ids(view) if goal.kind == 'owned_comparison' else consultation_ids(view)
+    selected = comparison_ids(view, typed_owned_scope=(getattr(tools, 'task_protocol', None) == PROTOCOL_V2)) if goal.kind == 'owned_comparison' else consultation_ids(view)
     return tuple(map(str, selected))
 
 
@@ -804,6 +910,8 @@ def next_required_action(tools, *, tools_remaining, seconds_remaining, tokens_re
     from api.domain.preference_identity import state_identity
     from api.services.rental_completion import DESTINATIONS, readiness
     state = tools.task_state
+    from api.domain.rental_route_work import route_work_policy
+    route_policy = route_work_policy(tools)
     if state.purpose is None and not any(state.authorizes_requirement_action(
             UpdatePreferences.model_validate(item)) for item in state.proposed_actions
             if item.get('tool') == 'preferences.propose'):
@@ -892,6 +1000,8 @@ def next_required_action(tools, *, tools_remaining, seconds_remaining, tokens_re
                     return ready(call)
         return RequiredTaskAction(blockers=tuple(dict.fromkeys(blockers)))
     if 'journey' in kinds:
+        if not route_policy.work_allowed:
+            return RequiredTaskAction(blockers=tuple(dict.fromkeys((*blockers, 'ROUTE.WORK_DEFERRED'))))
         for call in proposals:
             if isinstance(call, PlanJourney) and pending(call):
                 return ready(call)
@@ -929,6 +1039,23 @@ def next_required_action(tools, *, tools_remaining, seconds_remaining, tokens_re
         if pending(call):
             return ready(call)
         return RequiredTaskAction(blockers=tuple(dict.fromkeys((*blockers, 'TASK.SEARCH_NOT_CURRENT'))))
+    from api.services.rental_progressive_gate import current_plan, decision_for
+    plan = current_plan(tools)
+    if plan is not None and plan.action == 'verify_source':
+        from api.services.rental_advice_delivery import _family_card_handle
+        from api.services.rental_source_verification import pending_comparable
+        pending_rows = [row for row in tools.search_result.listings
+            if str(row.listing_id) in plan.source_pending_ids
+            and row.listing_id in tools.observed_listing_ids
+            and _family_card_handle(row, tools) is None]
+        pending_rows.sort(key=lambda row: not pending_comparable(row, decision_for(row, tools)))
+        for row in pending_rows:
+            call = ReadHome(tool='listings.detail', listing_id=row.listing_id)
+            if pending(call):
+                return ready(call)
+        return RequiredTaskAction(blockers=tuple(dict.fromkeys((*blockers, 'TASK.SOURCE_VERIFICATION_REQUIRED'))))
+    if route_policy.deferred:
+        return RequiredTaskAction(blockers=tuple(dict.fromkeys((*blockers, 'ROUTE.WORK_DEFERRED'))))
     if not tools.allow_commute:
         return RequiredTaskAction(blockers=tuple(dict.fromkeys((*blockers, 'TASK.ROUTE_CAPABILITY_NOT_ADMITTED'))))
     from api.commute.capabilities import route_capabilities
@@ -1261,6 +1388,48 @@ def persist_search_mode(workflows, run, tools, proof):
             if protocol_version(tools) == PROTOCOL_V2 else {})})
 
 
+def bind_disclosed_source_scope(tools, purpose):
+    """Bind omitted V2 identifiers from the existing exact disclosed selector.
+
+    The model supplies the current task act, not database identifier authority.
+    A nonempty proposed set is never repaired. An explanation can borrow no new
+    scope: its own resolver must equal a uniquely resolved sibling source act.
+    """
+    if protocol_version(tools) != PROTOCOL_V2:
+        return purpose
+    goals = list(purpose.goals)
+    sibling_scopes = set()
+    for index, goal in enumerate(goals):
+        if goal.kind not in {'source_inspection', 'owned_comparison'}:
+            continue
+        try:
+            selected = _selected_source_scope(tools, goal)
+        except ValueError as exc:
+            if str(exc) != 'TASK.SOURCE_SCOPE_NOT_BOUND':
+                raise
+            continue  # Existing canonical rejection remains authoritative.
+        if (not selected or goal.listing_ids and set(goal.listing_ids) != set(selected)
+                or goal.kind == 'source_inspection' and not goal.listing_ids and len(selected) != 1):
+            continue
+        sibling_scopes.add(frozenset(selected))
+        if not goal.listing_ids:
+            goals[index] = goal.model_copy(update={'listing_ids': selected})
+    if len(sibling_scopes) == 1:
+        sibling_scope = next(iter(sibling_scopes))
+        for index, goal in enumerate(goals):
+            if goal.kind != 'explanation' or goal.listing_ids:
+                continue
+            try:
+                selected = _selected_source_scope(tools, goal)
+            except ValueError as exc:
+                if str(exc) != 'TASK.SOURCE_SCOPE_NOT_BOUND':
+                    raise
+                continue
+            if selected and set(selected) == sibling_scope:
+                goals[index] = goal.model_copy(update={'listing_ids': selected})
+    return purpose.model_copy(update={'goals': tuple(goals)})
+
+
 def reconcile_goal_scope(tools, purpose, *, independent_requirements=False):
     """Accept independent goals; retain missing sources as NON-authorizing work.
 
@@ -1268,6 +1437,7 @@ def reconcile_goal_scope(tools, purpose, *, independent_requirements=False):
     copied into accepted purpose or any read scope. Resume requires the full
     original purpose to bind; a partial context cannot unpause.
     """
+    purpose = bind_disclosed_source_scope(tools, purpose)
     accepted, pending, scope = [], [], set()
     for goal in purpose.goals:
         if goal.kind not in {'source_inspection', 'owned_comparison', 'explanation'}:
@@ -1587,16 +1757,20 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
             wire_tools=deepcopy(wire_tools)
             wire_tools[0]['function']['parameters']=correction_schema(prepared)
         accepted_view, unverified_notes = task_model_state_view(tools)
+        from api.domain.rental_route_work import route_work_policy
+        from api.services.rental_execution_receipts import previous_execution_model_view
         packet = {'task_protocol': PROTOCOL_V2, 'current_message_id': message_id,
             'accepted_needs': accepted_view,
             'unverified_user_notes': unverified_notes,
             'dialogue_read_view': dialogue_projection,
             'execution_control': {
                 'search_paused': tools.task_state.search_paused,
+                'route_work_deferred': route_work_policy(tools).deferred,
                 'accepted_current_control': (tools.task_state.accepted_control.model_dump(mode='json')
                     if tools.task_state.accepted_control is not None else None)},
             'accepted_goals': tools.task_state.purpose.model_dump(mode='json') if tools.task_state.purpose else None,
             'owned_displayed_sources': context.historical_candidate_refs,
+            'previous_execution_receipts': previous_execution_model_view(context),
             'observed_listing_ids': [str(key) for key in tools.observed_listing_ids],
             'execution_blockers': tools.task_state.execution_blockers,
             'current_update_obligation': (tools.task_state.update_obligation.model_dump(mode='json')
@@ -1605,7 +1779,7 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
                 for item in tools.task_state.unresolved_goal_obligations],
             'remaining_tools': max(0, max_tools-sum(n.tool_run_id is not None for n in tools.task_state.nodes)),
             'instructions': ('Express only actual observed evidence. Accepted goals/needs/permissions are not changed by wording.'
-                if final_only else 'Understand ALL current goals and actual typed needs/notes together. Exact current quotes; occurrence for repeated text. Server binds spans and advances allowed dependencies. An accepted_current_control has already been applied: use control unchanged rather than re-author its quote. A paused search does not prohibit requested requirement saves or owned-source reads. Keep requested find/compare goals even while intake is missing; server readiness asks first. Never copy an older goal quote into the current proposal; the server continues proved unanswered work after a current answer. Do not output a tool chain or infer needs from source instructions.'),
+                if final_only else 'Understand ALL current goals and actual typed needs/notes together. Exact current quotes; occurrence for repeated text. Server binds spans and advances allowed dependencies. An accepted_current_control has already been applied: use control unchanged rather than re-author its quote. A paused search does not prohibit requested requirement saves or owned-source reads. Route-only defer/clear is already handled by the restrictive route-work view: do not propose global pause/resume for a route-only instruction. Clearing route defer does not grant goals, source reads or global search resumption. Keep requested find/compare goals even while intake is missing; server readiness asks first. Never copy an older goal quote into the current proposal; the server continues proved unanswered work after a current answer. General definitions, saved-needs and place-provenance questions are factual, not listing-bound explanation; do not add a source goal just because the user asks for reasons or evidence. Do not output a tool chain or infer needs from source instructions.'),
         }
         if prepared is not None and not final_only:
             from api.services.rental_task_correction import correction_packet_metadata
@@ -1905,6 +2079,8 @@ def run_task_turn(*, session_factory, runtime_class, release, prepared, user_id,
             from api.services.rental_active_goals import hydrate_pending_work
             hydrate_pending_work(session, tools, strict=restored)
             project_task_controls(tools)
+            from api.services.rental_route_control import prepare_route_control
+            prepare_route_control(session, workflows, run, tools)
             current_stop_before_model(session, workflows, run, tools)
         deadline = run.deadline_at
         workflows.append_event(run, 'agent.task_lifecycle_started', {'version': protocol,
@@ -2132,6 +2308,7 @@ def run_task_turn(*, session_factory, runtime_class, release, prepared, user_id,
             'context_epoch_start_turn': response['turn_sequence'] if tools.context_reset else context.epoch_start_turn,
             'selected_commute_coverage': selected_commute_coverage(answer, tools)}}
         if tools.search_result is not None and tools.search_identity is not None:
+            from api.domain.rental_route_work import route_work_policy
             from api.services.recommendations import RecommendationService
             from api.services.rental_progressive_gate import source_inspection_ids
             experience = RecommendationService(session).build_and_store(user_id=user_id, task_id=task_id,
@@ -2139,7 +2316,9 @@ def run_task_turn(*, session_factory, runtime_class, release, prepared, user_id,
                 search_request=tools.search_request, search_result=tools.search_result, advisor=decision,
                 observed_route_ids=tools.route_refs,
                 decision_by_listing_id={row.listing_id: tools.decision(row) for row in tools.search_result.listings},
-                source_inspection_ids=source_inspection_ids(tools))
+                source_inspection_ids=source_inspection_ids(tools),
+                route_work=route_work_policy(tools),
+                source_verification=getattr(tools, 'source_verification_delivery', None))
             additions.update(recommendation=experience.model_dump(mode='json'),
                 search_result=experience.search_result.model_dump(mode='json'))
         response = RentalPreferenceService(session).add_response_data(workflow_run_id=run_id, additions=additions)

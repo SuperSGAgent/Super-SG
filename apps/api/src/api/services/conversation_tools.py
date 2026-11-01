@@ -376,6 +376,10 @@ class ConversationTools:
             groups=tuple(groups), rejected_targets=tuple(dict.fromkeys(rejected)), issues=tuple(issues))
 
     def execute(self, call, *, session=None, provider=None, explicit_selection=False, background_routes=True):
+        if isinstance(call, (CheckCommute, CompareCommutes, PlanJourney)):
+            from api.domain.rental_route_work import route_work_policy
+            if not route_work_policy(self).work_allowed:
+                raise ValueError('ROUTE.WORK_DEFERRED')
         if isinstance(call, (SearchHomes, CheckCommute, CompareCommutes)):
             from api.domain.cooking_need import validate_cooking_transition
             validate_cooking_transition(self.original, self.state, self.message)
@@ -689,6 +693,7 @@ class ConversationTools:
                     "limitation": "Amenity distances are straight-line, not travel times. Missing/stale coverage is unknown, not zero."}
         if isinstance(call, LookupPlace):
             from api.services.dynamic_places import (
+                DestinationPlaceLookup,
                 DynamicPlaceLookup,
                 OwnedPlaceLookup,
                 record_place,
@@ -702,15 +707,46 @@ class ConversationTools:
             from api.services.rental_completion import destination_lookup_applies
             destination_reference = (self.task_protocol == 'rental-task-context-v2'
                 and destination_lookup_applies(self.state, call.query))
-            lookup = DynamicPlaceLookup(actual_provider, call.search_queries,
-                destination_reference=destination_reference)
-            owned = OwnedPlaceLookup(session, user_id=self.user_id, task_id=self.task_id, provider=lookup)
-            resolution = owned.resolve(call.query)
+            from api.services.rental_destination_address import (
+                CurrentDestinationAddressLookup,
+                address_reference_disclosure,
+                current_destination_address,
+            )
+            binding = current_destination_address(self, call.query) if destination_reference else None
+            reference_binding = None
+            if binding is not None:
+                tracker = DestinationPlaceLookup(actual_provider)
+                owned = OwnedPlaceLookup(session, user_id=self.user_id, task_id=self.task_id, provider=tracker)
+                lookup = CurrentDestinationAddressLookup(owned, binding, call.search_queries, tracker=tracker)
+                resolution = lookup.resolve(call.query)
+                source_expiry = owned.reference_expires_at
+                if lookup.identity_scope is not None:
+                    from datetime import timedelta
+                    from types import SimpleNamespace
+
+                    from api.services.commutes import CommuteService
+                    destination = CommuteService(session).resolve_destination(user_id=self.user_id,
+                        task_id=self.task_id, kind='custom', raw_text=call.query,
+                        preference_revision=self.original.revision,
+                        provider=SimpleNamespace(resolve=lambda query: resolution))
+                    destination.expires_at = min(destination.expires_at,
+                        source_expiry or datetime.now(UTC)+timedelta(days=1))
+                    source_expiry = destination.expires_at
+                    reference_binding = {**binding.payload(), 'provider_identity_scope': lookup.identity_scope,
+                        'verified_address': resolution.standardized_address,
+                        'reference_expires_at': source_expiry.isoformat()}
+            else:
+                lookup = (DestinationPlaceLookup if destination_reference else DynamicPlaceLookup)(
+                    actual_provider, call.search_queries)
+                owned = OwnedPlaceLookup(session, user_id=self.user_id, task_id=self.task_id, provider=lookup)
+                resolution = owned.resolve(call.query)
+                source_expiry = owned.reference_expires_at
             saved = record_place(session, user_id=self.user_id, task_id=self.task_id,
-                revision=self.original.revision, raw=call.query, resolution=resolution)
+                revision=self.original.revision, raw=call.query, resolution=resolution,
+                source_expires_at=source_expiry)
             # A prior search without the resolved endpoint must not remain the
             # discovery authority after lookup succeeds in the same turn.
-            if saved is not None:
+            if saved is not None or reference_binding is not None:
                 from api.services.dynamic_places import compatible_expansion
                 for value in self.state.values:
                     if (value.field in {PreferenceField.DESTINATION_SCHOOL,
@@ -719,13 +755,24 @@ class ConversationTools:
                             and compatible_expansion(str(value.value), call.query)):
                         record_place(session, user_id=self.user_id, task_id=self.task_id,
                             revision=self.original.revision, raw=str(value.value),
-                            resolution=resolution.model_copy(update={"query_text": str(value.value)}))
+                            resolution=resolution.model_copy(update={"query_text": str(value.value)}),
+                            source_expires_at=source_expiry)
                 # Each registered tool uses its own session. Persist only the
                 # owned observational reference before closing this session;
                 # staged requirements remain in-memory until final validation.
                 session.commit()
                 self.search_identity = None
-            from api.domain.campus_references import campus_disclosure, default_campus
+            from api.services.location_references import (
+                destination_reference_disclosure,
+            )
+            from api.services.rental_destination_address import (
+                owned_address_reference_disclosure,
+            )
+            assumption = (address_reference_disclosure(binding, lookup.identity_scope) if reference_binding
+                else owned_address_reference_disclosure(session, user_id=self.user_id, task_id=self.task_id,
+                    query=call.query, address=resolution.standardized_address)
+                    if destination_reference and self.task_state is not None and session is not None and StationReferenceLookup._trusted(resolution)
+                    else None) or (destination_reference_disclosure(call.query) if destination_reference else None)
             return {"status": "succeeded", "query": call.query, "provider": "OneMap",
                     "observed_at": datetime.now(UTC).isoformat(),
                     "resolution": resolution.model_dump(mode="json"),
@@ -733,9 +780,9 @@ class ConversationTools:
                     "attempted_queries": lookup.attempts,
                     "rejected_search_queries": getattr(lookup, "rejected_alternatives", []),
                     "shared_task_reference": saved,
-                    **({'reference_assumption': campus_disclosure(call.query)}
-                        if destination_reference and default_campus(call.query)
-                        and StationReferenceLookup._trusted(resolution) else {}),
+                    **({'reference_binding': reference_binding} if reference_binding else {}),
+                    **({'reference_assumption': assumption}
+                        if assumption and StationReferenceLookup._trusted(resolution) else {}),
                     "limitation": "Provider-verified public reference point, not a property coordinate or a user-confirmed entrance. Name the selected building/address; unknown remains unresolved. If search preceded this resolution, search again before selecting commute candidates."}
         raise ValueError("UNKNOWN_TOOL")
 
@@ -804,7 +851,9 @@ class ConversationTools:
         # Choose useful compatible observed leads BEFORE paying for routes.
         # The model submits their IDs explicitly; ranked-pool batches remain
         # available for exploration, never mistaken for the final selection.
-        if self.allow_commute and background_routes and result.listings and request.destination_anchors:
+        from api.domain.rental_route_work import route_work_policy
+        if (self.allow_commute and route_work_policy(self).work_allowed and background_routes
+                and result.listings and request.destination_anchors):
             automatic = {"commute_next_offset": 0,
                 "commute_instruction": "Select useful compatible observed listing IDs, then call commute.compare with listing_ids before displaying them. Search has NOT queried routes. Other inventory is not unsuitable merely because it remains unmeasured."}
         from api.commute.capabilities import route_capabilities

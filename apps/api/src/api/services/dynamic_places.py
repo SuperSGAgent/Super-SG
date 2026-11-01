@@ -197,6 +197,35 @@ def relation_candidate_identity(candidate, relation):
     return (parents[0], key) if len(parents) == 1 else None
 
 
+class PlaceLookupAttemptLimit(AddressProviderError):
+    code = "PLACE.LOOKUP_ATTEMPT_LIMIT"
+    retryable = False
+
+
+class DestinationPlaceLookup:
+    """Reuse the admitted endpoint policy with one actual-provider call allowance."""
+    def __init__(self, provider, alternatives=()):
+        self.provider = provider
+        self.alternatives = alternatives
+        self.attempts = []
+        self.rejected_alternatives = []
+
+    def resolve(self, raw):
+        from api.services.conversation_commutes import DestinationLookup
+        from api.services.location_references import DestinationReferenceLookup
+        owner = self
+        class TrackedProvider:
+            def resolve(self, query):
+                if len(owner.attempts) >= 4:
+                    raise PlaceLookupAttemptLimit("Destination lookup attempt allowance exhausted")
+                owner.attempts.append(query)
+                return owner.provider.resolve(query)
+        self.rejected_alternatives = [query for query in self.alternatives
+            if not compatible_expansion(raw, query)]
+        return DestinationLookup(DestinationReferenceLookup(TrackedProvider(),
+            max_candidate_attempts=1, alternatives=self.alternatives)).resolve(raw)
+
+
 class DynamicPlaceLookup:
     def __init__(self, provider, alternatives=(), *, destination_reference=False):
         self.provider = provider
@@ -370,6 +399,7 @@ class OwnedPlaceLookup:
     """Read only trusted task observations; caller still fences revisions."""
     def __init__(self, session, *, user_id, task_id, provider):
         self.session, self.user_id, self.task_id, self.provider = session, user_id, task_id, provider
+        self.reference_expires_at = None
 
     def resolve(self, raw):
         from sqlalchemy import inspect
@@ -378,6 +408,7 @@ class OwnedPlaceLookup:
         from api.services.commutes import CommuteService
         if self.session is None or not self.user_id or not self.task_id:
             return self.provider.resolve(raw)
+        self.reference_expires_at = None
         now = datetime.now(UTC)
         service = CommuteService(self.session)
         task = service._owned_task(self.user_id, self.task_id)
@@ -392,6 +423,7 @@ class OwnedPlaceLookup:
                 precision=row.precision, ambiguous=row.ambiguous, candidates=row.candidates or [],
                 provider=row.provider, provider_version=row.provider_version)
             if StationReferenceLookup._trusted(result):
+                self.reference_expires_at = row.expires_at
                 return result
         row = (self.session.get(OwnedProviderResult, reference_key(self.user_id, self.task_id, raw))
                if inspect(self.session.connection()).has_table("owned_provider_results") else None)
@@ -401,11 +433,12 @@ class OwnedPlaceLookup:
             except ValueError:
                 result = None
             if result is not None and same_reference_intent(result.query_text, raw) and StationReferenceLookup._trusted(result):
+                self.reference_expires_at = row.expires_at
                 return result.model_copy(update={"query_text": raw})
         return self.provider.resolve(raw)
 
 
-def record_place(session, *, user_id, task_id, revision, raw, resolution):
+def record_place(session, *, user_id, task_id, revision, raw, resolution, source_expires_at=None):
     """Observation only, in the existing owned cache. No preference/geo write."""
     from datetime import timedelta
 
@@ -425,9 +458,11 @@ def record_place(session, *, user_id, task_id, revision, raw, resolution):
         raise ValueError("PLACE.ACTIVE_TASK_REQUIRED")
     key = reference_key(user_id, task_id, raw)
     now = datetime.now(UTC)
-    # Do not extend freshness on repeated reads.
+    if source_expires_at is not None and source_expires_at <= now:
+        return None
+    # Do not extend freshness on repeated reads or projections of another cache.
     existing = session.get(OwnedProviderResult, key)
-    expires = now+timedelta(days=1)
+    expires = min(now+timedelta(days=1), source_expires_at) if source_expires_at is not None else now+timedelta(days=1)
     if existing and existing.expires_at and existing.expires_at > now:
         expires = min(expires, existing.expires_at)
         try:
@@ -435,6 +470,9 @@ def record_place(session, *, user_id, task_id, revision, raw, resolution):
         except ValueError:
             previous = None
         if previous is not None and same_reference_intent(previous.query_text, raw) and StationReferenceLookup._trusted(previous):
+            if expires < existing.expires_at:
+                existing.expires_at = expires
+                session.flush()
             return key
     statement = insert(OwnedProviderResult).values(cache_key=key,owner_user_id=user_id,
         kind="task-place:common-elastic-v2",payload=resolution.model_dump(mode="json"),

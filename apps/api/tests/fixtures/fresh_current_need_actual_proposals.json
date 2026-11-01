@@ -1,0 +1,99 @@
+[
+  {
+    "id": "F1",
+    "message": "我是25岁的新加坡华人女生，上班族，实际就我一个人入住。我在 Raffles Place MRT 附近工作，想合租一间自己独享的卧室，月租上限2500新币，下个月入住，至少住一年。我不抽烟、没有宠物、不接待访客，可以不做饭，也接受房东同住，不要求独卫。区域可以灵活，不要求你计算通勤。请按这些条件实际查房，比较有来源依据的选择。",
+    "initial_changes": {
+      "pets": "没有宠物",
+      "profile": "professional",
+      "occupants": 1,
+      "workplace": "Raffles Place MRT",
+      "lease_term": "至少住一年",
+      "rental_mode": "shared",
+      "room_privacy": "private_room",
+      "visitors_policy": "not_required",
+      "cooking_required": false,
+      "evidence_clauses": {
+        "pets": 8,
+        "profile": 1,
+        "occupants": 2,
+        "workplace": 3,
+        "lease_term": 7,
+        "rental_mode": 4,
+        "room_privacy": 4,
+        "visitors_policy": 8,
+        "cooking_required": 9,
+        "budget_ceiling_sgd": 5,
+        "lease_is_mandatory": 7,
+        "private_bathroom_required": 11,
+        "landlord_cohabitation_accepted": 10
+      },
+      "budget_ceiling_sgd": 2500,
+      "lease_is_mandatory": true,
+      "context_clause_indices": [
+        0,
+        6,
+        8,
+        12,
+        13
+      ],
+      "private_bathroom_required": false,
+      "landlord_cohabitation_accepted": true
+    },
+    "correction_changes": {
+      "profile": "professional",
+      "visitors_policy": "not_required",
+      "cooking_required": false,
+      "evidence_clauses": {
+        "profile": 1,
+        "visitors_policy": 8,
+        "cooking_required": 9
+      }
+    }
+  },
+  {
+    "id": "F3",
+    "message": "我是30岁的新加坡华人男上班族，实际一个人住，在 Jurong East MRT 附近工作，找合租独享卧室。月租最多2000新币，下个月入住、租一年。我不抽烟，没有宠物，不接待访客，不需要做饭，接受房东同住，独卫不是必须。请实际查房并比较有证据的候选，通勤时间先不计算。",
+    "initial_changes": {
+      "pets": "没有宠物",
+      "profile": "professional",
+      "occupants": 1,
+      "workplace": "Jurong East MRT 附近",
+      "lease_term": "一年",
+      "rental_mode": "shared",
+      "room_privacy": "private_room",
+      "visitors_policy": "not_required",
+      "cooking_required": false,
+      "evidence_clauses": {
+        "pets": 7,
+        "profile": 0,
+        "occupants": 1,
+        "workplace": 2,
+        "lease_term": 5,
+        "rental_mode": 3,
+        "room_privacy": 3,
+        "visitors_policy": 8,
+        "cooking_required": 9,
+        "budget_ceiling_sgd": 4,
+        "private_bathroom_required": 11,
+        "landlord_cohabitation_accepted": 10
+      },
+      "budget_ceiling_sgd": 2000,
+      "context_clause_indices": [
+        0,
+        5,
+        6,
+        13
+      ],
+      "private_bathroom_required": false,
+      "landlord_cohabitation_accepted": true
+    },
+    "correction_changes": {
+      "profile": "professional",
+      "visitors_policy": "not_required",
+      "evidence_clauses": {
+        "profile": 0,
+        "visitors_policy": 8
+      }
+    }
+  }
+]

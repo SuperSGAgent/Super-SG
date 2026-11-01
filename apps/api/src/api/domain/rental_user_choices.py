@@ -69,7 +69,7 @@ _PATTERNS = {
         "smokes": r"(?:我(?:们)?|实际入住者|入住者)(?:会|有时|偶尔)?(?:吸烟|抽烟)|(?:I|we) smoke",
     },
     "visitors": {
-        "not_required": r"(?:我(?:们)?(?:平时|入住时)?(?:会)?|也)?(?:不(?:会)?带(?:访客|朋友(?:回家)?|人)|不(?:需要|要求)(?:访客|朋友来访))|(?:I|we) (?:do not|don't|will not|won't) (?:have|bring|need) (?:visitors|guests)",
+        "not_required": r"(?:我(?:们)?(?:平时|入住时)?(?:会)?|也)?(?:不(?:会)?(?:带(?:访客|朋友(?:回家)?|人)|接待(?:访客|朋友))|不(?:需要|要求)(?:访客|朋友来访))|(?:I|we) (?:do not|don't|will not|won't) (?:have|bring|need) (?:visitors|guests)",
         "flexible": r"(?:访客|带(?:访客|朋友|人))(?:(?:的)?(?:条件|要求))?(?:都可以|不限|无所谓|不作要求|不做要求|没有要求|不要求)|(?:访客)(?:方面)?(?:灵活|随便)",
         "required": r"(?:我(?:们)?(?:入住时)?(?:会|要|需要)|(?:必须|需要))(?:允许)?(?:带)?(?:访客|朋友(?:来访|回家)?)|(?:允许|能带)(?:访客|朋友)(?:是必须的|更好|加分)|(?:I|we) (?:need|require|will have) (?:visitors|guests)",
     },
@@ -340,6 +340,32 @@ def unquoted_occurrence(source, start, end):
     return True
 
 
+def assertion_retracted_by_reference(report, end):
+    """Original-span retrospective scope, shared by needs and complete roles.
+
+    Whole-report references (以上/上述) may qualify the preceding account. A
+    demonstrative (这/那) qualifies only its immediately preceding assertion,
+    never a different renter's older independent assertion across intervening
+    statements. Qualifying source/past/hypothetical text is not a new need.
+    """
+    for later in re.finditer(r'[^，,。；;!?！？\n]+', report[end:]):
+        qualifier = later.group().strip()
+        reference = re.match(r'(?:(?:但|但是|不过|其实)\s*)?'
+            r'(?P<reference>以上|上述|上面|前面|刚才|这(?:个|些)?|那(?:个|些)?)(?:的)?'
+            r'(?:(?:这|那)(?:些|一)?(?:句|段|条|番)?(?:的)?)?'
+            r'(?:情况|内容|描述|安排|说法|话|句|段)?(?:都|只|仅)?(?:是|来自|引用|转述|不代表)', qualifier)
+        if reference is None:
+            continue
+        if (reference['reference'].startswith(('这', '那'))
+                and not re.fullmatch(r'[\s，,。；;!?！？]*', report[end:end + later.start()])):
+            continue
+        if re.search(r'广告|房源|房东|屋主|例子|举例|假设|假如|虚构|以前|过去|之前|曾经|'
+                r'(?:我(?:的)?)?(?:朋友|同事|亲戚)的(?:情况|需求|描述)|'
+                r'不代表.{0,8}(?:实际|当前)', qualifier):
+            return True
+    return False
+
+
 def owned_assertion_scope(report, start, end, *, actual_target=None, adopted_actor_anchor=None):
     """Full owned utterance scope; comma slicing never sheds attribution.
 
@@ -363,17 +389,8 @@ def _owned_assertion_local_scope(report, start, end, *, actual_target=None, adop
     """
     if not unquoted_occurrence(report, start, end):
         return False
-    for later in re.finditer(r'[^，,。；;!?！？\n]+', report[end:]):
-        qualifier = later.group().strip()
-        if (re.match(r'(?:以上|上述|上面|前面|刚才)(?:的)?'
-                r'(?:(?:这|那)(?:些|一)?(?:句|段|条|番)?(?:的)?)?'
-                r'(?:情况|内容|描述|安排|说法|话|句|段)?(?:都|只|仅)?(?:是|来自|引用|转述|不代表)', qualifier)
-                and re.search(r'广告|房源|房东|屋主|例子|举例|假设|虚构|'
-                    r'(?:我(?:的)?)?(?:朋友|同事|亲戚)的(?:情况|需求|描述)|'
-                    r'不代表.{0,8}(?:实际|当前)', qualifier)):
-            # Explicit backward-looking qualification retracts the referenced
-            # statement. It is not a new independent source-reading request.
-            return False
+    if assertion_retracted_by_reference(report, end):
+        return False
     from api.domain.requirement_semantics import assertion_sentence_span
     left, right = assertion_sentence_span(report, start, end)
     # A new finite reported-speech actor owns its own following proposition,

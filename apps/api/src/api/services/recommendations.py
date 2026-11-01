@@ -69,6 +69,8 @@ class RecommendationService:
         decision_by_listing_id: Mapping | None = None,
         source_inspection_ids=(),
         allow_source_pending: bool = False,
+        route_work=None,
+        source_verification=None,
     ) -> RecommendationExperience:
         task = self.session.scalar(
             select(UserTask).where(UserTask.id == task_id, UserTask.user_id == user_id).with_for_update()
@@ -84,6 +86,10 @@ class RecommendationService:
             raise RentalPreferenceRevisionConflictError
 
         generated_at = datetime.now(UTC)
+        from api.domain.rental_route_work import RouteWorkPolicy
+        route_deferred = isinstance(route_work, RouteWorkPolicy) and route_work.deferred
+        if route_deferred and advisor is not None:
+            advisor = advisor.model_copy(update={'action': 'preview'})
         snapshot_id = uuid4()
         selected = (
             list(search_result.listings[:5])
@@ -96,21 +102,49 @@ class RecommendationService:
         )
         # Final projection applies the domain contract independently of model
         # action labels. Only the caller's actual source-inspection consent can
-        # authorize raw examples; preview/ask are not such consent.
+        # authorize raw examples; preview/ask are not such consent. The separate
+        # source-verification readview below permits only qualified pending offer
+        # facts, never raw-source consent or a personal-fit upgrade.
         inspection_ids = {str(value) for value in source_inspection_ids}
         decisions = self._decisions(search_result.listings, state, decision_by_listing_id,
             owner_id=user_id, task_id=task_id,
             catalog_revision=search_result.projection.catalog_revision if search_result.projection else None)
+        from api.domain.preference_identity import state_identity
+        from api.services.rental_progressive_gate import personal_publication_allowed
+        from api.services.rental_source_verification import (
+            SourceVerificationProjection,
+            pending_comparable,
+        )
+        pending_ids = set()
+        if source_verification is not None:
+            if (not isinstance(source_verification, SourceVerificationProjection)
+                    or source_verification.owner_id != str(user_id)
+                    or source_verification.task_id != str(task_id)
+                    or source_verification.run_id != str(workflow_run_id)
+                    or source_verification.preference_identity != state_identity(state)
+                    or source_verification.catalog_revision != getattr(search_result.projection, 'catalog_revision', None)):
+                raise CandidateAssessmentConflictError('SOURCE_VERIFICATION_PREVIEW_STALE')
+            pending_ids = {str(key) for key in source_verification.answer.listing_ids}
+            if not pending_ids or not pending_ids <= {str(row.listing_id) for row in search_result.listings
+                    if personal_publication_allowed(row, state)
+                    and pending_comparable(row, decisions[str(row.listing_id)], mode=source_verification.mode)}:
+                raise CandidateAssessmentConflictError('SOURCE_VERIFICATION_PREVIEW_NOT_PROVEN')
+            if advisor is not None:
+                advisor = advisor.model_copy(update={'action': 'preview'})
         allowed = {
             str(row.listing_id): self._project_listing(
                 row, decisions[str(row.listing_id)],
                 source_only=str(row.listing_id) in inspection_ids,
-                allow_source_pending=allow_source_pending,
+                allow_source_pending=allow_source_pending or str(row.listing_id) in pending_ids,
             )
             for row in search_result.listings
             if row.listing_id not in feedback.rejected_listing_ids
         }
         allowed = {key: row for key, row in allowed.items() if row is not None}
+        if route_deferred or pending_ids:
+            allowed = {key: self._route_deferred_preview_listing(row)
+                       if route_deferred or key in pending_ids else row
+                       for key, row in allowed.items()}
         selected = [allowed[str(row.listing_id)] for row in selected
                     if str(row.listing_id) in allowed]
         selected_ids = {str(row.listing_id) for row in selected}
@@ -149,6 +183,8 @@ class RecommendationService:
                 item, routes.get(item.listing_id), route_validated=bool(route_context) or item.listing_id in observed_routes,
                 source_only=str(item.listing_id) in inspection_ids,
                 decision=decisions[str(item.listing_id)],
+                route_deferred=route_deferred,
+                source_pending_preview=str(item.listing_id) in pending_ids,
             )
             for item in selected
         )
@@ -412,6 +448,27 @@ class RecommendationService:
             })
         return row
 
+    @staticmethod
+    def _route_deferred_preview_listing(row):
+        """Restrict delivery, never re-assess or admit a candidate.
+
+        Call only AFTER the canonical decision projection has filtered candidates.
+        The original RentalDecision remains intact; pending describes this
+        unfinished presentation, not a new source/offer/fit verdict.
+        """
+        from api.domain.search import CandidateEligibility
+
+        return row.model_copy(update={
+            "eligibility": CandidateEligibility.NEEDS_CONFIRMATION,
+            "advisor_group": "pending",
+            "match_reasons": (),
+            "ranking_components": (),
+            "advisor_evaluation": None,
+            "advisor_evidence": None,
+            "validated_route_evidence": None,
+            "screening": row.screening.model_copy(update={"overall_hard_outcome": "UNKNOWN"}),
+        })
+
     def current(self, *, user_id: str, task_id: UUID) -> RecommendationExperience:
         task = self.session.scalar(
             select(UserTask).where(UserTask.id == task_id, UserTask.user_id == user_id)
@@ -518,7 +575,7 @@ class RecommendationService:
     @staticmethod
     def _candidate(
         listing, route: CommuteRouteCache | None, *, route_validated=False,
-        source_only=False, decision=None,
+        source_only=False, decision=None, route_deferred=False, source_pending_preview=False,
     ) -> RecommendationCandidate:
         from api.domain.rental_decision import assessment_is_current
         decision = decision or getattr(listing, "candidate_assessment", None)
@@ -541,7 +598,9 @@ class RecommendationService:
                           *(claim.text for claim in slots.facts)),
                 next_verification=slots.next_action,
             )
-        if not route_validated:
+        if route_deferred or source_pending_preview:
+            listing = RecommendationService._route_deferred_preview_listing(listing)
+        if not route_validated or route_deferred or source_pending_preview:
             route = None
         misses = []
         unknowns = list(listing.missing_fields)
@@ -642,12 +701,16 @@ class RecommendationService:
         from api.domain.rental_claim_projection import project_rental_claims
 
         material_status = project_rental_claims(listing, decision).material_eligibility
+        if source_pending_preview:
+            unknowns.append('关键广告条件仍待核实；此处只比较来源事实，不认定整体匹配或找房完成。')
+        if route_deferred:
+            unknowns.append('按当前限制未计算通勤；通勤要求未核实，不能认定整体匹配或找房完成。')
         return RecommendationCandidate(
             listing=listing,
             category=(
                 "confirmed_match"
                 if listing.eligibility.value == "eligible" and not source_only
-                and material_status == "no_material_blocker"
+                and material_status == "no_material_blocker" and not route_deferred and not source_pending_preview
                 else "needs_confirmation"
             ),
             satisfied=satisfied,
@@ -655,7 +718,7 @@ class RecommendationService:
             unknowns=tuple(dict.fromkeys(unknowns)),
             route_evidence_id=route.id if route else None,
             route_queried_at=route.queried_at if route else None,
-            why_suitable=(
+            why_suitable=None if route_deferred or source_pending_preview else (
                 "来源表述或适用范围尚待核实，不据此确认符合你的条件。"
                 if material_status in {"needs_source", "needs_user"}
                 else "存在已有来源证据支持的条件冲突，不据此推荐适合。"

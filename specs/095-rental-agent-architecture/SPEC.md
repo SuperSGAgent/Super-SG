@@ -144,6 +144,37 @@ housing utility. Repair the existing modular monolith rather than add a framewor
   before first submission and assess saved needs, useful questions/results and
   executed tools separately. Preserve all failed attempts; no answer-only rewording
   or silent relaxation qualifies the repair.
+- Restore and validate returned search observations inside the existing bounded
+  pure user-report projection scope. Cache immutable literal projections only,
+  never authority, actor identity, candidate eligibility, provider observations
+  or mutable accepted state. Full comparison preparation and result hydration
+  share the original absolute deadline. Pure terminal validation may use only
+  its already reserved settlement interval; actual provider work retains its
+  earlier work cutoff. Reject an unverified timed-out result atomically while
+  retaining independently validated current edits and truthful pending work.
+- Current actor-bound schooling predicates share the same profile grounding
+  producer as nominal student declarations and workplace predicates. Preserve
+  whole-report role, modality, attribution and negative evidence; studying at a
+  school is not proof that an unrelated helper or another occupant is a student.
+- An exact elliptical current resume predicate may bind only the complete
+  original two-clause sentence whose adjacent clause explicitly resumes housing
+  search. Neither a bare resume, a model goal, a copied occurrence, another
+  sentence nor past/future/conditional/denied/source content supplies consent.
+  Serving and restored canonical control use the same occurrence-bound proof.
+- Bind a complete two-clause resume envelope and its short predicate to the
+  same owned occurrence, including terminal punctuation. A closed informational
+  tell-object followed by an independent current polite request must not act as
+  a negated directive carrier; actual directive complements keep their fences.
+- Current coordinated nominal roles and explicit no-visitors/no-cooking choices
+  use the existing sole writer and original report scope. A helper's explicit
+  non-residence cannot erase a separately proved named couple's identity, nor
+  can arbitrary coordinated names or plural pronouns establish that identity.
+- Source-free term definitions, saved-needs and place-provenance questions are
+  factual, not listing-selection explanations. Clarify the model proposal schema
+  without relaxing source selectors or server-reclassifying rejected purposes.
+- If password authentication succeeds but guest-history transfer fails, reconcile
+  the actual owner, clear the unclaimed private workspace, and show a dismissible
+  error even while signed in; verify desktop/mobile without header clipping.
 
 ### Pause delivery follow-up (2026-11-01)
 
@@ -496,3 +527,156 @@ must not assert a named/specific offer, price quotation, availability or transac
 This is answer-only classification, never a source proof, preference update or
 new authorization. Raw-source default parsing and actual offer grounding remain
 unchanged. Unaccepted/different amounts do not acquire this exemption.
+
+
+### Route-only restriction and provisional comparison
+
+The qualified v2 entrypoint derives one restriction-only route-work view from
+original same-owned-task/epoch requests, retained in the existing workflow event
+chain under the run transaction. Recomputed occurrence proofs and the actual
+stored task owner, request hash, run/message/revision and epoch are required.
+This includes an interrupted request before its final preference turn; recent
+bounded dialogue is not durable control authority. No new preference, goal,
+permission writer, table, provider budget or default route reduction is introduced.
+
+A current route-only instruction such as `通勤时间先不计算` or `暂停路线` restricts
+route work, not the separate global search control. This intentionally corrects
+the former tests that interpreted route-only STOP as global search STOP. Combined
+search-and-route STOP still preserves global STOP. A same-message competing clear
+cannot cancel a hold. Explicit turn-only restrictions expire after that response;
+a durable hold survives later generic search/resume requests. A later explicit
+route permission only removes the route restriction, never resumes global search
+or grants any tool/purpose authority. Source quotations, hypothetical, denied,
+historical and foreign requests do not provide route control.
+
+Planner, route admission/selection, coverage/completion and source comparison use
+that same view. While deferred, existing hard commute requirements remain intact
+and unverified. Existing source/offer/fit decisions still filter candidates; an
+excluded personal candidate cannot become pending through this restriction.
+Allowed source facts may use the existing route-less provisional renderer and
+preview DTO, with route/fit presentation claims disabled and an explicit warning
+that commute is uncomputed/unverified and the overall task is not complete.
+Canonical RentalDecision evidence is preserved, not rewritten to invent a second
+candidate-quality verdict. No route restriction means existing route behavior.
+
+
+### Source-verification closure of a personal comparison
+
+A completed current search with a canonical `verify_source` plan is not an empty
+market and is not automatically a failed commute comparison. Its controlled
+partial response names the actual missing source fields (for example lease term,
+permitted occupancy and party-specific monthly rent) without relaxing them.
+
+The existing accepted personal comparison permits checking its own discovered
+advertisements. Full current search-detail cards with exact observation/source
+binding already count as source reads; index-only hints do not. The compiler may
+use the existing ReadHome admission for an actually unread current pending source,
+within the same original tool/time/token budget. It does not require redundant
+reads, expand source-inspection consent, or create a new goal/decision writer.
+
+A narrow source-verification presentation may provisionally compare already-read
+source facts and qualified same-party monthly offers while fit remains withheld.
+It requires the current owned v2 personal goal, current catalog/preference/source
+identity, a canonical source-pending decision, no excluded/hard-conflict or
+needs-user condition, and the existing producer-issued comparable price proof.
+Unknown price periods/party scope cannot be upgraded. All outstanding source
+requirements remain unknown; no route evidence, overall fit, vacancy or whole-goal
+completion is implied. Its exact canonical answer and narrowly bound pending-ID
+projection are shared by validation and card persistence. Generic preview labels
+or arbitrary model prose do not gain this exception. Canonical RentalDecision
+remains unchanged; excluded candidates cannot be added to fill an option count.
+
+If uniquely necessary complete evidence exceeds the existing reply presentation
+limit, the specific presentation-limit outcome preserves needs and partial work
+with no listing claims/IDs. It must not silently clip evidence, raise the cap,
+pretend no inventory exists, or misreport a commute/provider failure.
+
+The existing advice renderer prints an identical original source occurrence
+(scope, field, span and quote) once even when it grounds several rule topics.
+If that exact occurrence is already quoted in a conflict diagnostic, it is not
+copied again as a fact. Distinct source fields, occurrences and scopes retain
+their separate complete clauses; this is occurrence deduplication, not clipping
+or dropping different evidence. The unchanged reply cap is derived from the
+AgentStep contract. AdvicePresentationLimit is caught specifically by finalization
+and produces the truthful zero-listing partial outcome above, not a blanket
+validation bypass. Development replay of original F3 reduced duplicate prose
+from 9355 to 2785 characters with the same three IDs and zero new I/O; that
+fixture result and its 160 pure checks do not constitute a browser/business pass.
+
+
+### Owned single-source partial and terminal route-failure facts
+
+A current typed owned-comparison request may bind the exact single source that
+was actually displayed. The existing displayed-source resolver remains the only
+selector: no hidden, foreign, missing ordinal or additional ID is supplied.
+Neutral current-display carriers (for example putting this round's read sources
+side by side) do not require new discovery consent. Legacy untyped consent and
+pair rules remain unchanged. One-source output explicitly says a second disclosed
+source is missing; owned-comparison completion still requires at least two actual
+sources. Quoted, hypothetical and denied requests retain their provenance fences.
+
+Default route planning/admission is unchanged. After a real spent current owned
+route-node/result reports failure (including provider authentication or terminal
+local route limits), the existing source-verification renderer may present
+canonical eligible, coherently priced, fully read source facts as a restricted
+partial preview. Matching tool-run/source IDs, task/epoch/preference/catalog and
+listing-observation failure proof are required. Unexecuted, reserved, foreign,
+stale or successful route records do not authorize this fallback. The view does
+not set route-deferred state, clear global pause or mark hard commute requirements
+met; route policy continues normally whenever original work budget permits.
+Authentication failure is stated accurately without exposing credentials.
+
+Explicit user-rejected candidates are excluded by the shared personal-publication
+feedback gate in planning and partial/advice presentation, independently of the
+canonical candidate-quality decision. DTO proof applies the same gate. Explicit
+owned source inspection remains possible without implicitly restoring a rejected
+personal recommendation. All-rejected scope is reported as the user's exclusion,
+not a hard-condition conflict or market-wide absence.
+
+
+### Current disclosed source identifiers are server-bound, not model echoes
+
+For current V2 source-inspection or owned-comparison goals, the existing exact
+current-quote disclosed-source resolver may supply omitted listing identifiers.
+The model's original visible arguments remain unchanged. This normalization
+never overwrites nonempty contradictory, foreign, hidden or unresolved ordinal
+identifiers; the existing source-inspection strict-subset completion remains a
+separate prior contract. A missing-ID explanation can bind only when its own
+existing resolver equals one uniquely resolved sibling source goal's scope.
+A standalone explanation cannot gain an implicit source set by omission.
+
+The shared V2 source resolver must retain original-message source-act provenance
+for both explicit and omitted IDs. A clipped positive quote from “不要请把…” or
+“不要比较…” must not authorize reads, even if it echoes a correct disclosed ID.
+Reuse existing source-comparison/consultation and genuine-response occurrence
+proof; do not add discovery permission, change global STOP, modify V1, or use
+new input-specific routing. A later prohibition on pretending unknown facts are
+confirmed does not negate the separate earlier affirmative source comparison.
+One actual disclosed source remains a truthful partial with the second source
+missing, never a completed two-source comparison or an invented new source.
+
+
+### Original source act compatibility and requested tenancy facts
+
+A typed current source-inspection goal owns its read semantics. Its original
+source clause, attribution/conditional scope, exact occurrence and denial guards
+remain shared, without an extra imperative-verb whitelist that rejects accepted
+source questions such as a request to explain the disclosed provenance/pricing.
+The prior nonempty source-inspection strict-subset completion contract remains;
+missing-ID inspection normalization is limited to one uniquely selected source,
+so an empty plural source set does not become new read authority.
+
+Owned comparisons consume source-validated terms, including passed occupancy
+source spans, not just conflict/pending diagnostics. Explicitly requested tenancy
+topics are presentation scope over accepted source-goal quotes, never new needs,
+permissions, eligibility rules or model-output fields. Known single occupancy
+and bed arrangement must remain attributed source facts; neither proves an
+exclusive bedroom. Existing gender-source conflicts remain conflicts. Nationality
+uncertainty is explicit: flags, language, user identity, employment and student
+qualification terms cannot establish an advertisement's nationality policy.
+
+The existing source presentation size limit applies before constructing an owned
+receipt. The specific presentation-limit exception yields the existing truthful
+zero-source partial outcome, preserves saved needs and original source bytes,
+and cannot become a canonical delivered quotation. No evidence truncation,
+length increase or extra provider work is permitted.

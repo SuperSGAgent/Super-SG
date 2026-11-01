@@ -290,7 +290,9 @@ def load_conversation_context(session, *, user_id, task_id):
     from api.services.rental_active_goals import load_pending_work
     from api.services.rental_continuation import pending_rental_input
     retained_work = load_pending_work(session, user_id=user_id, task_id=task_id, epoch=epoch)
-    return ConversationContext(pending_goal_refs=retained_work, search_paused=paused, pending_input=pending_rental_input(session, task, current), journey=journey, preferences=current, epoch_start_turn=epoch,
+    from api.services.rental_execution_receipts import load_previous_execution_receipts
+    receipts = load_previous_execution_receipts(session, task=task, state=current, epoch=epoch)
+    return ConversationContext(previous_execution_receipts=receipts, pending_goal_refs=retained_work, search_paused=paused, pending_input=pending_rental_input(session, task, current), journey=journey, preferences=current, epoch_start_turn=epoch,
                                recent_dialogue=recent, notes=notes,
                                comparison_history=tuple(history[:12]),
                                discovery_history=tuple(discovery_history[:12]),

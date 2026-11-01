@@ -12,7 +12,7 @@ class RequestedSourceFacet:
     request_quote: str
 
 
-def requested_source_facets(message, *, task_state=None):
+def requested_source_facets(message, *, task_state=None, include_rules=False):
     """Reuse current owned speech-act fences; only scope an existing read ledger.
 
     This grants neither a new read nor matching eligibility, preferences, route
@@ -21,8 +21,21 @@ def requested_source_facets(message, *, task_state=None):
     """
     if task_state is not None:
         purpose = task_state.purpose
-        return tuple(dict.fromkeys(RequestedSourceFacet(feature, goal.quote)
+        declared = tuple(dict.fromkeys(RequestedSourceFacet(feature, goal.quote)
             for goal in purpose.goals for feature in goal.requested_facets)) if purpose else ()
+        if not include_rules or purpose is None:
+            return declared
+        # Presentation topics only, over already accepted current source acts.
+        # This cannot authorize a read, infer a need or qualify a candidate.
+        patterns = {
+            'occupants': r'入住人数|单人入住|几个人|人数|\b(?:occupancy|occupants?|party size|single occupancy)\b',
+            'occupant_gender': r'性别|女生|男生|\b(?:gender|female|male)\b',
+            'tenant_qualification': r'国籍|族裔|入住资格|\b(?:nationality|ethnicity|eligibility)\b',
+            'bedroom_arrangement': r'卧室安排|房间安排|\b(?:bedroom|room) arrangements?\b',
+        }
+        return tuple(dict.fromkeys((*declared, *(RequestedSourceFacet(feature, goal.quote)
+            for goal in purpose.goals if goal.kind in {'source_inspection', 'owned_comparison', 'explanation'}
+            for feature, pattern in patterns.items() if re.search(pattern, goal.quote, re.IGNORECASE)))))
     patterns = {
         'air_conditioning': AC + r'|\bAC\b',
         'room_area_sqm': r'房间(?:面积|大小)|房間(?:面積|大小)|\broom\s+(?:area|size)\b',
