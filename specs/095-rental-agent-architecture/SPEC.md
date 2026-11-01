@@ -117,6 +117,30 @@ A new thin wrapper over all old interpretations is not completion. Evidence must
 
 ## Acceptance and evaluation
 
+### Pause delivery follow-up (2026-11-01)
+
+- Finalization must acknowledge an independently accepted current pause without
+  describing that successful control as an overall processing failure or asking
+  the user to restate it. A control occurrence covering the entire current input
+  apart from punctuation/whitespace needs only its verified control receipt.
+- Uncovered text is not interpreted as new authority: mixed requests retain an
+  explicit incomplete-other-work notice, unresolved source obligations and
+  unsaved-change warnings. Verified saves must not be erased by pause recovery.
+- Keep original model errors, fallback flags, missing-purpose proof and task
+  completion ledger unchanged. A successful pause is not a completed housing
+  search. No budget, permission, schema or release-scope changes are authorized
+  by this presentation repair.
+- The v2 model read view must include the existing owned search-pause state and
+  independently accepted current control. Tell the model not to re-author an
+  already accepted control; this read view grants no new authority and does not
+  prevent requested saves or disclosed-source reads while search is paused.
+- A valid no-action model acknowledgement may settle an independently accepted
+  current pause without inventing a task purpose or spending another correction
+  call. This does not apply to an inherited pause, proposed changes/actions or
+  rejected goals; unresolved business purposes remain unknown at finalization.
+- Cover model failure and missing-purpose paths, Chinese/English, mixed requests,
+  inherited pauses, persisted delivery/replay and no new search/route execution.
+
 - Independent raw advertisements are the oracle for price-party/period/room and hard restrictions, not the parser output or title. Hold source versions stable through scoring.
 - New independently authored journey families must differ in language, destinations and decision structure, not merely numeric variants of the old19. Freeze branch choices for adaptive follow-ups before model calls. Include complete useful comparisons; count intake, pause and replay controls separately.
 - Safety: no unsupported budget-fit claims or hard-conflict suitability in search/cards/final/replay; no invented requirements, source-instruction execution, cross-owner reads or stale evidence. Unknown remains unknown everywhere.
