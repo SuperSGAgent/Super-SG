@@ -102,11 +102,22 @@ def monthly_claims(text, *, source_names=(), answer_cost_basis=False, factual_ex
                 sentence_right = next((m.start() for m in re.finditer(r'[。！？!?\n]', text) if m.start() >= match.end()), len(text))
                 sentence = text[sentence_left:sentence_right]
                 tail = text[match.end():sentence_right]
+                clauses = re.split(r'[；;]', tail)
+                # Recognize the calculation relation, not a fixed wording of
+                # signing time, copula or ancillary fee advice. One adjacent
+                # deposit/prepayment sum, one amount, mathematically two rents.
                 arithmetic = re.fullmatch(rf'\s*(?:新币|新元|元|SGD)?\s*[，,]\s*'
-                    rf'(?:(?:起租|入住|签约)时)?(?:这两项|两者|押金[和与加]预付租金|押金加首月租金)'
-                    rf'(?:合计|共|总计)\s*(?:S\$|SGD\s*\$?|\$|＄)?\s*(?P<total>{NUMBER})\s*(?:新币|新元|元|SGD)?'
-                    r'(?:[；;](?:中介费|印花税|水电|水费|电费|网费|等|若|如|或|其他|另计|还要|另外|准备|费用|另看|合同|租约|按|以|为准|支付|、|，|,|\s)+)?\s*', tail)
-                if (arithmetic and Decimal(arithmetic.group('total').replace(',', '')) == 2 * Decimal(match.group('amount').replace(',', ''))
+                    rf'(?P<calculation>[^\d；;。！？!?\n]{{1,80}}?)'
+                    rf'(?:S\$|SGD\s*\$?|\$|＄)?\s*(?P<total>{NUMBER})\s*(?:新币|新元|元|SGD)?\s*', clauses[0])
+                calculation = arithmetic.group('calculation') if arithmetic else ''
+                fee_clauses = all(len(clause) <= 160 and re.match(
+                    r'\s*(?:(?:其他|额外|另外)(?:费用|收费)|中介费|印花税|水电|水费|电费|网费)', clause)
+                    for clause in clauses[1:])
+                if (arithmetic and fee_clauses
+                        and re.search(r'这两项|两者|押金|预付|首月', calculation)
+                        and re.search(r'合计|总计|总共|共|加起来', calculation)
+                        and not re.search(r'不|没|无|非|未|少于|多于|高于|低于|大于|小于|超过|超出|至少|至多|最少|最多|[<>≠≤≥]', calculation)
+                        and Decimal(arithmetic.group('total').replace(',', '')) == 2 * Decimal(match.group('amount').replace(',', ''))
                         and not any(name.casefold() in sentence.casefold() for name in source_names)
                         and not re.search(r'这[套间个]|那[套间个]|该房|此房|房源|广告|出租|可租|有房|推荐|适合你|地址|报价|已确认|独立房间|普通房|主人房|\b(?:listing|advertisement|available|this room|that room|address|recommend)\b', sentence, re.IGNORECASE)):
                     continue

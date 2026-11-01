@@ -48,15 +48,18 @@ def test_actual_deposit_example_is_not_an_available_advertisement():
     assert [c.amount for c in monthly_claims(reply)] == [700]
 
 
-@pytest.mark.parametrize('reply', [
-    '比如月租 S$700，签约时这两项合计 S$1,400；印花税、中介费或其他费用另看合同。',
-    '假设月租SGD700，入住时押金与预付租金共SGD1400。',
-    '例如月租$700，起租时两者总计$1,400；其他费用按合同支付。',
-    '比如700新元/月，签约时这两项合计1400新元。',
+@pytest.mark.parametrize('reply,amount', [
+    ('比如月租 S$700，签约时这两项合计 S$1,400；印花税、中介费或其他费用另看合同。', 700),
+    ('假设月租SGD700，入住时押金与预付租金共SGD1400。', 700),
+    ('例如月租$700，起租时两者总计$1,400；其他费用按合同支付。', 700),
+    ('比如700新元/月，签约时这两项合计1400新元。', 700),
+    ('例如月租1000新元，这两项合计通常是2000新元；其他费用另算。', 1000),
+    ('假设月租900新元，押金和首月预付租金加起来一般需要1800新元；中介费是否另收应核对合同。', 900),
+    ('比如月租 SGD700，入住前这两项总共通常要付 SGD1,400；印花税、中介费或其他费用另看合同。', 700),
 ])
-def test_general_currency_and_arithmetic_surface_forms_keep_example_scope(reply):
+def test_general_currency_and_arithmetic_surface_forms_keep_example_scope(reply, amount):
     validate_advertised_monthly_prices(AgentStep(action='answer', reply=reply), factual_tools())
-    assert [c.amount for c in monthly_claims(reply)] == [700]
+    assert [c.amount for c in monthly_claims(reply)] == [amount]
 
 
 @pytest.mark.parametrize('reply', [
@@ -72,6 +75,12 @@ def test_general_currency_and_arithmetic_surface_forms_keep_example_scope(reply)
     '这间房已经确认，例如月租700新元，起租时这两项合计1400新元。',
     '这间房已经确认，比如月租 S$700，签约时这两项合计 S$1,400；印花税另看合同。',
     '比如月租 S$700，签约时这两项合计 S$1,300；其他费用另看合同。',
+    '例如月租1000新元，这间房押金与预付合计通常是2000新元；其他费用另算。',
+    '例如月租1000新元，这两项合计通常是2000新元；宏茂桥普通房。',
+    '例如月租1000新元，这两项合计通常是1900新元；其他费用另算。',
+    '例如月租1000新元，网络费合计2000新元；其他费用另算。',
+    '例如月租1000新元，这两项合计并非2000新元；其他费用另算。',
+    '例如月租1000新元，这两项合计至少2000新元；其他费用另算。',
     '例如月租700新元，起租时这两项合计1400新元；Jurong普通房。',
     '例如月租700新元，起租时这两项合计1300新元。',
     '例如月租700新元。这里还有月租800新元。',

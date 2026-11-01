@@ -776,3 +776,29 @@ focused review1b9b9a4e passed bounded source/math counters; final targeted221
 and Ruff passed, including affected PostgreSQL controls. Full regression and
 new real ten outcomes remain required. Prior failed629 are not rescored, and
 3300 remains unchanged pending actual protected delivery.
+
+
+## SOURCE39 preserved and SOURCE40 bounded arithmetic relations
+
+SOURCE39 independent actual CORE10 grade70407a0b retained A/B PASS_CORE and C
+needs/control preservation but rejected factual delivery. The valid original
+example used1000/2000 with “合计通常是” and “其他费用另算”; overly lexical
+example classification still misidentified it as an advertisement. All639
+originals, ten inert replays, source762 and actual grade are sealed9803401e.
+Full55494 was superseded after that business HARD_FAIL, cooperatively interrupted
+with backend6030pass/actual2/wait20639, contacts7/Ruff0, root1/allchildrenwaited;
+terminalb857d158 is NOT a full PASS. No historical failure is rescored.
+
+SOURCE40 recognizes a bounded adjacent deposit/prepayment calculation relation
+with a sum operator and mathematically correct two-rent total, rather than one
+fixed copula/signing-time wording. It rejects inequality/negation, arbitrary
+trailing location clauses, unrelated fee sums and specific/named source context.
+Only general ancillary-fee clauses may follow; per-occurrence scope, exactv2
+current factual-only purpose and no selected listings/citations remain. Raw
+source defaults, assessmentr4, permissions, providers and budgets are unchanged.
+Independent focused review019d9f24 passed actual and counterexamples. The first
+new targeted run was228pass/2fail solely because two new tests incorrectly
+expected700 for their literal1000/900 inputs. Its original7a54 log is retained;
+only that new observer oracle was parameterized, not product/gold logic. Final
+230 related pure/PostgreSQL checks and Ruff passed actual0/wait21548/21555.
+Full and new real outcomes remain pending before protected local handoff.
