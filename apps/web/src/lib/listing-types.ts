@@ -14,6 +14,7 @@ export interface MockListing {
   rentVerified?: boolean;
   advisorGroup?: "primary" | "alternative" | "pending";
   bedrooms: number;
+  bedroomsKnown?: boolean;
   bathrooms?: number | null;
   floorAreaSqft?: number | null;
   furnishing?: string | null;

@@ -20,7 +20,7 @@
 
 | 问题 | 合同与结果 |
 | --- | --- |
-| 统一任务状态、资格权威与持久交付（实施中，未验收） | [SPEC095](../specs/095-rental-agent-architecture/SPEC.md)及其[证据](../specs/095-rental-agent-architecture/EVIDENCE.md) |
+| 统一任务状态、资格权威与持久交付（本地指定账号核心版本已验收；高级质量与生产准入未验收） | [SPEC095](../specs/095-rental-agent-architecture/SPEC.md)及其[证据](../specs/095-rental-agent-architecture/EVIDENCE.md) |
 | 独立压力审计、来源报价、采集覆盖及执行边界 | [SPEC094](../specs/094-multi-agent-stress/SPEC.md)及其[证据](../specs/094-multi-agent-stress/EVIDENCE.md) |
 | 候选探索、报价/限制、停止条件 | [SPEC091](../specs/091-rental-decision-pipeline/SPEC.md)及其[证据](../specs/091-rental-decision-pipeline/EVIDENCE.md) |
 | 需求更新、限制与跨轮比较一致性 | [SPEC092](../specs/092-audit111-requirement-and-comparison-consistency/SPEC.md)及其[证据](../specs/092-audit111-requirement-and-comparison-consistency/EVIDENCE.md) |

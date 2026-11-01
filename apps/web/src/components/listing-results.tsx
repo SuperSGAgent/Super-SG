@@ -3,6 +3,7 @@
 import { SelectionAdvicePanel } from "@/components/selection-advice";
 
 import { rentalValueLabel } from "@/lib/search-api";
+import { bedroomCountLabel, monthlyRentLabel } from "@/lib/listing-fact-labels";
 import { ProtectedMedia } from "@/components/protected-media";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
@@ -104,7 +105,7 @@ function ListingCard({
   firstChoice?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const bedroomLabel = listing.advisorGroup && listing.fieldStatuses?.bedrooms !== "PRESENT" ? "卧室数待核实" : listing.bedrooms === 0 ? "Studio" : `${listing.bedrooms} BR`;
+  const bedroomLabel = bedroomCountLabel(listing);
 
   return (
     <Card
@@ -134,7 +135,7 @@ function ListingCard({
               )}
             </div>
             <CardDescription className="mt-1">
-              <span className="font-medium text-foreground">{listing.rentVerified === false ? "月租待核实" : `S$${listing.price.toLocaleString()}/mo`}</span>
+              <span className="font-medium text-foreground">{monthlyRentLabel(listing)}</span>
               <span className="mx-2" aria-hidden="true">·</span>
               {bedroomLabel}
               <span className="mx-2" aria-hidden="true">·</span>
