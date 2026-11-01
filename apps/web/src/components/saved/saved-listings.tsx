@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/state-display";
 import { listShortlist, removeFromShortlist, ShortlistApiError, type SavedListing } from "@/lib/shortlist-api";
 import { useAuth } from "@/components/auth-provider";
+import { bedroomCountLabel } from "@/lib/listing-fact-labels";
 
 export function SavedListings() {
   const auth = useAuth();
@@ -60,7 +61,7 @@ export function SavedListings() {
         </CardHeader>
         <CardContent className="space-y-3 text-sm">
           {item.listingStatus === "missing" ? <p className="flex gap-2 text-amber-700"><MapPinOff aria-hidden="true" className="size-4 shrink-0" />This saved listing can no longer be found. It remains here so its status is explicit.</p> : <>
-            <p>{item.monthlyRentSgd === null ? "Rent unavailable" : `S$${item.monthlyRentSgd.toLocaleString()}/mo`}{item.bedrooms === null ? "" : ` · ${item.bedrooms === 0 ? "Studio" : `${item.bedrooms} BR`}`}</p>
+            <p>{item.monthlyRentSgd === null ? "Rent unavailable" : `S$${item.monthlyRentSgd.toLocaleString()}/mo`}{item.bedrooms === null ? "" : ` · ${bedroomCountLabel(item)}`}</p>
             {item.listingStatus === "inactive" && <p className="flex gap-2 text-amber-700"><AlertTriangle aria-hidden="true" className="size-4 shrink-0" />This listing is no longer active.</p>}
             {item.sourceName && <p className="text-xs text-muted-foreground">Source: {item.sourceName}</p>}
           </>}

@@ -1,6 +1,8 @@
 # SPEC095 evidence
 
-Status: architecture implementation in progress, not accepted, committed or deployed.
+Current status: local named-account core accepted and delivered on 2026-11-01
+through PR #169. The chronological development records below retain their original
+failed/pending verdicts. See the final receipt verification at the end of this file.
 
 Baseline: SPEC094 current candidate158components/278runtime;459 first submissions retained. Independent execution PASS does not override native claims BLOCKED. The reproduced defect is search/card budget-fit assertion despite party-incompatible/no comparable price. Personal recommendation snapshots were actually empty, so this is not evidence that an incompatible personal recommendation was persisted.
 
@@ -864,3 +866,40 @@ to an independent room rental. Five new negative cases include both original
 counterexamples, common-room, bedspace and English-bedroom assertions. Final385
 related pure/PostgreSQL checks plus Ruff passed37968cf2, actualwait24525/24543;
 no original test/gold was modified. Final focused/code binding remains separate.
+
+## Final core delivery receipt verification — 2026-11-01
+
+A subsequent read-only audit verified all 18 proof-file SHA-256 references in the
+private final acceptance receipt. The source candidate is
+`b04cbbcca7bf8381b6d134f40d4516c63da0ab79`; PR #169 merged it as
+`34e7f3f577049f19ed0fe7840dbeca47466cff79`. GitHub reports all four required
+checks successful and the PR merged. The retained main and candidate have identical
+tracked content. This is verification of existing evidence, not a new real cohort.
+
+The final receipts record 7,280 backend tests, seven contact tests, Ruff, three real
+core scenarios across ten turns, and independent local handoff PASS. Actual serving
+and browser checks cover authentication, historical state and protected media.
+Preservation receipts record 121 unchanged old tasks, 921 listings and 1,875 media
+records; 670 original first submissions remain retained. The ongoing acceptance
+automation was deliberately disabled after completed local-core delivery.
+
+The private evidence root is `~/.local/share/super-sg-stress-20261027/`:
+`spec095-source42-handoff-attempt1/final-acceptance-delivery.private.json`,
+`completion-closure.private.json` in the same directory, and
+`spec095-source42-final-handoff-independent-review-attempt1/independent-final-terminal.private.json`.
+These files remain private and unchanged.
+
+This does not admit global/default production use, exhaustive route/comparison
+quality, or latency targets. The original STOP fallback suffix and legacy catalogue
+labels remain declared limitations of that delivered version.
+
+### Follow-up presentation correction
+
+Under the existing truthful-evidence contract, browsing, results and saved-listing
+labels now display bedroom counts without deriving "Studio" from zero. Search
+projections explicitly retain whether the count is known; missing/ambiguous/invalid
+facts remain unverified, including restored legacy views with zero placeholders.
+Browsing and results share the same unknown-rent presentation instead of showing a
+missing normalized amount as S$0/month. This changes presentation only; listing
+facts, qualification, histories, provider budgets and schema are unchanged. This
+follow-up is local branch work, not part of the already deployed PR #169 receipt.

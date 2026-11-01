@@ -161,6 +161,7 @@ function mockListingFor(listing: BackendListing): MockListing {
     description: listing.description,
     price: listing.monthly_rent_sgd ?? 0,
     bedrooms: listing.bedrooms ?? 0,
+    bedroomsKnown: listing.bedrooms != null && listing.field_statuses.bedrooms === "PRESENT",
     bathrooms: listing.bathrooms,
     floorAreaSqft: listing.floor_area_sqft,
     furnishing: listing.furnished_status,

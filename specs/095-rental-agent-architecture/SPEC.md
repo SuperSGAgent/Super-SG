@@ -1,6 +1,9 @@
 # SPEC095 — Rental agent: single-state, single-assessment, durable execution
 
-Status: authorized implementation design, not accepted or deployed.
+Status: local named-account core accepted and delivered on 2026-11-01 via PR #169
+(`34e7f3f577049f19ed0fe7840dbeca47466cff79`). Acceptance is limited to the
+"Core usable local release scope" below; broader production and advanced-quality
+acceptance remain deferred. See the final verification entry in EVIDENCE.md.
 
 ### Post-VWX owned-conversation repair cut
 
