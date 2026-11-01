@@ -424,6 +424,25 @@ def finalize_task_turn(tools, draft=None, *, author_failed=False):
             answer = requirement_receipt(tools, incomplete=False)
             answer = bind_execution_evidence(answer, tools, search_paused=state.search_paused)
             validate_answer(answer, tools)
+        elif control_receipt:
+            # The owned current control succeeded even if model authorship did
+            # not. Inspect only literal coverage of its already-bound occurrence;
+            # never infer a second purpose or saved change from uncovered text.
+            from api.domain.rental_followthrough import pause_control_spans
+            start, end = control.span
+            # Reuse the same binder's governing envelope (e.g. "I request:")
+            # instead of misreporting its literal prefix as unfinished work.
+            for _, envelope in pause_control_spans(tools.message):
+                if envelope[0] <= start and end <= envelope[1]:
+                    start, end = envelope
+            remainder = (tools.message[:start] + tools.message[end:]).strip(' \t\r\n。，,.!！?？;；')
+            incomplete = bool(remainder or pending_goals
+                or (state.update_obligation and state.update_obligation.unresolved))
+            answer = AgentStep(action='answer', intent='advise', reply=(
+                ('若本轮还有其他请求，其完成情况尚未确认；未确认的需求修改不能视为已保存。'
+                 if chinese_response(tools) else
+                 'Any other requests in this turn remain unconfirmed; unconfirmed requirement changes must not be treated as saved.')
+                if incomplete else control_receipt))
         elif author_failed:
             # No usable model proposal is a processing failure, not evidence
             # that the user omitted their goal. Do not ask them to repeat it or
@@ -438,14 +457,14 @@ def finalize_task_turn(tools, draft=None, *, author_failed=False):
                 if chinese_response(tools) else 'Please clarify whether to save requirements, continue comparing, or inspect an existing advertisement.'))
         if source_gap:
             answer = answer.model_copy(update={'reply': answer.reply + ' ' + source_gap
-                if author_failed or independent_requirements else source_gap})
+                if author_failed or independent_requirements or control_receipt else source_gap})
         unresolved_changes = bool(v2 and state.update_obligation and state.update_obligation.unresolved)
         if independent_requirements and unresolved_changes:
             answer = answer.model_copy(update={'reply': answer.reply + (
                 ' 本轮仍有部分需求调整未保存；上面已确认保存的条件保留，其他调整仍待核实。'
                 if chinese_response(tools) else
                 ' Some requirement changes remain unsaved; the confirmed changes above are retained, while other changes still require validation.')})
-        if control_receipt:
+        if control_receipt and not answer.reply.startswith(control_receipt):
             answer = answer.model_copy(update={'reply': control_receipt + ' ' + answer.reply})
         return answer, state.model_copy(update={'completion': ()}), {'version':
             'rental-completion-v2' if v2 else 'rental-completion-v1',

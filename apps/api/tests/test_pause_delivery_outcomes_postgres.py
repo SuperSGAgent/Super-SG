@@ -1,0 +1,50 @@
+"""The actual leased endpoint persists a truthful pause receipt and replays it."""
+from uuid import uuid4
+
+import pytest
+from rental_chat_test_support import USER_ID
+from sqlalchemy import select
+from test_conversation_agent_postgres import post, postgres_engine  # noqa: F401
+from test_rental_task_lifecycle_v2_postgres import qualified_runtime
+from test_source_purpose_claim_boundary_v8_postgres import agent  # noqa: F401
+
+from api.llm.contracts import LLMErrorCode, LLMRuntimeError
+from api.persistence.models import RentalWorkflowToolRun
+from api.services import rental_task_lifecycle as lifecycle
+from api.services.conversation_context import load_conversation_context
+
+
+@pytest.mark.parametrize('message,mixed', [
+    ('暂停找房和路线。', False),
+    ('暂停找房和路线。预算改成900，核对刚才两套广告。', True),
+])
+@pytest.mark.parametrize('failure', ['admission', 'timeout'])
+def test_model_failure_keeps_pause_success_and_pending_work_on_replay(agent, monkeypatch, message, mixed, failure):  # noqa: F811
+    qualified_runtime(agent, monkeypatch)
+    if failure == 'admission':
+        original = lifecycle.model_input_admission
+        monkeypatch.setattr(lifecycle, 'model_input_admission', lambda *a, **k:
+            {**original(*a, **k), 'admitted': False})
+    else:
+        agent.actions.extend([LLMRuntimeError(LLMErrorCode.TIMEOUT) for _ in range(4)])
+    mid = uuid4().hex
+    response = post(agent, message, message_id=mid)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body['reply'].startswith('已暂停新的找房搜索和路线查询。')
+    assert ('若本轮还有其他请求' in body['reply']) is mixed
+    assert '暂时没能处理你的请求' not in body['reply'] and '请说明' not in body['reply']
+    assert not body['preference_state']['values'] and body['recommendation'] is None
+    expected_error = 'TASK.MODEL_INPUT_BUDGET_EXHAUSTED' if failure == 'admission' else 'LLM.TIMEOUT'
+    assert expected_error in body['conversation_agent']['errors']
+    # Admission denial does not invoke model fallback; preserve that distinction.
+    assert bool(agent.calls) is (failure == 'timeout')
+    assert body['conversation_agent']['tool_calls'] == 0
+    with agent.factory() as session:
+        assert load_conversation_context(session, user_id=USER_ID, task_id=agent.task).search_paused
+        assert not list(session.scalars(select(RentalWorkflowToolRun).where(
+            RentalWorkflowToolRun.run_id == body['workflow_run_id'])))
+    calls = len(agent.calls)
+    replay = post(agent, message, message_id=mid)
+    assert replay.status_code == 200 and replay.json()['replayed']
+    assert replay.json()['reply'] == body['reply'] and len(agent.calls) == calls

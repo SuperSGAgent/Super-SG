@@ -4,7 +4,7 @@
 
 - 用户入口：`http://localhost:3300/rentals`；独立出行 `/travel`，二手 `/secondhand`。
 - API：`http://127.0.0.1:8300`；`/health`、`/ready` 检查实际数据库和迁移状态。
-- 已部署应用：PR170，`cfd069d8dba6f967ba9ba0e2a6a99aff0c9ff5ae`。后续文档整理不改变该应用代码和已构建资产。
+- Web 构建基线：PR170，`cfd069d8dba6f967ba9ba0e2a6a99aff0c9ff5ae`。文档整理与后台暂停交付修复不改变该 Web 构建；实时后台提交及进程以本机入口记录为准。
 - 开发目录：`~/Projects/super-sg-agent`，以受保护 `origin/main` 为准。
 - 服务目录：`~/projects/super-sg-phase-ab`，固定于经过核对的部署提交。不要在运行的 `.next` 内直接构建或清理资产。
 - 本机实时入口：`~/projects/SUPER-SG-CURRENT.md`。私有配置、会话和凭据不写进仓库。
@@ -20,4 +20,12 @@
 
 SPEC095 的原始验收限本地指定账号核心流程；复杂比较、完整路线覆盖、性能目标和全局生产准入未因此通过。历史失败保留为失败。
 
-下一步尚未实施：对话收尾清晰度、同一 offer 的比较证据一致性，再做同输入/同前态的性能测量。
+## 本轮维护合同
+
+暂停控制成功与模型理解失败分开呈现；混合请求保留未确认修改、未绑定广告等缺口。
+保留原始错误、fallback 和缺失 purpose 证据，不把暂停解释为找房任务完成。
+实现与验收条件见 [SPEC095](../specs/095-rental-agent-architecture/SPEC.md#pause-delivery-follow-up-2026-11-01)；
+是否已部署及实际检查结果以本机实时入口记录为准。
+
+后续仍待验证：复杂逐 offer 比较的质量、上下文与工具粒度的因果影响，
+以及同输入/同前态的性能。现有小样本不能证明需要扩大预算或重写框架。
