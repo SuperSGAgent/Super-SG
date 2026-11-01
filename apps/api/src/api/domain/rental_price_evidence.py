@@ -95,7 +95,7 @@ def monthly_claims(text, *, source_names=(), answer_cost_basis=False, factual_ex
             if budgets and not source_context and re.fullmatch(r'(?:\s|[:：=]|仍|还是|保持|是|为|约|大概|降到|降至|降低到|提高到|提高至|增加到|调整到|调整为|总月租|月租|房租|租金|每月|每个月|新币|新元|S\$|SGD|\$|is|of|about|monthly|rent)*',
                     goal_prefix, re.IGNORECASE):
                 continue
-            if factual_examples and re.fullmatch(r'\s*(?:例如|比如|举例(?:来说)?|for example)\s*', prefix, re.IGNORECASE):
+            if factual_examples and re.fullmatch(r'\s*(?:例如|比如|举例(?:来说)?|假设|假如|假定|for example)\s*', prefix, re.IGNORECASE):
                 # Exempt this arithmetic example only, never a whole factual
                 # answer. Any actual/named offer in its sentence stays grounded.
                 sentence_left = max((m.end() for m in re.finditer(r'[。！？!?\n]', text[:match.start()])), default=0)
@@ -103,9 +103,9 @@ def monthly_claims(text, *, source_names=(), answer_cost_basis=False, factual_ex
                 sentence = text[sentence_left:sentence_right]
                 tail = text[match.end():sentence_right]
                 arithmetic = re.fullmatch(rf'\s*(?:新币|新元|元|SGD)?\s*[，,]\s*'
-                    rf'(?:起租时|入住时)?(?:这两项|押金和预付租金|押金加首月租金)'
-                    rf'(?:合计|共|总计)\s*(?P<total>{NUMBER})\s*(?:新币|新元|元|SGD)?'
-                    r'(?:[；;](?:中介费|印花税|水电|等|若|如|另计|还要|另外|准备|费用|、|，|,|\s)+)?\s*', tail)
+                    rf'(?:(?:起租|入住|签约)时)?(?:这两项|两者|押金[和与加]预付租金|押金加首月租金)'
+                    rf'(?:合计|共|总计)\s*(?:S\$|SGD\s*\$?|\$|＄)?\s*(?P<total>{NUMBER})\s*(?:新币|新元|元|SGD)?'
+                    r'(?:[；;](?:中介费|印花税|水电|水费|电费|网费|等|若|如|或|其他|另计|还要|另外|准备|费用|另看|合同|租约|按|以|为准|支付|、|，|,|\s)+)?\s*', tail)
                 if (arithmetic and Decimal(arithmetic.group('total').replace(',', '')) == 2 * Decimal(match.group('amount').replace(',', ''))
                         and not any(name.casefold() in sentence.casefold() for name in source_names)
                         and not re.search(r'这[套间个]|那[套间个]|该房|此房|房源|广告|出租|可租|有房|推荐|适合你|地址|报价|已确认|独立房间|普通房|主人房|\b(?:listing|advertisement|available|this room|that room|address|recommend)\b', sentence, re.IGNORECASE)):

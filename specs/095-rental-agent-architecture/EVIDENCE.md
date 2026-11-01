@@ -752,3 +752,27 @@ context, plus a narrow direct budget cost-basis extension. Earlier targeted
 collection/fixture failures remain in private attempt1/2 logs; they were observer
 setup defects, not discarded business submissions. Final-source complete regression
 and new real functional outcomes remain required before delivery.
+
+
+## SOURCE38 retained failure and SOURCE39 generic monetary arithmetic
+
+SOURCE38 real ten completed with cumulative629 original submissions and inert
+replays; independent grade e52427d1 retained A/B PASS_CORE, correct C needs/stop/
+resume, but one factual answer still rejected. The actual valid draft used
+“比如月租 S$700，签约时这两项合计 S$1,400；印花税、中介费或其他费用另看合同。”
+The existing example grammar was too narrow for currency prefix and ordinary
+signing-time/fee wording, not a malformed model proposal. Its full run was
+cooperatively interrupted only after this final independent HARD_FAIL made it
+ineligible: 5637 passed before actual backend exit2, contacts7/Ruff0, rootexit1
+and allchildrenwaited. This is NOT full regression PASS. Source762/full/core/
+grade/cancellation preserved by receipt6098dda7 before SOURCE39 edits.
+
+SOURCE39 generalizes only this answer-only arithmetic grammar: normal currency
+prefixes and signing-time, equivalent deposit/prepayment subjects, and closed
+general fee language. Actual/named source sentences, incorrect totals, arbitrary
+trailing locations and bare “for example” price claims retain strict validation.
+Raw-source defaults and exactv2 factual-purpose gates are unchanged. Independent
+focused review1b9b9a4e passed bounded source/math counters; final targeted221
+and Ruff passed, including affected PostgreSQL controls. Full regression and
+new real ten outcomes remain required. Prior failed629 are not rescored, and
+3300 remains unchanged pending actual protected delivery.

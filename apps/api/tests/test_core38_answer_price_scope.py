@@ -49,6 +49,17 @@ def test_actual_deposit_example_is_not_an_available_advertisement():
 
 
 @pytest.mark.parametrize('reply', [
+    '比如月租 S$700，签约时这两项合计 S$1,400；印花税、中介费或其他费用另看合同。',
+    '假设月租SGD700，入住时押金与预付租金共SGD1400。',
+    '例如月租$700，起租时两者总计$1,400；其他费用按合同支付。',
+    '比如700新元/月，签约时这两项合计1400新元。',
+])
+def test_general_currency_and_arithmetic_surface_forms_keep_example_scope(reply):
+    validate_advertised_monthly_prices(AgentStep(action='answer', reply=reply), factual_tools())
+    assert [c.amount for c in monthly_claims(reply)] == [700]
+
+
+@pytest.mark.parametrize('reply', [
     '预算含水电，但这间房每月900新币。',
     '广告预算仍是含水电每月900新币。',
     '预算可以找到含水电每月900新币。',
@@ -59,6 +70,8 @@ def test_actual_deposit_example_is_not_an_available_advertisement():
     '例如月租700，是已确认的独立房间报价。',
     '例如月租700，地址在宏茂桥。',
     '这间房已经确认，例如月租700新元，起租时这两项合计1400新元。',
+    '这间房已经确认，比如月租 S$700，签约时这两项合计 S$1,400；印花税另看合同。',
+    '比如月租 S$700，签约时这两项合计 S$1,300；其他费用另看合同。',
     '例如月租700新元，起租时这两项合计1400新元；Jurong普通房。',
     '例如月租700新元，起租时这两项合计1300新元。',
     '例如月租700新元。这里还有月租800新元。',
