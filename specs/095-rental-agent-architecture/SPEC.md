@@ -1232,3 +1232,14 @@ failures and fixtures, and use a separately labelled truly unsupported value to
 retain bounded correction, notes preservation, no free call, no-budget and
 checkpoint defenses. Actual spent15571 and a denied prospective30884 against
 remaining24429 are different measurements; never report actual40000 exhaustion.
+
+### Personal transport timeout diagnosis (C38)
+
+Preserve the existing full-stream acceptance and rejection contract. A completed
+frame is necessary but must not bypass duplicate-terminal, subsequent-failure,
+bounded-content or delta/terminal consistency checks. Distinguish timeout before
+and after a validated frame with bounded, non-sensitive phase/terminal-seen/
+remaining-time/kind diagnostics. This is observation only: unchanged error code,
+unknown reservation, no usable generation, no retry, model/budget/permission
+expansion or reinterpretation of historical failures. Pure simulated tail
+timeouts do not prove that an original failed remote call received a terminal.

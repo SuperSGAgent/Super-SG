@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import fcntl
 import json
+import logging
 import os
 import stat
 import tempfile
@@ -26,6 +27,7 @@ from api.llm.contracts import (
 
 ORIGIN = "https://api.openai.com/v1"
 TOKEN_ENDPOINT = "https://auth.openai.com/api/accounts/oauth/token"
+logger = logging.getLogger(__name__)
 
 
 def _fail(code: LLMErrorCode = LLMErrorCode.NOT_CONFIGURED) -> LLMRuntimeError:
@@ -261,11 +263,27 @@ def generate_membership_response(
         else:
             payload["text"] = {"format": {"type": "json_object"}}
     deadline = time.monotonic() + timeout_seconds
+    phase = "credentials"
+    final = None
+
+    def record_timeout(kind: str) -> None:
+        # Diagnostic evidence only: a validated frame is not acceptance of the
+        # complete stream. Never log credentials, exception text or user content.
+        remaining_seconds = round(max(0.0, deadline - time.monotonic()), 3)
+        diagnostic = {
+            "transport_phase": phase,
+            "validated_terminal_seen": final is not None,
+            "remaining_seconds": remaining_seconds,
+            "timeout_kind": kind,
+        }
+        logger.warning("membership_transport_timeout %s", json.dumps(diagnostic), extra=diagnostic)
+
     try:
         token = _access_token(timeout_seconds)
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise _fail(LLMErrorCode.TIMEOUT)
+        phase = "response_headers"
         with (
             httpx.Client(timeout=remaining, follow_redirects=False) as client,
             client.stream(
@@ -281,9 +299,9 @@ def generate_membership_response(
                 raise _fail(LLMErrorCode.RATE_LIMITED)
             if response.status_code != 200:
                 raise _fail(LLMErrorCode.UPSTREAM_FAILED)
+            phase = "response_stream"
             data: list[str] = []
             size = 0
-            final = None
             text_size = 0
             text_parts: list[str] = []
             for line in response.iter_lines():
@@ -333,10 +351,18 @@ def generate_membership_response(
                         )
             if final is None or data:
                 raise _fail(LLMErrorCode.MALFORMED_RESPONSE)
+            phase = "stream_close"
             return final
-    except LLMRuntimeError:
+    except LLMRuntimeError as exc:
+        if exc.code == LLMErrorCode.TIMEOUT:
+            record_timeout("deadline")
         raise
     except httpx.TimeoutException as exc:
+        kind = next((name for cls, name in (
+            (httpx.ReadTimeout, "read"), (httpx.ConnectTimeout, "connect"),
+            (httpx.WriteTimeout, "write"), (httpx.PoolTimeout, "pool"),
+        ) if isinstance(exc, cls)), "transport")
+        record_timeout(kind)
         raise _fail(LLMErrorCode.TIMEOUT) from exc
     except httpx.RequestError as exc:
         raise _fail(LLMErrorCode.UPSTREAM_FAILED) from exc
