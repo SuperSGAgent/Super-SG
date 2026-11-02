@@ -33,6 +33,38 @@ def source_question_topics(quote):
         if re.search(pattern, quote, re.IGNORECASE))
 
 
+def complete_source_question_projection(quote):
+    """Closed coverage for the new source-explanation completion adapter.
+
+    Topic keywords select useful presentation, not whole-question coverage.
+    Only complete predicates whose semantics the existing occupancy/price
+    renderer actually answers earn this proof. Unknown conjuncts, alternatives,
+    restrictions and embedded questions fail closed, without affecting ordinary
+    request binding, read authority or the legacy presentation topic extractor.
+    """
+    subject = r'(?:(?:它|广告(?:原文)?|这条广告|该广告)(?:的)?)?'
+    party = r'(?:两|二|2)(?:个)?人'
+    occupancy = (subject + r'(?:有没有|是否)(?:明确)?(?:接受|允许)'
+        + party + r'住(?:在)?(?:同一间房|同一房间)')
+    basis = r'(?:' + party + r'合计|两人总月租|单人价|每人价|床位价)'
+    price = (subject + r'(?:(?:写出|写明|标明|列出)的)?(?:月租|报价)'
+        + r'(?:是|是不是|是否是)' + basis + r'(?:还是' + basis + r')*')
+    raw = quote.strip().rstrip('？?').strip()
+    coordinator = r'(?:并且|而且|以及|且|和|与|及)'
+    # A comma plus its coordinator is ONE separator, not an empty predicate.
+    # Do not drop empty atoms: doubled/dangling separators stay unproven.
+    atoms = re.split(r'\s*(?:[，,]\s*' + coordinator + r'?|' + coordinator + r')\s*', raw)
+    topics = []
+    for atom in atoms:
+        if re.fullmatch(occupancy, atom):
+            topics.append('occupancy')
+        elif re.fullmatch(price, atom):
+            topics.append('price_basis')
+        else:
+            return ()
+    return tuple(dict.fromkeys(topics))
+
+
 def requested_source_questions(task_state, *, request_quotes=None):
     purpose = getattr(task_state, 'purpose', None)
     # Presentation only over an accepted current source act. No whole-message

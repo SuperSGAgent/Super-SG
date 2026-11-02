@@ -71,7 +71,14 @@ def original_source_selector_prefix(message, question_span, *, include_previous=
 
 
 _CURRENT_SOURCE_READ = re.compile(r'^\s*(?:(?:请|請|先|只|仅|僅|就|帮我|给我|給我|现在|这次|这轮|也)\s*)*'
-    r'(?:看|读|核对|核查|查看|读取|对照)')
+    r'(?:看|读|核对|核查|查看|读取|对照|解释|解釋)')
+
+
+def _source_carrier_requested(quote):
+    read = _CURRENT_SOURCE_READ.match(quote)
+    return source_consultation_requested(quote) or bool(read
+        and read.group().endswith(('解释', '解釋')) and source_ordinals(quote)
+        and re.search(r'广告|廣告|房源', quote))
 
 
 def embedded_source_selector(message, question_span):
@@ -108,7 +115,7 @@ def original_source_selector_frame(message, question_span):
     embedded = embedded_source_selector(message, question_span)
     if embedded is not None:
         carrier, carrier_span = embedded
-        if (source_consultation_requested(carrier)
+        if (_source_carrier_requested(carrier)
                 and unquoted_occurrence(message, carrier_span[0], carrier_span[0] + 1)
                 and any(start <= carrier_span[0] < carrier_span[1] <= start + len(text)
                     and current_read.match(text) for text, start in owned_task_request_scopes(message))
@@ -131,7 +138,7 @@ def original_source_selector_frame(message, question_span):
         if denied_task_execution_occurrence(message, span):
             continue
         if not (current_read.match(quote) and source_ordinals(quote)
-                and source_consultation_requested(quote)):
+                and _source_carrier_requested(quote)):
             return None
         selectors.append((quote, span))
     return SourceSelectorFrame(tuple(selectors), tuple(question_span)) if selectors else None
@@ -148,6 +155,96 @@ def consultation_ids(tools):
     ordered = tuple(dict.fromkeys((*baseline, *sorted(owned, key=str))))
     message = '。'.join(source_consultation_clauses(tools.message))
     return literal_source_ids(message, ordered, getattr(tools, 'source_consultation_refs', ()))
+
+
+def original_source_explanation_question(message, quote, span):
+    """One complete owned question/frame, never model IDs or history union.
+
+    Split explanation predicates may occupy the same original question. A
+    source-content conditional response may follow that question immediately;
+    no unrelated intervening sentence or rental-world condition is skipped.
+    """
+    from api.domain.rental_followthrough import (
+        _CONDITIONAL_MARKER,
+        _conditional_response_scopes,
+        _source_content_condition,
+        current_response_occurrence,
+        valid_response_request_quote,
+    )
+    from api.domain.requirement_semantics import assertion_sentence_scopes
+
+    if current_response_occurrence(message, quote, span) is None:
+        return None
+    scopes = tuple(assertion_sentence_scopes(message))
+    index = next((i for i, (a, b) in enumerate(scopes) if a <= span[0] < span[1] <= b), None)
+    if index is None:
+        return None
+    for start, consequent, end, _ in _conditional_response_scopes(message):
+        if not (scopes[index][0] <= start < consequent <= span[0] < span[1] <= end):
+            continue
+        marker = _CONDITIONAL_MARKER.match(message, start)
+        condition = re.split(r'[，,]', message[marker.end():consequent], maxsplit=1)[0]
+        if not _source_content_condition(condition, message, start) or index == 0:
+            return None
+        index -= 1
+        break
+    low, high = scopes[index]
+    raw = message[low:high]
+    low += len(raw) - len(raw.lstrip())
+    high -= len(raw) - len(raw.rstrip())
+    question = message[low:high]
+    if (not question.endswith(('?', '？'))
+            or not valid_response_request_quote(question, message, span=(low, high))
+            or original_source_selector_frame(message, (low, high)) is None):
+        return None
+    return question, (low, high)
+
+
+def source_explanation_delivery_complete(answer, tools, goal):
+    """Canonical source-question coverage, not a retained-fit explanation.
+
+    A detail call alone or arbitrary authored prose cannot satisfy this proof.
+    It consumes the exact original frame and the existing complete source
+    question/facet renderer and its actual owned citations.
+    """
+    from api.domain.rental_followthrough import known_unknown_separation_quote
+    from api.domain.rental_source_questions import (
+        complete_source_question_projection,
+        requested_source_questions,
+    )
+    from api.services.rental_source_facet_delivery import source_facet_delivery_complete
+    from api.services.rental_source_question_scope import source_presentation_quotes
+    from api.services.rental_task_lifecycle import _selected_source_scope
+
+    if goal.kind != 'explanation':
+        return False
+    framed = original_source_explanation_question(tools.message, goal.quote, goal.span)
+    if framed is None:
+        return False
+    topics = set(complete_source_question_projection(framed[0]))
+    if (not complete_source_question_projection(goal.quote)
+            and not known_unknown_separation_quote(goal.quote)):
+        return False
+    covered = set(requested_source_questions(tools.task_state,
+        request_quotes=source_presentation_quotes(tools.message, tools.task_state,
+            source_refs=tools.source_consultation_refs)))
+    # No recognized/rendered question is NOT a complete explanation. The
+    # existing no-question validator deliberately returns True for other uses.
+    if (not topics or not topics <= covered
+            or not is_canonical_source_consultation(answer, tools)
+            or not source_facet_delivery_complete(answer, tools)
+            or not source_question_delivery_complete(answer, tools)):
+        return False
+    try:
+        selected = set(_selected_source_scope(tools, goal))
+    except ValueError as exc:
+        if str(exc) != 'TASK.SOURCE_SCOPE_NOT_BOUND':
+            raise
+        return False
+    actual = {str(key) for citation in answer.citations
+        for key in tools.source_listing_ids.get(citation, ())}
+    return bool(selected and selected == set(goal.listing_ids)
+        and selected <= actual and selected <= set(map(str, answer.listing_ids)))
 
 
 def source_name_matches(message, ordered, refs):

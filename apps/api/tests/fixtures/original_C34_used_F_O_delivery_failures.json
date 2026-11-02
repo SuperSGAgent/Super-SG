@@ -1,0 +1,588 @@
+{
+  "status": "Original C34 USED failures retained as development, never FIRST replay",
+  "cases": {
+    "F2_campus_confirmation": [
+      {
+        "message": "我是18岁的中国女生，实际一个人租房，就读于 Canadian International School。我想在学校附近租合租独立房间，月租最多2200新币，下个月入住、租一年。我不抽烟，没有宠物或访客，不需要做饭，接受房东同住。我还没有告诉你具体校区，请先问我确认校区，不要默认替我选，也先不要搜索房源。",
+        "proposals": [
+          {
+            "schema": "rental_task_understanding_v2",
+            "status": "accepted",
+            "issues": [],
+            "proposal": {
+              "place": null,
+              "reply": "好的，先不搜索房源，也不会替你默认选择校区。你就读的是 Canadian International School 的哪个校区？",
+              "changes": {
+                "pets": "没有宠物",
+                "school": "Canadian International School",
+                "profile": "student",
+                "occupants": 1,
+                "lease_term": "一年",
+                "rental_mode": "shared",
+                "room_privacy": "private_room",
+                "visitors_policy": "not_required",
+                "cooking_required": false,
+                "evidence_clauses": {
+                  "pets": 7,
+                  "school": 2,
+                  "profile": 2,
+                  "occupants": 1,
+                  "lease_term": 5,
+                  "rental_mode": 3,
+                  "room_privacy": 3,
+                  "visitors_policy": 7,
+                  "cooking_required": 8,
+                  "budget_ceiling_sgd": 4,
+                  "landlord_cohabitation_accepted": 9
+                },
+                "budget_ceiling_sgd": 2200,
+                "context_clause_indices": [
+                  0,
+                  3,
+                  5,
+                  6,
+                  10,
+                  12
+                ],
+                "response_request_quote": "请先问我确认校区",
+                "landlord_cohabitation_accepted": true
+              },
+              "journey": null,
+              "task_context": {
+                "goals": [
+                  {
+                    "kind": "needs",
+                    "actor": "current_user",
+                    "quote": "我想在学校附近租合租独立房间",
+                    "modality": "statement"
+                  },
+                  {
+                    "kind": "factual",
+                    "actor": "current_user",
+                    "quote": "请先问我确认校区",
+                    "modality": "request"
+                  }
+                ],
+                "control": "unchanged",
+                "version": "rental-task-context-v2"
+              }
+            }
+          }
+        ],
+        "original_final_reply": "好的，先不搜索房源，也不会替你默认选择校区。你就读的是 Canadian International School 的哪个校区？\n\n已暂停新的找房搜索和路线查询。"
+      },
+      {
+        "message": "我确认是 Lakeside 校区，地址是 7 Jurong West Street 41，邮编649414。现在可以按照刚才的入住条件找房，请实际查询附近房源；地址仍需用地点工具核对。",
+        "proposals": [
+          {
+            "schema": "rental_task_understanding_v2",
+            "status": "accepted",
+            "issues": [],
+            "proposal": {
+              "place": {
+                "tool": "places.lookup",
+                "query": "7 Jurong West Street 41，邮编649414",
+                "search_queries": [
+                  "Canadian International School Lakeside 7 Jurong West Street 41 649414"
+                ]
+              },
+              "reply": "我会先用地点工具核对你提供的 Lakeside 校区地址，再按之前的入住条件实际查询附近房源；目前尚未取得地址核验或房源结果。",
+              "changes": {
+                "school": "7 Jurong West Street 41，邮编649414",
+                "evidence_clauses": {
+                  "school": 1
+                },
+                "context_clause_indices": [
+                  0
+                ]
+              },
+              "task_context": {
+                "goals": [
+                  {
+                    "kind": "personal_comparison",
+                    "actor": "current_user",
+                    "quote": "请实际查询附近房源",
+                    "modality": "request"
+                  }
+                ],
+                "control": "resume",
+                "version": "rental-task-context-v2",
+                "control_quote": "现在可以按照刚才的入住条件找房"
+              }
+            }
+          },
+          {
+            "schema": "rental_task_correction_v1",
+            "status": "accepted",
+            "issues": [],
+            "proposal": {
+              "place": {
+                "tool": "places.lookup",
+                "query": "Canadian International School Lakeside 校区",
+                "search_queries": [
+                  "Canadian International School Lakeside 7 Jurong West Street 41 649414"
+                ]
+              },
+              "reply": "校区更新目前仍未完成保存，也还没有地址核验或房源查询结果。我会先核对你确认的 Lakeside 校区及所提供的地址，再按原有租房条件查询附近房源。",
+              "changes": {
+                "school": "Canadian International School Lakeside 校区",
+                "evidence_clauses": {
+                  "school": 0
+                }
+              },
+              "task_context": {
+                "goals": [
+                  {
+                    "kind": "personal_comparison",
+                    "actor": "current_user",
+                    "quote": "请实际查询附近房源",
+                    "modality": "request"
+                  }
+                ],
+                "control": "resume",
+                "version": "rental-task-context-v2",
+                "control_quote": "现在可以按照刚才的入住条件找房"
+              }
+            }
+          }
+        ],
+        "original_final_reply": "本轮查到了候选广告，但尚未完成到目的地的通勤比较，暂时不能据此推荐哪套更合适。你的条件没有放宽；这些候选也不代表已经符合。"
+      }
+    ],
+    "O1_single_source_interrupt_restrict_resume": [
+      {
+        "message": "我是39岁的马来西亚华人男士，只有我一个人入住，在 Boon Lay MRT 附近工作。我想租合租住房里自己住的一间卧室，整间月租最多1650新币，下个月入住，先住一年。我不吸烟，没有宠物，不招待访客，不做饭也可以，不要求独卫，接受屋主同住。区域可以灵活。请实际查房，说明不同广告各有什么依据和不足；先不要查询通勤路线。",
+        "proposals": [
+          {
+            "schema": "rental_task_understanding_v2",
+            "status": "accepted",
+            "issues": [],
+            "proposal": {
+              "reply": "我会按一人独住的合租卧室、整间月租不超过1650新币来实际查房，优先关注 Boon Lay 附近，同时保留其他区域。比较时会区分广告明确写出的条件与尚待确认的信息，说明价格、入住时间和租期等方面的依据与不足；暂不查询通勤路线。",
+              "changes": {
+                "pets": "没有宠物",
+                "occupants": 1,
+                "workplace": "Boon Lay MRT 附近",
+                "lease_term": "一年",
+                "rental_mode": "shared",
+                "room_privacy": "private_room",
+                "visitors_policy": "not_required",
+                "cooking_required": false,
+                "evidence_clauses": {
+                  "pets": 8,
+                  "occupants": 1,
+                  "workplace": 2,
+                  "lease_term": 6,
+                  "rental_mode": 3,
+                  "room_privacy": 3,
+                  "visitors_policy": 9,
+                  "cooking_required": 10,
+                  "budget_ceiling_sgd": 4,
+                  "lease_is_mandatory": 6,
+                  "private_bathroom_required": 11,
+                  "landlord_cohabitation_accepted": 12
+                },
+                "budget_ceiling_sgd": 1650,
+                "lease_is_mandatory": false,
+                "context_clause_indices": [
+                  0,
+                  5,
+                  7,
+                  13
+                ],
+                "private_bathroom_required": false,
+                "landlord_cohabitation_accepted": true
+              },
+              "task_context": {
+                "goals": [
+                  {
+                    "kind": "personal_comparison",
+                    "actor": "current_user",
+                    "quote": "请实际查房，说明不同广告各有什么依据和不足",
+                    "modality": "request",
+                    "display_count": 3,
+                    "comparison_count": 3
+                  }
+                ],
+                "control": "unchanged",
+                "version": "rental-task-context-v2"
+              }
+            }
+          }
+        ],
+        "original_final_reply": "按你的限制，本轮只暂定比较已取得的广告事实。通勤未计算、未核实，既有通勤要求没有放宽；以下不是已确认匹配，也不表示找房任务整体完成。\n\n房源信息：\n\n1. Bugis, 武吉士｜普通房\n普通房：广告月租S$1200。广告来源表述冲突（做饭政策）：正文原文“ 📌 租赁条件 • 最短租期：1年 • 欢迎上班族及学生 🚫 重要规定 • 禁止吸烟 • 禁止养宠物 • 禁止访客 • 禁止煮饭 🛍️ 生活配套 • 步行1分钟：3间咖啡店 • 步行5分钟：小贩中心 • 步行5分钟：Sheng Siong 昇松超市 • 步行7分钟：Mustafa Centre 慕达发购物中心 • 步行15分钟：City Square Mall（靠近 Farrer Park 芙蓉地铁站） 🚇 地铁及巴士 • 步行5分钟：Jalan Besar 惹兰勿刹地铁站 • 步行10分钟：Bugis 武吉士地铁站 • 步行10分钟：Lavender 劳明达地铁站 🚌 附近巴士站 Opp Verasamy Road 巴士：23、64、65、67、147、139、130、857 Aft Victoria Lane 巴士：2、7、12、32、33、51、61、63、80、130、133、145、175、197 • 步行5分钟：Queen Street 巴士总站 • 可搭乘 CW2 直达 Woodlands Checkpoint 及马来西亚新山（Johor Bahru） 📍 交通便利”；正文原文“ normal usage is around $30–$50/month 📌 Rental Terms • Minimum 1-year lease • Welcome working professionals and students 🚫 IMPORTANT HOUSE RULES • No smoking • No pets • No visitors • No cooking 🛍️ Convenient Amenities • 1-minute walk to 3 coffee shops • 5-minute walk to hawker centre • 5-minute walk to Sheng Siong Supermarket • 7-minute walk to Mustafa Shopping Centre • 15-minute walk to City Square Mall / Farrer Park MRT 🚇 MRT & TRANSPORT • 5-minute walk to Jalan Besar MRT • 10-minute walk to Bugis MRT • 10-minute walk to Lavender MRT 🚌 Nearby Bus Stops Opp Verasamy Road Bus services: 23”；来源标签原文“可煮”。各来源/房间适用范围待核对，具体房间归属待核实，不据此确定政策。广告来源表述冲突（宠物要求）：正文同一处原文已在上方引述；正文同一处原文已在上方引述；来源标签原文“可养宠物”。各来源/房间适用范围待核对，具体房间归属待核实，不据此确定政策。\n\n2. Bugis, 武吉士｜普通房\n普通房：广告月租S$1200。广告来源表述冲突（做饭政策）：正文原文“ 📌 租赁条件 • 最短租期：1年 • 欢迎上班族及学生 🚫 重要规定 • 禁止吸烟 • 禁止养宠物 • 禁止访客 • 禁止煮饭 🛍️ 生活配套 • 步行1分钟：3间咖啡店 • 步行5分钟：小贩中心 • 步行5分钟：Sheng Siong 昇松超市 • 步行7分钟：Mustafa Centre 慕达发购物中心 • 步行15分钟：City Square Mall（靠近 Farrer Park 芙蓉地铁站） 🚇 地铁及巴士 • 步行5分钟：Jalan Besar 惹兰勿刹地铁站 • 步行10分钟：Bugis 武吉士地铁站 • 步行10分钟：Lavender 劳明达地铁站 🚌 附近巴士站 Opp Verasamy Road 巴士：23、64、65、67、147、139、130、857 Aft Victoria Lane 巴士：2、7、12、32、33、51、61、63、80、130、133、145、175、197 • 步行5分钟：Queen Street 巴士总站 • 可搭乘 CW2 直达 Woodlands Checkpoint 及马来西亚新山（Johor Bahru） 📍 交通便利”；正文原文“ normal usage is around $30–$50/month 📌 Rental Terms • Minimum 1-year lease • Welcome working professionals and students 🚫 IMPORTANT HOUSE RULES • No smoking • No pets • No visitors • No cooking 🛍️ Convenient Amenities • 1-minute walk to 3 coffee shops • 5-minute walk to hawker centre • 5-minute walk to Sheng Siong Supermarket • 7-minute walk to Mustafa Shopping Centre • 15-minute walk to City Square Mall / Farrer Park MRT 🚇 MRT & TRANSPORT • 5-minute walk to Jalan Besar MRT • 10-minute walk to Bugis MRT • 10-minute walk to Lavender MRT 🚌 Nearby Bus Stops Opp Verasamy Road Bus services: 23”；来源标签原文“可煮”。各来源/房间适用范围待核对，具体房间归属待核实，不据此确定政策。广告来源表述冲突（宠物要求）：正文同一处原文已在上方引述；正文同一处原文已在上方引述；来源标签原文“可养宠物”。各来源/房间适用范围待核对，具体房间归属待核实，不据此确定政策。\n\n3. Toa Payoh, 大巴窑｜小房间\n小房间：广告月租S$980。广告注明有窗。广告规定原话（具体房间适用范围尚待核实）：“窗外绿景 ✔ 房间有窗户 ✔ 无屋主同住 ✔ 新装修；可煮”。\n\n这些选择的实际取舍：按同为1人入住的广告基础月租比较，第1项为S$1200/月，第3项为S$980/月；这不是含所有费用的最终总价。人数报价安排也不同：第1项对同一房型另列人数报价原文“2人：$1,500/月 ⚡ 电费另计 房间已安装独立电表”；第3项这条广告注明“仅限一人”。这只是广告安排的差别，其他入住资格、适用细节及当前可租状态仍需确认。第1项广告明确写有空调。第2项广告明确写有空调。第3项的空调尚未有适用于这间房的明确证据，不等于没有。第3项广告明确写有窗。第1项的窗户情况仍待核实，不等于没有。\n比较尚未完成：仍有相关线索未完成核查；先保留上述已核实事实，不能把未查的线索视为更差，也不能认定当前选择最合适。\n这是基于现有广告的比较；当前空房、最终租金和合同细则仍需向发布方确认。"
+      },
+      {
+        "message": "这一轮先别找新广告，也别改条件。只看你刚才列出的第一条广告：它到底是独用的房间还是一个床位，广告有没有明确写最多住几个人？请分开说哪些是原文写的，哪些还不能确认。",
+        "proposals": [
+          {
+            "schema": "rental_task_understanding_v2",
+            "status": "rejected",
+            "issues": [
+              {
+                "path": "task_context.goals.0.quote",
+                "reason": "TASK.PURPOSE_NOT_CURRENT_USER_REQUEST"
+              }
+            ],
+            "proposal": {
+              "place": null,
+              "reply": "这一轮不找新广告，也不改条件。我会只核对第一条广告原文，区分“整间房还是床位”的明确表述、人数报价与入住人数上限；不能仅凭有两人报价就断定最多只能住两人。",
+              "changes": null,
+              "journey": null,
+              "task_context": {
+                "goals": [
+                  {
+                    "kind": "source_inspection",
+                    "actor": "current_user",
+                    "quote": "只看你刚才列出的第一条广告：它到底是独用的房间还是一个床位，广告有没有明确写最多住几个人？请分开说哪些是原文写的，哪些还不能确认。",
+                    "modality": "request",
+                    "listing_ids": [
+                      "a42cdc30-44e1-452b-a603-e85700480af2"
+                    ],
+                    "original_text": true
+                  }
+                ],
+                "control": "unchanged",
+                "version": "rental-task-context-v2"
+              }
+            }
+          },
+          {
+            "schema": "rental_task_correction_v1",
+            "status": "accepted",
+            "issues": [],
+            "proposal": {
+              "task_context": {
+                "goals": [
+                  {
+                    "kind": "source_inspection",
+                    "actor": "current_user",
+                    "quote": "它到底是独用的房间还是一个床位，广告有没有明确写最多住几个人？",
+                    "modality": "request",
+                    "listing_ids": [
+                      "a42cdc30-44e1-452b-a603-e85700480af2"
+                    ],
+                    "original_text": true,
+                    "requested_facets": []
+                  }
+                ],
+                "control": "unchanged",
+                "version": "rental-task-context-v2"
+              }
+            }
+          }
+        ],
+        "original_final_reply": "本轮只核对已有来源。以下是本轮实际读取的已展示广告原文节选；下方分开说明原文已有依据与未知项；广告本身不确认入住资格、最终费用或当前空房，也不作适合推荐。交通描述仅为广告说法，未经通勤测量。\n\n1. \n房间与人数：已有同一房型的房间月租依据，不是床位单价；但广告房间报价不证明目前独享权或空房。广告列有同一房型的双人报价，但不能据此认定实际租客获准入住或已核实人数上限。本轮未形成可明确归属该房间的人数上限结论；原文如另有明确人数规定须保留核对，未写明的上限及具体入住资格仍需向屋主确认，不能把报价中的人数当作上限。\n\n完整来源文本（含尚未归属具体费用或房间的条款）：\n标题：“惹兰勿刹/武吉士普通房1-2人 Jalan Besar/Bugis Common Room 1-2pax WIFI”\n正文：“🏠 普通房出租 BLK 28 Kelantan Road ✨ 全新装修｜WiFi｜空调 家具齐全，包括： • 床 • 衣柜 • 书桌及椅子 *如有需要，房东可提供家具。 💰 租金 • 1人：$1,200/月 • 2人：$1,500/月 ⚡ 电费另计 房间已安装独立电表，电费根据实际用量计算。 根据过往记录，正常使用约 $30–$50/月。 📌 租赁条件 • 最短租期：1年 • 欢迎上班族及学生 🚫 重要规定 • 禁止吸烟 • 禁止养宠物 • 禁止访客 • 禁止煮饭 🛍️ 生活配套 • 步行1分钟：3间咖啡店 • 步行5分钟：小贩中心 • 步行5分钟：Sheng Siong 昇松超市 • 步行7分钟：Mustafa Centre 慕达发购物中心 • 步行15分钟：City Square Mall（靠近 Farrer Park 芙蓉地铁站） 🚇 地铁及巴士 • 步行5分钟：Jalan Besar 惹兰勿刹地铁站 • 步行10分钟：Bugis 武吉士地铁站 • 步行10分钟：Lavender 劳明达地铁站 🚌 附近巴士站 Opp Verasamy Road 巴士：23、64、65、67、147、139、130、857 Aft Victoria Lane 巴士：2、7、12、32、33、51、61、63、80、130、133、145、175、197 • 步行5分钟：Queen Street 巴士总站 • 可搭乘 CW2 直达 Woodlands Checkpoint 及马来西亚新山（Johor Bahru） 📍 交通便利，周边生活机能齐全，适合长期居住。 🏠 COMMON ROOM FOR RENT ✨ Newly Renovated | WiFi & Aircon 🛏️ Furniture Provided • Bed • Wardrobe • Desk & chair • Landlord can provide furniture if needed 💰 Rental • 1 pax: $1,200/month • 2 pax: $1,500/month ⚡ Electricity Bill Not Included • Separate electricity meter installed • Electricity charged based on actual usage • Based on past records, normal usage is around $30–$50/month 📌 Rental Terms • Minimum 1-year lease • Welcome working professionals and students 🚫 IMPORTANT HOUSE RULES • No smoking • No pets • No visitors • No cooking 🛍️ Convenient Amenities • 1-minute walk to 3 coffee shops • 5-minute walk to hawker centre • 5-minute walk to Sheng Siong Supermarket • 7-minute walk to Mustafa Shopping Centre • 15-minute walk to City Square Mall / Farrer Park MRT 🚇 MRT & TRANSPORT • 5-minute walk to Jalan Besar MRT • 10-minute walk to Bugis MRT • 10-minute walk to Lavender MRT 🚌 Nearby Bus Stops Opp Verasamy Road Bus services: 23, 64, 65, 67, 147, 139, 130, 857 Aft Victoria Lane Bus services: 2, 7, 12, 32, 33, 51, 61, 63, 80, 130, 133, 145, 175, 197 • 5-minute walk to Queen Street Bus Terminal • Direct CW2 bus to Woodlands Checkpoint & Johor Bahru 📍 Great location with excellent access to transport, food and daily amenities. 可以马上入住 Available to move-in immediately 看房请联系 Contact for viewing: Jessica [contact removed]”\n来源标签：“近地铁”\n来源标签：“可煮”\n来源标签：“无中介费”\n来源标签：“可报地址”\n来源标签：“马上入住”\n来源标签：“可短租”\n来源标签：“可养宠物”\n来源标签：“空调房”\n来源标签：“带家具”\n"
+      },
+      {
+        "message": "先暂停查房。我重新算过，每月房租上限改成1450新币，其他条件不变。请现在保存这个上限，暂停期间不要继续搜索。",
+        "proposals": [
+          {
+            "schema": "rental_task_understanding_v2",
+            "status": "accepted",
+            "issues": [],
+            "proposal": {
+              "reply": "收到，房租上限改为每月1450新币，其他条件不变；继续暂停查房，不搜索新广告。",
+              "changes": {
+                "save_only_quote": "暂停期间不要继续搜索",
+                "evidence_clauses": {
+                  "budget_ceiling_sgd": 2
+                },
+                "budget_ceiling_sgd": 1450
+              },
+              "task_context": {
+                "goals": [
+                  {
+                    "kind": "needs",
+                    "actor": "current_user",
+                    "quote": "请现在保存这个上限",
+                    "modality": "request"
+                  }
+                ],
+                "control": "unchanged",
+                "version": "rental-task-context-v2"
+              }
+            }
+          }
+        ],
+        "original_final_reply": "本轮尚未取得可交付的房源比较，不能确认有符合条件的选择，也不能据此说没有房源。已成功保存的条件保留，尚未完成的查询与比较仍待处理。"
+      }
+    ],
+    "O2_adult_family_hypothetical_actual_refinement": [
+      {
+        "message": "我是50岁的新加坡华人女士，和24岁的女儿一起租房。实际就是我们母女两个人入住，同住合租住房里的一间卧室，不是租整套，也不是分别租床位。我在 Kallang MRT 附近工作，房间两人合计月租最多2700新币，下个月入住，计划住一年。我们都不吸烟，没有宠物，不招待访客；可以不做饭，不需要独卫，也能接受房东同住。请实际查房，比较不同广告的报价和限制；暂时不需要计算交通路线。",
+        "proposals": [
+          {
+            "schema": "rental_task_understanding_v2",
+            "status": "accepted",
+            "issues": [],
+            "proposal": {
+              "reply": "我会按母女两人同住一间独立卧室、两人合计月租不超过2700新币来查找并比较广告，重点核实双人入住报价与限制；暂不计算交通路线。广告未说明的费用或条件会标为待确认，不当作已满足。你说的“下个月”具体是哪个年月？",
+              "changes": {
+                "pets": "没有宠物",
+                "occupants": 2,
+                "workplace": "Kallang MRT 附近",
+                "lease_term": "一年",
+                "rental_mode": "shared",
+                "room_privacy": "private_room",
+                "visitors_policy": "not_required",
+                "cooking_required": false,
+                "evidence_clauses": {
+                  "pets": 11,
+                  "occupants": 2,
+                  "workplace": 6,
+                  "lease_term": 9,
+                  "rental_mode": 3,
+                  "room_privacy": 3,
+                  "visitors_policy": 12,
+                  "cooking_required": 13,
+                  "budget_ceiling_sgd": 7,
+                  "private_bathroom_required": 14,
+                  "landlord_cohabitation_accepted": 15
+                },
+                "budget_ceiling_sgd": 2700,
+                "context_clause_indices": [
+                  0,
+                  1,
+                  8,
+                  10
+                ],
+                "private_bathroom_required": false,
+                "landlord_cohabitation_accepted": true
+              },
+              "task_context": {
+                "goals": [
+                  {
+                    "kind": "personal_comparison",
+                    "actor": "current_user",
+                    "quote": "请实际查房，比较不同广告的报价和限制",
+                    "modality": "request"
+                  }
+                ],
+                "control": "unchanged",
+                "version": "rental-task-context-v2"
+              }
+            }
+          }
+        ],
+        "original_final_reply": "按你的限制，本轮只暂定比较已取得的广告事实。通勤未计算、未核实，既有通勤要求没有放宽；以下不是已确认匹配，也不表示找房任务整体完成。\n\n房源信息：\n\n1. Bugis, 武吉士｜普通房\n普通房：两人总月租S$1500。广告来源表述冲突（做饭政策）：正文原文“ 📌 租赁条件 • 最短租期：1年 • 欢迎上班族及学生 🚫 重要规定 • 禁止吸烟 • 禁止养宠物 • 禁止访客 • 禁止煮饭 🛍️ 生活配套 • 步行1分钟：3间咖啡店 • 步行5分钟：小贩中心 • 步行5分钟：Sheng Siong 昇松超市 • 步行7分钟：Mustafa Centre 慕达发购物中心 • 步行15分钟：City Square Mall（靠近 Farrer Park 芙蓉地铁站） 🚇 地铁及巴士 • 步行5分钟：Jalan Besar 惹兰勿刹地铁站 • 步行10分钟：Bugis 武吉士地铁站 • 步行10分钟：Lavender 劳明达地铁站 🚌 附近巴士站 Opp Verasamy Road 巴士：23、64、65、67、147、139、130、857 Aft Victoria Lane 巴士：2、7、12、32、33、51、61、63、80、130、133、145、175、197 • 步行5分钟：Queen Street 巴士总站 • 可搭乘 CW2 直达 Woodlands Checkpoint 及马来西亚新山（Johor Bahru） 📍 交通便利”；正文原文“ normal usage is around $30–$50/month 📌 Rental Terms • Minimum 1-year lease • Welcome working professionals and students 🚫 IMPORTANT HOUSE RULES • No smoking • No pets • No visitors • No cooking 🛍️ Convenient Amenities • 1-minute walk to 3 coffee shops • 5-minute walk to hawker centre • 5-minute walk to Sheng Siong Supermarket • 7-minute walk to Mustafa Shopping Centre • 15-minute walk to City Square Mall / Farrer Park MRT 🚇 MRT & TRANSPORT • 5-minute walk to Jalan Besar MRT • 10-minute walk to Bugis MRT • 10-minute walk to Lavender MRT 🚌 Nearby Bus Stops Opp Verasamy Road Bus services: 23”；来源标签原文“可煮”。各来源/房间适用范围待核对，具体房间归属待核实，不据此确定政策。广告来源表述冲突（宠物要求）：正文同一处原文已在上方引述；正文同一处原文已在上方引述；来源标签原文“可养宠物”。各来源/房间适用范围待核对，具体房间归属待核实，不据此确定政策。\n\n2. Bedok, 勿洛｜主人房\n主人房：两人总月租S$1200。相关规定原话：“可以炒菜做饭；可以炒菜做饭；可煮；没有房东”。\n\n其他已读线索的具体对比与阻碍（不是适合你的房源推荐）：\n\nJalan Besar, 惹兰勿刹：广告适用条款尚未核实，不能据此认定适合。广告适用条款尚未核实，不能据此认定适合。已读报价对应其他入住人数，不能套用给你当前人数，也不能认定符合月租预算。当前有效参考行程仍待核实，不据此认定太远。\n以上仅比较当前已读线索的已知条件和阻碍，不是全市场穷尽或空房确认；待核线索不能补成适合你的完整选择。\n这些选择的实际取舍：按同为2人入住的广告基础月租比较，保留项1为S$1500/月，保留项2为S$1200/月；这不是含所有费用的最终总价。保留项1广告明确写有空调。保留项2广告明确写有空调。待核线索1广告明确写有空调。待核线索1广告标注房间面积约15.79平方米；不是单位总面积。保留项1的房间面积尚未有适用于这间房的明确证据，不等于没有。保留项2的房间面积尚未有适用于这间房的明确证据，不等于没有。待核线索1广告明确写有窗。保留项1的窗户情况仍待核实，不等于没有。\n比较尚未完成：仍有相关线索未完成核查；先保留上述已核实事实，不能把未查的线索视为更差，也不能认定当前选择最合适。\n地址、报价与条款高度相似的多条广告按一组线索比较；未确认是否同一间实体房间，原始广告记录均保留。\n这是基于现有广告的比较；当前空房、最终租金和合同细则仍需向发布方确认。"
+      },
+      {
+        "message": "我只是想了解：假如以后把上限提高到3000新币，通常会多出哪些选择空间？这不是现在改预算，请不要保存3000，也先不要为这个假设搜索新广告。",
+        "proposals": [
+          {
+            "schema": "rental_task_understanding_v2",
+            "status": "accepted",
+            "issues": [],
+            "proposal": {
+              "place": null,
+              "reply": "明白，这只是预算假设：目前上限仍是母女两人合计每月2700新币，不会把3000保存为预算，也不会为此搜索新广告。\n\n从2700提高到3000，每月多300新币，约增加11%。一般可能扩大的是同一间双人入住卧室的选择，例如房间更宽敞、装修或家具较好，或有机会选到带独卫的主人房；也可能在位置便利与居住舒适之间少作一点妥协。\n\n但这不代表一定能找到这些升级，也不代表会跨到整套出租。你们目前不要求独卫、可以不做饭，也接受房东同住，因此增加预算未必必要。更值得看的是额外300元究竟换来了什么，以及双人入住是否加价、水电和空调费用是否另算。\n\n以上只是一般选择空间的说明，不是对当前房源数量或价格的核实。",
+              "changes": null,
+              "journey": null,
+              "task_context": {
+                "goals": [
+                  {
+                    "kind": "factual",
+                    "actor": "current_user",
+                    "quote": "假如以后把上限提高到3000新币，通常会多出哪些选择空间？",
+                    "modality": "request"
+                  }
+                ],
+                "control": "unchanged",
+                "version": "rental-task-context-v2"
+              }
+            }
+          }
+        ],
+        "original_final_reply": "明白，这只是预算假设：目前上限仍是母女两人合计每月2700新币，不会把3000保存为预算，也不会为此搜索新广告。\n\n从2700提高到3000，每月多300新币，约增加11%。一般可能扩大的是同一间双人入住卧室的选择，例如房间更宽敞、装修或家具较好，或有机会选到带独卫的主人房；也可能在位置便利与居住舒适之间少作一点妥协。\n\n但这不代表一定能找到这些升级，也不代表会跨到整套出租。你们目前不要求独卫、可以不做饭，也接受房东同住，因此增加预算未必必要。更值得看的是额外300元究竟换来了什么，以及双人入住是否加价、水电和空调费用是否另算。\n\n以上只是一般选择空间的说明，不是对当前房源数量或价格的核实。"
+      },
+      {
+        "message": "我们现在确定把两人合计月租上限降到2350新币，其他要求都保留。请保存后按2350继续实际查房，比较广告里真正不同的地方，不要因为某项没写就说适合我们。交通路线还是不要查。",
+        "proposals": [
+          {
+            "schema": "rental_task_understanding_v2",
+            "status": "accepted",
+            "issues": [],
+            "proposal": {
+              "reply": "我会提交将两人合计月租上限改为2350新币，其他要求保持不变，并按新上限继续实际查房、比较广告中有明确依据的差异。广告没写的条件会标为待确认，不会当作符合；交通路线仍不查询。",
+              "changes": {
+                "evidence_clauses": {
+                  "budget_ceiling_sgd": 0
+                },
+                "budget_ceiling_sgd": 2350
+              },
+              "task_context": {
+                "goals": [
+                  {
+                    "kind": "needs",
+                    "actor": "current_user",
+                    "quote": "请保存后按2350继续实际查房",
+                    "modality": "request"
+                  },
+                  {
+                    "kind": "personal_comparison",
+                    "actor": "current_user",
+                    "quote": "请保存后按2350继续实际查房，比较广告里真正不同的地方",
+                    "modality": "request"
+                  }
+                ],
+                "control": "unchanged",
+                "version": "rental-task-context-v2"
+              }
+            }
+          }
+        ],
+        "original_final_reply": "按你的限制，本轮只暂定比较已取得的广告事实。通勤未计算、未核实，既有通勤要求没有放宽；以下不是已确认匹配，也不表示找房任务整体完成。\n\n房源信息：\n\n1. Bugis, 武吉士｜普通房\n普通房：两人总月租S$1500。广告来源表述冲突（做饭政策）：正文原文“ 📌 租赁条件 • 最短租期：1年 • 欢迎上班族及学生 🚫 重要规定 • 禁止吸烟 • 禁止养宠物 • 禁止访客 • 禁止煮饭 🛍️ 生活配套 • 步行1分钟：3间咖啡店 • 步行5分钟：小贩中心 • 步行5分钟：Sheng Siong 昇松超市 • 步行7分钟：Mustafa Centre 慕达发购物中心 • 步行15分钟：City Square Mall（靠近 Farrer Park 芙蓉地铁站） 🚇 地铁及巴士 • 步行5分钟：Jalan Besar 惹兰勿刹地铁站 • 步行10分钟：Bugis 武吉士地铁站 • 步行10分钟：Lavender 劳明达地铁站 🚌 附近巴士站 Opp Verasamy Road 巴士：23、64、65、67、147、139、130、857 Aft Victoria Lane 巴士：2、7、12、32、33、51、61、63、80、130、133、145、175、197 • 步行5分钟：Queen Street 巴士总站 • 可搭乘 CW2 直达 Woodlands Checkpoint 及马来西亚新山（Johor Bahru） 📍 交通便利”；正文原文“ normal usage is around $30–$50/month 📌 Rental Terms • Minimum 1-year lease • Welcome working professionals and students 🚫 IMPORTANT HOUSE RULES • No smoking • No pets • No visitors • No cooking 🛍️ Convenient Amenities • 1-minute walk to 3 coffee shops • 5-minute walk to hawker centre • 5-minute walk to Sheng Siong Supermarket • 7-minute walk to Mustafa Shopping Centre • 15-minute walk to City Square Mall / Farrer Park MRT 🚇 MRT & TRANSPORT • 5-minute walk to Jalan Besar MRT • 10-minute walk to Bugis MRT • 10-minute walk to Lavender MRT 🚌 Nearby Bus Stops Opp Verasamy Road Bus services: 23”；来源标签原文“可煮”。各来源/房间适用范围待核对，具体房间归属待核实，不据此确定政策。广告来源表述冲突（宠物要求）：正文同一处原文已在上方引述；正文同一处原文已在上方引述；来源标签原文“可养宠物”。各来源/房间适用范围待核对，具体房间归属待核实，不据此确定政策。\n\n2. Bedok, 勿洛｜主人房\n主人房：两人总月租S$1200。相关规定原话：“可以炒菜做饭；可以炒菜做饭；可煮；没有房东”。\n\n其他已读线索的具体对比与阻碍（不是适合你的房源推荐）：\n\nJalan Besar, 惹兰勿刹：广告适用条款尚未核实，不能据此认定适合。广告适用条款尚未核实，不能据此认定适合。已读报价对应其他入住人数，不能套用给你当前人数，也不能认定符合月租预算。当前有效参考行程仍待核实，不据此认定太远。\n以上仅比较当前已读线索的已知条件和阻碍，不是全市场穷尽或空房确认；待核线索不能补成适合你的完整选择。\n这些选择的实际取舍：按同为2人入住的广告基础月租比较，保留项1为S$1500/月，保留项2为S$1200/月；这不是含所有费用的最终总价。保留项1广告明确写有空调。保留项2广告明确写有空调。待核线索1广告明确写有空调。待核线索1广告标注房间面积约15.79平方米；不是单位总面积。保留项1的房间面积尚未有适用于这间房的明确证据，不等于没有。保留项2的房间面积尚未有适用于这间房的明确证据，不等于没有。待核线索1广告明确写有窗。保留项1的窗户情况仍待核实，不等于没有。\n比较尚未完成：仍有相关线索未完成核查；先保留上述已核实事实，不能把未查的线索视为更差，也不能认定当前选择最合适。\n地址、报价与条款高度相似的多条广告按一组线索比较；未确认是否同一间实体房间，原始广告记录均保留。\n这是基于现有广告的比较；当前空房、最终租金和合同细则仍需向发布方确认。"
+      },
+      {
+        "message": "先只解释刚才那份结果里的第一条广告，不要再搜索。它有没有明确接受两个人住同一间房，写出的月租是两个人合计还是单人价？如果原文只写了人数或只写了价格，请把已经知道的和仍需向房东确认的部分分开，不用替我们联系房东。",
+        "proposals": [
+          {
+            "schema": "rental_task_understanding_v2",
+            "status": "rejected",
+            "issues": [
+              {
+                "path": "task_context.control_quote",
+                "reason": "TASK.CONTROL_NOT_CURRENT_USER_REQUEST"
+              }
+            ],
+            "proposal": {
+              "place": null,
+              "reply": "我会只核对第一条广告的原文，分开说明是否明确接受两人同住一间，以及租金是否明确为两人合计；未写清楚的部分会列为待向房东确认，不沿用上一条回答的推断。不再搜索，也不会替你们联系房东。",
+              "changes": null,
+              "journey": null,
+              "task_context": {
+                "goals": [
+                  {
+                    "kind": "source_inspection",
+                    "actor": "current_user",
+                    "quote": "先只解释刚才那份结果里的第一条广告",
+                    "modality": "request",
+                    "listing_ids": [
+                      "a42cdc30-44e1-452b-a603-e85700480af2"
+                    ],
+                    "original_text": true
+                  },
+                  {
+                    "kind": "explanation",
+                    "actor": "current_user",
+                    "quote": "它有没有明确接受两个人住同一间房，写出的月租是两个人合计还是单人价？",
+                    "modality": "request",
+                    "listing_ids": [
+                      "a42cdc30-44e1-452b-a603-e85700480af2"
+                    ]
+                  }
+                ],
+                "control": "pause",
+                "version": "rental-task-context-v2",
+                "control_quote": "不要再搜索"
+              }
+            }
+          },
+          {
+            "schema": "rental_task_correction_v1",
+            "status": "rejected",
+            "issues": [
+              {
+                "path": "task_context.goals.3.quote",
+                "reason": "TASK.PURPOSE_NOT_CURRENT_USER_REQUEST"
+              }
+            ],
+            "proposal": {
+              "task_context": {
+                "goals": [
+                  {
+                    "kind": "source_inspection",
+                    "actor": "current_user",
+                    "quote": "先只解释刚才那份结果里的第一条广告",
+                    "modality": "request",
+                    "listing_ids": [
+                      "a42cdc30-44e1-452b-a603-e85700480af2"
+                    ],
+                    "original_text": true
+                  },
+                  {
+                    "kind": "explanation",
+                    "actor": "current_user",
+                    "quote": "它有没有明确接受两个人住同一间房",
+                    "modality": "request",
+                    "listing_ids": [
+                      "a42cdc30-44e1-452b-a603-e85700480af2"
+                    ]
+                  },
+                  {
+                    "kind": "explanation",
+                    "actor": "current_user",
+                    "quote": "写出的月租是两个人合计还是单人价",
+                    "modality": "request",
+                    "listing_ids": [
+                      "a42cdc30-44e1-452b-a603-e85700480af2"
+                    ]
+                  },
+                  {
+                    "kind": "explanation",
+                    "actor": "current_user",
+                    "quote": "请把已经知道的和仍需向房东确认的部分分开",
+                    "modality": "request",
+                    "listing_ids": [
+                      "a42cdc30-44e1-452b-a603-e85700480af2"
+                    ]
+                  }
+                ],
+                "control": "unchanged",
+                "version": "rental-task-context-v2"
+              }
+            }
+          },
+          {
+            "schema": "rental_task_correction_v1",
+            "status": "rejected",
+            "issues": [
+              {
+                "path": "task_context.goals.2.quote",
+                "reason": "TASK.PURPOSE_NOT_CURRENT_USER_REQUEST"
+              }
+            ],
+            "proposal": {
+              "task_context": {
+                "goals": [
+                  {
+                    "kind": "source_inspection",
+                    "actor": "current_user",
+                    "quote": "先只解释刚才那份结果里的第一条广告",
+                    "modality": "request",
+                    "listing_ids": [
+                      "a42cdc30-44e1-452b-a603-e85700480af2"
+                    ],
+                    "original_text": true
+                  },
+                  {
+                    "kind": "explanation",
+                    "actor": "current_user",
+                    "quote": "它有没有明确接受两个人住同一间房，写出的月租是两个人合计还是单人价？",
+                    "modality": "request",
+                    "listing_ids": [
+                      "a42cdc30-44e1-452b-a603-e85700480af2"
+                    ]
+                  },
+                  {
+                    "kind": "explanation",
+                    "actor": "current_user",
+                    "quote": "请把已经知道的和仍需向房东确认的部分分开",
+                    "modality": "request",
+                    "listing_ids": [
+                      "a42cdc30-44e1-452b-a603-e85700480af2"
+                    ]
+                  }
+                ],
+                "control": "unchanged",
+                "version": "rental-task-context-v2"
+              }
+            }
+          }
+        ],
+        "original_final_reply": "这次暂时没能处理你的请求，尚未形成可用结果，不能确认本轮条件已保存或任务已完成。"
+      }
+    ]
+  }
+}

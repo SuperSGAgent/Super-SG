@@ -899,6 +899,7 @@ def _selected_source_scope(tools, goal):
     from api.services.rental_source_consultation import (
         anaphoric_source_question,
         embedded_source_selector,
+        original_source_explanation_question,
         original_source_selector_frame,
         original_source_selector_prefix,
         source_ordinals,
@@ -906,6 +907,17 @@ def _selected_source_scope(tools, goal):
 
     if protocol_version(tools) == PROTOCOL_V2 and not _current_disclosed_source_act(tools, goal):
         raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
+    if protocol_version(tools) == PROTOCOL_V2 and goal.kind == 'explanation':
+        framed = original_source_explanation_question(tools.message, goal.quote, goal.span)
+        if framed is not None:
+            question, span = framed
+            selected = _selected_source_scope(tools, goal.model_copy(update={
+                'kind': 'source_inspection', 'quote': question, 'span': span}))
+            if (_explicit_source_selector(tools, goal)
+                    and _literal_disclosed_source_scope(tools,
+                        goal.model_copy(update={'kind': 'source_inspection'})) != selected):
+                raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
+            return selected
     if protocol_version(tools) == PROTOCOL_V2 and goal.kind == 'source_inspection':
         frame = original_source_selector_frame(tools.message, goal.span)
         if frame is None:
@@ -1663,7 +1675,18 @@ def preflight_understanding(tools, step):
     resolution = tools.validated_requirement_resolution(resolution)
     tools.task_state = tools.task_state.request_update_targets(resolution.declared_targets)
     calls = tuple(call for call in step.calls if not isinstance(call, UpdatePreferences))
-    if resolution.accepted_action is not None:
+    action = resolution.accepted_action
+    # Before any I/O, keep newly proposed unverified notes pending alongside
+    # rejected typed requirements. The ordinary owned correction can merge
+    # both into ONE strict writer call. This is scheduling, not a free tool
+    # call, accepted need, or permission to drop notes/repair rejected values.
+    # Actual independent values/profile/control/withdrawals still dispatch now.
+    defer_notes = (action is not None and step.original_typed_base is not None
+        and bool(action.notes or action.note_clauses)
+        and set(action.model_dump(exclude_defaults=True)) <= {'tool', 'notes', 'note_clauses'}
+        and any(target.action != 'notes' for target in resolution.rejected_targets)
+        and not any(node.tool_run_id is not None for node in tools.task_state.nodes))
+    if action is not None and not defer_notes:
         calls = (resolution.accepted_action, *calls)
     return replace(step, calls=calls, need_resolution=resolution,
         validation_resolution=resolution if step.validation_resolution is step.need_resolution else step.validation_resolution)

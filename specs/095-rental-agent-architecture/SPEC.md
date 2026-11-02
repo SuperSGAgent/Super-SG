@@ -1031,6 +1031,16 @@ producer semantic revision to r7. Existing r5/r6 payloads remain readable and
 unchanged but cannot supply current verdict/snapshot authority; rebuild through
 the ordinary source/context-bound assessment path, never restamp old verdicts.
 
+Before any V2 tool dispatch, newly proposed unverified notes alone may remain
+pending with rejected typed requirement groups for the existing owned bounded
+correction. Preserve the complete original notes/base and unresolved targets;
+preflight is not a saved-note receipt. A valid merged correction writes the
+notes and corrected requirements once through the same strict writer. If
+correction is unavailable, retain unresolved work rather than claiming it was
+saved. Independently valid typed values, profile, acknowledgements, controls or
+withdrawals retain immediate dispatch. No existing tool call is exempted from
+the unchanged budget, and no rejected entity proof is accepted by this ordering.
+
 A current exclusive source-response act and an adjacent same-sentence ban on
 new search are turn-local: they neither persist a global pause nor resume a
 previously paused search. Explicit pause/stop and independent durable search
@@ -1129,3 +1139,62 @@ offer: retain exactly one repair attempt, no third call, cumulative-budget,
 inflight/ownership and inert-replay negative assertions unchanged.
 A controlled explanation must reach HTTP and cold
 storage with inert replay before a newly frozen real journey is admitted.
+
+### Original C34 delivery recovery (C35)
+
+The source-only no-new-search control remains turn-local. Reject a proposed
+durable pause when that is all the original message says; do not resume an
+already paused task. Bounded correction must retain the legal source purposes
+and use unchanged control, not repair identifiers or weaken this restriction.
+
+A closed pair of informational relative nominals may request separating known
+and still-to-be-confirmed information. A shared nominal head such as “部分” is
+required on the latter; arbitrary objects, completed-action/result prefixes or
+trailing execution clauses are not response-only. “原文只写了…” is source-content
+occurrence, not adoption of a rental-world premise. This grants no contact,
+search, change of needs or source identifier authority.
+
+Split source explanations may resolve against their complete independently
+owned original question and its immediately adjacent singular read carrier,
+including a current explicit explanation of an advertisement ordinal. A
+source-content conditional response may use that immediately preceding question
+and the same carrier. Do not skip an intervening topic, infer a source from a
+model ID, union historical groups or override conflicting names/ordinals. Keep
+the canonical selected IDs, original source ownership and wrong-ID rejection;
+unrelated explanations retain their existing resolver.
+
+A source explanation is delivered only when the exact canonical owned-source
+answer covers the complete requested source questions/facets and cites the
+same canonically selected listing IDs. A successful detail read, plausible
+model prose, missing citations or a retained-fit response from another scope
+cannot substitute for this proof. Keep every explanation goal in the completion
+ledger, including the requested known/unknown separation.
+An unrendered question cannot earn completion through the no-question validator's
+vacuous success; the original framed question needs actual recognized coverage.
+For this new completion adapter, topic keywords are not whole-request coverage.
+Consume the entire original question through closed predicates for the existing
+two-person same-room acceptance and room-total/per-person/per-bed price-basis
+material. Every coordinated predicate and alternative must be supported; an
+unknown conjunct, restriction or embedded question keeps explanation pending.
+The explanation's own quote must independently consume a supported predicate
+or the closed known/unknown communication form. A supported preceding question
+cannot complete an unrelated conditional explanation. Other explanations keep
+the existing retained-response path; this adapter grants no execution authority.
+
+Before any current-run I/O, accepted unverified notes accompanying rejected typed
+requirements may stay pending for the existing bounded correction. Preserve the
+notes and rejected target obligations, then combine valid corrected requirements
+and original notes in one ordinary strict writer. No call is exempted from the
+budget and no note is advertised as saved before commit. Independently accepted
+typed values, profile/control changes, withdrawals or already dispatched work
+retain immediate ordinary processing.
+
+In the answer-only price view, an explicitly named rent ceiling matching the
+accepted budget is a saved requirement, not a listing offer. Keep the existing
+whole-sentence offer/source exclusions and wrong-amount guard. The raw monthly
+source parser remains unchanged.
+
+These shared response/provenance changes also feed source-passage ownership
+through `rental_user_choices`; advance the assessment semantic epoch to r9.
+Historical r8 and older verdicts/snapshots stay readable and byte-preserved but
+cannot regain current authority without an ordinary context-bound rebuild.

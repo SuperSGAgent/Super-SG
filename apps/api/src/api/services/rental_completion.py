@@ -807,7 +807,11 @@ def finalize_task_turn(tools, draft=None, *, author_failed=False):
                     missing.append('complete_requested_source_questions')
         elif goal.kind == 'explanation':
             from api.services.rental_response_delivery import is_retained_response
-            if not is_retained_response(answer, tools):
+            from api.services.rental_source_consultation import (
+                source_explanation_delivery_complete,
+            )
+            if not (is_retained_response(answer, tools)
+                    or source_explanation_delivery_complete(answer, tools, goal)):
                 missing.append('validated_retained_explanation')
         elif goal.kind == 'contact_preparation':
             if contact is None or contact.reply not in answer.reply:

@@ -125,7 +125,7 @@ def monthly_claims(text, *, source_names=(), answer_cost_basis=False, factual_ex
                 sentence_right = next((m.start() for m in re.finditer(r'[。！？!?\n]', text) if m.start() >= match.end()), len(text))
                 sentence = text[sentence_left:sentence_right]
                 budget_context = _budget_restatement_context(sentence)
-                sentence_budgets = re.search(r'预算|預算|\b(?:budget|ceiling|cap|goal|maximum|limit)\b', text[sentence_left:match.start()], re.IGNORECASE)
+                sentence_budgets = re.search(r'预算|預算|(?:房租|月租|租金)上限|\b(?:budget|ceiling|cap|goal|maximum|limit)\b', text[sentence_left:match.start()], re.IGNORECASE)
                 if (sentence_budgets and not source_context
                         and not any(name.casefold() in sentence.casefold() for name in source_names)
                         and not any(re.search(pattern, budget_context, re.IGNORECASE) for pattern in ROOMS.values())

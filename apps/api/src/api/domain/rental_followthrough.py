@@ -562,6 +562,18 @@ def _atomic_response_request_quote(quote, message, *, span=None):
     return False
 
 
+_KNOWN_UNKNOWN_SEPARATION = (
+    r'把(?:已经知道|已知|已经确认|已确认)的(?:信息|内容|部分)?'
+    r'(?:和|与|及)(?:(?:仍|还)?(?:需|需要)|待)(?:向房东)?'
+    r'(?:确认|核实)的(?:信息|内容|部分)分开')
+
+
+def known_unknown_separation_quote(quote):
+    """Closed communication content only; callers still prove ownership."""
+    return bool(re.fullmatch(r'\s*(?:(?:请|請|请你|先|只)\s*)*'
+        + _KNOWN_UNKNOWN_SEPARATION + r'[。！？!?]?\s*', quote))
+
+
 def _valid_response_request_quote(quote, message, *, span=None):
     """Bind a typed response purpose to an actual current request occurrence.
 
@@ -593,7 +605,11 @@ def _valid_response_request_quote(quote, message, *, span=None):
         r'事实|项目|情况|部分|房源|广告|押金|水电费|家具|未知项|已知项)')
     nominal = nominal_modifier + r'{0,6}' + nominal_head
     nominal_object = nominal + r'(?:(?:、|和|与|及|以及)' + nominal + r'){0,5}'
-    response_verb = (r'把' + nominal_object + r'(?:分开|分别)(?:说明|說明|解释|解釋)|'
+    # A closed pair of informational relative nominals, with an explicit
+    # shared head on the latter. "需向房东确认的部分" names unknown information;
+    # it is not an instruction to contact anyone or complete an action first.
+    separate_parts = _KNOWN_UNKNOWN_SEPARATION + r'(?=\s*(?:[，,。；;！？!?]|$))'
+    response_verb = (separate_parts + r'|把' + nominal_object + r'(?:分开|分别)(?:说明|說明|解释|解釋)|'
         r'(?:没(?:有)?写(?:明)?的|未写(?:明)?的)(?:就|请)(?:说|说明)|' + response_verb)
     command = re.compile(
         r"^\s*(?:(?:请|請|麻烦|就|先|再|只|仅|僅|现在|然后|接着|继续|帮我|給我|给我|可以|能否|请你|"
@@ -840,7 +856,7 @@ def _source_content_condition(condition, message, condition_start):
     No fee, price, tenancy or other business-value vocabulary is classified.
     """
     source = r'(?:广告|廣告|原文|来源|來源|资料|資料|证据|證據)'
-    mention = r'(?:出现|出現|提及|提到|写明|寫明|写有|寫有|另列|列出)'
+    mention = r'(?:出现|出現|提及|提到|写明|寫明|写有|寫有|(?:只)?(?:写了|寫了)|另列|列出)'
     content = r'[^，,。；;.!！?？\n]+'
     if re.fullmatch(r'\s*(?:在)?' + source + r'(?:中|里|裡|内|內)?\s*' + mention + content + r'\s*', condition):
         return True
