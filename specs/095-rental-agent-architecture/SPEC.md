@@ -1040,6 +1040,29 @@ new search, routes, preference updates or external contact.
 
 ### Adjacent owned source questions are presentation coverage only (C29)
 
+Source inspection distinguishes the latest saved reply from the latest proved
+source presentation. For an owned generic source ordinal/result reference, use
+one newest valid display-sequence group in its original order; a later factual
+or pause-only reply does not erase that presentation. Do not union older groups.
+Explicit literal latest-answer/presentation-role scopes keep their existing
+reply-sequence filtering, including an empty result after a source-free reply.
+Unknown, mixed or future sequence metadata cannot supply authority.
+
+An already proved V2 current source act/frame reuses the same canonical literal
+ordinal/name resolver without a second legacy topic classification that can
+discard its selector. A singular read carrier may be inside the complete goal
+quote before its colon, with exact original occurrence/provenance checks; its
+question's explicit names or ordinals must agree with that carrier. Known
+source names inside the carrier itself must also agree with its ordinal;
+ordinal priority cannot hide a contradictory or plural named selection. Reuse
+the existing exact/longest alias rules for rejection only, including owned
+older references without granting them current read authority. This shared V2
+literal-selector consistency floor applies equally to independent questions
+without a carrier; valid explicit plural scopes remain plural. Wrong
+nonempty model IDs, unshown IDs, noncurrent frames and conflicting selectors
+remain rejected. No discovery, resume, preference, budget, schema or assessment
+semantic-revision change follows from this source-reference repair.
+
 The P first-failure development contract retains original current source
 questions containing source-content listing verbs (另列 / 列出), disposal-object
 communication (把…分开说明), and an explicit unstated-content response directive.

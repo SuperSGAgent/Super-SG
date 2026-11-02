@@ -898,6 +898,7 @@ def _selected_source_scope(tools, goal):
     """Resolve the current source act and its strictly owned selector frame."""
     from api.services.rental_source_consultation import (
         anaphoric_source_question,
+        embedded_source_selector,
         original_source_selector_frame,
         original_source_selector_prefix,
         source_ordinals,
@@ -908,6 +909,8 @@ def _selected_source_scope(tools, goal):
     if protocol_version(tools) == PROTOCOL_V2 and goal.kind == 'source_inspection':
         frame = original_source_selector_frame(tools.message, goal.span)
         if frame is None:
+            if embedded_source_selector(tools.message, goal.span) is not None:
+                raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
             if source_ordinals(original_source_selector_prefix(tools.message, goal.span)):
                 # An ended statement/ban is not this question's frame. A
                 # separately current, explicit canonical selector stands alone;
@@ -940,7 +943,13 @@ def _selected_source_scope(tools, goal):
             selections.append(selected)
         if not selections or any(selected != selections[0] for selected in selections):
             raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
-        if _explicit_source_selector(tools, goal) and _literal_disclosed_source_scope(tools, goal) != selections[0]:
+        question = goal
+        if frame.question_span != goal.span:
+            # The embedded carrier cannot mask a conflicting ordinal/name in
+            # its question. This is a rejection check, never new authority.
+            question = goal.model_copy(update={'quote': tools.message[slice(*frame.question_span)],
+                'span': frame.question_span})
+        if _explicit_source_selector(tools, question) and _literal_disclosed_source_scope(tools, question) != selections[0]:
             raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
         return selections[0]
     return _literal_disclosed_source_scope(tools, goal)
@@ -965,22 +974,54 @@ def _literal_disclosed_source_scope(tools, goal):
     """Existing canonical quote selector; not an independent admission path."""
     from api.domain.rental_source_references import scoped_source_refs
     from api.services.rental_owned_comparison import comparison_ids
-    from api.services.rental_source_consultation import consultation_ids
+    from api.services.rental_source_consultation import (
+        consultation_ids,
+        literal_source_ids,
+        source_name_matches,
+    )
 
     refs, scope = scoped_source_refs(goal.quote, tools.source_consultation_refs)
     if scope.hidden or scope.ambiguous:
         raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
-    # Latest saved answer is authoritative even if it had no source cards.
+    # A literal latest-answer/role scope is already filtered above and must
+    # stay empty after a source-free reply. Unqualified source ordinals refer
+    # to the latest proved PRESENTATION, not the clock of an intervening
+    # factual/pause reply. Never union older presentation groups or infer IDs.
     latest = {ref.get('latest_turn_sequence') for ref in refs if ref.get('latest_turn_sequence') is not None}
     if not scope.latest and not scope.role:
         if len(latest) != 1:
             raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
-        refs = tuple(ref for ref in refs if ref.get('display_sequence') == next(iter(latest)))
+        def sequence(value):
+            if type(value) is int and value >= 0:
+                return value
+            if isinstance(value, str) and value.isdecimal() and str(int(value)) == value:
+                return int(value)
+            raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
+        reply_sequence = sequence(next(iter(latest)))
+        sequences = [sequence(ref.get('display_sequence')) for ref in refs]
+        if not all(value <= reply_sequence
+                and sequence(ref.get('latest_turn_sequence')) == reply_sequence
+                for ref, value in zip(refs, sequences, strict=True)):
+            raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
+        display_sequence = max(sequences)
+        refs = tuple(ref for ref in refs if int(ref['display_sequence']) == display_sequence)
     by_id = {str(key): key for key in tools.historical_listing_ids}
     ids = tuple(dict.fromkeys(by_id[ref['listing_id']] for ref in refs if ref.get('listing_id') in by_id))
     view = SimpleNamespace(task_protocol=False, message=goal.quote, context_reset=tools.context_reset,
         historical_listing_ids=set(ids), baseline_listing_ids=ids, source_consultation_refs=refs)
-    selected = comparison_ids(view, typed_owned_scope=(getattr(tools, 'task_protocol', None) == PROTOCOL_V2)) if goal.kind == 'owned_comparison' else consultation_ids(view)
+    if goal.kind == 'owned_comparison':
+        selected = comparison_ids(view, typed_owned_scope=(getattr(tools, 'task_protocol', None) == PROTOCOL_V2))
+    elif protocol_version(tools) == PROTOCOL_V2 and goal.kind == 'source_inspection':
+        selected = literal_source_ids(goal.quote, ids, refs)
+        # One consistency floor for standalone, embedded and adjacent selectors.
+        # Ordinal priority cannot hide a name outside the canonical selection.
+        # Owned older references can reject, never supply current read IDs.
+        # Plural literal selection remains plural; no model ID is repaired.
+        if any(key not in selected for _, _, key in source_name_matches(
+                goal.quote, tools.historical_listing_ids, tools.source_consultation_refs)):
+            raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
+    else:
+        selected = consultation_ids(view)
     return tuple(map(str, selected))
 
 

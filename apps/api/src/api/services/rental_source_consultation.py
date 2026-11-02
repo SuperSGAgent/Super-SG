@@ -70,6 +70,21 @@ def original_source_selector_prefix(message, question_span, *, include_previous=
     return message[low:question_span[0]]
 
 
+_CURRENT_SOURCE_READ = re.compile(r'^\s*(?:(?:请|請|先|只|仅|僅|就|帮我|给我|給我|现在|这次|这轮|也)\s*)*'
+    r'(?:看|读|核对|核查|查看|读取|对照)')
+
+
+def embedded_source_selector(message, question_span):
+    """Selector presence only; even denied/quoted occurrences have no authority."""
+    quoted = message[slice(*question_span)]
+    colon = re.search(r'[：:]', quoted)
+    if colon is not None:
+        carrier = quoted[:colon.end()]
+        if _CURRENT_SOURCE_READ.match(carrier) and len(source_ordinals(carrier)) == 1:
+            return carrier, (question_span[0], question_span[0] + len(carrier))
+    return None
+
+
 def original_source_selector_frame(message, question_span):
     """A singular source question can borrow its immediately owned read frame.
 
@@ -78,15 +93,32 @@ def original_source_selector_frame(message, question_span):
     and topic changes fail closed. Existing denial/provenance checks own every
     original occurrence; a restrictive sibling never supplies a read selector.
     """
-    from api.domain.rental_followthrough import denied_task_execution_occurrence
+    from api.domain.rental_followthrough import (
+        denied_task_execution_occurrence,
+        owned_task_request_scopes,
+    )
     from api.domain.rental_selection import current_user_request_occurrence
+    from api.domain.rental_user_choices import unquoted_occurrence
+    # Closed current imperative lead, as in the existing source comparison
+    # parser. Future/past/report prefixes cannot be skipped to find a verb.
+    current_read = _CURRENT_SOURCE_READ
+    # A model can retain the complete read-selector carrier INSIDE its quote,
+    # not only author a question after that carrier. Keep original offsets and
+    # prove the same current imperative; never skip an unknown/foreign prefix.
+    embedded = embedded_source_selector(message, question_span)
+    if embedded is not None:
+        carrier, carrier_span = embedded
+        if (source_consultation_requested(carrier)
+                and unquoted_occurrence(message, carrier_span[0], carrier_span[0] + 1)
+                and any(start <= carrier_span[0] < carrier_span[1] <= start + len(text)
+                    and current_read.match(text) for text, start in owned_task_request_scopes(message))
+                and current_user_request_occurrence(message, carrier, carrier_span, personal_execution=False)
+                and not denied_task_execution_occurrence(message, carrier_span)):
+            return SourceSelectorFrame(((carrier, carrier_span),),
+                (carrier_span[1], question_span[1]))
     prefix = original_source_selector_prefix(message, question_span)
     low = question_span[0] - len(prefix)
     selectors = []
-    # Closed current imperative lead, as in the existing source comparison
-    # parser. Future/past/report prefixes cannot be skipped to find a verb.
-    current_read = re.compile(r'^\s*(?:(?:请|請|先|只|仅|僅|就|帮我|给我|給我|现在|这次|这轮|也)\s*)*'
-        r'(?:看|读|核对|核查|查看|读取|对照)')
     for clause in re.finditer(r'[^，,。；;！!?？\n]+', prefix):
         raw = clause.group()
         start = low + clause.start() + len(raw) - len(raw.lstrip())
@@ -115,18 +147,11 @@ def consultation_ids(tools):
     baseline = [key for key in getattr(tools, 'baseline_listing_ids', ()) if key in owned]
     ordered = tuple(dict.fromkeys((*baseline, *sorted(owned, key=str))))
     message = '。'.join(source_consultation_clauses(tools.message))
-    refs, scope = scoped_source_refs(message, getattr(tools, 'source_consultation_refs', ()))
-    if scope.latest or scope.role or scope.hidden or scope.ambiguous:
-        scoped_ids = {ref.get('listing_id') for ref in refs}
-        by_id = {str(key): key for key in ordered}
-        ordered = tuple(dict.fromkeys(by_id[ref['listing_id']] for ref in refs
-            if ref.get('listing_id') in scoped_ids and ref.get('listing_id') in by_id))
-    ordinals = source_ordinals(message)
-    if ordinals:
-        chosen = tuple(dict.fromkeys(_ordinal_index(value) for value in ordinals))
-        return (tuple(ordered[index] for index in chosen)
-                if len(chosen) <= 3 and all(index is not None and index < len(ordered) for index in chosen)
-                else ())
+    return literal_source_ids(message, ordered, getattr(tools, 'source_consultation_refs', ()))
+
+
+def source_name_matches(message, ordered, refs):
+    """Existing exact/longest alias matches; no selector or read authority."""
     matches = []
     for ref in refs:
         key = next((key for key in ordered if str(key) == ref.get('listing_id')), None)
@@ -140,6 +165,29 @@ def consultation_ids(tools):
     matches = [match for match in matches if not any(
         other[0] <= match[0] and match[1] <= other[1]
         and other[1] - other[0] > match[1] - match[0] for other in matches)]
+    return tuple(matches)
+
+
+def literal_source_ids(message, ordered, source_refs):
+    """Canonical selector only, not speech-act or source-read authority.
+
+    Legacy callers first prove their read clauses; V2 callers first prove the
+    complete original current act/frame. Do not rerun a topic parser over an
+    already proved V2 frame and silently discard its FIRST/SECOND carrier.
+    """
+    refs, scope = scoped_source_refs(message, source_refs)
+    if scope.latest or scope.role or scope.hidden or scope.ambiguous:
+        scoped_ids = {ref.get('listing_id') for ref in refs}
+        by_id = {str(key): key for key in ordered}
+        ordered = tuple(dict.fromkeys(by_id[ref['listing_id']] for ref in refs
+            if ref.get('listing_id') in scoped_ids and ref.get('listing_id') in by_id))
+    ordinals = source_ordinals(message)
+    if ordinals:
+        chosen = tuple(dict.fromkeys(_ordinal_index(value) for value in ordinals))
+        return (tuple(ordered[index] for index in chosen)
+                if len(chosen) <= 3 and all(index is not None and index < len(ordered) for index in chosen)
+                else ())
+    matches = source_name_matches(message, ordered, refs)
     if any(len({key for start, end, key in matches if (start, end) == match[:2]}) > 1
             for match in matches):
         return ()
