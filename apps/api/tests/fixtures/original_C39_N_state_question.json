@@ -1,0 +1,142 @@
+[
+  {
+    "message": "你好，我想开始找住的地方，不过预算和地点还没想好。先聊聊你需要了解什么吧，暂时别替我查房，也别替我定条件。",
+    "proposals": [
+      {
+        "proposal": {
+          "reply": "你好！可以，我们先聊，不查房，也不替你定条件。预算和地点都可以慢慢理清，不用现在决定。\n\n通常我会先了解几个人住、想租房间还是整套、预计何时入住和租多久，再聊日常通勤、开销及生活习惯。\n\n先从一个简单的问题开始：这次预计几个人一起入住？",
+          "task_context": {
+            "goals": [
+              {
+                "kind": "factual",
+                "actor": "current_user",
+                "quote": "先聊聊你需要了解什么吧",
+                "modality": "request"
+              }
+            ],
+            "control": "unchanged",
+            "version": "rental-task-context-v2"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "message": "我的情况是29岁新加坡华人女生，实际只有我一个人住。想租合租住房里由我独用的卧室，去 Tiong Bahru MRT 附近上班，下个月搬，先住一年。我不抽烟、不养宠物、不带朋友来，厨房和独立浴室都不是必须，也能接受屋主同住。预算还在考虑；现在可以恢复，先看实际广告做不设预算的初步浏览，不要替我写一个上限，交通时间这次不用算。",
+    "proposals": [
+      {
+        "proposal": {
+          "place": null,
+          "reply": "明白，先恢复浏览实际广告，不设预算上限，这次也不计算交通时间。先看最多三个广告样本，帮助你了解市场；这些只是初步例子，不代表已经确认适合你。",
+          "changes": {
+            "pets": "不养宠物",
+            "occupants": 1,
+            "workplace": "Tiong Bahru MRT 附近",
+            "lease_term": "一年",
+            "rental_mode": "shared",
+            "room_privacy": "private_room",
+            "visitors_policy": "not_required",
+            "cooking_required": false,
+            "evidence_clauses": {
+              "pets": 6,
+              "occupants": 1,
+              "workplace": 3,
+              "lease_term": 5,
+              "rental_mode": 2,
+              "room_privacy": 2,
+              "visitors_policy": 6,
+              "cooking_required": 7,
+              "private_bathroom_required": 7,
+              "landlord_cohabitation_accepted": 8
+            },
+            "context_clause_indices": [
+              0,
+              4,
+              6,
+              9,
+              12
+            ],
+            "private_bathroom_required": false,
+            "landlord_cohabitation_accepted": true
+          },
+          "journey": null,
+          "task_context": {
+            "goals": [
+              {
+                "kind": "source_browse",
+                "actor": "current_user",
+                "quote": "先看实际广告做不设预算的初步浏览",
+                "modality": "request",
+                "display_count": 3
+              }
+            ],
+            "control": "resume",
+            "version": "rental-task-context-v2",
+            "control_quote": "现在可以恢复"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "message": "预算确定了：房间的基础月租最多1900新币，其余刚才说的安排不变。请实际查房，把有资料可对照的选择和主要取舍讲清楚；不用计算交通。",
+    "proposals": [
+      {
+        "proposal": {
+          "reply": "明白，你的上限是房间基础月租 S$1,900，不是包含水电、网络等费用的总预算；其他安排不变。这次会实际查找广告，对照有资料支持的选择，讲清租金、额外费用、入住与租期条件及主要取舍；未披露的条件会标明待确认，不计算交通。",
+          "changes": {
+            "context_clause_indices": [
+              0
+            ]
+          },
+          "task_context": {
+            "goals": [
+              {
+                "kind": "personal_comparison",
+                "actor": "current_user",
+                "quote": "请实际查房，把有资料可对照的选择和主要取舍讲清楚",
+                "modality": "request",
+                "display_count": 3,
+                "comparison_count": 3
+              }
+            ],
+            "control": "unchanged",
+            "version": "rental-task-context-v2"
+          }
+        }
+      },
+      {
+        "proposal": {
+          "changes": {
+            "evidence_clauses": {
+              "budget_ceiling_sgd": 0
+            },
+            "budget_ceiling_sgd": 1900
+          }
+        }
+      }
+    ]
+  },
+  {
+    "message": "你这里说的“待核实”和“已经排除”有什么区别？只解释当前这些状态的依据，不要再找房，也不要把广告没写当成我已经同意。",
+    "proposals": [
+      {
+        "proposal": {
+          "reply": "“待核实”表示资料尚未说明或证据不足；“已经排除”表示已有明确资料与条件冲突。广告没写不等于你已经同意，需要继续确认，不能当成已满足。这一轮只解释状态，不再找房。",
+          "task_context": {
+            "version": "rental-task-context-v2",
+            "control": "unchanged",
+            "goals": [
+              {
+                "kind": "factual",
+                "actor": "current_user",
+                "modality": "request",
+                "quote": "你这里说的“待核实”和“已经排除”有什么区别"
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+]

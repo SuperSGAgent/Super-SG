@@ -1261,3 +1261,25 @@ This shared ownership predicate feeds decision-source provenance, so fence new
 assessments/snapshot contexts with semantic revision r10. Preserve r9 and every
 older payload as readable but stale; never restamp stored evidence. Raw parser
 inputs/version are unchanged and require no raw-source backfill.
+
+### First-wire exact schema factoring cost (C40)
+
+Repeated small validation subtrees may be profitable even below a character
+threshold. Keep the existing `_wire_shared_` compiler namespace and original
+named definitions; rank trials using the actual UTF-8 encoded reference and
+definition-key costs, accepting only a strictly smaller complete schema with
+exact inverse equality. Preserve descriptions, literal data, discriminators,
+required/nullable constraints and full server models. Hoisting must not break
+deep JSON pointers: only canonical references to existing root definitions are
+eligible for this compiler; unknown, deep or nonlocal references conservatively
+leave the schema unchanged, as do existing unsafe scopes and reserved collisions.
+
+The original C39 N preflight failure remains historical. Where the original
+request body was not retained, distinguish recorded admission metrics and pinned
+schema from an explicitly reconstructed context with an unrecovered transient
+clock/hash. Exact schema inverse/byte delta, unchanged non-schema fields and
+actual prepared admission/transport bytes support controlled regression, not a
+claim of recovering the original wire or completing the real task. Keep all
+existing model/tool/time/output/cumulative bounds and unknown-reservation/replay
+guards; safe encoding savings are not a general capacity guarantee. Require the
+ordinary frozen-candidate USED and new unseen acceptance gates before delivery.

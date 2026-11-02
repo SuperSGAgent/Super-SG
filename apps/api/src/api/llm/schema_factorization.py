@@ -74,24 +74,30 @@ def factor_schema(schema):
         raise TypeError("factor_schema requires a schema dictionary")
     if any(name.startswith(_PREFIX) for name in original.get("$defs", {})):
         return original
+    # Hoisting preserves a named definition, but not paths into its old body.
+    # A structural inverse alone cannot prove those deep pointers still resolve.
+    # Only canonical pointers to existing root definitions have stable identity.
+    root_refs = {"#/$defs/" + name.replace("~", "~0").replace("/", "~1")
+        for name in original.get("$defs", {})}
     if any(set(node) & {"$id", "$anchor", "$dynamicAnchor", "$dynamicRef", "$recursiveRef"}
-            or "$ref" in node and not str(node["$ref"]).startswith("#/$defs/") for node in _nodes(original)):
+            or "$ref" in node and (not isinstance(node["$ref"], str)
+                or node["$ref"] not in root_refs) for node in _nodes(original)):
         return original
     result = deepcopy(original)
     for index in range(32):
         counts = Counter(_encoded(node) for node in _nodes(result)
             if node is not result and node and "$ref" not in node)
-        # n copies become one definition body plus n references: (n-1)*L.
-        # Charging the body again would miss profitable repeated subtrees.
-        # This heuristic only ranks trials; actual UTF8 savings and the exact
-        # inverse check below remain authoritative before serving a result.
-        candidates = sorted(((count-1)*len(text.encode())-count*48-32, text)
-            for text, count in counts.items() if count > 1 and len(text) > 55)
+        name = _PREFIX + str(index)
+        reference_cost = len(_encoded({"$ref": "#/$defs/" + name}).encode())
+        definition_key_cost = len(_encoded(name).encode()) + 2
+        # Rank using actual UTF8 ref/key costs, including short repeated bodies.
+        # The complete trial below remains authoritative (including $defs cost).
+        candidates = sorted(((count-1)*len(text.encode())-count*reference_cost-definition_key_cost, text)
+            for text, count in counts.items() if count > 1)
         if not candidates or candidates[-1][0] <= 0:
             break
         _, target = candidates[-1]
         trial = deepcopy(result)
-        name = _PREFIX + str(index)
         def replace(node, target=target, name=name):
             if not isinstance(node, dict):
                 return
