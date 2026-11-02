@@ -3,9 +3,13 @@
 No new model evidence schema: unclear prose/source association is bounded review
 feedback, not permission to borrow a number or period from another advertisement.
 """
+import re
+from decimal import Decimal
+
 from api.domain.preference_identity import state_identity
 from api.domain.preferences import PreferenceField
 from api.domain.rental_price_evidence import (
+    BREAK,
     ROOMS,
     monthly_claims,
     party_scope,
@@ -19,6 +23,35 @@ __all__ = ["ROOMS", "monthly_claims", "party_scope", "room_scope", "source_proof
 def _error(claim, reason):
     raise ValueError(f'ANSWER.MONTHLY_PRICE_NOT_SOURCE_GROUNDED: {claim.amount}/month {reason}; '
         'quote only the exact cited room offer, or retain the bare advertised amount and state its period is unconfirmed')
+
+
+def _factual_budget_read_view(reply, accepted_budget):
+    """Mask only closed nonnumeric source disclaimers, preserving offsets.
+
+    This answer-only view never changes source text, evidence or permissions.
+    Unknown tails, named sources and affirmative offer clauses stay visible.
+    """
+    if accepted_budget is not None:
+        for claim in monthly_claims(reply):
+            if (claim.amount != Decimal(str(accepted_budget))
+                    and re.match(r'\s*(?:新币|新元|元|SGD)?\s*的?\s*'
+                        r'(?:预算|上限)(?:仍|保持)?(?:不变|未改|没有改变)', reply[claim.end:])):
+                _error(claim, 'does not match the saved budget it claims is unchanged')
+    characters = list(reply)
+    left = 0
+    for boundary in (*BREAK.finditer(reply), None):
+        right = boundary.start() if boundary else len(reply)
+        clause = reply[left:right]
+        denied_label = re.fullmatch(r'\s*(?:并非|并不是|不是)\s*'
+            r'(?:广告|房源)(?:报价|价格|实际报价)\s*', clause)
+        no_read = re.fullmatch(r'\s*(?:也\s*)?(?:(?:这次|本轮|这一轮)\s*)?(?:我\s*)?'
+            r'(?:不|不会|不要|不再)\s*(?:为此|为这个假设|为这一假设)?\s*'
+            r'(?:(?:重新|再次|新)\s*)?(?:查|搜索|查询|检索|读取)\s*'
+            r'(?:新的?\s*)?(?:广告|房源)\s*', clause)
+        if denied_label or no_read:
+            characters[left:right] = ' ' * (right - left)
+        left = boundary.end() if boundary else len(reply)
+    return ''.join(characters)
 
 
 def validate_advertised_monthly_prices(answer, tools):
@@ -41,7 +74,9 @@ def validate_advertised_monthly_prices(answer, tools):
         and not answer.listing_ids and not answer.citations)
     accepted_budget = next((item.value for item in tools.state.values
         if item.field == PreferenceField.BUDGET_MAX_MONTHLY_SGD), None)
-    claims = monthly_claims(answer.reply, source_names=source_names,
+    reply_view = (_factual_budget_read_view(answer.reply, accepted_budget)
+        if factual_examples else answer.reply)
+    claims = monthly_claims(reply_view, source_names=source_names,
         answer_cost_basis=True, factual_examples=factual_examples, accepted_budget=accepted_budget)
     if not claims:
         return

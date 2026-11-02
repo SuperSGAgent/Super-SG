@@ -1058,3 +1058,25 @@ A price tier is not a maximum-occupancy proof or confirmation that this househol
 is accepted. Unresolved room scope and unwritten terms stay unknown. Full source
 quotations, occurrence attestations and the original 4000-character final-answer
 limit remain unchanged; do not truncate conditions to make the answer fit.
+
+### Factual budget receipts and denied source labels (C31)
+
+For an accepted V2 factual-only answer without listing IDs or citations, a
+complete nonnumeric clause denying that a number is an advertisement price is
+not a positive source antecedent. A closed no-read clause, including conjunctions
+and reference to the discussed hypothetical (为此 / 为这个假设 / 为这一假设), does not
+assert an available advertisement. Use an answer-only, offset-preserving view;
+unknown clause tails, affirmative offer claims and known source names remain
+visible to all ordinary monthly-price/source checks. A stated unchanged budget
+must not substitute a different monthly amount for the actually saved value.
+
+Do not rewrite the source producer, actual reply, original proposal or saved
+needs. Do not waive current factual ownership, mixed/source goals, selected IDs,
+citations, numeric source evidence, correction checks or cumulative budgets.
+All original first-result fixtures remain byte-identical. Safe original drafts
+must pass directly with one call, not be kept invalid to exercise a review. The
+existing bounded-review defenses use a separately marked genuinely unsupported
+offer: retain exactly one repair attempt, no third call, cumulative-budget,
+inflight/ownership and inert-replay negative assertions unchanged.
+A controlled explanation must reach HTTP and cold
+storage with inert replay before a newly frozen real journey is admitted.

@@ -36,6 +36,14 @@ def originals():
     return first, saved
 
 
+def unsupported_first_and_saved():
+    """Independent actual-offer counterexample; original C23 bytes stay intact."""
+    fixtures = Path(__file__).parent / 'fixtures'
+    first = json.loads((fixtures / 'unsupported_factual_offer_review_guard.json').read_text())
+    _, saved = originals()
+    return first, saved
+
+
 def runtime(agent, monkeypatch, transport, *, first_input_tokens=8000):  # noqa: F811
     if transport == 'responses':
         actual_responses(agent, monkeypatch)
@@ -64,9 +72,9 @@ def runtime(agent, monkeypatch, transport, *, first_input_tokens=8000):  # noqa:
 
 
 @pytest.mark.parametrize('transport', ['json', 'native', 'responses'])
-def test_original_valid_factual_answer_is_repaired_once_with_same_needs_and_replay(agent, monkeypatch, transport):  # noqa: F811
+def test_unsupported_offer_is_repaired_once_with_same_needs_and_replay(agent, monkeypatch, transport):  # noqa: F811
     runtime(agent, monkeypatch, transport)
-    first, saved = originals()
+    first, saved = unsupported_first_and_saved()
     state = with_budget(factual_tools(), saved['accepted_budget']).state.model_copy(update={'revision': 1})
     with agent.factory.begin() as session:
         task = session.get(UserTask, agent.task)
@@ -112,7 +120,7 @@ def test_original_valid_factual_answer_is_repaired_once_with_same_needs_and_repl
 @pytest.mark.parametrize('case', ['price', 'needs', 'context', 'ids'])
 def test_invalid_repair_is_terminal_without_another_plan_or_provider_attempt(agent, monkeypatch, transport, case):  # noqa: F811
     runtime(agent, monkeypatch, transport)
-    first, saved = originals()
+    first, saved = unsupported_first_and_saved()
     state = with_budget(factual_tools(), 2100).state.model_copy(update={'revision': 1})
     with agent.factory.begin() as session:
         task = session.get(UserTask, agent.task)
@@ -150,7 +158,7 @@ def test_invalid_repair_is_terminal_without_another_plan_or_provider_attempt(age
 
 def test_provider_timeout_keeps_one_review_attempt_and_inert_replay(agent, monkeypatch):  # noqa: F811
     runtime(agent, monkeypatch, 'native')
-    first, saved = originals()
+    first, saved = unsupported_first_and_saved()
     state = with_budget(factual_tools(), 2100).state.model_copy(update={'revision': 1})
     with agent.factory.begin() as session:
         task = session.get(UserTask, agent.task)
@@ -172,7 +180,7 @@ def test_provider_timeout_keeps_one_review_attempt_and_inert_replay(agent, monke
 
 def test_cumulative_input_budget_blocks_review_before_second_provider_call(agent, monkeypatch):  # noqa: F811
     runtime(agent, monkeypatch, 'native', first_input_tokens=35000)
-    first, saved = originals()
+    first, saved = unsupported_first_and_saved()
     state = with_budget(factual_tools(), 2100).state.model_copy(update={'revision': 1})
     with agent.factory.begin() as session:
         task = session.get(UserTask, agent.task)

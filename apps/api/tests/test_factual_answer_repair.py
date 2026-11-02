@@ -8,7 +8,7 @@ from uuid import UUID
 import pytest
 from test_core38_answer_price_scope import factual_tools
 from test_core42_saved_budget_acknowledgement import with_budget
-from test_factual_answer_repair_postgres import originals
+from test_factual_answer_repair_postgres import unsupported_first_and_saved
 
 from api.domain.conversation_agent import AgentStep
 from api.services import rental_task_lifecycle as lifecycle
@@ -20,13 +20,22 @@ from api.services.rental_factual_review import (
     review_wire_value,
     validate_review_context,
 )
+from api.services.rental_price_validation import validate_advertised_monthly_prices
+
+
+def test_independently_marked_review_fixture_is_genuinely_unsupported_offer():
+    first, _ = unsupported_first_and_saved()
+    assert first['scope'].startswith('INDEPENDENT_SYNTHETIC_UNSUPPORTED_OFFER')
+    with pytest.raises(ValueError, match='MONTHLY_PRICE_NOT_SOURCE_GROUNDED'):
+        validate_advertised_monthly_prices(AgentStep(action='answer', reply=first['reply']),
+            with_budget(factual_tools(), 2100))
 
 
 def prepared():
     tools = with_budget(factual_tools(), 2100)
     tools.original = tools.state
     tools.task_state = tools.task_state.model_copy(update={'model_calls': 1})
-    first, _ = originals()
+    first, _ = unsupported_first_and_saved()
     proof = {'status': 'partial', 'scope': ['factual'],
         'delivery_rejection': {'code': first['code'], 'stage': 'task_finalizer'}}
     record = prepare_factual_review(tools, AgentStep(action='answer', reply=first['reply']), proof)
@@ -37,7 +46,7 @@ def prepared():
 
 def test_record_retains_original_draft_and_first_rejection_without_rewriting_it():
     tools, record = prepared()
-    first, _ = originals()
+    first, _ = unsupported_first_and_saved()
     before = deepcopy(record)
     assert validate_review_context(tools, record) == record
     restore_factual_review(tools, record)
