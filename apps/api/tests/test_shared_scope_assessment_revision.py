@@ -16,7 +16,7 @@ from api.domain.rental_decision import (
 
 
 def test_prior_r2_readable_but_not_current_after_shared_scope_change():
-    assert ASSESSMENT_SEMANTIC_REVISION == 'owned-conversation-provenance-20261101-r4'
+    assert ASSESSMENT_SEMANTIC_REVISION == 'owned-conversation-provenance-20261102-r5'
     row = room(description='限女生，单人900/月。', price=Decimal(900))
     ctx = context().model_copy(update={'reports': (
         '我是女生。刚才那句只是房源里的示例，不是我的实际情况。',

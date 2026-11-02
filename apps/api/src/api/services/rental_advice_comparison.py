@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from api.commute.display import display_minutes
+from api.domain.rental_decision import RentalDecision
 from api.domain.rental_room_facets import (
     published_room_comparison_facets,
     requested_condition_units,
@@ -59,6 +60,59 @@ def _source_line(text, entry, evidence, fragments):
     return _SourceLine(text, quotations)
 
 
+def _paired_offer_lines(entries, labels, state, included, *, chinese):
+    """Compare existing source/party/month facts, never choose or assess rooms."""
+    from dataclasses import replace
+
+    from api.domain.rental_offer_comparison import offer_comparison_view
+    from api.services.rental_ad_families import likely_advertisement_family
+
+    views = [offer_comparison_view(entry[0], entry[1], state)
+        if index in included else None for index, entry in enumerate(entries)]
+    lines = []
+    for index in range(1, len(entries)):
+        first, other = views[0], views[index]
+        if (first is None or other is None or first.occupants != other.occupants
+                or first.listing_id == other.listing_id
+                or first.observation_id == other.observation_id
+                or likely_advertisement_family(entries[0][0], entries[index][0])):
+            continue
+        if first.monthly_amount != other.monthly_amount:
+            lines.append((f'按同为{first.occupants}人入住的广告基础月租比较，'
+                f'{labels[0]}为S${first.monthly_amount:g}/月，'
+                f'{labels[index]}为S${other.monthly_amount:g}/月；'
+                '这不是含所有费用的最终总价。') if chinese else (
+                f'For the same {first.occupants}-person advertised monthly base rent, '
+                f'{labels[0]} is S${first.monthly_amount:g}/month and '
+                f'{labels[index]} is S${other.monthly_amount:g}/month; '
+                'these are not final all-in costs. '))
+        if first.alternative_party_terms and other.single_only_terms:
+            flexible, limited = 0, index
+        elif other.alternative_party_terms and first.single_only_terms:
+            flexible, limited = index, 0
+        else:
+            continue
+        alternative = min(views[flexible].alternative_party_terms,
+            key=lambda term: (not bool(re.search(r'[\u4e00-\u9fff]', term.quote)) if chinese
+                else bool(re.search(r'[\u4e00-\u9fff]', term.quote)), len(term.quote)))
+        single = min(views[limited].single_only_terms, key=lambda term: len(term.quote))
+        beginning = '人数报价安排也不同：' if chinese else 'Advertised party arrangements also differ: '
+        a = (f'{labels[flexible]}对同一房型另列人数报价原文“{alternative.quote}”；' if chinese else
+            f'{labels[flexible]} also quotes another party size for the same room: “{alternative.quote}”; ')
+        b = (f'{labels[limited]}这条广告注明“{single.quote}”。' if chinese else
+            f'{labels[limited]} states “{single.quote}” in its advertisement. ')
+        first_line = _source_line(a, entries[flexible], (alternative,), (alternative.quote,))
+        second_line = _source_line(b, entries[limited], (single,), (single.quote,))
+        end = ('这只是广告安排的差别，其他入住资格、适用细节及当前可租状态仍需确认。' if chinese else
+            'This compares advertised arrangements only; eligibility, applicability and current vacancy remain unconfirmed. ')
+        quotations = [replace(q, reply_start=q.reply_start + len(beginning),
+            reply_end=q.reply_end + len(beginning)) for q in first_line.quotations]
+        quotations += [replace(q, reply_start=q.reply_start + len(beginning) + len(first_line),
+            reply_end=q.reply_end + len(beginning) + len(first_line)) for q in second_line.quotations]
+        lines.append(_SourceLine(beginning + first_line + second_line + end, quotations))
+    return lines
+
+
 def presentation_plan(entries, ledgers, requested, *, purpose='decision', source_requested=(), source_facets_only=False):
     """Select decision evidence; do not promote or rewrite any source fact.
 
@@ -101,13 +155,14 @@ def comparison_text(entries, *, chinese=True, state=None, labels=None,
     # an AgentStep/selection identity. Keep that original raw ledger API apart
     # from the stricter publication view required for actual typed room entries.
     ledgers = [(room_comparison_facets(entry[0], offer_room=_offer_room(entry, state))
-        if not getattr(entry[0], 'listing_id', None) and entry[1] is None else
+        if not getattr(entry[0], 'listing_id', None) and not isinstance(entry[1], RentalDecision) else
         published_room_comparison_facets(entry[0], decision=entry[1], offer_room=_offer_room(entry, state)))
         for entry in entries]
     features = [{f.feature: f.value for f in ledger if f.status in {'present', 'absent'}} for ledger in ledgers]
     plan = presentation_plan(entries, ledgers, requested, purpose=purpose,
         source_requested=source_requested, source_facets_only=source_facets_only)
-    lines = []
+    lines = (_paired_offer_lines(entries, labels, state, plan.included_indices, chinese=chinese)
+        if not source_facets_only else [])
     names = {'window': ('窗户', 'window'), 'private_bathroom': ('独立卫生间', 'private bathroom')}
     for feature in requested:
         name, english_name = names[feature]

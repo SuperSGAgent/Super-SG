@@ -1,0 +1,54 @@
+{
+  "complete_user_message": "我们是夫妻，先生32岁、太太31岁，都是新加坡华人，实际就是我们两个人入住。我在 Bugis MRT 附近上班。我们想合租一间两个人一起住的独立卧室，不是租整套，也不是每人一张床，房间月租总额最多3200新币，下个月搬入，计划住一年。我们都不吸烟，没有宠物，也不带访客；可以不开伙，不要求独立浴室，能接受屋主同住。请查实际广告，比较不同房间的报价和取舍。先别查询交通路线，也别把一人价直接当成我们两人的总价。",
+  "initial_proposal": {
+    "reply": "我会查实际广告，按夫妻两人同住一间独立卧室、房间月租总额不超过 S$3,200 来比较报价和取舍，先不查询交通路线。广告若只列一人价，我会注明两人总价待确认，不会直接当作你们的租金；下个月入住的可用性也需核实。",
+    "changes": {
+      "pets": "没有宠物",
+      "occupants": 2,
+      "workplace": "Bugis MRT 附近",
+      "lease_term": "一年",
+      "rental_mode": "shared",
+      "room_privacy": "private_room",
+      "visitors_policy": "not_required",
+      "cooking_required": false,
+      "evidence_clauses": {
+        "pets": 12,
+        "occupants": 3,
+        "workplace": 4,
+        "lease_term": 10,
+        "rental_mode": 5,
+        "room_privacy": 5,
+        "visitors_policy": 13,
+        "cooking_required": 14,
+        "budget_ceiling_sgd": 8,
+        "lease_is_mandatory": 10,
+        "private_bathroom_required": 15,
+        "landlord_cohabitation_accepted": 16
+      },
+      "budget_ceiling_sgd": 3200,
+      "lease_is_mandatory": false,
+      "context_clause_indices": [
+        0,
+        1,
+        2,
+        9,
+        11,
+        20
+      ],
+      "private_bathroom_required": false,
+      "landlord_cohabitation_accepted": true
+    },
+    "task_context": {
+      "goals": [
+        {
+          "kind": "personal_comparison",
+          "actor": "current_user",
+          "quote": "比较不同房间的报价和取舍",
+          "modality": "request"
+        }
+      ],
+      "control": "unchanged",
+      "version": "rental-task-context-v2"
+    }
+  }
+}

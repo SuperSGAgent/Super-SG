@@ -99,10 +99,26 @@ def composed_assertion_parts(text):
     if not text or len(text) > 500:
         return ()
     declared = _declaration_text(text)
+    # A contrast joins complete predicates; it does not change their actor.
+    # Whole-report provenance runs before this syntax layer, so quoted or
+    # hypothetical contrasts cannot acquire current-speaker authority here.
+    declared = re.sub(r'^(?:但是|但)\s*(?=我)', '', declared)
     offset = len(text) - len(declared)
     if offset:
         return tuple((start + offset, end + offset, topic, value)
             for start, end, topic, value in composed_assertion_parts(declared))
+    # A universal modifier belongs between an explicit plural self subject and
+    # its complete predicate. This is syntax, not actor authority: the caller
+    # must still prove the original whole report. In particular 不都/并非都
+    # cannot be erased into a positive or universally negative assertion.
+    universal = re.match(r'(我们)(?:(?:现在|目前|平时|入住时)\s*)*(?:也)?都', text)
+    if universal is not None:
+        subject_end = universal.end(1)
+        removed = universal.end() - subject_end
+        normalized = text[:subject_end] + text[universal.end():]
+        return tuple((start if start < subject_end else start + removed,
+                      end if end <= subject_end else end + removed, topic, value)
+            for start, end, topic, value in composed_assertion_parts(normalized))
     # An enumeration separates complete predicates, not an arbitrary suffix.
     # Authority still belongs to the original WHOLE clause in every caller.
     # Parse known siblings independently, retaining conflicting same-topic
