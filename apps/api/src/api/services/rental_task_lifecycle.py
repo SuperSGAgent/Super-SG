@@ -2425,7 +2425,11 @@ def run_task_turn(*, session_factory, runtime_class, release, prepared, user_id,
                         'code': exc.code.value, 'version': protocol, 'stage': 'review'})
                     checkpoint(session, workflows, run, tools, reason='review_failed_with_usage')
             answer, tools.task_state, proof = finalize_task_turn(tools, draft, author_failed=True)
-    with session_factory.begin() as session:
+    # Keep the existing pure literal projection scope through argument
+    # evaluation as well as persistence. Source-browse pools are not warmed by
+    # personal planning; all retained rows still receive their own current
+    # assessment, without reparsing identical user reports for each row.
+    with user_choice_projection_scope(), session_factory.begin() as session:
         workflows, run = owned_run(session, user_id, run_id, lease_owner)
         proof['accepted_preferences_share_final_transaction'] = True
         workflows.append_event(run, 'agent.task_completion', proof)

@@ -17,8 +17,8 @@ class RouteControl:
 def route_control_shape(clause):
     """Target/polarity syntax only. Callers must prove the original owner."""
     text = clause.strip().rstrip('。.!！')
-    lead = r'(?:(?:但|但是|也|仍然|仍|请|麻烦|我|我们|先|暂时|现在|目前|这轮|本轮|这次回复|这个回答)\s*)*'
-    route = r'(?:交通路线|通勤(?:时间|路线)?|路线(?:查询)?)'
+    lead = r'(?:(?:但|但是|也|还是|仍然|仍|请|麻烦|我|我们|先|暂时|现在|目前|这轮|本轮|这次回复|这次|这个回答)\s*)*'
+    route = r'(?:交通(?:时间|路线)?|通勤(?:时间|路线)?|路线(?:查询)?)'
     action = r'(?:算|计算|测|测算|查|查询|核查|规划)'
     negative = r'(?:不|不要|不用|无需|不需要|别)(?:再|继续|重新|开始)?'
     hold = (lead + r'(?:(?:暂停|停止|停下)' + route + r'|'
@@ -57,7 +57,28 @@ def route_controls(report):
                     and span[0] < e.governed_span[1] for e in envelopes)):
             continue
         left = max((report.rfind(p, 0, start) for p in '。；;.!！?？\n'), default=-1) + 1
-        yield RouteControl(action, bool(re.search(r'本轮|这轮|这次回复|这个回答', report[left:span[1]])), span)
+        # Lifetime belongs to an operative modifier, not the same spelling in
+        # a quoted/negated earlier discussion. The closed hold itself already
+        # passed provenance. An earlier scope must be an independently owned
+        # current limited response request (e.g. 本轮只核对已有广告来源).
+        turn_modifier = r'(?:本轮|这轮|这次回复|这次|这个回答)'
+        turn_only = bool(re.search(turn_modifier, quote))
+        if not turn_only:
+            limited_read = (turn_modifier + r'\s*(?:只|仅)(?:查看|读取|核对|看|读)'
+                r'(?:已有|现有|刚才(?:的)?)?(?:第[一二两三四五六七八九十0-9]+(?:套|条))?'
+                r'(?:房源|广告|原文)(?:来源|原文|文字)?')
+            # Only the adjacent complete limited read owns this lifetime;
+            # unknown intervening clauses cannot be silently discarded.
+            for context in tuple(re.finditer(r'[^，,]+', report[left:span[0]]))[-1:]:
+                raw = context.group()
+                text = raw.strip()
+                low = left + context.start() + len(raw) - len(raw.lstrip())
+                if (re.fullmatch(limited_read, text)
+                        and current_user_request_occurrence(report, text,
+                            (low, low + len(text)), personal_execution=False)):
+                    turn_only = True
+                    break
+        yield RouteControl(action, turn_only, span)
 
 
 @dataclass(frozen=True)

@@ -5,6 +5,7 @@ from decimal import Decimal
 from pathlib import Path
 from uuid import uuid4
 
+import pytest
 from rental_chat_test_support import USER_ID
 from sqlalchemy import select
 from test_advisor_ranking import inventory
@@ -54,11 +55,15 @@ def install_sources(monkeypatch):
     return rows, searches, routes
 
 
-def test_original_f3_search_comparison_is_provisional_with_zero_route_calls_and_replay(agent, monkeypatch):  # noqa: F811
+@pytest.mark.parametrize('traffic_hold', [None, '先不计算交通', '交通还是先不算', '交通时间这次不用算'])
+def test_original_f3_search_comparison_is_provisional_with_zero_route_calls_and_replay(agent, monkeypatch, traffic_hold):  # noqa: F811
     qualified_runtime(agent, monkeypatch)
     rows, searches, routes = install_sources(monkeypatch)
     cases = json.loads((Path(__file__).parent / 'fixtures/fresh_current_need_actual_proposals.json').read_text())
     original = next(c for c in cases if c['id'] == 'F3')
+    if traffic_hold is not None:
+        assert original['message'].count('通勤时间先不计算') == 1
+        original = {**original, 'message': original['message'].replace('通勤时间先不计算', traffic_hold)}
     agent.actions.append({'task_context': proposal('请实际查房并比较有证据的候选'),
         'changes': original['initial_changes'], 'reply': ''})
     mid = uuid4().hex
@@ -118,7 +123,9 @@ def test_original_f3_search_comparison_is_provisional_with_zero_route_calls_and_
     agent.actions.append({'task_context': proposal('请继续找房'), 'reply': ''})
     second = post(agent, later, revision=source_body['preference_revision'])
     assert second.status_code == 200 and not routes
-    assert (later, True) in observed  # Cold serving readview, not reply wording.
+    # The intervening source request is also explicitly turn-only (本轮).
+    # Neither that request nor a turn-only initial hold persists to this turn.
+    assert (later, traffic_hold != '交通时间这次不用算') in observed
 
 
 def test_pre_final_route_event_survives_without_preference_turn_and_clear_cannot_resume_global_search(agent, monkeypatch):  # noqa: F811

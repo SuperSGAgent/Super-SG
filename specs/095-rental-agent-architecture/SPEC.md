@@ -836,3 +836,25 @@ Bind merge/checkpoint reconstruction to the exact canonical draft, parent,
 control, obligation and work nodes. Permit only one such request per run inside
 the original remaining 40-second/4-model/4-tool/40000-token/800-output limits.
 Failure or missing input remains partial and cannot trigger an unbounded replan.
+
+## Route-work aliases and final source-pool projection
+
+An owned restrictive route-work predicate accepts transport/transport-time as
+the same work target as commute/route, including current continuation modifiers.
+Explicit `这次` scope is turn-only; a plain hold persists until an independently
+authorized route clear. This never pauses housing search, edits requirements,
+creates a trip or turns a generic search resume into route permission. Original
+source, quotation, hypothetical and temporal guards remain mandatory.
+
+Source browsing can retain a full pool without warming personal-plan decisions.
+Its final response transaction must reuse the existing synchronous literal
+projection scope before evaluating the full per-row decision-map argument.
+All retained rows still receive current canonical assessments; neither source
+membership nor candidate/offer coverage is cut for speed. Only exact immutable
+literal projections are reused, not accepted state, actor identity, permissions
+or producer verdicts. Keep the existing bounded keys, non-serialized lifetime,
+exception cleanup, and per-candidate/current-owner/state/catalog validation.
+Qualify with the full recorded pool and equal canonical outputs, then actual
+browser-submit/readable-response and persisted settlement times. PostgreSQL
+transaction-default event timestamps do not identify individual function costs;
+an offline CPU profile does not itself measure live SQL waiting or an API SLA.
