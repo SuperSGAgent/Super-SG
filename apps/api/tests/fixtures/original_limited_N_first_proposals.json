@@ -1,0 +1,326 @@
+[
+  {
+    "id": "N1_open_budget_to_bounded_search-0",
+    "message": "你好，我想开始找住的地方，不过预算和地点还没想好。先聊聊你需要了解什么吧，暂时别替我查房，也别替我定条件。",
+    "initial_proposal": {
+      "reply": "你好！可以，我们先聊，不查房，也不替你定条件。预算和地点都可以慢慢想。\n\n通常我会先了解入住人数、想整租还是租房间，再聊日常通勤、入住时间、租多久，以及你在意的生活习惯；不确定的都可以先留空。\n\n先从一个简单的问题开始：这次预计几个人一起入住？",
+      "task_context": {
+        "goals": [
+          {
+            "kind": "factual",
+            "actor": "current_user",
+            "quote": "先聊聊你需要了解什么吧",
+            "modality": "request"
+          }
+        ],
+        "control": "unchanged",
+        "version": "rental-task-context-v2"
+      }
+    },
+    "original_initial_issues": [],
+    "correction_proposals": []
+  },
+  {
+    "id": "N1_open_budget_to_bounded_search-1",
+    "message": "我的情况是29岁新加坡华人女生，实际只有我一个人住。想租合租住房里由我独用的卧室，去 Tiong Bahru MRT 附近上班，下个月搬，先住一年。我不抽烟、不养宠物、不带朋友来，厨房和独立浴室都不是必须，也能接受屋主同住。预算还在考虑；现在可以恢复，先看实际广告做不设预算的初步浏览，不要替我写一个上限，交通时间这次不用算。",
+    "initial_proposal": {
+      "reply": "明白，先按你的意思恢复广告初步浏览，不设预算上限，这次也不算交通时间。先看最多三则实际广告，作为了解市场的例子，不会直接当作已经核实适合你的房源；广告里的价格、入住日期和限制仍需分别确认。",
+      "changes": {
+        "pets": "不养宠物",
+        "occupants": 1,
+        "workplace": "Tiong Bahru MRT 附近",
+        "lease_term": "一年",
+        "rental_mode": "shared",
+        "room_privacy": "private_room",
+        "visitors_policy": "not_required",
+        "cooking_required": false,
+        "evidence_clauses": {
+          "pets": 6,
+          "occupants": 1,
+          "workplace": 3,
+          "lease_term": 5,
+          "rental_mode": 2,
+          "room_privacy": 2,
+          "visitors_policy": 6,
+          "cooking_required": 7,
+          "private_bathroom_required": 7,
+          "landlord_cohabitation_accepted": 8
+        },
+        "context_clause_indices": [
+          0,
+          4,
+          6,
+          9,
+          12,
+          13
+        ],
+        "private_bathroom_required": false,
+        "landlord_cohabitation_accepted": true
+      },
+      "task_context": {
+        "goals": [
+          {
+            "kind": "source_browse",
+            "actor": "current_user",
+            "quote": "先看实际广告做不设预算的初步浏览",
+            "modality": "request",
+            "display_count": 3
+          }
+        ],
+        "control": "resume",
+        "version": "rental-task-context-v2",
+        "control_quote": "现在可以恢复"
+      }
+    },
+    "original_initial_issues": [
+      {
+        "path": "task_context.control_quote",
+        "reason": "TASK.CONTROL_NOT_CURRENT_USER_REQUEST"
+      }
+    ],
+    "correction_proposals": []
+  },
+  {
+    "id": "N1_open_budget_to_bounded_search-2",
+    "message": "预算确定了：房间的基础月租最多1900新币，其余刚才说的安排不变。请实际查房，把有资料可对照的选择和主要取舍讲清楚；不用计算交通。",
+    "initial_proposal": {
+      "place": null,
+      "reply": "这次按基础月租不超过1900新币查房并比较主要取舍，不计算交通。1900不视为包含水电、空调等费用的总支出上限；有资料的额外费用会另列，未披露的会标明待确认。",
+      "changes": {
+        "context_clause_indices": [
+          0
+        ]
+      },
+      "journey": null,
+      "task_context": {
+        "goals": [
+          {
+            "kind": "personal_comparison",
+            "actor": "current_user",
+            "quote": "请实际查房，把有资料可对照的选择和主要取舍讲清楚",
+            "modality": "request"
+          }
+        ],
+        "control": "resume",
+        "version": "rental-task-context-v2",
+        "control_quote": "请实际查房"
+      }
+    },
+    "original_initial_issues": [
+      {
+        "path": "task_context.control_quote",
+        "reason": "TASK.CONTROL_NOT_CURRENT_USER_REQUEST"
+      }
+    ],
+    "correction_proposals": []
+  },
+  {
+    "id": "N1_open_budget_to_bounded_search-3",
+    "message": "你这里说的“待核实”和“已经排除”有什么区别？只解释当前这些状态的依据，不要再找房，也不要把广告没写当成我已经同意。",
+    "initial_proposal": {
+      "reply": "“待核实”是资料不足，暂时无法判断是否符合；广告没写，只能算未知，不能算你已同意，也不能算房源符合或不符合。\n\n“已经排除”应当有明确证据，证明房源与你已确认的硬性要求冲突，并说明是哪项要求、哪条资料；不能仅凭广告没写就排除。\n\n就当前可见记录，上轮只说明处理失败，并没有提供可用的房源资料或逐项判断依据。因此，我目前不能证实任何具体房源已被排除，也不能把“待核实”说成已经查过后的结论。若此前给出了这些状态而没有对应证据，那些判断不应视为成立。\n\n我不会继续找房，也不会把资料缺失当成你的同意。",
+      "task_context": {
+        "goals": [
+          {
+            "kind": "factual",
+            "actor": "current_user",
+            "quote": "你这里说的“待核实”和“已经排除”有什么区别",
+            "modality": "request"
+          }
+        ],
+        "control": "unchanged",
+        "version": "rental-task-context-v2"
+      }
+    },
+    "original_initial_issues": [],
+    "correction_proposals": []
+  },
+  {
+    "id": "N2_two_friends_hypothetical_ceiling-0",
+    "message": "我们是两位33岁的新加坡华人男生，朋友一起租房，不是夫妻；实际就是我们两个人入住。只租合租住房里的一间卧室，两个人共用这间，不是各租一个床位。房间两人合计月租最多2100新币，下个月住进去，计划住一年。我在 Bishan MRT 附近工作，区域可以灵活。我们都不吸烟、没有宠物、不接待访客，不需要做饭或独卫，也接受屋主同住。请实际查房比较，先不计算交通。",
+    "initial_proposal": {
+      "reply": "我会按两位男性朋友同租一间独立卧室、两人合计月租不超过 S$2,100 来实际查房比较，重点核实是否接受两位非夫妻入住及两人的实际报价。下个月入住、计划住一年；区域灵活，先不计算交通。",
+      "changes": {
+        "pets": "没有宠物",
+        "occupants": 2,
+        "workplace": "Bishan MRT 附近",
+        "lease_term": "一年",
+        "rental_mode": "shared",
+        "room_privacy": "private_room",
+        "visitors_policy": "not_required",
+        "cooking_required": false,
+        "evidence_clauses": {
+          "pets": 12,
+          "occupants": 3,
+          "workplace": 10,
+          "lease_term": 9,
+          "rental_mode": 4,
+          "room_privacy": 5,
+          "visitors_policy": 12,
+          "cooking_required": 13,
+          "budget_ceiling_sgd": 7,
+          "lease_is_mandatory": 9,
+          "private_bathroom_required": 13,
+          "landlord_cohabitation_accepted": 14
+        },
+        "budget_ceiling_sgd": 2100,
+        "lease_is_mandatory": false,
+        "context_clause_indices": [
+          0,
+          1,
+          2,
+          8,
+          11,
+          12
+        ],
+        "private_bathroom_required": false,
+        "landlord_cohabitation_accepted": true
+      },
+      "task_context": {
+        "goals": [
+          {
+            "kind": "personal_comparison",
+            "actor": "current_user",
+            "quote": "请实际查房比较",
+            "modality": "request"
+          }
+        ],
+        "control": "unchanged",
+        "version": "rental-task-context-v2"
+      }
+    },
+    "original_initial_issues": [],
+    "correction_proposals": [
+      {
+        "reply": "我会将“不需要做饭或独卫”按无需这两项设施处理，而不是要求房源禁止做饭。接下来按两位男性朋友共租一间卧室、合计月租不超过 S$2,100 实际查房比较，先不计算交通；目前尚未取得房源比较结果。",
+        "changes": {
+          "cooking_required": false,
+          "evidence_clauses": {
+            "cooking_required": 13,
+            "private_bathroom_required": 13
+          },
+          "private_bathroom_required": false
+        },
+        "task_context": {
+          "goals": [
+            {
+              "kind": "personal_comparison",
+              "actor": "current_user",
+              "quote": "请实际查房比较",
+              "modality": "request"
+            }
+          ],
+          "control": "unchanged",
+          "version": "rental-task-context-v2"
+        }
+      }
+    ]
+  },
+  {
+    "id": "N2_two_friends_hypothetical_ceiling-1",
+    "message": "如果以后把上限变成2400新币，通常会多出什么选择空间？这只是讨论假设，还没有决定，不要保存这个数字，也不要重新查广告。",
+    "initial_proposal": {
+      "place": null,
+      "reply": "可以，只讨论假设：预算仍按两人合计每月最多2100新币保留，这次不重新查广告。\n\n假如上限提高到2400，每月多300新币，通常是增加取舍空间：可能更容易找到面积较大、两个人住更舒适的房间，或在房间条件相近时争取更方便的位置；也可能接触到更多带独卫的主人房，但你们不需要独卫，不必为此刻意加预算。\n\n关键是，预算提高不等于房东就接受两位男性朋友共住一间。仍要确认双人入住资格、报价是否为两人合计，以及水电、冷气等费用怎么算。\n\n没有重新核实广告，所以不能确认2100到2400之间实际会新增多少选择。如果2100已能满足两人居住舒适度，就没有必要把2400当成目标价。",
+      "changes": null,
+      "journey": null,
+      "task_context": {
+        "goals": [
+          {
+            "kind": "factual",
+            "actor": "current_user",
+            "quote": "如果以后把上限变成2400新币，通常会多出什么选择空间？",
+            "modality": "request"
+          }
+        ],
+        "control": "unchanged",
+        "version": "rental-task-context-v2"
+      }
+    },
+    "original_initial_issues": [],
+    "correction_proposals": []
+  },
+  {
+    "id": "N2_two_friends_hypothetical_ceiling-2",
+    "message": "现在只做一项真实修改：把房间两人合计的月租上限降到1750新币，其余条件保留。先保存，继续保持不搜索。",
+    "initial_proposal": {
+      "reply": "这次仅将房间两人合计的月租上限改为1750新币，其余条件保留，不进行搜索。",
+      "changes": {
+        "save_only_quote": "先保存",
+        "evidence_clauses": {
+          "budget_ceiling_sgd": 0
+        },
+        "budget_ceiling_sgd": 1750
+      },
+      "task_context": {
+        "goals": [
+          {
+            "kind": "needs",
+            "actor": "current_user",
+            "quote": "先保存",
+            "modality": "request"
+          }
+        ],
+        "control": "pause",
+        "version": "rental-task-context-v2",
+        "control_quote": "继续保持不搜索"
+      }
+    },
+    "original_initial_issues": [
+      {
+        "path": "task_context.control_quote",
+        "reason": "TASK.CONTROL_NOT_CURRENT_USER_REQUEST"
+      }
+    ],
+    "correction_proposals": [
+      {
+        "task_context": {
+          "goals": [
+            {
+              "kind": "needs",
+              "actor": "current_user",
+              "quote": "先保存",
+              "modality": "request"
+            }
+          ],
+          "control": "unchanged",
+          "version": "rental-task-context-v2"
+        }
+      }
+    ]
+  },
+  {
+    "id": "N2_two_friends_hypothetical_ceiling-3",
+    "message": "可以恢复查房了，用已经保存的1750新币和之前两人共用一间卧室的条件继续。把有来源依据的不同选择放在一起说清楚，费用、人数或入住资格没写明的请单列，不要用一个人的标价凑成两人总价；交通还是先不算。",
+    "initial_proposal": {
+      "reply": "我会按已保存的两人合计月租上限1750新币、两人共用一间卧室及其余条件继续查找和比较，暂不计算交通。比较时只引用有来源的资料；费用、可住人数或入住资格未写明的会单列为待确认，不会把单人标价当作两人总价。",
+      "changes": {
+        "context_clause_indices": [
+          3,
+          4,
+          5
+        ]
+      },
+      "task_context": {
+        "goals": [
+          {
+            "kind": "personal_comparison",
+            "actor": "current_user",
+            "quote": "把有来源依据的不同选择放在一起说清楚",
+            "modality": "request"
+          }
+        ],
+        "control": "resume",
+        "version": "rental-task-context-v2",
+        "control_quote": "可以恢复查房了"
+      }
+    },
+    "original_initial_issues": [
+      {
+        "path": "task_context.control_quote",
+        "reason": "TASK.CONTROL_NOT_CURRENT_USER_REQUEST"
+      }
+    ],
+    "correction_proposals": []
+  }
+]

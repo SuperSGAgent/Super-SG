@@ -805,3 +805,34 @@ its closed-connection log alone did not identify the exact SQL or stack. The
 isolated real bounded-socket hydration reproduction proves this reachable gap,
 not retrospective certainty about that original failure. Requalify actual
 campus continuation under the repaired candidate before deployment.
+# Current controls, coordinated optional needs, and missing typed budget
+
+Current permission/aspect may qualify an explicit discovery verb (including
+`查房`). A detached restoration still requires its adjacent current search or
+explicit advertisement-browsing target in the same complete original envelope.
+Trailing source, hypothetical, retrospective, delayed-execution, and restrictive
+qualifiers cannot be discarded. Declarative checking is not execution consent.
+
+A fully covered negative-need operator may govern coordinated cooking/private-
+bathroom objects, retaining the complete original predicate/operator spans and
+the existing whole-report actual-renter/source proof. Positive disjunction does
+not establish both requirements. A literal friend as the object of a complete
+visitor predicate is not a reported-speech subject; mask only that object for
+attribution, never unknown siblings or provenance qualifiers. Shared assessment
+semantic revision advances to r6; old verdicts stay readable but not current.
+
+An optional finite `required_budget_argument` request may close a server-observed
+readiness gap after an accepted current personal-comparison request. It is not a
+rejected user update: there are no fabricated pending targets. Admission requires
+exactly budget missing, no paused search, unresolved requirement groups or
+non-preference work, and an immutable same-owner/task/run/message/epoch parent.
+The wire can propose only budget and its current evidence clause, or empty
+changes when unknown. No note extraction, default, sibling rewrite, new control,
+goal, source permission or budget expansion is authorized. Full decoding and the
+ordinary sole writer still run; this narrow lane additionally requires a matching
+actual current-renter literal amount, not a third party's unquoted budget.
+Execute only its new delta, never accepted siblings.
+Bind merge/checkpoint reconstruction to the exact canonical draft, parent,
+control, obligation and work nodes. Permit only one such request per run inside
+the original remaining 40-second/4-model/4-tool/40000-token/800-output limits.
+Failure or missing input remains partial and cannot trigger an unbounded replan.

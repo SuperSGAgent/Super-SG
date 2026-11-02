@@ -124,7 +124,7 @@ def explicit_ad_browsing(message: str) -> bool:
         # requires personal intake, while source quotations do not claim fit.
         r"(?:给我|給我|帮我|幫我)?(?:先)?(?:看看|看下|看|展示|列(?:出|举|舉)?|罗列|羅列|提供)"
         r"(?:(?:几|幾|一|两|兩|三)(?:条|條|则|則)|一些)?"
-        r"(?:(?:现有|現有|已有|当前|當前|现在|現在|目前)(?:的)?)?(?:租房)?(?:广告|廣告)(?:例子|示例|原文)?|"
+        r"(?:(?:现有|現有|已有|当前|當前|现在|現在|目前|实际|實際)(?:的)?)?(?:租房)?(?:广告|廣告)(?:例子|示例|原文)?|"
         r"\b(?:show|list|display|provide)(?:\s+me)?\s+"
         r"(?:(?:a\s+few|some|several|existing|current|rental)\s+)*(?:ads|advertisements)\b|"
         r"先(?:随便|隨便)?(?:看看|看下|看一些|看[几一两][个条]|看|浏览|瀏覽)(?:现有|現有)?(?:广告|廣告)|"

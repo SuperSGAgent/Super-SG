@@ -38,8 +38,9 @@ def test_english_unknown_qualification_is_not_presented_as_satisfied():
 
 def test_source_gap_delivery_explains_checked_hard_bound_without_presenting_unknown_ads(monkeypatch):
     import api.services.rental_progressive_gate as gate
+    from api.domain.preferences import PreferenceState
     row=SimpleNamespace(listing_id=uuid4())
-    tools=SimpleNamespace(message='预算不变，不放宽通勤要求。',search_result=SimpleNamespace(listings=(row,)),fresh_discovery_ids=None)
+    tools=SimpleNamespace(message='预算不变，不放宽通勤要求。',state=PreferenceState(),search_result=SimpleNamespace(listings=(row,)),fresh_discovery_ids=None)
     decision=SimpleNamespace(eligibility='excluded',conditions=(condition('commute','conflict'),condition('cooking','needs_source')))
     monkeypatch.setattr(gate,'current_plan',lambda tools:SimpleNamespace(action='verify_source',question=None))
     monkeypatch.setattr(gate,'decision_for',lambda row,tools:decision)

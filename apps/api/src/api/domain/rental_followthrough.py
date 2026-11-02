@@ -246,7 +246,7 @@ def _legacy_affirmative_pause_clauses(message, *, save_proposal=False):
     """Shared affirmative control admission; factual examples grant no control."""
     from api.domain.rental_selection import affirmative_request_clauses
     lead = r"^(?:(?:请|麻烦|我想|我要|我|先|暂时|现在|这轮|这次|目前|然后|接着|但是|但|不过|还是|只|仅|就|but|please|for now)\s*)*"
-    stop = r"(?:(?:保持|继续)(?:暂停|停着)|暂停(?:一下)?(?:找房|搜索|比较)?|(?:不要|不用|不需要|别|不)(?:再|继续)?(?:帮我|替我)?(?:找新(?:的)?房|找房|搜房|搜索|查房|找|搜|查|比较)|(?:keep|stay|remain)(?:\s+(?:the\s+)?search)?\s+paused)"
+    stop = r"(?:(?:继续)?保持(?:不(?:再)?(?:找房|搜房|搜索|查房)|暂停|停着)|继续(?:暂停|停着)|暂停(?:一下)?(?:找房|搜索|比较)?|(?:不要|不用|不需要|别|不)(?:再|继续)?(?:帮我|替我)?(?:找新(?:的)?房|找房|搜房|搜索|查房|找|搜|查|比较)|(?:keep|stay|remain)(?:\s+(?:the\s+)?search)?\s+paused)"
     # Retaining a named ceiling alongside an explicit pause is restrictive
     # control, not permission to accept or alter the quoted amount.
     retained_amount = r'(?:S\$|SGD\s*|\$)\s*\d+(?:,\d{3})*(?:\.\d+)?'
@@ -404,6 +404,12 @@ def rental_search_control(message):
             resume = True
         if re.fullmatch(lead + r'(?:可以|能)(?:开始|继续)?(?:查房|搜房|搜索|查)' + tail,
                 clause, re.IGNORECASE):
+            resume = True
+        # Permission/aspect modify the SAME explicit discovery object. Bare
+        # restoration needs the separate adjacent-target proof below.
+        request_lead = lead.replace('|我|', '|')  # A bare self statement is not a delegated request.
+        if re.fullmatch(request_lead + r'(?:可以|能)?(?:实际)?(?:恢复|继续|重新|开始)?'
+                r'(?:帮我|替我)?(?:找房|查房|搜房|搜索(?:房源)?)' + tail, clause):
             resume = True
         # Reversal of a pause and restoration of comparison share the same
         # affirmative, current, full-scope control proof as discovery resumption.
@@ -914,7 +920,7 @@ def resume_control_spans(message):
     A typed control may quote just ``现在恢复`` while the next comma clause
     supplies ``按…条件继续找房``. Neither the bare predicate nor a model goal
     supplies execution permission. Both original clauses must be current owned
-    requests, comprising one complete two-clause sentence, with a full explicit
+    requests, comprising one complete sentence, with a full explicit
     search-resumption predicate. Additional qualifier clauses cannot be dropped.
     Emit the original predicate AND its complete envelope, like STOP proof;
     do not reconstruct text or require the model to clip an otherwise valid
@@ -937,22 +943,38 @@ def resume_control_spans(message):
                 or has_reported_speech(scope) or re.search(r'[?？]', scope)):
             continue
         clauses = list(re.finditer(r'[^，,]+', scope))
-        if len(clauses) != 2:
+        if len(clauses) < 2:
             continue
-        current, following = clauses
+        if len(clauses) > 2:
+            # Extra siblings remain part of the original control envelope.
+            # A later retrospective/example/deferred execution or refusal of
+            # permission qualifies the preceding command, not a new grant.
+            tail_scope = scope[clauses[2].start():]
+            if re.search(r'以前|之前|昨天|上次|曾经|明天|以后|下周|下次|'
+                    r'(?:只是|仅仅是)(?:一个|一個)?(?:例子|例句|示例|假设)|'
+                    r'(?:不|没|未)(?:同意|允许|许可)|'
+                    r'\b(?:previously|yesterday|earlier|tomorrow|later|example|not allowed|no permission)\b',
+                    tail_scope, re.IGNORECASE):
+                continue
+        current, following = clauses[:2]
         raw, next_raw = current.group(), following.group()
         start = sentence.start() + current.start() + len(raw) - len(raw.lstrip())
         next_start = sentence.start() + following.start() + len(next_raw) - len(next_raw.lstrip())
-        if (re.fullmatch(lead + r'恢复(?:吧|一下)?', raw.strip())
+        from api.domain.rental_readiness import explicit_ad_browsing
+        browsing = explicit_ad_browsing(next_raw.strip())
+        envelope = (start, sentence.start() + len(scope.rstrip()))
+        if (re.fullmatch(lead + r'(?:可以|能)?恢复(?:吧|一下)?', raw.strip())
                 and (raw.strip(), start) in owned
                 and (next_raw.strip(), next_start) in owned
                 and current_user_request_occurrence(message, raw.strip(),
                     (start, start + len(raw.strip())), personal_execution=False)
                 and current_user_request_occurrence(message, next_raw.strip(),
                     (next_start, next_start + len(next_raw.strip())), personal_execution=False)
-                and re.fullmatch(target, next_raw.strip())
-                and _affirmative_resume_scope(next_raw.strip(), next_raw.strip())):
-            yield (start, start + len(raw.strip())), (start, next_start + len(next_raw.strip()))
+                and current_user_request_occurrence(message, message[slice(*envelope)],
+                    envelope, personal_execution=False)
+                and (browsing or re.fullmatch(target, next_raw.strip())
+                    and _affirmative_resume_scope(next_raw.strip(), next_raw.strip()))):
+            yield (start, start + len(raw.strip())), envelope
 
 
 def _affirmative_resume_scope(quote, scope):
@@ -982,6 +1004,8 @@ def _affirmative_resume_scope(quote, scope):
         # Do not clip a current-looking reversal out of a past/declarative or
         # negated carrier. The complete original clause must itself be control.
         return rental_search_control(scope) == 'resume'
+    # 查房 is an action alias, not permission by its mere occurrence (e.g.
+    # 我已经查房了). Require the closed request/permission predicate above.
     return rental_search_control(quote) == "resume" or bool(re.search(r"找|搜|筛选|匹配|推荐|挑房|挑选房", quote))
 
 

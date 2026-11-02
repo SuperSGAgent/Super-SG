@@ -112,7 +112,7 @@ def _resolution_sha(resolution):
 
 @dataclass(frozen=True)
 class PreparedTaskCorrection:
-    lane: Literal['typed_proposal', 'pending_requirements', 'task_context']
+    lane: Literal['typed_proposal', 'pending_requirements', 'task_context', 'required_budget_argument']
     binding: TaskCorrectionBinding
     base_json: str
     original_base_sha256: str
@@ -382,6 +382,57 @@ def prepare_pending_requirement_correction(base, *, message, binding, preference
         sorted(pending, key=lambda t: (t.field, t.action)), 'TASK.REQUIREMENT_PROPOSAL_UNRESOLVED', allow_commute)
 
 
+def _required_argument_guard(state):
+    return _sha({'context': _context_guard_sha(state),
+        'nodes': [node.model_dump(mode='json') for node in state.nodes],
+        'proposed_actions': state.proposed_actions})
+
+
+def prepare_required_budget_argument(base, *, message, binding, preference_state,
+        actor_context, actual_resolution, accepted_task, task_state, allow_commute):
+    """Ask the model for a missing typed prerequisite, never extract a value.
+
+    This is a server-observed readiness gap, NOT a rejected user edit. The
+    existing bound request remains immutable. Only the original writer can
+    accept a current literal budget; no-budget/source browsing is unaffected.
+    """
+    from dataclasses import replace
+
+    from api.domain.preferences import PreferenceField as F
+    from api.domain.rental_readiness import rental_input_assessment
+    _check_binding(binding, message, preference_state, actor_context)
+    base, purpose = _typed_base(base, allow_commute, message)
+    if (accepted_task != purpose or task_state.purpose != accepted_task
+            or binding.accepted_task_sha256 != _sha(accepted_task.model_dump(mode='json'))
+            or any(getattr(task_state, key) != getattr(binding, key)
+                for key in ('owner_id', 'task_id', 'run_id', 'message_id', 'epoch'))):
+        raise TaskCorrectionError('TASK.CORRECTION_ACCEPTED_CONTEXT_MISMATCH')
+    if (task_state.search_paused or task_state.model_inflight or task_state.model_token_reservation
+            or not any(goal.kind == 'personal_comparison' for goal in purpose.goals)
+            or any(goal.kind == 'source_browse' for goal in purpose.goals)
+            or task_state.update_obligation is not None and task_state.update_obligation.unresolved
+            or any(node.tool != 'preferences.propose' or node.status != 'succeeded'
+                for node in task_state.nodes)
+            or actual_resolution.rejected_targets
+            or base.changes is None or base.changes.budget_ceiling_sgd is not None
+            or rental_input_assessment(preference_state, '', personal_comparison=True).missing_fields
+                != (F.BUDGET_MAX_MONTHLY_SGD,)):
+        return None
+    field = deepcopy(RentalNeedChanges.model_fields['budget_ceiling_sgd'])
+    need = create_model('RequiredBudgetArgumentValuesV1', __config__=ConfigDict(extra='forbid'),
+        budget_ceiling_sgd=(field.annotation, field),
+        evidence_clauses=(dict[Literal['budget_ceiling_sgd'], Annotated[int, Field(strict=True, ge=0, le=99)]], Field(default_factory=dict)))
+    model = create_model('RequiredBudgetArgumentV1', __config__=ConfigDict(extra='forbid'),
+        changes=(need, ...))
+    model.model_json_schema = classmethod(_projected_schema)
+    prepared = _prepare('required_budget_argument', base, binding, actual_resolution,
+        (), 'TASK.REQUIRED_TYPED_BUDGET_ARGUMENT_MISSING', allow_commute,
+        context_guard_sha256=_required_argument_guard(task_state))
+    prepared = replace(prepared, wire_model=model, schema_sha256=_sha(model.model_json_schema()),
+        permitted_arguments=('budget_ceiling_sgd',))
+    return replace(prepared, scope_sha256=_scope_sha(prepared))
+
+
 def _scope_sha(prepared):
     return _sha({'lane': prepared.lane, 'binding': asdict(prepared.binding),
         'base': prepared.original_base_sha256, 'resolution': prepared.resolution_sha256,
@@ -398,6 +449,10 @@ def correction_packet_metadata(prepared):
         'resolution_sha256': prepared.resolution_sha256, 'schema_sha256': prepared.schema_sha256,
         'scope_sha256': prepared.scope_sha256,
         'classification': prepared.classification, 'candidate_not_accepted_or_written': prepared.lane in {'typed_proposal', 'task_context'},
+        **({'server_required_arguments': ['budget_ceiling_sgd'],
+            'not_a_rejected_user_update': True,
+            'instruction': 'Propose a budget ONLY if explicitly stated in this current message. Otherwise return changes empty. Do not infer from notes, prior budgets or defaults. Goal, control and all siblings are immutable.'}
+            if prepared.lane == 'required_budget_argument' else {}),
         **({'context_guard_sha256': prepared.context_guard_sha256,
             'permitted_goal_kinds': sorted({g.kind for g in prepared.original_typed_base.task_context.goals}),
             'permitted_controls': ['unchanged', 'pause']}
@@ -464,6 +519,14 @@ def merge_task_correction(prepared, correction, *, message, current_binding,
         _check_context_state(task_state, current_binding)
         if _context_guard_sha(task_state) != prepared.context_guard_sha256:
             raise TaskCorrectionError('TASK.CORRECTION_STALE_BINDING')
+    if prepared.lane == 'required_budget_argument':
+        rebuilt = (prepare_required_budget_argument(prepared.original_typed_base,
+            message=message, binding=current_binding, preference_state=preference_state,
+            actor_context=actor_context, actual_resolution=prepared.original_resolution,
+            accepted_task=getattr(task_state, 'purpose', None), task_state=task_state,
+            allow_commute=prepared.allow_commute) if task_state is not None else None)
+        if rebuilt is None or rebuilt.scope_sha256 != prepared.scope_sha256:
+            raise TaskCorrectionError('TASK.CORRECTION_STALE_BINDING')
     if (_sha(json.loads(prepared.base_json)) != prepared.original_base_sha256
             or _resolution_sha(prepared.original_resolution) != prepared.resolution_sha256
             or _sha(prepared.schema) != prepared.schema_sha256
@@ -495,6 +558,29 @@ def merge_task_correction(prepared, correction, *, message, current_binding,
     step = decode_understanding_v2(full, message=message, preference_state=preference_state,
         actor_context=actor_context, owned_context=current_binding.owned_context)
     resolution = preflight_resolution(step.need_resolution) if step.need_resolution is not None else None
+    if prepared.lane == 'required_budget_argument':
+        # Accepted siblings may already be committed; resolve only the new
+        # argument through the exact same owned provenance and strict writer.
+        changes = RentalNeedChanges.model_validate(delta['changes'])
+        execution = preflight_resolution(resolve_need_changes(changes, message,
+            prior_state=preference_state, actor_context=actor_context,
+            owned_context=current_binding.owned_context))
+        if resolution is not None and resolution.rejected_targets:
+            raise TaskCorrectionError('TASK.CORRECTION_PARENT_BINDING_REJECTED')
+        if execution.accepted_action is not None:
+            from api.domain.preference_evidence_contract import (
+                current_literal_budget_argument,
+            )
+            # The ordinary writer intentionally accepts richer model-understood
+            # monetary expressions. This optional prerequisite lane is narrower:
+            # a current literal amount must independently support the proposal.
+            # It never extracts a replacement value from a note or source.
+            for op in execution.accepted_action.patch(preference_state.revision,
+                    current_binding.message_id, message).operations:
+                if not current_literal_budget_argument(op, message, actor_context=actor_context,
+                        evidence_clause_index=changes.evidence_clauses.get('budget_ceiling_sgd')):
+                    raise TaskCorrectionError('TASK.CORRECTION_REQUIRED_ARGUMENT_NOT_PROVEN')
+        return TaskCorrectionResult(full, execution, execution.rejected_targets, execution.issues)
     if prepared.lane in {'typed_proposal', 'task_context'}:
         return TaskCorrectionResult(full, resolution,
             resolution.rejected_targets if resolution is not None else (),

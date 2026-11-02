@@ -69,7 +69,7 @@ _PATTERNS = {
         "smokes": r"(?:我(?:们)?|实际入住者|入住者)(?:会|有时|偶尔)?(?:吸烟|抽烟)|(?:I|we) smoke",
     },
     "visitors": {
-        "not_required": r"(?:我(?:们)?(?:平时|入住时)?(?:会)?|也)?(?:不(?:会)?(?:带(?:访客|朋友(?:回家)?|人)|(?:接待|招待)(?:访客|朋友))|不(?:需要|要求)(?:访客|朋友来访))|(?:I|we) (?:do not|don't|will not|won't) (?:have|bring|need) (?:visitors|guests)",
+        "not_required": r"(?:我(?:们)?(?:平时|入住时)?(?:会)?|也)?(?:不(?:会)?(?:带(?:访客|朋友(?:回家|来(?:访)?)?|人)|(?:接待|招待)(?:访客|朋友))|不(?:需要|要求)(?:访客|朋友来访))|(?:I|we) (?:do not|don't|will not|won't) (?:have|bring|need) (?:visitors|guests)",
         "flexible": r"(?:访客|带(?:访客|朋友|人))(?:(?:的)?(?:条件|要求))?(?:都可以|不限|无所谓|不作要求|不做要求|没有要求|不要求)|(?:访客)(?:方面)?(?:灵活|随便)",
         "required": r"(?:我(?:们)?(?:入住时)?(?:会|要|需要)|(?:必须|需要))(?:允许)?(?:带)?(?:访客|朋友(?:来访|回家)?)|(?:允许|能带)(?:访客|朋友)(?:是必须的|更好|加分)|(?:I|we) (?:need|require|will have) (?:visitors|guests)",
     },
@@ -182,11 +182,24 @@ def accepted_living_choices(predicate):
 
 
 def _without_cohabitation_objects(prefix):
-    """A landlord as cohabitation object is not an attributed speech actor."""
+    """Closed living/visitor objects are not attributed speech subjects.
+
+    Mask only literal objects in fully parsed predicates. Unknown siblings,
+    reported speech and every source/modality qualifier remain in place.
+    This produces no actor or preference authority.
+    """
     masked = list(prefix)
     from api.domain.room_requirement_proof import cohabitation_object_spans
     for low, high in cohabitation_object_spans(prefix):
         masked[low:high] = ' ' * (high-low)
+    for clause in re.finditer(r'[^，,。；;!?！？\n]+', prefix):
+        parts = composed_assertion_parts(clause.group())
+        for low, high, topic, _ in parts:
+            if topic != 'visitors':
+                continue
+            for obj in re.finditer('朋友', clause.group()[low:high]):
+                start = clause.start() + low + obj.start()
+                masked[start:start + len(obj.group())] = ' ' * len(obj.group())
     return ''.join(masked)
 
 
@@ -433,7 +446,7 @@ def _owned_assertion_local_scope(report, start, end, *, actual_target=None, adop
         resident = re.fullmatch(r'(?:(?:现在|目前|实际|实际上|当前|总共|一共|这次|本次)\s*)*'
             r'(?P<actor>.+?)' + NUMBER + r'\s*(?:个|位|名)?人\s*'
             r'(?:将|会|要)?(?:一起|共同)?(?:入住|居住|住)', residence_clause.group().strip())
-        english_resident = re.fullmatch(r'(?P<actor>.+?)\s+(?:live|lives|stay|stays)\s+alone',
+        english_resident = re.fullmatch(r'(?P<actor>.+?)\s+(?:will\s+)?(?:live|lives|stay|stays)\s+alone',
             residence_clause.group().strip(), re.IGNORECASE)
         resident_actor = ((resident or english_resident)['actor'].strip()
                           if resident or english_resident else None)

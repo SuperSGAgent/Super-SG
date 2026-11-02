@@ -352,6 +352,49 @@ def validate_actual_numeric_evidence(op, index, source, *, pending_question_fiel
     household_evidence_text(op, source, pending_question_fields=pending_question_fields, actor_context=actor_context)
 
 
+def current_literal_budget_argument(op, source, *, actor_context=None, evidence_clause_index=None):
+    """Narrow optional prerequisite proof, not general budget interpretation.
+
+    A current monetary amount must belong to the actual renter's fully covered
+    budget/rent predicate. A friend's budget or an amount in an unrelated
+    actual clause cannot supply it. This validates a model-proposed value;
+    it never extracts, defaults, rewrites or commits one.
+    """
+    from api.domain.rental_language import NUMBER
+    from api.domain.renter_actor import renter_assertion
+    selected = (0, len(source))
+    if evidence_clause_index is not None:
+        from api.domain.conversation_agent import source_clauses
+        clauses = source_clauses(source)
+        if type(evidence_clause_index) is not int or not 0 <= evidence_clause_index < len(clauses):
+            return False
+        cursor = 0
+        for index, clause in enumerate(clauses):
+            low = source.index(clause, cursor)
+            cursor = low + len(clause)
+            if index == evidence_clause_index:
+                selected = (low, cursor)
+                break
+    if op.evidence_text != source[slice(*selected)]:
+        return False
+    amount = r'(?:[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]+)?|' + NUMBER + r')'
+    current = r'(?:(?:现在|目前|这次|这轮|总共|每月|每个月|合计)\s*)*'
+    topic = r'(?:(?:房间|卧室|整间房)(?:的)?(?:基础|基本)?(?:月租|租金|房租)|(?:基础|基本)?(?:预算|月租|租金|房租))'
+    operator = r'(?:(?:是|为|有|定为|确定为|确定了|确定|上限(?:是|为)?|最多|最高|不超过|不高于|不多于|每月|每个月|总共|合计)\s*)*'
+    lead = r'(?:(?:预算|月租)(?:现在|目前)?(?:已)?(?:确定了|确定|定了)\s*[:：]\s*)?'
+    zh = lead + r'(?:的)?' + current + topic + operator + amount + r'\s*(?:新币|新元|SGD|S\$|元)?(?:每月|/月|一个月)?'
+    en = r'(?:(?:my|our|the)\s+)?(?:monthly\s+)?(?:budget|rent)\s+(?:(?:is|will be|at most|up to|no more than|SGD|S\$)\s*)*' + amount + r'(?:\s*(?:SGD|per month|monthly))?'
+    for scope in numeric_assertion_scopes(source, monetary_bounds=True):
+        if (not scope.actual or not selected[0] <= scope.span[0] < scope.span[1] <= selected[1]
+                or not _actual_value_in_mixed_scope(op, scope.text)):
+            continue
+        actor = renter_assertion(source, *scope.span, actor_context=actor_context)
+        if actor is not None and re.fullmatch(r'(?:' + zh + '|' + en + ')',
+                source[slice(*actor.predicate_span)].strip(), re.IGNORECASE):
+            return True
+    return False
+
+
 def _outside_quotation(source, start, end):
     from api.domain.rental_user_choices import unquoted_occurrence
     return unquoted_occurrence(source, start, end)

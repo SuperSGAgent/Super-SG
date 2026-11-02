@@ -1615,6 +1615,7 @@ def remember_task_correction_candidate(tools, step):
         return
     tools._task_correction_candidate = {
         'version':'task-correction-candidate-v1',
+        'required_budget_attempted':bool((getattr(tools,'_task_correction_candidate',None) or {}).get('required_budget_attempted')),
         'base':step.original_typed_base.model_dump(mode='json',exclude_unset=True),
         'resolution':json_value(step.validation_resolution or step.need_resolution)}
 
@@ -1628,20 +1629,29 @@ def prepare_pending_task_correction(tools):
     from api.services.rental_task_correction import (
         TaskCorrectionError,
         prepare_pending_requirement_correction,
+        prepare_required_budget_argument,
     )
     candidate=getattr(tools,'_task_correction_candidate',None)
     state=tools.task_state
-    if (not candidate or state.purpose is None or state.update_obligation is None
-            or not state.update_obligation.unresolved):
+    if not candidate or state.purpose is None:
         return None
     if (not isinstance(candidate,dict)
-            or set(candidate)!={'version','base','resolution'}
+            or set(candidate) not in ({'version','base','resolution'},
+                {'version','base','resolution','required_budget_attempted'})
             or candidate['version']!='task-correction-candidate-v1'):
         raise ValueError('TASK.CORRECTION_CHECKPOINT_INVALID')
     cls=TaskUnderstandingV2 if tools.allow_commute else TaskLegacyUnderstandingV2
     base=cls.model_validate(candidate['base'])
     actor=tools.current_renter_actor_binding()
     try:
+        if state.update_obligation is None or not state.update_obligation.unresolved:
+            if candidate.get('required_budget_attempted'):
+                return None
+            return prepare_required_budget_argument(base,message=tools.message,
+                binding=task_correction_binding(tools),preference_state=tools.state,
+                actor_context=actor.get('actor_context'),
+                actual_resolution=task_resolution_from_json(candidate['resolution']),
+                accepted_task=state.purpose,task_state=state,allow_commute=tools.allow_commute)
         return prepare_pending_requirement_correction(base,message=tools.message,
             binding=task_correction_binding(tools), preference_state=tools.state,
             actor_context=actor.get('actor_context'),
@@ -1708,6 +1718,7 @@ def restore_task_correction(tools, value):
     from api.services.rental_task_correction import (
         correction_packet_metadata,
         prepare_pending_requirement_correction,
+        prepare_required_budget_argument,
         prepare_task_context_correction,
         prepare_typed_proposal_correction,
     )
@@ -1742,6 +1753,10 @@ def restore_task_correction(tools, value):
             actual_resolution=task_resolution_from_json(value['resolution']),
             current_obligation=tools.task_state.update_obligation,
             accepted_task=tools.task_state.purpose,**kwargs)
+    elif value['metadata'].get('lane')=='required_budget_argument':
+        prepared=prepare_required_budget_argument(base,
+            actual_resolution=task_resolution_from_json(value['resolution']),
+            accepted_task=tools.task_state.purpose,task_state=tools.task_state,**kwargs)
     else:
         raise ValueError('TASK.CORRECTION_CHECKPOINT_INVALID')
     if prepared is None or correction_packet_metadata(prepared)!=value['metadata']:
@@ -1810,7 +1825,8 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
                 and not getattr(tools,'_task_correction_disabled',False)):
             set_task_correction(tools,prepare_pending_task_correction(tools))
         prepared=getattr(tools,'_task_correction',None)
-        final_only = tools.task_state.purpose is not None and not (set(compiled.blockers) & repairable)
+        final_only = (tools.task_state.purpose is not None and not (set(compiled.blockers) & repairable)
+            and not (prepared is not None and prepared.lane == 'required_budget_argument'))
         kinds = {goal.kind for goal in active_goals(tools)} if tools.task_state.purpose else set()
         # Source/needs receipts already have deterministic evidence-bound builders.
         # Journey/factual wording needs the existing explicit reference envelope.
@@ -1862,6 +1878,12 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
             from api.services.rental_task_correction import correction_packet_metadata
             packet['task_correction']=correction_packet_metadata(prepared)
             packet['instructions']=(
+                'Propose ONLY the missing budget_ceiling_sgd argument and its optional evidence clause index, '
+                'and only when explicitly stated in the current message. Otherwise return changes empty. '
+                'The accepted goal, control, place, journey and all sibling fields are immutable and '
+                'MUST NOT be included. This is a prerequisite request, not a rejected user edit. '
+                'The ordinary current-source writer still validates the proposed amount.'
+                if prepared.lane == 'required_budget_argument' else
                 'Reauthor only task_context for ALL current user goals and control. '
                 'Other fields are retained server-side and cannot be edited here. '
                 'No rejected quote or ID grants permission. Accepted current pause remains applied; '
@@ -1930,6 +1952,8 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
                 'total_tokens': tools.task_state.total_tokens+spent, 'model_inflight': False, 'model_token_reservation': 0})
             actor_binding = tools.current_renter_actor_binding()
             if prepared is not None and not final_only:
+                if prepared.lane == 'required_budget_argument':
+                    tools._task_correction_candidate['required_budget_attempted']=True
                 correction_kwargs={'prepared':prepared,'current_binding':task_correction_binding(tools),
                     'task_state':tools.task_state,
                     'message':message,'preference_state':tools.state,
@@ -2099,6 +2123,10 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
                 if 'TASK.MODEL_RESERVATION_OUTCOME_UNKNOWN' not in errors:
                     errors.append('TASK.MODEL_RESERVATION_OUTCOME_UNKNOWN')
                 author_failed = True
+                break
+            if prepared is not None and prepared.lane == 'required_budget_argument':
+                # One finite prerequisite request only; a rejection cannot
+                # open a full-schema replan or silently retry/invent a value.
                 break
             if isinstance(exc, LLMRuntimeError) and exc.code.value != 'LLM.MALFORMED_RESPONSE':
                 author_failed = True

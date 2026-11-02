@@ -86,6 +86,60 @@ _TOPIC = {'landlord': LANDLORD, 'shared_bath': BATH,
 
 
 @dataclass(frozen=True)
+class OptionalRequirementOperand:
+    field: str
+    span: tuple[int, int]
+    operator_span: tuple[int, int]
+
+
+def optional_requirement_operands(text):
+    """One negative need operator over a fully covered literal topic list.
+
+    This is syntax, not actor authority or a delta. Positive alternatives do
+    not distribute, and unknown operands cannot be clipped out of the list.
+    The original complete operator/list span accompanies every false value.
+    """
+    private_bath = next(pattern for kind, pattern in _LEXICON if kind == 'private_bath')
+    topics = ((BATH, re.compile(private_bath, re.IGNORECASE)),
+        ('cooking.required', re.compile(r'做饭|煮饭|开火|开伙|小煮|简单煮|厨房|cooking|kitchen', re.IGNORECASE)))
+    low = len(text) - len(text.lstrip())
+    stripped = text.strip()
+    subject = re.match(r'(?:(?:我们|我|本人)\s*)?(?:(?:现在|目前|入住时|也|都)\s*)*', stripped)
+    beginning = subject.end()
+    body = stripped[beginning:]
+    prefix = re.match(r'不需要|不要求|不必|无需|无须|不用强求|(?:do not|don\x27t) (?:need|require)\s+', body, re.IGNORECASE)
+    suffix = re.search(r'(?:都|均)?(?:不是必须|不是硬性要求|不强求|可有可无|无所谓)|\s+(?:is|are) (?:optional|not required)$', body, re.IGNORECASE)
+    if prefix is not None:
+        operand_text = body[prefix.end():]
+        operator = (low + beginning, low + beginning + prefix.end())
+    elif suffix is not None and suffix.end() == len(body):
+        operand_text = body[:suffix.start()]
+        operator = (low + beginning + suffix.start(), low + beginning + suffix.end())
+    else:
+        return ()
+    fields, pos = [], 0
+    while pos < len(operand_text):
+        while pos < len(operand_text) and operand_text[pos].isspace():
+            pos += 1
+        matched = [(match.end(), field) for field, pattern in topics
+            if (match := pattern.match(operand_text, pos)) is not None]
+        if not matched:
+            return ()
+        pos, field = max(matched)
+        fields.append(field)
+        if not operand_text[pos:].strip():
+            break
+        join = re.match(r'\s*(?:以及|或者|和|与|及|或|、|and\b|or\b)\s*', operand_text[pos:], re.IGNORECASE)
+        if join is None or pos + join.end() == len(operand_text):
+            return ()
+        pos += join.end()
+    if not fields:
+        return ()
+    return tuple(OptionalRequirementOperand(field, (low, low + len(stripped)), operator)
+        for field in dict.fromkeys(fields))
+
+
+@dataclass(frozen=True)
 class RoomRelation:
     """A typed subject/complement relation, independent of its modal operator."""
     name: str
@@ -144,6 +198,11 @@ def _tokens(text):
 
 def room_predicates(text):
     """Typed operator/complement composition only, with original local spans."""
+    optional = optional_requirement_operands(text)
+    if optional:
+        return tuple(RoomPredicate(part.field, False, 'set', part.span,
+            'optional_coordinated_requirement', (part.operator_span,))
+            for part in optional if part.field in FIELDS)
     tokens = _tokens(text)
     groups, current = [], []
     for index, token in enumerate(tokens):

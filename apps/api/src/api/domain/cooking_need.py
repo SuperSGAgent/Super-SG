@@ -66,6 +66,9 @@ def cooking_requirement_predicate(predicate):
     connective = re.match(r"(?:而且|并且|以及|同时|也)\s*|(?:and|also)\s+", text, re.IGNORECASE)
     if connective is not None:
         text = text[connective.end():].strip()
+    from api.domain.room_requirement_proof import optional_requirement_operands
+    if any(part.field == 'cooking.required' for part in optional_requirement_operands(text)):
+        return False, None
     minimum = affirmative_cooking_minimum(text)
     if minimum is not None:
         return True, minimum
