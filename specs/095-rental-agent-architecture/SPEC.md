@@ -925,3 +925,13 @@ including excluded evidence, and the existing Enum/custom-scalar fallbacks.
 Whole-payload equivalence and controlled clock checks are not proof of the
 original exception's precise stack or a live service SLA; actual route delivery
 still requires independently checked browser and cold-source evidence.
+
+Reference coverage must reach the user-visible reply, not just an internal
+instruction or primary-candidate counter. From the same current, owned reference
+observation, publish that other advertised reference points remain unexamined
+and ranking covers measured references only. Keep this disclosure separate from
+property-access/doorstep uncertainty and from the departure-time numeric proof.
+All shared reference-summary renderers, including previews, diagnostic/retained
+answers and already-conveyed measurements, must carry the common annotations.
+Appending missing scope is idempotent and cannot repair a false numeric claim,
+relax expiry/ownership/source guards or trigger another route/provider request.

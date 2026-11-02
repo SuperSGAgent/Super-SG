@@ -98,7 +98,7 @@ def completion_evidence_answer(tools):
                     'This reference commute was measured and is within your hard commute limit; price basis, tenancy restrictions and other requirements are not all established as compatible. This is not a suitable-home recommendation.\n')
             citations.append(item.source)
             plans.append(RoutePlan(source=item.source, purpose='estimate'))
-            for assumption in (item.departure, item.observation.get('destination_assumption')):
+            for assumption in item.annotations:
                 if assumption and assumption not in assumptions:
                     assumptions.append(assumption)
         elif failure == 'local_limit':

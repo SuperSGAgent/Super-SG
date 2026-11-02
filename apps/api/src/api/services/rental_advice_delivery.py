@@ -406,7 +406,7 @@ def source_advice_projection(tools, *, listing_ids, search_paused=False):
             reply += route.text
             citations.append(route.source)
             plans.append(RoutePlan(source=route.source, purpose='estimate'))
-            for item in (route.departure, route.observation.get('destination_assumption')):
+            for item in route.annotations:
                 if item and item not in assumptions:
                     assumptions.append(item)
         reply += '\n'
@@ -444,7 +444,7 @@ def source_advice_projection(tools, *, listing_ids, search_paused=False):
                 reply += route.text
                 citations.append(route.source)
                 plans.append(RoutePlan(source=route.source, purpose='estimate'))
-                for item in (route.departure, route.observation.get('destination_assumption')):
+                for item in route.annotations:
                     if item and item not in assumptions:
                         assumptions.append(item)
                 soft_goal = next((p.value for p in tools.state.values

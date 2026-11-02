@@ -373,7 +373,7 @@ def retained_response_answer(tools):
         if route:
             reply += ('此前核查到的参考行程（原出发时刻，非新测、非房门全程）：\n' if chinese else
                 'Previously checked reference journey at its original departure time, not newly measured or doorstep travel:\n')
-            refs.append(route.reference(len(reply))); reply += route.text + '\n' + route.departure
+            refs.append(route.reference(len(reply))); reply += route.text + '\n' + ' '.join(route.annotations)
             citations.append(route.source); plans.append(RoutePlan(source=route.source, purpose='estimate'))
         else:
             reason = _unavailable_historical_route(row, view, changed=not same, chinese=chinese)

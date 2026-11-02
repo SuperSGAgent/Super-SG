@@ -23,6 +23,12 @@ class ReferenceSummary:
     kind: str
     itinerary_index: int | None
     departure: str
+    scope_disclosure: str | None = None
+
+    @property
+    def annotations(self):
+        return tuple(value for value in (self.departure,
+            self.observation.get('destination_assumption'), self.scope_disclosure) if value)
 
     def reference(self, start):
         return TravelReference(text=self.text, reply_start=start,
@@ -109,11 +115,16 @@ def reference_summaries(tools, *, listing_ids=None, include_over_goal=False, exp
         multiple = summary['option_count'] > 1
         span = (f'从{origin}到{destination}，{mode}大概{shown:g}分钟。' if chinese else
                 f'From {origin} to {destination}, about {shown:g} minutes by {mode}.')
+        others = source.get('other_origin_references_not_compared')
+        incomplete = isinstance(others, (list, tuple)) and any(isinstance(value, str) and value.strip() for value in others)
+        disclosure = ((f'以{origin}为已测起点；同一广告的其他参考点尚未逐一比较。排序仅依据已测参考点，不能认定最快起点。'
+            if chinese else f'The measured origin is {origin}; other advertised reference points remain unexamined. Ranking uses measured references only and does not establish the fastest origin.')
+            if incomplete else None)
         yield ReferenceSummary(row, source, handle, span, value,
             'route_mean' if multiple else 'verified_measurement',
             None if multiple else summary['options'][0]['itinerary_index'],
             (f'按{at.month}月{at.day}日{at:%H:%M}出发估算。' if chinese else
-             f'Estimated for departure at {at:%Y-%m-%d %H:%M} Singapore time.'))
+             f'Estimated for departure at {at:%Y-%m-%d %H:%M} Singapore time.'), disclosure)
 
 
 def observed_preview(tools, *, listing_ids=None):
@@ -129,7 +140,7 @@ def observed_preview(tools, *, listing_ids=None):
         refs.append(measured.reference(start))
         plans.append(RoutePlan(source=measured.source, purpose='estimate'))
         ids.append(UUID(str(measured.row.listing_id)));citations.append(measured.source)
-        for item in (measured.departure, measured.observation.get('destination_assumption')):
+        for item in measured.annotations:
             if item and item not in assumptions:
                 assumptions.append(item)
         from api.domain.rental_selection import selection_limit
