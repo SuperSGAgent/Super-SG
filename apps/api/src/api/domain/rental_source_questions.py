@@ -10,6 +10,7 @@ from api.domain.rental_price_evidence import (
 
 TOPICS = {
     'price_basis': r'报价|月租|单人价|床位价|\b(?:rent|price|pricing|per.person|per.bed)\b',
+    'occupancy': r'住.{0,6}(?:几个人|人数|两个人)|两个人住|最多住|入住人数|独用|床位|\b(?:occupancy|occupants?|bedspace|per.bed)\b',
     'deposit': r'押金|\bdeposit\b',
     'cleaning_fee': r'清[洁理]费|\bcleaning(?:\s+fee)?\b',
     'electricity': r'电费|水电|\b(?:electricity|electric|utilities)\b',
@@ -23,6 +24,7 @@ class SourceQuestionMaterial:
     terms: tuple[AdvertisedTerm, ...] = ()
     prices: tuple[SourceMonthlyPriceProof, ...] = ()
     room_scope_resolved: bool = False
+    occupancy_terms: tuple[AdvertisedTerm, ...] = ()
 
 
 def source_question_topics(quote):
@@ -31,13 +33,13 @@ def source_question_topics(quote):
         if re.search(pattern, quote, re.IGNORECASE))
 
 
-def requested_source_questions(task_state):
+def requested_source_questions(task_state, *, request_quotes=None):
     purpose = getattr(task_state, 'purpose', None)
     # Presentation only over an accepted current source act. No whole-message
     # intent inference, source-ID selector, matching filter or tool admission.
-    topics = tuple(dict.fromkeys(topic for goal in getattr(purpose, 'goals', ())
-        if goal.kind == 'source_inspection'
-        for topic in source_question_topics(goal.quote)))
+    quotes = (tuple(goal.quote for goal in getattr(purpose, 'goals', ())
+        if goal.kind == 'source_inspection') if request_quotes is None else request_quotes)
+    topics = tuple(dict.fromkeys(topic for quote in quotes for topic in source_question_topics(quote)))
     # Full text is shared context, not an open-ended refund classifier or an
     # inferred association of a condition with a particular fee or room.
     return (*topics, 'source_context') if topics else topics
@@ -57,7 +59,7 @@ def _source_terms(row, topic):
             or re.search(TOPICS[topic], raw, re.IGNORECASE)))
 
 
-def source_question_material(row, topics):
+def source_question_material(row, topics, *, decision=None):
     if topics:
         topics = tuple(dict.fromkeys((*topics, 'source_context')))
     facts = getattr(row, 'advisor_evidence', None)
@@ -68,6 +70,16 @@ def source_question_material(row, topics):
         and rooms != {'studio'} and getattr(facts, 'privacy', None) == 'private_room'
         and not facts.multiple_addresses and not facts.privacy_conflict
         and not re.search(r'床位|每人|每床|\b(?:per\s+(?:person|bed)|bed\s*space)\b', raw, re.IGNORECASE))
+    from api.domain.rental_claim_projection import project_rental_claims
+    from api.domain.rental_decision import RentalDecision, source_condition_matches
+    # Canonical occupancy conditions already own room/occurrence scope. Keep
+    # their literal wording (including limits beyond the supported price party
+    # sizes), not a second numeric parser or normalized max convenience field.
+    sources = dict(_fields(row))
+    limits = tuple(term for term in project_rental_claims(row, decision).terms
+        if term.topic == 'occupants' and term.scope == 'selected_room'
+        and any(match.span() == term.span for match in source_condition_matches(
+            re.escape(term.quote), sources.get(term.field, '')))) if isinstance(decision, RentalDecision) else ()
     return tuple(SourceQuestionMaterial(topic,
-        prices=proofs, room_scope_resolved=coherent) if topic == 'price_basis'
+        prices=proofs, room_scope_resolved=coherent, occupancy_terms=limits) if topic in {'price_basis', 'occupancy'}
         else SourceQuestionMaterial(topic, terms=_source_terms(row, topic)) for topic in topics)

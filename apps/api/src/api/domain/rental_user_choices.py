@@ -230,6 +230,15 @@ def _without_negated_obligation(text):
     # Mask ONLY that operator. Unknown suffixes, source actors, hypotheses and
     # all original evidence offsets remain available to the enclosing guard.
     for clause in re.finditer(r'[^，,。；;!?！？\n]+', text):
+        shape = re.fullmatch(r'\s*(?:(?:我|我们)\s*)?(?:也|并且)?'
+            r'(?P<operator>不是|并非)(?:分别|各自)?租'
+            r'(?:整套(?:房(?:子)?)?|整间(?:房(?:间)?)?|床位)\s*', clause.group())
+        if shape is not None:
+            # A complete negative rental-object choice is an actual signed
+            # preference, not retraction of a separate people predicate.
+            # Unknown tails, people-denial, quotation and source scope remain.
+            start, end = shape.span('operator')
+            masked[clause.start()+start:clause.start()+end] = ' ' * (end-start)
         signed = re.fullmatch(r'\s*(?:(?:我|我们)(?:现在|目前)?\s*)?(?P<operator>不是)'
             r'(?:跟|和|与)(?:别人|陌生人)(?:搭房|搭床|共用卧室|合住卧室)\s*', clause.group())
         if signed is not None:
@@ -440,6 +449,7 @@ def _owned_assertion_local_scope(report, start, end, *, actual_target=None, adop
     from api.domain.rental_language import (
         CURRENT_SPEAKER_FOCUS,
         NUMBER,
+        inclusive_plural_speaker_subject,
         singular_speaker_subject,
     )
     for residence_clause in re.finditer(r'[^，,。；;!?！？\n]+', current):
@@ -462,6 +472,8 @@ def _owned_assertion_local_scope(report, start, end, *, actual_target=None, adop
                 r'(?P<speaker>我们|我(?:自己|本人)?|本人|自己)', resident_actor)
             if focus is not None:
                 resident_actor = focus['speaker']
+            elif inclusive_plural_speaker_subject(resident_actor):
+                resident_actor = '我们'  # Apposition supplies no identity/count.
 
             if re.fullmatch(r'(?:我(?:自己|本人)?|本人|自己)(?:和|与|跟)', resident_actor):
                 resident_actor = None

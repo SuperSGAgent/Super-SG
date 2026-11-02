@@ -78,6 +78,17 @@ def literal_number(text: str) -> float | None:
 CURRENT_SPEAKER_FOCUS = r"(?:(?:实际(?:上)?|确实|的确|现在|目前|当前)\s*)*(?:(?:就|正)是\s*)?"
 
 
+def inclusive_plural_speaker_subject(text: str) -> bool:
+    """Inclusive self + kinship apposition, not an inferred actor or count.
+
+    A possessive relation such as our parents/friend/company is not this
+    construction. The ordinary full-report writer still proves the literal
+    people predicate, quantity, provenance and currentness independently.
+    """
+    apposition = r'(?:夫妻|情侣|两口子|(?:父|母)(?:子|女)|兄弟|姐妹|兄妹|姐弟)'
+    return bool(re.fullmatch(CURRENT_SPEAKER_FOCUS + r'我们(?:' + apposition + r')?', text.strip()))
+
+
 def singular_speaker_subject(text: str) -> bool:
     """A singular self subject, not standalone proof of an occupant count.
 

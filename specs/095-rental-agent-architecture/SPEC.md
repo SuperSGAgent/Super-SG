@@ -964,3 +964,88 @@ denied topic cannot survive those existing origin checks, recovery remains
 blocked rather than inventing permission. Ordinary non-recovery requests and
 the presentation topic vocabulary are unchanged; this is not a general proof
 that all semantic omissions have been eliminated.
+
+
+### Current discovery resume with an unresolved source component (C29)
+
+Deliberate V2 policy change: the previous full-purpose-binding prerequisite for
+resume is narrowed only when the same current proposal retains a separately
+validated `personal_comparison` request. An unbound source-inspection, owned
+comparison or explanation component remains a non-authorizing unresolved
+obligation; it cannot donate IDs, source access, criteria or execution authority.
+Reconciliation may preserve the original resume quote/span unchanged, but must
+not itself unpause or use the independent STOP-only control path for resume.
+Normal owned purpose acceptance must revalidate current goal/control provenance
+and preserve accepted current STOP and prior paused-extension restrictions.
+
+Source-only, factual-only, needs-only, historical discovery, missing resume proof
+or rejected personal requests do not receive this exception. Clearing a route
+restriction still cannot resume global search. `owned_comparison` means comparing
+already disclosed advertisements; comparison during new discovery belongs to
+`personal_comparison`. Pending source failures neither authorize reads of bad IDs
+nor imply source comparison completion. Model/tool/token/deadline limits and
+readiness checks are unchanged.
+
+
+### Composed current household and source-only control proofs (C29)
+
+An inclusive speaker apposition (for example, 我们母女) can prove current
+speaker membership but supplies neither a default quantity nor actor identity.
+The actual literal count, current ownership, selected predicate, whole-report
+modality and coupled budget guards remain mandatory. A closed negated rental
+object alternative (not renting a whole unit or separate beds) must not negate
+an independently asserted actual household count. Unknown tails, denials of
+actual occupancy, quoted/foreign/hypothetical statements remain rejected.
+
+A complete current composite source question may use its independently owned
+source-selector frame; the unchanged canonical selector must still bind the
+actual disclosed source. Model-supplied IDs alone grant no access.
+
+The same adjacent original frame constrains non-anaphoric questions as well as
+anaphoric ones. Resolve the proven frame's exact occurrences with the existing
+literal disclosed-source resolver; colon punctuation is not a new standalone
+speech act. Every frame selector must bind the same single source. An explicit
+question ordinal, known source name or source-reference scope must agree with
+that frame, including plural names and hidden/unmentioned references. Invalid
+reported, hypothetical or denied ordinal frames cannot be discarded to obtain
+broader quote-only scope. Never repair a wrong nonempty model ID. Existing
+literal plural selection completion is unchanged outside this singular frame.
+An ended prior sentence that is only a statement or ban does not contaminate a
+separately current explicit source request in the next sentence, whether its
+existing canonical selector is singular or plural. Require
+that request's own canonical selector and normal current-act proof; it cannot
+borrow the prior ordinal to resolve an ambiguous question or escape a denied or
+hypothetical same-sentence frame.
+
+These shared household ownership/report changes advance the assessment
+producer semantic revision to r7. Existing r5/r6 payloads remain readable and
+unchanged but cannot supply current verdict/snapshot authority; rebuild through
+the ordinary source/context-bound assessment path, never restamp old verdicts.
+
+A current exclusive source-response act and an adjacent same-sentence ban on
+new search are turn-local: they neither persist a global pause nor resume a
+previously paused search. Explicit pause/stop and independent durable search
+bans retain their existing restrictive meaning. A quoted/foreign source act
+cannot neutralize an independently owned search ban. This does not authorize
+new search, routes, preference updates or external contact.
+
+### Adjacent owned source questions are presentation coverage only (C29)
+
+A single accepted current source-inspection goal with exactly one owned source
+may provide the referent for an immediately adjacent anaphoric communication
+question. Keep the accepted goal and exact current occurrence; reuse the current
+response and owned-presentation speech-act proofs. Only its own sentence suffix
+or immediately next sentence may contribute. Unknown intervening assertions,
+other source ordinals or known other-source names, quotations, reported/past,
+denied and hypothetical questions cannot donate topics. This read-only view
+neither selects another ID nor authorizes reads, search, routes, control or needs.
+
+Canonical source consultation and its completeness check consume the same
+bounded question view. Answer room-versus-bed, occupancy and price basis directly
+from existing same-source monthly/room proofs and exact canonical occupancy
+condition occurrences. Retain explicit occupancy rules, including counts beyond
+price-party support, as original wording rather than a new numeric classifier.
+A price tier is not a maximum-occupancy proof or confirmation that this household
+is accepted. Unresolved room scope and unwritten terms stay unknown. Full source
+quotations, occurrence attestations and the original 4000-character final-answer
+limit remain unchanged; do not truncate conditions to make the answer fit.

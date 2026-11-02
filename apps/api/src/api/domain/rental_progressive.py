@@ -201,7 +201,8 @@ class SourceGoalProposalV2(TaskGoalProposalV2):
 
 
 class OwnedComparisonGoalProposalV2(TaskGoalProposalV2):
-    kind: Literal['owned_comparison']
+    kind: Literal['owned_comparison'] = Field(
+        description='Compare already disclosed advertisements only; requires an independently bound disclosed source scope. Finding or comparing new advertisements belongs to personal_comparison, not owned_comparison.')
     listing_ids: tuple[str, ...] = Field(default=(), max_length=3)
     requested_facets: tuple[Literal['air_conditioning', 'window', 'private_bathroom', 'room_area_sqm', 'bed_size', 'fan'], ...] = ()
     display_count: int = Field(default=3, strict=True, ge=1, le=3)

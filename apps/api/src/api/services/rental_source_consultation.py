@@ -49,6 +49,27 @@ def anaphoric_source_question(quote):
     return bool(re.match(r'^\s*(?:它(?:的)?|该(?:广告|房源)|这(?:一)?(?:套|条)(?:广告|房源)?)', quote))
 
 
+def original_source_selector_prefix(message, question_span, *, include_previous=True):
+    """Exact adjacent frame text, including noncurrent/denied prefixes.
+
+    Presence is not permission: callers must not discard an invalid frame and
+    fall back to a broader quote-only selector.
+    """
+    from api.domain.requirement_semantics import assertion_sentence_scopes
+
+    scopes = tuple(assertion_sentence_scopes(message))
+    index = next((i for i, (a, b) in enumerate(scopes)
+        if a <= question_span[0] < question_span[1] <= b), None)
+    if index is None:
+        return ''
+    low, _ = scopes[index]
+    if not message[low:question_span[0]].strip():
+        if index == 0 or not include_previous:
+            return ''
+        low = scopes[index - 1][0]
+    return message[low:question_span[0]]
+
+
 def original_source_selector_frame(message, question_span):
     """A singular source question can borrow its immediately owned read frame.
 
@@ -59,24 +80,14 @@ def original_source_selector_frame(message, question_span):
     """
     from api.domain.rental_followthrough import denied_task_execution_occurrence
     from api.domain.rental_selection import current_user_request_occurrence
-    from api.domain.requirement_semantics import assertion_sentence_scopes
-
-    scopes = tuple(assertion_sentence_scopes(message))
-    index = next((i for i, (a, b) in enumerate(scopes)
-        if a <= question_span[0] < question_span[1] <= b), None)
-    if index is None:
-        return None
-    low, _ = scopes[index]
-    if not message[low:question_span[0]].strip():
-        if index == 0:
-            return None
-        low = scopes[index - 1][0]
+    prefix = original_source_selector_prefix(message, question_span)
+    low = question_span[0] - len(prefix)
     selectors = []
     # Closed current imperative lead, as in the existing source comparison
     # parser. Future/past/report prefixes cannot be skipped to find a verb.
     current_read = re.compile(r'^\s*(?:(?:请|請|先|只|仅|僅|就|帮我|给我|給我|现在|这次|这轮|也)\s*)*'
         r'(?:看|读|核对|核查|查看|读取|对照)')
-    for clause in re.finditer(r'[^，,。；;！!?？\n]+', message[low:question_span[0]]):
+    for clause in re.finditer(r'[^，,。；;！!?？\n]+', prefix):
         raw = clause.group()
         start = low + clause.start() + len(raw) - len(raw.lstrip())
         quote = raw.strip()
@@ -236,7 +247,10 @@ def source_consultation_quote(tools, *, search_paused=None):
         return None
     chinese = chinese_response(tools)
     from api.domain.rental_source_questions import requested_source_questions
-    questions = requested_source_questions(getattr(tools, 'task_state', None))
+    from api.services.rental_source_question_scope import source_presentation_quotes
+    questions = requested_source_questions(getattr(tools, 'task_state', None),
+        request_quotes=source_presentation_quotes(tools.message, getattr(tools, 'task_state', None),
+            source_refs=getattr(tools, 'source_consultation_refs', ())))
     omit_travel = not original_text_requested(tools)
     reply = ('找房仍暂停。以下是本轮实际读取的已展示广告原文节选；仅核对广告报价与限制，不推定双人月租、费用、计价周期或当前空房，也不作适合推荐。交通描述仅为广告说法，未经通勤测量。\n' if chinese else
         'Search remains paused. These are verbatim excerpts of displayed advertisements actually read this turn, not suitability recommendations or confirmation of party rent, fees, period or vacancy. Any travel description is an unmeasured advertisement claim.\n')
@@ -263,7 +277,8 @@ def source_consultation_quote(tools, *, search_paused=None):
                 source_question_text,
             )
             explanation, additional_quotes = source_question_text(row, handle, questions,
-                chinese=chinese, reply_start=len(reply))
+                chinese=chinese, reply_start=len(reply),
+                decision=getattr(row, 'candidate_assessment', None))
             reply += explanation
             quotations.extend(additional_quotes)
     from api.services.rental_advice_comparison import comparison_text
@@ -380,7 +395,10 @@ def is_source_presentation_limit_receipt(answer, tools):
 
 def source_question_delivery_complete(answer, tools):
     from api.domain.rental_source_questions import requested_source_questions
-    if not requested_source_questions(getattr(tools, 'task_state', None)):
+    from api.services.rental_source_question_scope import source_presentation_quotes
+    if not requested_source_questions(getattr(tools, 'task_state', None),
+            request_quotes=source_presentation_quotes(tools.message, getattr(tools, 'task_state', None),
+            source_refs=getattr(tools, 'source_consultation_refs', ()))):
         return True
     if is_source_presentation_limit_receipt(answer, tools):
         return False

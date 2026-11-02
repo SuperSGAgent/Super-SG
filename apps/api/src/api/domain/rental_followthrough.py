@@ -215,6 +215,19 @@ def _complete_control_scopes(message, scopes):
             yield text, sentence.start()
 
 
+def exclusive_source_response_clause(clause):
+    """A complete source-only communication act, not a search permission."""
+    return bool(re.fullmatch(
+        r'\s*(?:(?:请|先|这轮|本轮|现在|麻烦)\s*)*(?:只|仅)'
+        r'(?:查看|读取|核对|核查|看|读|对照|解释|说明)'
+        r'[^，,。；;!?！？\n]{0,120}(?:房源|广告|原文)'
+        r'(?:的?(?:来源|原文|文字))?\s*|'
+        r'\s*(?:(?:please|first|now)\s+)*(?:only|just)\s+'
+        r'(?:read|show|inspect|check|explain)\s+[^,;.!?\n]{0,120}'
+        r'\b(?:ads?|advertisements?|listings?|source text)(?:\s+text)?\s*',
+        clause, re.IGNORECASE))
+
+
 def _turn_scoped_prohibition(message, clause, start):
     """A reply-limited ban is not a durable STOP; explicit pause remains one."""
     if re.search(r'暂停|停止|停下|\b(?:pause|stop)\b', clause, re.IGNORECASE):
@@ -225,20 +238,22 @@ def _turn_scoped_prohibition(message, clause, start):
     context = _mask_quoted_scopes(message)[boundary:start+len(clause)]
     if re.search(r'(?:这(?:一)?轮|本轮)(?:只|仅)|\b(?:for|in|during) this (?:reply|answer|turn)\b', context, re.IGNORECASE):
         return True
-    # A source-only answer with no travel work does not request a durable
+    # A source-only answer with no new search/travel work does not request a durable
     # global pause. Its positive read scope still has to be the user's current
     # act; a quotation/example cannot supply it. This grants no route authority
     # and does not resume a previously paused task (control stays unchanged).
-    route_only = re.fullmatch(r'(?:(?:也|请|先|暂时)\s*)*(?:不要|不用|不需要|别|不)'
-        r'(?:再|继续)?(?:测|算|计算|测算|规划|查|查询)(?:新(?:的)?)?(?:路线|通勤(?:路线)?)'
-        r'(?:了|吧|一下)?[。.!！]?\s*', clause.strip())
-    if not route_only:
+    if not (_execution_stop_clause(clause) or re.fullmatch(
+            r"(?:do not|don't)\s+(?:search|look for (?:homes?|rooms?|properties))\s*[.!]?",
+            clause.strip(), re.IGNORECASE)):
         return False
-    from api.domain.rental_selection import affirmative_request_clauses
-    source_only = re.compile(r'^(?:(?:请|先|这轮|本轮|现在|麻烦)\s*)*(?:只|仅)'
-        r'(?:查看|读取|核对|看|读)(?:已有|现有|刚才的)?(?:房源|广告|原文)'
-        r'[^，,。；;!?！？\n]{0,32}(?:来源|原文|文字)?\s*$')
-    return any(boundary <= offset < start and source_only.fullmatch(positive.strip())
+    from api.domain.rental_selection import (
+        affirmative_request_clauses,
+        current_user_request_occurrence,
+    )
+    return any(boundary <= offset < start and exclusive_source_response_clause(positive.strip())
+        and current_user_request_occurrence(message, positive.strip(),
+            (offset + len(positive) - len(positive.lstrip()), offset + len(positive.rstrip())),
+            personal_execution=False)
         for positive, offset in affirmative_request_clauses(message))
 
 

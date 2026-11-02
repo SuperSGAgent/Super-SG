@@ -858,6 +858,17 @@ def _current_disclosed_source_act(tools, goal):
         return not denied_task_execution_occurrence(tools.message, goal.span)
     if valid_response_request_quote(goal.quote, tools.message, span=goal.span):
         return True  # Preserve existing genuine source questions.
+    if goal.kind == 'source_inspection':
+        from api.domain.rental_followthrough import current_response_occurrence
+        from api.services.rental_source_consultation import (
+            original_source_selector_frame,
+        )
+        # The complete current question can compose several predicates. Its
+        # independent owned read-selector frame supplies the read act, never
+        # model IDs or new authority; canonical resolution still runs below.
+        if (current_response_occurrence(tools.message, goal.quote, goal.span) is not None
+                and original_source_selector_frame(tools.message, goal.span) is not None):
+            return True
     from api.domain.rental_selection import affirmative_request_clauses
     # The typed source-inspection act already owns its semantics. Retain its
     # original accepted source clause/polarity without another verb whitelist.
@@ -888,15 +899,28 @@ def _selected_source_scope(tools, goal):
     from api.services.rental_source_consultation import (
         anaphoric_source_question,
         original_source_selector_frame,
+        original_source_selector_prefix,
         source_ordinals,
     )
 
     if protocol_version(tools) == PROTOCOL_V2 and not _current_disclosed_source_act(tools, goal):
         raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
-    if (protocol_version(tools) == PROTOCOL_V2 and goal.kind == 'source_inspection'
-            and anaphoric_source_question(goal.quote)):
+    if protocol_version(tools) == PROTOCOL_V2 and goal.kind == 'source_inspection':
         frame = original_source_selector_frame(tools.message, goal.span)
         if frame is None:
+            if source_ordinals(original_source_selector_prefix(tools.message, goal.span)):
+                # An ended statement/ban is not this question's frame. A
+                # separately current, explicit canonical selector stands alone;
+                # same-sentence or unresolved references still fail closed.
+                same_sentence = original_source_selector_prefix(
+                    tools.message, goal.span, include_previous=False)
+                selected = _literal_disclosed_source_scope(tools, goal)
+                if (same_sentence.strip() or not _explicit_source_selector(tools, goal)
+                        or not selected):
+                    raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
+                return selected
+            if not anaphoric_source_question(goal.quote):
+                return _literal_disclosed_source_scope(tools, goal)
             # Preserve the existing canonical unique referent (including an
             # explicit selector in this quote), never a proposed model ID.
             selected = _literal_disclosed_source_scope(tools, goal)
@@ -907,16 +931,34 @@ def _selected_source_scope(tools, goal):
         for quote, span in frame.selectors:
             # Reuse this SAME canonical selector over the original act. The
             # model's proposed IDs never choose or widen the inherited frame.
-            selected = _selected_source_scope(tools, goal.model_copy(update={'quote': quote, 'span': span}))
+            # The frame already proves this exact current read occurrence.
+            # Resolve it literally: reclassifying a colon-terminated frame as
+            # a standalone question would lose that enclosing act proof.
+            selected = _literal_disclosed_source_scope(tools, goal.model_copy(update={'quote': quote, 'span': span}))
             if len(selected) != 1:
                 raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
             selections.append(selected)
         if not selections or any(selected != selections[0] for selected in selections):
             raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
-        if source_ordinals(goal.quote) and _literal_disclosed_source_scope(tools, goal) != selections[0]:
+        if _explicit_source_selector(tools, goal) and _literal_disclosed_source_scope(tools, goal) != selections[0]:
             raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
         return selections[0]
     return _literal_disclosed_source_scope(tools, goal)
+
+
+def _explicit_source_selector(tools, goal):
+    """Existing selector vocabulary only; presence never proves admission."""
+    from api.domain.rental_source_references import scoped_source_refs
+    from api.services.rental_source_consultation import source_ordinals
+    from api.services.rental_source_scope import aliases
+
+    _, scope = scoped_source_refs(goal.quote, tools.source_consultation_refs)
+    named = any(name.casefold() in goal.quote.casefold()
+        for ref in tools.source_consultation_refs
+        for name in aliases(SimpleNamespace(title=ref.get('title', ''),
+            address=ref.get('displayed_name', ''))))
+    return bool(source_ordinals(goal.quote) or named or scope.hidden or scope.ambiguous
+        or scope.latest or scope.role)
 
 
 def _literal_disclosed_source_scope(tools, goal):
@@ -1520,8 +1562,10 @@ def reconcile_goal_scope(tools, purpose, *, independent_requirements=False):
     """Accept independent goals; retain missing sources as NON-authorizing work.
 
     Only server origin-bound goals reach this point. A failed selector is never
-    copied into accepted purpose or any read scope. Resume requires the full
-    original purpose to bind; a partial context cannot unpause.
+    copied into accepted purpose or any read scope. A current V2 personal comparison may retain its original resume proof
+    when an independent source component is unbound. Reconciliation itself
+    never unpauses: normal purpose acceptance still validates every retained
+    goal/control and preserves the independent STOP floor.
     """
     purpose = bind_disclosed_source_scope(tools, purpose)
     accepted, pending, scope = [], [], set()
@@ -1556,7 +1600,10 @@ def reconcile_goal_scope(tools, purpose, *, independent_requirements=False):
             # No invented needs goal, empty accepted context or source scope.
             # Only the separately strict-writer-preflighted action can survive.
             return None, scope
-        controls = {'control': 'unchanged', 'control_quote': None, 'control_span': None} if purpose.control == 'resume' else {}
+        personal_resume = (protocol_version(tools) == PROTOCOL_V2
+            and any(goal.kind == 'personal_comparison' for goal in accepted))
+        controls = ({'control': 'unchanged', 'control_quote': None, 'control_span': None}
+            if purpose.control == 'resume' and not personal_resume else {})
         purpose = purpose.model_copy(update={'goals': tuple(accepted), **controls})
     elif tuple(accepted) != purpose.goals:
         purpose = purpose.model_copy(update={'goals': tuple(accepted)})

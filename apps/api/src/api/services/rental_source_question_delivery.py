@@ -7,7 +7,7 @@ LABELS = {'deposit': ('押金', 'Deposit'), 'cleaning_fee': ('清洁费', 'Clean
     'electricity': ('电费', 'Electricity'), 'water': ('水费', 'Water')}
 
 
-def source_question_text(row, handle, topics, *, chinese, reply_start):
+def source_question_text(row, handle, topics, *, chinese, reply_start, decision=None):
     text, quotes, seen = '', [], set()
     def add(value):
         nonlocal text
@@ -25,7 +25,27 @@ def source_question_text(row, handle, topics, *, chinese, reply_start):
         quotes.append(item)
         seen.add(key)
         add(item.text + '”')
-    for material in source_question_material(row, topics):
+    for material in source_question_material(row, topics, decision=decision):
+        if material.topic == 'occupancy':
+            add('\n房间与人数：' if chinese else '\nRoom and occupancy: ')
+            if material.room_scope_resolved:
+                add('已有同一房型的房间月租依据，不是床位单价；但广告房间报价不证明目前独享权或空房。' if chinese else
+                    'The source supports room-monthly rather than per-bed pricing for the same room type; it does not confirm present exclusive possession or vacancy. ')
+            else:
+                add('整间房独用还是床位、具体房间归属仍未明确，不能仅凭房型标签确认。' if chinese else
+                    'Whole-room exclusive use versus a bed and the applicable room remain unverified; a room label alone is insufficient. ')
+            if material.occupancy_terms:
+                add('广告已写人数规定（保留原话及适用限制）：' if chinese else 'Advertised occupancy terms, preserving the original wording and qualifications: ')
+                for term in material.occupancy_terms:
+                    quote(term.field, *term.span)
+                add('；已写的规定不能忽略，未明确的具体入住资格仍需询问，不能据此保证你们两人可入住。\n' if chinese else '; retain these stated restrictions and confirm unstated eligibility. These do not guarantee acceptance of your two-person party.\n')
+            else:
+                if material.room_scope_resolved and any(p.occupants == 2 for p in material.prices):
+                    add('广告列有同一房型的双人报价，但这不等于已核实接受你们两人或人数上限。' if chinese else
+                        'A two-person price is advertised for the same room type, but this does not verify acceptance of your party or a maximum occupancy. ')
+                add('本轮未形成可明确归属该房间的人数上限结论；原文如另有明确人数规定须保留核对，未写明的上限及具体两人入住资格仍需向屋主确认，不能把报价中的人数当作上限。\n' if chinese else
+                    'No verified maximum-occupancy proof is bound to this room; confirm the maximum and your two-person eligibility with the owner. A price tier is not an occupancy limit.\n')
+            continue
         if material.topic == 'price_basis':
             add('\n计价依据：' if chinese else '\nPrice basis: ')
             # Keep room/person/period associated in each SAME source proof.
@@ -72,7 +92,7 @@ def source_question_text(row, handle, topics, *, chinese, reply_start):
         else:
             add('本轮读到的广告文本未明确该项金额或约定，需要向屋主询问；这不等于没有此费用或免费。\n' if chinese else
                 'The read advertisement text does not explicitly state an amount or arrangement; ask the owner. This does not mean no fee or free service.\n')
-    if any(topic not in {'price_basis', 'source_context'} for topic in topics):
+    if any(topic in LABELS for topic in topics):
         add('通常待询问的项目：未写明的金额、计费及分摊方式、押金退还条件与收费适用范围；这是核对清单，不是这套房已确认的收费。本轮没有联系任何人。\n' if chinese else
             'General questions to ask: unstated amounts, billing/splitting, deposit-return conditions and applicability. This is a checklist, not confirmed charges for this room. No one was contacted.\n')
     return text, tuple(quotes)
