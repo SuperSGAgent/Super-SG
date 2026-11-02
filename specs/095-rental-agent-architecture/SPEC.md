@@ -785,3 +785,23 @@ complete material yields a narrowly caught presentation-limit, zero-source parti
 receipt; canonical predicates return false for that specific limit, and the
 source-question obligation remains incomplete. No truncation or broad evidence
 validator bypass is permitted.
+
+# Returned-observation control-query deadline settlement
+
+Returned-result hydration uses the same original read cutoff and control/lease
+fence as execution. A native bounded control-connection query can raise a DBAPI
+error before the explicit checkpoint raises the structured deadline exception.
+Use the existing execution classification in hydration too: the same read
+deadline must have expired, or an existing statement/lock timeout must arrive
+within its established millisecond-rounding boundary. Restore the full prior
+request-local view and durably fail the already reserved tool through the
+unchanged owned-run settlement transaction. Do not publish late observations,
+replay tools, expand the deadline, or discard validated needs solely for this
+known read timeout. Unrelated database failures still propagate as persistence
+failures; genuine parent/lease termination is never reopened.
+
+The real-browser C19 campus-confirmation failure remains preserved and blocking:
+its closed-connection log alone did not identify the exact SQL or stack. The
+isolated real bounded-socket hydration reproduction proves this reachable gap,
+not retrospective certainty about that original failure. Requalify actual
+campus continuation under the repaired candidate before deployment.

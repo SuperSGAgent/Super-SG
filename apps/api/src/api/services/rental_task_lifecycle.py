@@ -15,6 +15,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import select
+from sqlalchemy.exc import DBAPIError
 
 from api.domain.conversation_agent import (
     AgentStep,
@@ -281,6 +282,21 @@ class _ObservationDeadline:
         self.deadline.check(control=control)
 
     check_work = check
+
+
+def read_deadline_stopped(error, deadline):
+    """Classify only the caller's expired read, not arbitrary DB failures.
+
+    A control query can fail in the native bounded connection before the
+    explicit checkpoint raises ComparisonStopped. The same rule applies to
+    execution and returned-result hydration, under the original cutoff.
+    """
+    from api.services.comparison_deadline import ComparisonStopped
+
+    sqlstate = getattr(getattr(error, 'orig', None), 'sqlstate', None)
+    return deadline is not None and (isinstance(error, ComparisonStopped)
+        or isinstance(error, DBAPIError) and (deadline.remaining() <= 0
+            or sqlstate in {'57014', '55P03'} and deadline.remaining() <= .01))
 
 
 def _apply_observation(tools, tool, *, source_id):
@@ -677,8 +693,6 @@ def execute_node(*, session_factory, tools, call, user_id, run_id, lease_owner, 
                     read_deadline.check_work()
     except Exception as exc:
         # Finite durable classification; no arbitrary provider exception prose.
-        from sqlalchemy.exc import DBAPIError
-
         from api.commute.providers import RouteProviderError
         from api.enrichment.providers import AddressProviderError
         from api.services.commutes import CommuteError
@@ -686,12 +700,7 @@ def execute_node(*, session_factory, tools, call, user_id, run_id, lease_owner, 
             ComparisonCancelled,
             ComparisonStopped,
         )
-        sqlstate = getattr(getattr(exc, 'orig', None), 'sqlstate', None)
-        read_timed_out = read_deadline is not None and (isinstance(exc, ComparisonStopped)
-            or isinstance(exc, DBAPIError) and (read_deadline.remaining() <= 0
-                # set_config uses integer milliseconds; an owned statement or
-                # lock timeout can arrive just before the absolute cutoff.
-                or sqlstate in {'57014', '55P03'} and read_deadline.remaining() <= .01))
+        read_timed_out = read_deadline_stopped(exc, read_deadline)
         if not read_timed_out and not isinstance(exc, (ValueError, AddressProviderError, RouteProviderError, CommuteError)):
             raise
         failure = ('TASK.READ_CANCELLED' if isinstance(exc, ComparisonCancelled) else 'TOOL.EXECUTION_TIMEOUT'
@@ -735,7 +744,10 @@ def execute_node(*, session_factory, tools, call, user_id, run_id, lease_owner, 
                     result = {**result, '_rental_observation': observation_snapshot(tools)}
                     candidate = SimpleNamespace(result=result, tool_name=tool.tool_name, id=tool.id)
                     apply_observation(staged, candidate, source_id=node.source_id)
-            except (ValueError, KeyError, TypeError, ComparisonStopped) as exc:
+            except (ValueError, KeyError, TypeError, ComparisonStopped, DBAPIError) as exc:
+                read_timed_out = read_deadline_stopped(exc, read_deadline)
+                if isinstance(exc, DBAPIError) and not read_timed_out:
+                    raise
                 # Restore the complete post-reservation request-local view:
                 # a rejected preferences result must not leave a draft patch,
                 # profile, notes or reset behind for finalization to commit.
@@ -744,7 +756,7 @@ def execute_node(*, session_factory, tools, call, user_id, run_id, lease_owner, 
                 tools.__dict__.update(prior_observation.__dict__)
                 result = {'status': 'failed', 'code': ('TASK.READ_CANCELLED'
                     if isinstance(exc, ComparisonCancelled) else 'TOOL.EXECUTION_TIMEOUT'
-                    if isinstance(exc, ComparisonStopped) else 'TASK.OBSERVATION_RESULT_INVALID')}
+                    if isinstance(exc, ComparisonStopped) or read_timed_out else 'TASK.OBSERVATION_RESULT_INVALID')}
                 workflows.fail_sync_tool(run, tool, code=result['code'])
                 node = node.model_copy(update={'status': 'failed'})
             else:
