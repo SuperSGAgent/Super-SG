@@ -148,7 +148,14 @@ def decode_understanding_v2(value, *, message, preference_state=None, pending_in
                 else:
                     bound.extend(one.goals)
         if not any(goal.kind == 'needs' for goal in bound) or not rejected:
+            from api.domain.rental_progressive import source_quote_review_scopes
+            source_review_base = (value if isinstance(value, TaskLegacyUnderstandingV2)
+                and value.changes is None and value.place is None
+                and getattr(value, 'journey', None) is None and proposal is not None
+                and exc.code == 'TASK.PURPOSE_NOT_CURRENT_USER_REQUEST'
+                and source_quote_review_scopes(proposal, message=message) is not None else None)
             raise TaskUnderstandingRejectionV2(bound_control=bound_control,
+                context_correction_base=source_review_base,
                 validation_issues=({'path': exc.path, 'reason': exc.code},)) from exc
         purpose = RentalTaskContextV2(version=TASK_CONTEXT_VERSION_V2, goals=tuple(bound),
             control=proposal.control, control_quote=proposal.control_quote,

@@ -935,3 +935,21 @@ All shared reference-summary renderers, including previews, diagnostic/retained
 answers and already-conveyed measurements, must carry the common annotations.
 Appending missing scope is idempotent and cannot repair a false numeric claim,
 relax expiry/ownership/source guards or trigger another route/provider request.
+
+### Rejected source-question quote recovery
+
+A rejected composite source-inspection or explanation quote may use the existing
+task-context correction wire only when an independently current request atom is
+entirely inside that same exact rejected occurrence. This expands recovery
+eligibility, not acceptance or source authority. Topic fragments, quoted or
+foreign speakers, hypothetical/denied/retracted text and neighboring or different
+repeated requests cannot supply eligibility. Keep changes, place and journey
+absent and control unchanged. The model, not the server, reauthors the quote.
+
+Preserve every goal and context field except quote/occurrence, including goal
+count/order, kinds, source IDs, facets, original-text flag and modality. Each new
+bound span must remain inside its corresponding original span. Rerun ordinary
+current-user binding and owned source-selection checks before any tool executes.
+Use the existing owned, zero-execution checkpoint/correction flow and unchanged
+cumulative input admission, actual usage, call/output limits and deadline. An
+unaffordable correction stops before another provider call or source read.

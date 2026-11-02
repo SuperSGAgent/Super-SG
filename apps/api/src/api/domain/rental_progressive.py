@@ -325,6 +325,43 @@ def bind_task_proposal_v2(proposal, *, message):
         control_quote=proposal.control_quote, control_span=control.span if control else None)
 
 
+def source_quote_review_scopes(proposal, *, message):
+    """Recovery eligibility ONLY; returned spans remain rejected proposals.
+
+    A full original source-question atom must lie inside the exact rejected
+    occurrence. Topic fragments, neighboring requests and a more favorable
+    repeated occurrence cannot supply it. This never selects an accepted quote
+    or grants a source read: the model must reauthor and ordinary binding reruns.
+    """
+    proposal = RentalTaskProposalV2.model_validate(proposal)
+    if proposal.control != 'unchanged' or any(goal.kind not in {'source_inspection', 'explanation'}
+            or goal.modality != 'request' for goal in proposal.goals):
+        return None
+    from api.domain.rental_followthrough import (
+        current_response_occurrence,
+        owned_task_request_scopes,
+        valid_response_request_quote,
+    )
+    atoms = tuple(owned_task_request_scopes(message))
+    spans, rejected = [], False
+    for index, goal in enumerate(proposal.goals):
+        try:
+            span = _bind_exact_occurrence(message, goal.quote, goal.occurrence,
+                path=f'task_context.goals.{index}.quote')
+        except TaskProposalBindingError:
+            return None
+        spans.append(span)
+        if current_response_occurrence(message, goal.quote, span) is not None:
+            continue
+        rejected = True
+        if not any(span[0] <= start and start + len(text) <= span[1]
+                and valid_response_request_quote(text, message, span=(start, start + len(text)))
+                and current_response_occurrence(message, text, (start, start + len(text))) is not None
+                for text, start in atoms):
+            return None
+    return tuple(spans) if rejected else None
+
+
 def task_goal_id(state, goal):
     """Stable owned occurrence/subject identity, never a permission token."""
     value = {'version': 'rental-task-goal-v2', 'owner': state.owner_id, 'task': state.task_id,

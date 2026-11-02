@@ -291,7 +291,8 @@ def prepare_task_context_correction(base, *, message, binding, preference_state,
     """
     controls = {'TASK.CONTROL_NOT_CURRENT_USER_REQUEST'}
     sources = {'TASK.SOURCE_SCOPE_NOT_BOUND'}
-    if classification not in controls | sources:
+    source_quote = {'TASK.PURPOSE_NOT_CURRENT_USER_REQUEST'}
+    if classification not in controls | sources | source_quote:
         return None
     _check_binding(binding, message, preference_state, actor_context)
     _check_context_state(task_state, binding)
@@ -306,11 +307,16 @@ def prepare_task_context_correction(base, *, message, binding, preference_state,
     if base.task_context is None or base.task_context.control == 'resume' or (base.changes is not None and (
             base.changes.reset_search or base.changes.recover_source_message_id)):
         return None
+    if classification in source_quote:
+        from api.domain.rental_progressive import source_quote_review_scopes
+        if (base.changes is not None or base.place is not None or getattr(base, 'journey', None) is not None
+                or source_quote_review_scopes(base.task_context, message=message) is None):
+            return None
     try:
         bind_task_control_v2(base.task_context, message=message)
         purpose = bind_task_proposal_v2(base.task_context, message=message)
     except TaskProposalBindingError as exc:
-        if exc.code != classification or classification not in controls:
+        if exc.code != classification or classification not in controls | source_quote:
             return None
     else:
         if classification not in sources or not any(g.kind in _SOURCE_GOALS for g in purpose.goals):
@@ -542,6 +548,13 @@ def merge_task_correction(prepared, correction, *, message, current_binding,
         if (validated.task_context.control == 'resume'
                 or not {g.kind for g in validated.task_context.goals} <= {g.kind for g in original.goals}):
             raise TaskCorrectionError('TASK.CORRECTION_CONTEXT_SCOPE_EXPANSION')
+        if prepared.classification == 'TASK.PURPOSE_NOT_CURRENT_USER_REQUEST':
+            def fixed_fields(context):
+                return {**context.model_dump(mode='json', exclude={'goals'}),
+                    'goals': [goal.model_dump(mode='json', exclude={'quote', 'occurrence'})
+                              for goal in context.goals]}
+            if fixed_fields(validated.task_context) != fixed_fields(original):
+                raise TaskCorrectionError('TASK.CORRECTION_CONTEXT_SCOPE_EXPANSION')
     delta = validated.model_dump(mode='json', exclude_unset=True)
     full = json.loads(prepared.base_json)
     for key, value in delta.items():
@@ -557,6 +570,13 @@ def merge_task_correction(prepared, correction, *, message, current_binding,
         full, _ = _typed_base(full, prepared.allow_commute, message)
     step = decode_understanding_v2(full, message=message, preference_state=preference_state,
         actor_context=actor_context, owned_context=current_binding.owned_context)
+    if prepared.lane == 'task_context' and prepared.classification == 'TASK.PURPOSE_NOT_CURRENT_USER_REQUEST':
+        from api.domain.rental_progressive import source_quote_review_scopes
+        originals = source_quote_review_scopes(prepared.original_typed_base.task_context, message=message)
+        if originals is None or step.purpose is None or any(
+                not old[0] <= goal.span[0] < goal.span[1] <= old[1]
+                for old, goal in zip(originals, step.purpose.goals, strict=True)):
+            raise TaskCorrectionError('TASK.CORRECTION_CONTEXT_SCOPE_EXPANSION')
     resolution = preflight_resolution(step.need_resolution) if step.need_resolution is not None else None
     if prepared.lane == 'required_budget_argument':
         # Accepted siblings may already be committed; resolve only the new

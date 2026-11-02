@@ -1938,6 +1938,13 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
                 'The full candidate will pass the ordinary current-user, source and writer checks.'
                 if prepared.lane == 'task_context' else
                 'Correct only the server-scoped unresolved proposal. Omitted fields retain the server candidate for full validation, not execution permission. All current goals/place/journey remain expressible; never invent trip endpoints.')
+            if prepared.lane == 'task_context' and prepared.classification == 'TASK.PURPOSE_NOT_CURRENT_USER_REQUEST':
+                packet['instructions'] = (
+                    'Correct ONLY each source goal quote and optional occurrence inside its original quote span. '
+                    'Use an exact independently current question/request clause, not a topic heading or a composite '
+                    'containing unproved text. Keep goal count, kinds, source IDs, facets, original_text, modality '
+                    'and control unchanged. All other fields remain server-side. Never borrow quoted, denied, '
+                    'hypothetical, neighboring or different repeated text. Ordinary full source/owner checks still apply.')
         from api.domain.conversation_agent import source_clauses
         packet['source_clauses'] = [{'index': index, 'quote': quote}
             for index, quote in enumerate(source_clauses(message))]

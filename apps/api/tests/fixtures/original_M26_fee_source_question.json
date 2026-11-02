@@ -1,0 +1,27 @@
+{
+  "message": "关于刚才这套，哪些是广告原文已经写明的，哪些还需要问屋主？如果出现清洁费、押金或水电费，请区分已写明的金额和通常需要询问的项目。这一轮只解释已有依据，不要帮我们联系任何人，也不要找新广告。",
+  "rejected": {
+    "place": null,
+    "reply": "我会只核对刚才这套已有的广告依据，区分广告明确写出的条件和金额，以及尚未写明、需要向屋主确认的项目；不会联系任何人，也不会找新广告。",
+    "changes": null,
+    "journey": null,
+    "task_context": {
+      "goals": [
+        {
+          "kind": "source_inspection",
+          "actor": "current_user",
+          "quote": "关于刚才这套，哪些是广告原文已经写明的，哪些还需要问屋主？如果出现清洁费、押金或水电费，请区分已写明的金额和通常需要询问的项目。",
+          "modality": "request",
+          "original_text": true
+        }
+      ],
+      "control": "unchanged",
+      "version": "rental-task-context-v2"
+    }
+  },
+  "rejection": "TASK.PURPOSE_NOT_CURRENT_USER_REQUEST",
+  "original_first_planned_bound": 39766,
+  "original_actual_tokens": 9165,
+  "original_full_retry_planned_bound": 40184,
+  "original_remaining": 30835
+}
