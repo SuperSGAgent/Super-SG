@@ -12,7 +12,7 @@ from api.domain.conversation_agent import AgentStep, FinalAnswer
 from api.domain.conversation_language import chinese_response
 from api.domain.preference_identity import state_identity
 from api.domain.preferences import PreferenceField as F
-from api.domain.room_quality import room_quality
+from api.domain.room_quality import published_room_quality, room_quality
 from api.services.rental_decision_rationale import (
     QuestionOccurrence,
     decision_rationale,
@@ -345,7 +345,7 @@ def source_advice_projection(tools, *, listing_ids, search_paused=False):
         title = f'{row.address}｜{scope}' if row.address else (f'广告中的{scope}' if chinese else scope)
         reply += f'\n{index}. {title}\n{price}' + ('。' if chinese else '. ')
         citations.append(handle)
-        features = room_quality(row).features
+        features = published_room_quality(row, decision=decision).features
         qualities = []
         for feature in features:
             if feature.feature == 'window':

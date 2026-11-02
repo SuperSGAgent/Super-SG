@@ -247,6 +247,27 @@ class RentalClaimProjection:
                     == (condition.reference, condition.field, condition.span, condition.quote)
                 for condition in self.decision.conditions))
 
+    def feature_publication_status(self, feature, status, *, evidence=()):
+        """Restrict a produced room fact for prose; never assess candidate fit.
+
+        Raw ledgers and exact source quotations remain intact. An independently
+        computed comfort summary cannot override this same source's existing
+        conflict or borrow another room's unresolved evidence.
+        """
+        topic = {'air_conditioning': 'aircon'}.get(feature, feature)
+        if topic in self.conflicted_topics:
+            return 'conflict'
+        if status not in {'present', 'absent'}:
+            return status
+        if any(item.topic == topic and item.reason in {
+                'unresolved_offer_scope', 'unverified_source_occurrence'}
+                for item in self.topic_material_states):
+            return 'unknown'
+        if evidence and not any(getattr(item, 'scope', 'selected_room') == 'selected_room'
+                                for item in evidence):
+            return 'unknown'
+        return status
+
     def conflict_text(self, topic, *, chinese=True, seen_occurrences=None):
         terms = tuple(dict.fromkeys((t.field, t.span, t.quote, t.scope)
             for t in self.source_terms if t.topic == topic))

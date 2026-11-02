@@ -5,12 +5,13 @@ from typing import Literal
 
 from api.commute.display import display_minutes
 from api.domain.rental_room_facets import (
+    published_room_comparison_facets,
     requested_condition_units,
     room_comparison_facets,
 )
 from api.domain.room_quality import (
+    published_room_quality,
     requested_comparison_features,
-    room_quality,
     room_source_claims,
 )
 
@@ -96,7 +97,13 @@ def comparison_text(entries, *, chinese=True, state=None, labels=None,
     if len(entries) < 2 and not requested and not source_requested:
         return _coverage_text(delivery_status, chinese=chinese)
     labels = labels or [f'第{i+1}项' if chinese else f'Option {i+1}' for i in range(len(entries))]
-    ledgers = [room_comparison_facets(entry[0], offer_room=_offer_room(entry, state)) for entry in entries]
+    # This utility also compares literal unbound source-only records, without
+    # an AgentStep/selection identity. Keep that original raw ledger API apart
+    # from the stricter publication view required for actual typed room entries.
+    ledgers = [(room_comparison_facets(entry[0], offer_room=_offer_room(entry, state))
+        if not getattr(entry[0], 'listing_id', None) and entry[1] is None else
+        published_room_comparison_facets(entry[0], decision=entry[1], offer_room=_offer_room(entry, state)))
+        for entry in entries]
     features = [{f.feature: f.value for f in ledger if f.status in {'present', 'absent'}} for ledger in ledgers]
     plan = presentation_plan(entries, ledgers, requested, purpose=purpose,
         source_requested=source_requested, source_facets_only=source_facets_only)
@@ -163,8 +170,8 @@ def comparison_text(entries, *, chinese=True, state=None, labels=None,
         # Bed categories are delivered once by the typed facet projection, not
         # repeated again from a second alias/wording path.
         bathroom = next((claim for claim in claims if claim.interpretation == 'bathroom_location_exclusivity_unknown'), None)
-        if bathroom and room_quality(row).features and any(
-                f.feature == 'private_bathroom' and f.value is True for f in room_quality(row).features):
+        if bathroom and published_room_quality(row, decision=entry[1]).features and any(
+                f.feature == 'private_bathroom' and f.value is True for f in published_room_quality(row, decision=entry[1]).features):
             bathroom = None
         if bathroom and 'private_bathroom' not in requested:
             text = (f'{label}原文写“{bathroom.quote}”；是否房内、是否仅供你独用仍需核实，不据此认定套内独卫。' if chinese else

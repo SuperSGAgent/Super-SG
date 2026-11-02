@@ -148,7 +148,7 @@ def _material_comparison_available(entries):
     Use the existing offer decision and room-facet ledger; mere missing data or
     a second internal ID is not a delivered material comparison.
     """
-    from api.domain.rental_room_facets import room_comparison_facets
+    from api.domain.rental_room_facets import published_room_comparison_facets
     if len(entries) < 2:
         return False
     for row, decision, _, priced, route in entries[1:]:
@@ -156,7 +156,7 @@ def _material_comparison_available(entries):
                 or any(condition.quote and condition.outcome in {'conflict', 'needs_source'}
                     for condition in decision.conditions)
                 or any(facet.status in {'present', 'absent', 'conflict'}
-                    for facet in room_comparison_facets(row))):
+                    for facet in published_room_comparison_facets(row, decision=decision))):
             return True
     return False
 
@@ -304,7 +304,7 @@ def retained_response_answer(tools):
     """Historical explanation only: no selection IDs and no new current claims."""
     from api.domain.conversation_agent import AgentStep
     from api.domain.conversation_language import chinese_response
-    from api.domain.room_quality import room_quality
+    from api.domain.room_quality import published_room_quality
     from api.services.rental_evidence_preview import reference_summaries
     evidence = _owned_retained_evidence(tools)
     if evidence is None:
@@ -355,7 +355,7 @@ def retained_response_answer(tools):
                         f'The advertisement stated “{term.quote}”. ')
                     quotations.extend(diagnostic_occurrences(fragment, row, handle, (term,), len(reply)))
                     reply += fragment
-        if selected and any(feature.feature == 'window' and feature.value for feature in room_quality(row).features):
+        if selected and any(feature.feature == 'window' and feature.value for feature in published_room_quality(row, decision=decision).features):
             reply += ('当时广告写有窗。' if chinese else 'The advertisement stated a window. ')
         if not selected and 'monthly_offer_not_linked_to_requested_party' in decision.price_issues:
             reply += ('已读报价对应其他入住人数，当时未核实你的人数适用的月租，不能套用或认定符合预算。' if chinese else

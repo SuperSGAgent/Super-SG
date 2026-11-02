@@ -9,8 +9,8 @@ complete answer. This internal contract grants no execution or matching rights.
 from dataclasses import dataclass, replace
 
 from api.domain.rental_room_facets import (
+    published_room_comparison_facets,
     requested_condition_units,
-    room_comparison_facets,
 )
 from api.services.rental_requested_source_facets import requested_source_facets
 from api.services.rental_source_quotation import (
@@ -74,6 +74,7 @@ def shift_facet_deliveries(drafts, offset):
 
 
 def _snapshot(drafts, tools):
+    from api.services.rental_progressive_gate import decision_for
     rows = {str(row.listing_id): row for row in getattr(getattr(tools, 'search_result', None), 'listings', ())}
     result = []
     for draft in drafts:
@@ -83,7 +84,7 @@ def _snapshot(drafts, tools):
         if row is None or str(row.observation_id) != draft.observation_id:
             return None
         binding = current_source_binding(row, draft.source, tools)
-        facet = next((facet for facet in room_comparison_facets(row, offer_room=draft.offer_room)
+        facet = next((facet for facet in published_room_comparison_facets(row, decision=decision_for(row, tools), offer_room=draft.offer_room)
             if facet.feature == draft.feature), None)
         if binding is None or facet is None or _digest(facet) != draft.material_sha256:
             return None
@@ -108,6 +109,7 @@ def _complete(answer, tools, drafts, scope_ids, *, owner_tools=None):
     if not required or {(draft.listing_id, draft.feature) for draft in drafts} != required:
         return False
     quotations = source_quotation_occurrences(answer, tools, owner_tools=owner_tools)
+    from api.services.rental_progressive_gate import decision_for
     rows = {str(row.listing_id): row for row in tools.search_result.listings}
     for draft in drafts:
         if not draft.region_texts or len(draft.reply_regions) != len(draft.region_texts):
@@ -116,13 +118,12 @@ def _complete(answer, tools, drafts, scope_ids, *, owner_tools=None):
                 or not 0 <= start < end <= len(answer.reply)
                 or answer.reply[start:end] != text for start, end, text in draft.reply_regions):
             return False
-        facet = next(facet for facet in room_comparison_facets(rows[draft.listing_id], offer_room=draft.offer_room)
+        facet = next(facet for facet in published_room_comparison_facets(rows[draft.listing_id], decision=decision_for(rows[draft.listing_id], tools), offer_room=draft.offer_room)
             if facet.feature == draft.feature)
         if ((facet.unknown_usage_aspects or facet.status in {'unknown', 'conflict'})
                 and (not draft.unknown_region_texts
                     or not set(draft.unknown_region_texts) <= set(draft.region_texts))):
             return False
-        from api.services.rental_progressive_gate import decision_for
         from api.services.rental_source_price_delivery import (
             PRICE_APPLICABILITY_UNKNOWN,
             source_price_diagnostic_units,

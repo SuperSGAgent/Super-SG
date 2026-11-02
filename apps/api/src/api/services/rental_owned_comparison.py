@@ -201,8 +201,8 @@ def owned_source_comparison(tools, *, allow_partial=False):
                     f'Explicit source terms for {english} remain unverified; unknown does not mean unrestricted. ')
             priced += fragment
         if 'bedroom_arrangement' in rule_topics:
-            from api.domain.rental_room_facets import room_comparison_facets
-            bed = next(f for f in room_comparison_facets(row) if f.feature == 'bed_size')
+            from api.domain.rental_room_facets import published_room_comparison_facets
+            bed = next(f for f in published_room_comparison_facets(row, decision=decision) if f.feature == 'bed_size')
             if bed.evidence:
                 text = '；'.join('“'+q+'”' for q in dict.fromkeys(e.quote for e in bed.evidence))
                 fragment = ('卧室床位安排原文：'+text+'。' if chinese else 'Source bed arrangement: '+text+'. ')

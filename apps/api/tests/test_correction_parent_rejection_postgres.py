@@ -170,15 +170,18 @@ def test_original_B15_partial_need_group_survives_rejected_parent_and_replays(ag
                 'response': body, 'events': [{'type': e.event_type, 'payload': e.payload} for e in events]},
                 ensure_ascii=False, indent=2, default=str))
     assert_subset(body)
-    # Both transports retain the same complete messages/schema and 40k guard.
-    # The compatible envelope now cannot admit a third call; Responses can and
-    # actually attempts the original bounded timeout. Neither loses the needs.
-    assert len(sources) == 1 and len(agent.calls) == (3 if transport == 'responses' else 2)
+    # Exact schema factoring now lets both complete envelopes admit the bounded
+    # failed repair. The original 40k guard and all business assertions remain;
+    # no schema/history is removed to achieve this third attempted call.
+    assert len(sources) == 1 and len(agent.calls) == 3
     with agent.factory() as session:
         events = list(session.scalars(select(RentalWorkflowEvent).where(
             RentalWorkflowEvent.run_id == body['workflow_run_id']).order_by(RentalWorkflowEvent.sequence)))
     admitted = [e.payload for e in events if e.event_type == 'agent.model_input_admitted']
     rejected = [e.payload for e in events if e.event_type == 'agent.model_input_rejected']
+    assert len(admitted) == 2 and not rejected
+    assert all(proof['total_planned_bound'] <= proof['remaining_before_call']
+        and proof['token_limit'] == 40000 for proof in admitted)
     if transport == 'responses':
         import hashlib
 
@@ -191,10 +194,6 @@ def test_original_B15_partial_need_group_survives_rejected_parent_and_replays(ag
             payload = json.loads(wire)
             assert payload['text']['format'] == {'type': 'json_object'}
             assert any(m['role'] == 'user' and m['content'] == MESSAGE for m in payload['input'])
-    else:
-        assert len(admitted) == len(rejected) == 1
-        assert rejected[0]['total_planned_bound'] > rejected[0]['remaining_before_call']
-        assert rejected[0]['token_limit'] == 40000
     assert body['conversation_agent']['tool_calls'] == 1
     assert_owned_subset(agent, body)
     calls = len(agent.calls)

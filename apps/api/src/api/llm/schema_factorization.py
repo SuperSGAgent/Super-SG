@@ -81,7 +81,11 @@ def factor_schema(schema):
     for index in range(32):
         counts = Counter(_encoded(node) for node in _nodes(result)
             if node is not result and node and "$ref" not in node)
-        candidates = sorted(((count-1)*len(text.encode())-count*48-len(text.encode())-32, text)
+        # n copies become one definition body plus n references: (n-1)*L.
+        # Charging the body again would miss profitable repeated subtrees.
+        # This heuristic only ranks trials; actual UTF8 savings and the exact
+        # inverse check below remain authoritative before serving a result.
+        candidates = sorted(((count-1)*len(text.encode())-count*48-32, text)
             for text, count in counts.items() if count > 1 and len(text) > 55)
         if not candidates or candidates[-1][0] <= 0:
             break
