@@ -953,3 +953,14 @@ current-user binding and owned source-selection checks before any tool executes.
 Use the existing owned, zero-execution checkpoint/correction flow and unchanged
 cumulative input admission, actual usage, call/output limits and deadline. An
 unaffordable correction stops before another provider call or source read.
+
+Within this recovery only, each corrected goal must retain all existing finite
+source-question topics from its original proposed quote (price basis, deposit,
+cleaning, electricity and water). This is a conservative no-omission restriction,
+not acceptance of the rejected quote or a source of presentation authority.
+Compare corresponding goals separately; another goal cannot donate a missing
+topic. The model must supply a current, contained quote itself. If a foreign or
+denied topic cannot survive those existing origin checks, recovery remains
+blocked rather than inventing permission. Ordinary non-recovery requests and
+the presentation topic vocabulary are unchanged; this is not a general proof
+that all semantic omissions have been eliminated.

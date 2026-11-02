@@ -1943,7 +1943,9 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
                     'Correct ONLY each source goal quote and optional occurrence inside its original quote span. '
                     'Use an exact independently current question/request clause, not a topic heading or a composite '
                     'containing unproved text. Keep goal count, kinds, source IDs, facets, original_text, modality '
-                    'and control unchanged. All other fields remain server-side. Never borrow quoted, denied, '
+                    'and control unchanged. Retain every source-question topic in the original proposed quote; '
+                    'do not keep only an opening question while dropping its fee or price questions. '
+                    'All other fields remain server-side. Never borrow quoted, denied, '
                     'hypothetical, neighboring or different repeated text. Ordinary full source/owner checks still apply.')
         from api.domain.conversation_agent import source_clauses
         packet['source_clauses'] = [{'index': index, 'quote': quote}

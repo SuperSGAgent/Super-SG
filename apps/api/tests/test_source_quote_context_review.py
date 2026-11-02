@@ -16,7 +16,8 @@ from api.services.conversation_transport import (
 
 ORIGINAL = json.loads((Path(__file__).parent / 'fixtures/original_M26_fee_source_question.json').read_text())
 MESSAGE = ORIGINAL['message']
-FIXED = '哪些是广告原文已经写明的，哪些还需要问屋主？'
+SHORT = '哪些是广告原文已经写明的，哪些还需要问屋主？'
+FIXED = ORIGINAL['rejected']['task_context']['goals'][0]['quote'][7:]
 CODE = ORIGINAL['rejection']
 
 
@@ -112,6 +113,33 @@ def test_source_quote_checkpoint_restores_same_rejected_scope_and_refuses_stale_
             current_binding=replace(prepared.binding, epoch=99), preference_state=tools.state,
             actor_context=tools.current_renter_actor_binding()['actor_context'],
             preflight_resolution=tools.validated_requirement_resolution, task_state=tools.task_state)
+
+
+def test_valid_short_quote_cannot_drop_original_fee_question_topics():
+    tools, base = source_case()
+    prepared = prepare(tools, base, CODE)
+    fixed = base.task_context.model_dump(mode='json')
+    fixed['goals'][0]['quote'] = SHORT
+    # This quote is independently current, but it omits the proposed fees
+    # question. Recovery eligibility is not permission to discard that topic.
+    decode_understanding_v2({'task_context': fixed}, message=MESSAGE)
+    with pytest.raises(ValueError, match='SOURCE_QUESTION_OMISSION'):
+        merge(tools, prepared, {'task_context': fixed})
+
+
+def test_sibling_goal_cannot_donate_an_omitted_source_question_topic():
+    raw = deepcopy(ORIGINAL['rejected'])
+    sibling = deepcopy(raw['task_context']['goals'][0])
+    sibling['quote'] = FIXED
+    raw['task_context']['goals'].append(sibling)
+    tools, base = source_case(raw=raw)
+    prepared = prepare(tools, base, CODE)
+    assert prepared is not None
+    fixed = base.task_context.model_dump(mode='json')
+    fixed['goals'][0]['quote'] = SHORT
+    # The complete second goal retains every fee globally, not for goal zero.
+    with pytest.raises(ValueError, match='SOURCE_QUESTION_OMISSION'):
+        merge(tools, prepared, {'task_context': fixed})
 
 
 @pytest.mark.parametrize('field, value', [

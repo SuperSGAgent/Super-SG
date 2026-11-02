@@ -97,6 +97,11 @@ def test_original_fee_quote_review_owned_detail_cold_and_inert_replay(agent, mon
     if not blocked:
         assert body['advisor']['candidate_ids'] == [first_id]
         assert '1200' in body['reply'] and ('未' in body['reply'] or '确认' in body['reply'])
+        # The fixture's ad contains monthly rent, not fee amounts: each fee
+        # must be explicitly unknown, not silently omitted or assumed free.
+        assert all(label + '：' in body['reply'] for label in ['押金', '清洁费', '电费', '水费'])
+        assert body['reply'].count('未明确该项金额或约定') == 4
+        assert '通常待询问的项目' in body['reply'] and '不是这套房已确认的收费' in body['reply']
     events = [event.id for event in events_for(agent, body)]
     counts = len(agent.calls), tuple(reads)
     replay = post(agent, MESSAGE, revision=first['preference_revision'], message_id=mid)

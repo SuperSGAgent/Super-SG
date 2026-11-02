@@ -555,6 +555,10 @@ def merge_task_correction(prepared, correction, *, message, current_binding,
                               for goal in context.goals]}
             if fixed_fields(validated.task_context) != fixed_fields(original):
                 raise TaskCorrectionError('TASK.CORRECTION_CONTEXT_SCOPE_EXPANSION')
+            from api.domain.rental_source_questions import source_question_topics
+            if any(not set(source_question_topics(old.quote)) <= set(source_question_topics(new.quote))
+                    for old, new in zip(original.goals, validated.task_context.goals, strict=True)):
+                raise TaskCorrectionError('TASK.CORRECTION_SOURCE_QUESTION_OMISSION')
     delta = validated.model_dump(mode='json', exclude_unset=True)
     full = json.loads(prepared.base_json)
     for key, value in delta.items():

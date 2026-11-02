@@ -25,13 +25,19 @@ class SourceQuestionMaterial:
     room_scope_resolved: bool = False
 
 
+def source_question_topics(quote):
+    """Existing finite presentation topics, never source or task authority."""
+    return tuple(topic for topic, pattern in TOPICS.items()
+        if re.search(pattern, quote, re.IGNORECASE))
+
+
 def requested_source_questions(task_state):
     purpose = getattr(task_state, 'purpose', None)
     # Presentation only over an accepted current source act. No whole-message
     # intent inference, source-ID selector, matching filter or tool admission.
     topics = tuple(dict.fromkeys(topic for goal in getattr(purpose, 'goals', ())
         if goal.kind == 'source_inspection'
-        for topic, pattern in TOPICS.items() if re.search(pattern, goal.quote, re.IGNORECASE)))
+        for topic in source_question_topics(goal.quote)))
     # Full text is shared context, not an open-ended refund classifier or an
     # inferred association of a condition with a particular fee or room.
     return (*topics, 'source_context') if topics else topics
