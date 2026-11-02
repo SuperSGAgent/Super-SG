@@ -457,7 +457,11 @@ class ConversationTools:
                     "instruction": "Resolve this shared destination once using places.lookup with the original query and grounded full-name search_queries before retrying candidate routes. No per-listing route was attempted. Do not infer no suitable homes."}
             from api.commute.providers import OneMapRouteProvider
             from api.config import settings
-            from api.services.commute_comparison import MemoProvider, compare_candidates
+            from api.services.commute_comparison import (
+                MemoProvider,
+                compare_candidates,
+                refinement_start_window,
+            )
             from api.services.route_budget import BudgetedRouteProvider
             if self.comparison_providers is None:
                 from api.services.provider_cache import CachedAddressProvider
@@ -519,6 +523,7 @@ class ConversationTools:
                 with comparison_scope(deadline):
                     result = compare_candidates(candidates, check, offset=call.offset, limit=call.limit,
                         seconds=min(self.comparison_seconds_budget, deadline.remaining()), refine=refine,
+                        minimum_refinement_work_seconds=refinement_start_window(addresses, routes),
                         goal=next((v.value for v in self.state.values if v.field == PreferenceField.COMMUTE_MAX_MINUTES), None))
             finally:
                 for steps in reference_steps.values():

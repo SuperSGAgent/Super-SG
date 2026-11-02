@@ -76,6 +76,11 @@ def digest(value):
 
 def json_value(value):
     """Private server result codec, including excluded assessment/source fields."""
+    # Preserve the complete private codec, including excluded model fields.
+    # Native JSON leaves need no encode/decode roundtrip. Exact types avoid
+    # changing Enum or custom scalar fallback behavior.
+    if value is None or type(value) in (str, int, float, bool):
+        return value
     if isinstance(value, BaseModel):
         return {name: json_value(getattr(value, name)) for name in type(value).model_fields}
     if is_dataclass(value):

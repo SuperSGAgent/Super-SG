@@ -896,3 +896,32 @@ closed; an uncertain reservation or already spent review is never retried. An
 owned pre-reservation, no-write checkpoint reconstructs the original accepted
 state rather than advancing an empty patch's final-commit revision early.
 All ordinary source/price validation still applies to the corrected answer.
+
+### Optional reference admission preserves primary route observations
+
+Keep the original primary candidate set, order and first-reference checks. An
+optional additional reference may start only if the same comparison deadline's
+remaining work allowance covers the caller's minimum address/route pair window.
+Derive that minimum from the original configured provider timeouts through the
+known transparent memo/cache/budget wrappers, not from a deadline-clipped HTTP
+timeout or a cache's fallback wait setting. Unknown caps withhold optional work;
+ample original time still permits refinement. The current conversational pair
+uses the actual 3-second address and 3-second route caps, not an assumed 0.8-second
+address cap from a different provider path.
+
+Record insufficient/unknown optional windows separately from primary failures.
+Retain each completed primary's original source/reference binding and disclose
+unexamined alternate reference points. No globally fastest/nearest, complete
+reference coverage or certified doorstep fit follows from this conservative
+admission. Cached extra references may be skipped too: this is not a claim of
+equal reference coverage or improved latency. The minimum pair is not an upper
+bound on resolver fallbacks, cache waits, SQL, fences or encoding; original
+absolute deadlines, cancellation and atomic late-result rejection still apply.
+Do not enlarge the managed deadline, call/token limits or terminal reserve.
+
+The private observation codec may return exact native JSON scalar types without
+per-leaf encode/decode work. Keep complete recursive model/dataclass fields,
+including excluded evidence, and the existing Enum/custom-scalar fallbacks.
+Whole-payload equivalence and controlled clock checks are not proof of the
+original exception's precise stack or a live service SLA; actual route delivery
+still requires independently checked browser and cold-source evidence.
