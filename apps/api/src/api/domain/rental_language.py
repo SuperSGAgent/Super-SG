@@ -73,6 +73,11 @@ def literal_number(text: str) -> float | None:
     return None
 
 
+# Structural current/focus operators, not an actor or residence assertion.
+# The full original clause must still prove source, modality and ownership.
+CURRENT_SPEAKER_FOCUS = r"(?:(?:实际(?:上)?|确实|的确|现在|目前|当前)\s*)*(?:(?:就|正)是\s*)?"
+
+
 def singular_speaker_subject(text: str) -> bool:
     """A singular self subject, not standalone proof of an occupant count.
 
@@ -139,7 +144,7 @@ def household_counts(quote: str) -> set[int]:
     """Actual people-count evidence; pronouns, pets and bedroom counts are not it."""
     matches = re.finditer(
         rf"一家(?P<family>{NUMBER})口|family\s+of\s+(?P<en>{NUMBER})\b|"
-        rf"(?<![A-Za-z0-9])(?P<count>{NUMBER})\s*(?:个人|人(?!民)|persons?\b|people\b|occupants\b)",
+        rf"(?<![A-Za-z0-9])(?P<count>{NUMBER})\s*(?:(?:个人|人(?!民))(?!\s*价)|persons?\b|people\b|occupants\b)",
         quote, re.IGNORECASE,
     )
     counts = {int(n) for m in matches

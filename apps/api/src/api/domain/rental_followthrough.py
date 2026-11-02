@@ -167,7 +167,7 @@ def _execution_stop_clause(clause):
     A target list composes scope/action/object independently, so search and
     route actions need not use the same verb.
     """
-    lead = r"(?:(?:请|麻烦|我想|我要|我|先|暂时|现在|这轮|这次|目前|然后|接着|而且|并且|同时|也|但是|但|不过|还是|只|仅|就|please|now|for now,?)\s*)*"
+    lead = r"(?:(?:请|麻烦|我想|我要|我|先|暂时|现在|这轮|这次|目前|仍然|仍|然后|接着|而且|并且|同时|也|但是|但|不过|还是|只|仅|就|please|now|for now,?)\s*)*"
     scope = r"(?:新(?:增)?(?:的)?)?"
     search_object = r"(?:房|房源|(?:租房|房源)?广告)"
     search_action = r"(?:找|查|搜|搜索)"
@@ -184,7 +184,7 @@ def _execution_stop_clause(clause):
         + route_action + scope + route_object + r"|"
         + scope + route_object + route_action + r"|"
         + english_scope + r"(?:" + english_search + r"|" + english_route + r"|" + english_action + r"))")
-    negative = r"(?:不要|不用|不需要|别|不)(?:再|继续)?(?:帮我|替我)?"
+    negative = r"(?:不要|不用|不需要|别|不)(?:再|继续|开始)?(?:帮我|替我)?"
     joined = target + r"(?:\s*(?:和|与|及|以及|或|或者|、|也|and|or)\s*(?:" + negative + r")?" + target + r")*"
     stop = (r"(?:(?:暂停|停止|先停下|pause|stop)\s*|" + negative + r")" + joined)
     ending = r"(?:了|吧|一下|\s+now|\s+for now)?[。.!！]?\s*"
@@ -220,8 +220,8 @@ def _turn_scoped_prohibition(message, clause, start):
     if not re.search(r'不要|不用|别|不|\b(?:no|do not|don\x27t)\b', clause, re.IGNORECASE):
         return False
     boundary = max((match.end() for match in re.finditer(r'[。.!！?？\n]', message[:start])), default=0)
-    context = message[boundary:start+len(clause)]
-    if re.search(r'(?:这轮|本轮)(?:只|仅)|\b(?:for|in|during) this (?:reply|answer|turn)\b', context, re.IGNORECASE):
+    context = _mask_quoted_scopes(message)[boundary:start+len(clause)]
+    if re.search(r'(?:这(?:一)?轮|本轮)(?:只|仅)|\b(?:for|in|during) this (?:reply|answer|turn)\b', context, re.IGNORECASE):
         return True
     # A source-only answer with no travel work does not request a durable
     # global pause. Its positive read scope still has to be the user's current

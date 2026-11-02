@@ -3,6 +3,8 @@ import re
 from dataclasses import dataclass
 from enum import StrEnum
 
+from api.domain.rental_language import CURRENT_SPEAKER_FOCUS
+
 
 @dataclass(frozen=True)
 class RenterAssertion:
@@ -14,7 +16,7 @@ class RenterAssertion:
 _UNCERTAIN = re.compile(r"假设|如果|假如|比如|例如|是否|可能|也许|或许|大概|似乎|好像|貌似|听说|据说|不确定|曾经|以前|之前|住过|[?？“”「」『』\"]|\b(?:if|suppose|whether|maybe|perhaps|previously|used to|not sure)\b", re.IGNORECASE)
 _SOURCE = re.compile(r"广告|房源|(?:房东|屋主|朋友|其他人|别人|(?<!其)他|她|有人)(?:说|写|表示|提到)|\b(?:advertisement|ad|listing|(?:landlord|owner|friend|he|she|someone)\s+(?:said|says))\b", re.IGNORECASE)
 _POSTER_DENIAL = re.compile(r"(?:(?:不是|并非)(?:由)?(?:我|本人|我本人|我自己)(?:来)?(?:入住|住)|(?:我|本人|我本人|我自己)(?:并)?(?:不(?:来)?(?:入住|住)|不会(?:入住|住)(?=\s*(?:[，,。；;!?！？]|$))))")
-_SUBJECT = re.compile(r"(?:(?:但|但是)\s*|but\s+)?(?P<actor>我本人|我自己|我们|本人|我|实际入住者|实际入住人|入住者|入住人|他们|她们|他|她|\b(?:I|we|he|she|they)\b)\s*", re.IGNORECASE)
+_SUBJECT = re.compile(r"(?:(?:但|但是)\s*|but\s+)?" + CURRENT_SPEAKER_FOCUS + r"(?P<actor>我本人|我自己|我们|本人|我|实际入住者|实际入住人|入住者|入住人|他们|她们|他|她|\b(?:I|we|he|she|they)\b)\s*", re.IGNORECASE)
 _PLURAL_SUBJECTS = frozenset({'他们', '她们', 'they'})
 _HELPER = re.compile(r'(?:我本人|我自己|我们|本人|我)(?:现在|目前)?(?:在|是)?(?:帮|替|给)'
     r'(?P<actor>[^，,。；;！!？?\n]{1,20}?)(?:了解|寻找|找|租)'

@@ -69,7 +69,7 @@ _PATTERNS = {
         "smokes": r"(?:我(?:们)?|实际入住者|入住者)(?:会|有时|偶尔)?(?:吸烟|抽烟)|(?:I|we) smoke",
     },
     "visitors": {
-        "not_required": r"(?:我(?:们)?(?:平时|入住时)?(?:会)?|也)?(?:不(?:会)?(?:带(?:访客|朋友(?:回家)?|人)|接待(?:访客|朋友))|不(?:需要|要求)(?:访客|朋友来访))|(?:I|we) (?:do not|don't|will not|won't) (?:have|bring|need) (?:visitors|guests)",
+        "not_required": r"(?:我(?:们)?(?:平时|入住时)?(?:会)?|也)?(?:不(?:会)?(?:带(?:访客|朋友(?:回家)?|人)|(?:接待|招待)(?:访客|朋友))|不(?:需要|要求)(?:访客|朋友来访))|(?:I|we) (?:do not|don't|will not|won't) (?:have|bring|need) (?:visitors|guests)",
         "flexible": r"(?:访客|带(?:访客|朋友|人))(?:(?:的)?(?:条件|要求))?(?:都可以|不限|无所谓|不作要求|不做要求|没有要求|不要求)|(?:访客)(?:方面)?(?:灵活|随便)",
         "required": r"(?:我(?:们)?(?:入住时)?(?:会|要|需要)|(?:必须|需要))(?:允许)?(?:带)?(?:访客|朋友(?:来访|回家)?)|(?:允许|能带)(?:访客|朋友)(?:是必须的|更好|加分)|(?:I|we) (?:need|require|will have) (?:visitors|guests)",
     },
@@ -408,7 +408,11 @@ def _owned_assertion_local_scope(report, start, end, *, actual_target=None, adop
     # An explicitly named resident is not an omitted self subject. Residence
     # quantities can be literal while describing somebody else's household.
     # Only an already established actual target may bind such a name/relation.
-    from api.domain.rental_language import NUMBER, singular_speaker_subject
+    from api.domain.rental_language import (
+        CURRENT_SPEAKER_FOCUS,
+        NUMBER,
+        singular_speaker_subject,
+    )
     for residence_clause in re.finditer(r'[^，,。；;!?！？\n]+', current):
         resident = re.fullmatch(r'(?:(?:现在|目前|实际|实际上|当前|总共|一共|这次|本次)\s*)*'
             r'(?P<actor>.+?)' + NUMBER + r'\s*(?:个|位|名)?人\s*'
@@ -425,6 +429,11 @@ def _owned_assertion_local_scope(report, start, end, *, actual_target=None, adop
             # not reinterpreted as a foreign person named "我和".
             resident_actor = re.sub(r'^(?:先|再|现在)?(?:说明|补充说明|补充|确认|更正)(?:一下)?\s*',
                                     '', resident_actor).strip()
+            focus = re.fullmatch(CURRENT_SPEAKER_FOCUS +
+                r'(?P<speaker>我们|我(?:自己|本人)?|本人|自己)', resident_actor)
+            if focus is not None:
+                resident_actor = focus['speaker']
+
             if re.fullmatch(r'(?:我(?:自己|本人)?|本人|自己)(?:和|与|跟)', resident_actor):
                 resident_actor = None
         if (resident_actor

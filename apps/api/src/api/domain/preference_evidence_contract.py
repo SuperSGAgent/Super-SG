@@ -280,7 +280,7 @@ def household_evidence_text(op, source, *, pending_question_fields=(), actor_con
     # request. Prove its contained people predicate against the ORIGINAL full
     # report rather than demanding that every word of that carrier be a people
     # assertion. Source/quotation/postposed qualifiers still govern each proof.
-    selected_count_proof = any(start <= scope.span[0] and scope.span[1] <= end
+    selected_count_proof = any(start < scope.span[1] and scope.span[0] < end
         and (renter_assertion(source, *scope.span, actor_context=actor_context) is not None
              or current_role is not None
              and neutral_resident_count(scope.text) == op.value
@@ -292,8 +292,7 @@ def household_evidence_text(op, source, *, pending_question_fields=(), actor_con
     # A current role can leave identity ambiguous while an independent actual
     # people-count clause is exact. This proves only the quantity dependency,
     # never an actor identity or permission to inherit that actor's attributes.
-    if (renter_assertion(source, start, end, actor_context=actor_context) is None
-            and not current_role_dependency and not selected_count_proof):
+    if not current_role_dependency and not selected_count_proof:
         raise PreferencePatchError('selected household evidence is not an owned current assertion',
             path='patch.operations.evidence_text', reason='nonactual_requirement_evidence', field=op.field)
     if any(scope.actual and any(_actual_value_in_mixed_scope(

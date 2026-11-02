@@ -19,7 +19,7 @@ def affirmative_cooking_minimum(clause):
         return None
     if re.search(r"取消|不再要求|不要求|不需要|不用|不必|不能|不可|不接受|no longer|not required|\b(?:no|don't|do not)\b", clause, re.IGNORECASE):
         return None
-    prefix = r"(?:(?:但|但是)?(?:我(?:们)?|本人)?(?:现在|目前|平时|每天|入住时)?(?:做饭)?(?:现在|目前)?)"
+    prefix = r"(?:(?:但|但是)?(?:我(?:们)?|本人)?(?:现在|目前|平时|每天|入住时)?(?:做饭)?(?:现在|目前)?(?:还是|仍然|仍)?)"
     modality = r"(?:只(?:要|需|需要)?|需要|要|必须|能|可(?:以)?|允许|接受)(?:能|可(?:以)?)?"
     normal = r"(?:正常(?:做)?(?:晚饭|做饭|煮饭)|炒菜)"
     if (re.fullmatch(prefix + r"(?:" + modality + r")?" + normal, clause.strip(), re.IGNORECASE)
@@ -48,9 +48,9 @@ class CookingRequirementEvidence:
 def negative_cooking_pattern():
     """Shared signed predicate grammar, with no actor or source authority."""
     temporal = r"(?:(?:现在|目前|平时|每天|入住时)\s*)*"
-    cooking = r"(?:做饭|煮饭|开火|小煮|简单煮)"
+    cooking = r"(?:做饭|煮饭|开火|开伙|小煮|简单煮)"
     negative_need = r"(?:不(?:会)?|(?:不需要|不要求|不用|不必)(?:能|可以)?)"
-    return (r"(?:也)?(?:" + temporal + r"(?:(?:也)?(?:可以|能)(?:接受)?|接受)?" + negative_need + cooking
+    return (r"(?:也)?(?:" + temporal + r"(?:(?:也)?(?:可以|能)(?:接受)?|接受)?" + negative_need + cooking + r"(?:也(?:可以|行))?"
                 + r"|" + temporal + cooking + r"(?:不强求|不是必须|可有可无|无所谓|不作要求|不做要求)"
                 + r"|(?:取消|不再保留)(?:之前)?(?:的)?" + cooking + r"(?:要求|需求)"
                 + r"|(?:do not|don't|will not|won't) (?:need to cook|cook)|(?:do not|don't) (?:need|require) cooking"
