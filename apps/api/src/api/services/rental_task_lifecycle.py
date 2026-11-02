@@ -1243,6 +1243,29 @@ def task_model_state_view(tools):
     return view, {'authority': 'unverified_user_context_not_property_fact', 'items': notes}
 
 
+def omit_optional_prior_user_dialogue(messages, dialogue, projection):
+    """One declared optional-history reduction, never a fact/authority rewrite.
+
+    Only the previously selected user entry from bounded_task_dialogue may go.
+    Exact prefix identity fences the current user and appended tool/correction
+    messages, even if their text equals the earlier user text. The caller must
+    reaccount the complete actual wire before reserving any model call.
+    """
+    index = next((i for i, item in enumerate(dialogue) if item.get('role') == 'user'), None)
+    if index is None or messages[1:1 + len(dialogue)] != list(dialogue):
+        return None
+    original = projection['retained_original_indices'][index]
+    updated = {**projection,
+        'method': 'latest_assistant_tail_prior_user_omitted_for_admission_utf8_v1',
+        'omitted_messages': projection['omitted_messages'] + 1,
+        'retained_original_indices': [n for n in projection['retained_original_indices'] if n != original],
+        'clipped_original_indices': [n for n in projection['clipped_original_indices'] if n != original],
+        'retained_utf8_bytes': projection['retained_utf8_bytes'] - len(dialogue[index]['content'].encode('utf-8')),
+        'omitted_for_input_admission_indices': [original]}
+    return (messages[:index + 1] + messages[index + 2:],
+        dialogue[:index] + dialogue[index + 1:], updated)
+
+
 def task_machine_json(value):
     """Lossless JSON serialization for server-authored v2 context only.
 
@@ -1796,8 +1819,22 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
         submitted_tools = wire_tools if native else None
         admission = model_input_admission(release, messages=messages, response_model=response_model,
             schema_name=schema_name, tools=submitted_tools, spent=tools.task_state.total_tokens, token_limit=token_limit)
+        dialogue_reduction = None
+        if not admission['admitted']:
+            reduced = omit_optional_prior_user_dialogue(messages, recent_view, dialogue_projection)
+            if reduced is not None:
+                initial_admission = admission
+                messages, recent_view, dialogue_projection = reduced
+                packet['dialogue_read_view'] = dialogue_projection
+                messages[0]['content'] = task_machine_json(packet)
+                admission = model_input_admission(release, messages=messages, response_model=response_model,
+                    schema_name=schema_name, tools=submitted_tools, spent=tools.task_state.total_tokens, token_limit=token_limit)
+                dialogue_reduction = {'initial_admission': initial_admission,
+                    'projected_admission': admission, 'dialogue_read_view': dialogue_projection}
         with session_factory.begin() as session:
             workflows, run = owned_run(session, user_id, run_id, lease_owner)
+            if dialogue_reduction is not None:
+                workflows.append_event(run, 'agent.model_dialogue_read_view_projected', dialogue_reduction)
             if not admission['admitted']:
                 code = 'TASK.MODEL_INPUT_BUDGET_EXHAUSTED'
                 errors.append(code)

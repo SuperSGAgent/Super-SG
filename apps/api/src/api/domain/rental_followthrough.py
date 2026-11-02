@@ -508,8 +508,8 @@ def _valid_response_request_quote(quote, message, *, span=None):
         r"清楚(?:地)?|如实(?:地)?|如實(?:地)?|坦白(?:地)?|顺便|順便|另外|此外|"
         r"(?:directly|briefly|simply|clearly|honestly|also|additionally)\b|in detail\b|"
         r"(?:资料|資料|信息|資訊|证据|證據)(?:拿不准|不确定|不確定|不足|不完整|不够|不夠)(?:就|便|则|則)")
-    response_verb = (r"解释|解釋|说明|說明|说清楚|說清楚|讲讲|告诉我|告訴我|问我|問我|回答|比较|比較|对比|核对|核查|"
-        r"explain\b|clarify\b|tell\s+me\b|ask\b|answer\b|compare\b|check\b")
+    response_verb = (r"解释|解釋|说明|說明|区分|區分|说清楚|說清楚|讲讲|告诉我|告訴我|问我|問我|回答|比较|比較|对比|核对|核查|"
+        r"explain\b|clarify\b|distinguish\b|tell\s+me\b|ask\b|answer\b|compare\b|check\b")
     command = re.compile(
         r"^\s*(?:(?:请|請|麻烦|就|先|再|只|仅|僅|现在|然后|接着|继续|帮我|給我|给我|可以|能否|请你|"
         r"(?:按|依照|根据|按照)(?:已(?:经)?(?:确认|保存)|当前|目前|现有)(?:的)?条件|"
@@ -522,7 +522,7 @@ def _valid_response_request_quote(quote, message, *, span=None):
     denied = re.compile(r"(?:不要|不用|别|別|无需|不需要|不是(?:要|让|在问)|并非)"
         r"\s*(?:(?:再|先|继续|帮我|替我|我|" + response_modifier + r")\s*)*(?:" + response_verb + r"|问|問)|"
         r"\b(?:don't|do not|not asking|not requesting|no need to|never)\s+"
-        r"(?:(?:you|to|" + response_modifier + r")\s+)*(?:explain|clarify|tell|ask|answer|compare|check)\b", re.IGNORECASE)
+        r"(?:(?:you|to|" + response_modifier + r")\s+)*(?:explain|clarify|distinguish|tell|ask|answer|compare|check)\b", re.IGNORECASE)
     def reported(text):
         return next(iter(reported_speech_matches(text)), None)
     nonrequest = re.compile(r"不是(?:在问|在問|我的请求|我的請求|要问|要問)|只是(?:例子|例句|示例|举例|舉例)|"
@@ -738,11 +738,45 @@ def _communication_condition(condition):
         condition, re.IGNORECASE))
 
 
+def _source_content_condition(condition, message, condition_start):
+    """Content occurrence, not a claim that a rental-world condition is true.
+
+    An explicit source-text subject frames itself. A bare occurrence needs the
+    immediately preceding, independently owned source question. This is only a
+    communication proof; canonical disclosed-source selectors still own reads.
+    No fee, price, tenancy or other business-value vocabulary is classified.
+    """
+    source = r'(?:广告|廣告|原文|来源|來源|资料|資料|证据|證據)'
+    mention = r'(?:出现|出現|提及|提到|写明|寫明|写有|寫有)'
+    content = r'[^，,。；;.!！?？\n]+'
+    if re.fullmatch(r'\s*(?:在)?' + source + r'(?:中|里|裡|内|內)?\s*' + mention + content + r'\s*', condition):
+        return True
+    if not re.fullmatch(r'\s*' + mention + content + r'\s*', condition):
+        return False
+    prefix = message[:condition_start].rstrip()
+    frame = re.search(r'[^。；;.!！?？\n]+[?？]$', prefix)
+    if frame is None or not re.search(source, frame.group()) or _CONDITIONAL_MARKER.search(frame.group()):
+        return False
+    from api.domain.rental_selection import current_user_request_occurrence
+    if not current_user_request_occurrence(message, frame.group(), frame.span(), personal_execution=False):
+        return False
+    # A neutral source carrier can precede the question across a comma. Its
+    # whole original frame remains origin-bound; only an actual question act
+    # inside that frame supplies communication, never the carrier alone.
+    return any(_valid_response_request_quote(clause.group(), message,
+        span=(frame.start() + clause.start(), frame.start() + clause.end()))
+        for clause in re.finditer(r'[^，,]+', frame.group()))
+
+
 def _conditional_response_scopes(message):
     for occurrence in _CONDITIONAL_MARKER.finditer(message):
         tail = message[occurrence.end():]
         separator = re.search(r'[，,]', tail)
-        if separator is None or not _communication_condition(tail[:separator.start()]):
+        if separator is None:
+            continue
+        condition = tail[:separator.start()]
+        if not (_communication_condition(condition)
+                or _source_content_condition(condition, message, occurrence.start())):
             continue
         end = occurrence.end() + separator.end()
         stop = re.search(r'[。；;.!！\n]', message[end:])

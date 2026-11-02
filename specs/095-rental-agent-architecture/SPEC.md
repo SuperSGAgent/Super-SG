@@ -680,3 +680,26 @@ receipt. The specific presentation-limit exception yields the existing truthful
 zero-source partial outcome, preserves saved needs and original source bytes,
 and cannot become a canonical delivered quotation. No evidence truncation,
 length increase or extra provider work is permitted.
+
+### Source-content communication and bounded optional dialogue
+
+A current request to distinguish what a disclosed advertisement actually states
+from what remains unknown is communication, not adoption of a hypothetical fee
+or tenancy rule. A content-occurrence condition needs an explicit source-text
+subject or an immediately adjacent, independently owned source question. Its
+complete original attribution, denial and occurrence remain checked. Explanation
+may consume this communication proof, while canonical owner/task/epoch and
+disclosed-source selectors still independently gate every read. It grants no
+need write, personal comparison, new discovery, contact, route or resume consent.
+Rental-world and future-request conditions remain non-authorizing.
+
+Full note IDs, source-message locators, quotes, status and order remain in the
+v2 model view: note IDs are actionable withdrawal selectors, not expendable
+metadata. If the complete prepared model packet fails the existing admission
+bound, its declared read view may omit the optional previous-user dialogue
+entry. It retains the same assistant tail, current message, canonical needs,
+full notes, owned source references, schema and tool results. The actual updated
+messages and read-view metadata must be accounted again before reservation or
+model execution. Mandatory context still too large remains an explicit failure;
+this grants no larger quota, extra call or semantic rewrite. Full history, cold
+responses and replay remain unchanged.
