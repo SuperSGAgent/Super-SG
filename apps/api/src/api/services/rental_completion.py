@@ -616,8 +616,16 @@ def finalize_task_turn(tools, draft=None, *, author_failed=False):
             compiler_blockers = state.execution_blockers if v2 else ()
             answer = blocked_answer(tools, 'ANSWER.SOURCE_PRESENTATION_LIMIT')
     elif 'source_inspection' in kinds:
+        from api.services.rental_advice_delivery import AdvicePresentationLimit
         from api.services.rental_source_consultation import source_consultation_quote
-        answer = source_consultation_quote(tools, search_paused=state.search_paused)
+        try:
+            answer = source_consultation_quote(tools, search_paused=state.search_paused)
+        except AdvicePresentationLimit:
+            tools.task_state = tools.task_state.model_copy(update={'execution_blockers':
+                tuple(dict.fromkeys((*tools.task_state.execution_blockers, 'ANSWER.SOURCE_PRESENTATION_LIMIT')))})
+            state = tools.task_state
+            compiler_blockers = state.execution_blockers if v2 else ()
+            answer = blocked_answer(tools, 'ANSWER.SOURCE_PRESENTATION_LIMIT')
     elif 'source_browse' in kinds:
         from api.services.rental_progressive_gate import source_browse_ids
         from api.services.rental_source_browse import source_browse
@@ -791,6 +799,12 @@ def finalize_task_turn(tools, draft=None, *, author_failed=False):
                 missing.append('second_disclosed_source_for_comparison')
             if not source_facet_delivery_complete(answer, tools):
                 missing.append('complete_requested_source_facets')
+            if goal.kind == 'source_inspection':
+                from api.services.rental_source_consultation import (
+                    source_question_delivery_complete,
+                )
+                if not source_question_delivery_complete(answer, tools):
+                    missing.append('complete_requested_source_questions')
         elif goal.kind == 'explanation':
             from api.services.rental_response_delivery import is_retained_response
             if not is_retained_response(answer, tools):

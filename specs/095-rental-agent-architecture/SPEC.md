@@ -757,3 +757,31 @@ cannot be revoked by correction. Exact wire accounting, original remaining
 model/tool/token/time budgets, reservation and replay rules remain mandatory.
 Retain first-submit failures; bounded correction is recovery, not a waiver or a
 claim that every model proposal or end-user journey succeeds.
+# Owned-source price/fee question delivery
+
+An accepted source-inspection question is not delivered merely by reading its
+owned source or quoting an arbitrary excerpt. Its current accepted quote may
+identify price-basis, deposit, cleaning-fee, electricity and water presentation
+topics. This read-only projection creates no needs, filters, read scope or tool
+permission and adds no model round. Pricing uses the existing literal monthly
+price proofs; a private-room, single-room-scope, same-party proof is required to
+explain room-total pricing. Multi-address/room, per-person/bed and missing-party
+associations stay explicitly unresolved. Advertised party prices do not establish
+couple eligibility, final all-in cost or vacancy.
+
+Fees have no new amount parser: present exact full source terms, identify items
+not explicit in the text actually read, and separately label general questions.
+Do not calculate deposits, convert usage history into fixed charges, infer free
+fees, or join different rooms. These questions share the complete title, description
+and source-tag fields once, without classifying or clipping intervening headings
+or refund clauses. Topic presence does not assign otherwise unbound conditions
+to any particular fee or room. Keep original offsets and trailing conditions.
+Price proofs deduplicate only by exact source occurrence, never just amount,
+party and room equality.
+Every quotation uses the existing same-source occurrence attestation. Final
+validation and completion require the full canonical asked-item answer, not an
+excerpt alone. Existing reply/model/tool/time limits remain unchanged. Oversized
+complete material yields a narrowly caught presentation-limit, zero-source partial
+receipt; canonical predicates return false for that specific limit, and the
+source-question obligation remains incomplete. No truncation or broad evidence
+validator bypass is permitted.

@@ -235,11 +235,16 @@ def source_consultation_quote(tools, *, search_paused=None):
     if not sources:
         return None
     chinese = chinese_response(tools)
+    from api.domain.rental_source_questions import requested_source_questions
+    questions = requested_source_questions(getattr(tools, 'task_state', None))
     omit_travel = not original_text_requested(tools)
     reply = ('找房仍暂停。以下是本轮实际读取的已展示广告原文节选；仅核对广告报价与限制，不推定双人月租、费用、计价周期或当前空房，也不作适合推荐。交通描述仅为广告说法，未经通勤测量。\n' if chinese else
         'Search remains paused. These are verbatim excerpts of displayed advertisements actually read this turn, not suitability recommendations or confirmation of party rent, fees, period or vacancy. Any travel description is an unmeasured advertisement claim.\n')
     if getattr(tools, 'task_protocol', False) and not tools.search_paused:
         reply = reply.replace('找房仍暂停。', '本轮只核对已有来源。', 1).replace('Search remains paused.', 'Only existing sources are inspected.', 1)
+    if questions:
+        reply = reply.replace('仅核对广告报价与限制，不推定双人月租、费用、计价周期或当前空房，也不作适合推荐。',
+            '下方分开说明原文已有依据与未知项；广告本身不确认入住资格、最终费用或当前空房，也不作适合推荐。')
     from api.services.rental_source_quotation import (
         excerpt_occurrences,
         issue_source_quotations,
@@ -248,9 +253,19 @@ def source_consultation_quote(tools, *, search_paused=None):
     for index, (row, handle) in enumerate(sources, 1):
         reply += f'\n{index}. '
         for field, limit in (('title', 160), ('description', 700)):
+            if 'source_context' in questions:
+                continue  # Complete fields are quoted once by the QA renderer.
             excerpt = _excerpt(getattr(row, field), limit, omit_unmeasured_travel=omit_travel)
             quotations.extend(excerpt_occurrences(excerpt, row, handle, field, len(reply)))
             reply += excerpt + '\n'
+        if questions:
+            from api.services.rental_source_question_delivery import (
+                source_question_text,
+            )
+            explanation, additional_quotes = source_question_text(row, handle, questions,
+                chinese=chinese, reply_start=len(reply))
+            reply += explanation
+            quotations.extend(additional_quotes)
     from api.services.rental_advice_comparison import comparison_text
     from api.services.rental_requested_source_facets import requested_source_facets
     from api.services.rental_source_facet_delivery import (
@@ -280,6 +295,11 @@ def source_consultation_quote(tools, *, search_paused=None):
         refs = tuple(ref.model_copy(update={
             'reply_start': ref.reply_start + offset, 'reply_end': ref.reply_end + offset})
             for ref in receipt.travel_references)
+    limit = next(item.max_length for item in AgentStep.model_fields['reply'].metadata
+        if getattr(item, 'max_length', None) is not None)
+    if len(reply) > limit:
+        from api.services.rental_advice_delivery import AdvicePresentationLimit
+        raise AdvicePresentationLimit('ANSWER.SOURCE_PRESENTATION_LIMIT')
     answer = AgentStep(action='answer', intent='preview', reply=reply,
         travel_references=refs,
         listing_ids=tuple(row.listing_id for row, _ in sources),
@@ -293,7 +313,11 @@ def is_canonical_source_consultation(answer, tools):
     if (not isinstance(answer, (AgentStep, FinalAnswer))
             or getattr(answer, 'action', 'answer') != 'answer' or getattr(answer, 'calls', ())):
         return False
-    canonical = source_consultation_quote(tools)
+    from api.services.rental_advice_delivery import AdvicePresentationLimit
+    try:
+        canonical = source_consultation_quote(tools)
+    except AdvicePresentationLimit:
+        return False
     if canonical is not None and getattr(tools, 'task_protocol', None) == 'rental-task-context-v2':
         from api.services.rental_completion import compose_task_auxiliaries
         canonical = compose_task_auxiliaries(canonical, tools)
@@ -330,6 +354,8 @@ def original_quotation_spans(answer, tools):
 def validate_consultation_delivery(answer, tools):
     if not consultation_allowed(tools):
         return
+    if is_source_presentation_limit_receipt(answer, tools):
+        return
     succeeded = _read_sources(tools)
     if not succeeded:
         return
@@ -338,6 +364,27 @@ def validate_consultation_delivery(answer, tools):
         raise ValueError('ANSWER.SOURCE_CONSULTATION_NOT_DELIVERED: answer from the successfully read owned advertisements; do not claim the sources are unavailable')
     if original_text_requested(tools) and not is_canonical_source_consultation(answer, tools):
         raise ValueError('ANSWER.SOURCE_ORIGINAL_NOT_VERBATIM')
+    if not source_question_delivery_complete(answer, tools):
+        raise ValueError('ANSWER.SOURCE_QUESTION_NOT_DELIVERED')
+
+
+def is_source_presentation_limit_receipt(answer, tools):
+    state = getattr(tools, 'task_state', None)
+    if (state is None or 'ANSWER.SOURCE_PRESENTATION_LIMIT' not in state.execution_blockers
+            or answer.listing_ids or answer.citations or getattr(answer, 'calls', ())):
+        return False
+    from api.services.rental_completion import blocked_answer, compose_task_auxiliaries
+    expected = compose_task_auxiliaries(blocked_answer(tools, 'ANSWER.SOURCE_PRESENTATION_LIMIT'), tools)
+    return answer.model_dump(exclude={'action', 'calls'}) == expected.model_dump(exclude={'action', 'calls'})
+
+
+def source_question_delivery_complete(answer, tools):
+    from api.domain.rental_source_questions import requested_source_questions
+    if not requested_source_questions(getattr(tools, 'task_state', None)):
+        return True
+    if is_source_presentation_limit_receipt(answer, tools):
+        return False
+    return is_canonical_source_consultation(answer, tools)
 
 
 def consultation_failure_answer(tools):
