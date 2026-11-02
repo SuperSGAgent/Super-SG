@@ -946,6 +946,39 @@ def _conditional_response_scopes(message):
             yield occurrence.start(), end, consequent_end, owned_scope
 
 
+@dataclass(frozen=True)
+class SourceContentResponseOccurrence:
+    quote: str
+    span: tuple[int, int]
+    condition: str
+    consequent: str
+
+
+def source_content_response_occurrences(message):
+    """Exact current communication envelopes about source-text occurrences.
+
+    Reuse the original content-condition and response ownership proofs. This
+    does not assert the condition, select a source, or authorize a read/action.
+    Consumers must still bind an already accepted source frame independently.
+    """
+    for start, consequent_start, end, _ in _conditional_response_scopes(message):
+        marker = _CONDITIONAL_MARKER.match(message, start)
+        condition = re.split(r'[，,]', message[marker.end():consequent_start], maxsplit=1)[0]
+        if not _source_content_condition(condition, message, start):
+            continue
+        end = start + len(message[start:end].rstrip(' \t\r\n。；;.!！'))
+        quote = message[start:end]
+        # A whole-envelope pointer cannot hide a postposed attribution inside
+        # itself. Re-prove its actual response clause against the full original.
+        consequent_end = consequent_start + len(re.split(r'[，,]',
+            message[consequent_start:end], maxsplit=1)[0])
+        consequent = message[consequent_start:consequent_end]
+        if (current_response_occurrence(message, consequent, (consequent_start, consequent_end)) is not None
+                and current_response_occurrence(message, quote, (start, end)) is not None):
+            yield SourceContentResponseOccurrence(quote, (start, end), condition,
+                message[consequent_start:end])
+
+
 def has_unbound_conditional_scope(message):
     """Hypothetical needs stay nonactual; a response contingency is not a need.
 

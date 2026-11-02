@@ -1,0 +1,115 @@
+[
+  {
+    "message": "我们是夫妻，先生32岁、太太31岁，都是新加坡华人，实际就是我们两个人入住。我在 Bugis MRT 附近上班。我们想合租一间两个人一起住的独立卧室，不是租整套，也不是每人一张床，房间月租总额最多3200新币，下个月搬入，计划住一年。我们都不吸烟，没有宠物，也不带访客；可以不开伙，不要求独立浴室，能接受屋主同住。请查实际广告，比较不同房间的报价和取舍。先别查询交通路线，也别把一人价直接当成我们两人的总价。",
+    "proposals": [
+      {
+        "proposal": {
+          "reply": "我会按夫妻两人同住一间独立卧室、每月房租总额不超过3200新币，查实际广告并比较报价与取舍。广告若只列一人价，我会明确标为两人总价待确认，不当作符合预算；暂不查询交通路线。",
+          "changes": {
+            "pets": "没有宠物",
+            "occupants": 2,
+            "workplace": "Bugis MRT 附近",
+            "lease_term": "一年",
+            "rental_mode": "shared",
+            "room_privacy": "private_room",
+            "visitors_policy": "not_required",
+            "cooking_required": false,
+            "evidence_clauses": {
+              "pets": 12,
+              "occupants": 3,
+              "workplace": 4,
+              "lease_term": 10,
+              "rental_mode": 5,
+              "room_privacy": 5,
+              "visitors_policy": 13,
+              "cooking_required": 14,
+              "budget_ceiling_sgd": 8,
+              "lease_is_mandatory": 10,
+              "private_bathroom_required": 15,
+              "landlord_cohabitation_accepted": 16
+            },
+            "budget_ceiling_sgd": 3200,
+            "lease_is_mandatory": false,
+            "context_clause_indices": [
+              0,
+              1,
+              2,
+              9,
+              11,
+              20
+            ],
+            "private_bathroom_required": false,
+            "landlord_cohabitation_accepted": true
+          },
+          "task_context": {
+            "goals": [
+              {
+                "kind": "personal_comparison",
+                "actor": "current_user",
+                "quote": "请查实际广告，比较不同房间的报价和取舍",
+                "modality": "request"
+              }
+            ],
+            "control": "unchanged",
+            "version": "rental-task-context-v2"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "message": "现在先只看你上一条实际展示的第一套广告，其他房子先不讨论，也不要重新搜索。它的报价到底是整间房给两个人住的月租，还是单人价或床位价？广告没有说清楚的就直接告诉我没说清楚；不要把还没确定的夫妻入住条件说成已经接受。",
+    "proposals": [
+      {
+        "proposal": {
+          "place": null,
+          "reply": "我会只核对上一条实际展示的第一套广告，不重新搜索，也不讨论其他房源。此前把它写成“两人基础月租”的结论尚未有可核对的原文支持，不能当作已确认；夫妻是否获准入住也仍未确认。核对时会明确区分整间房两人月租、单人价和床位价，原文没说清楚就直接标明。",
+          "changes": null,
+          "journey": null,
+          "task_context": {
+            "goals": [
+              {
+                "kind": "source_inspection",
+                "actor": "current_user",
+                "quote": "它的报价到底是整间房给两个人住的月租，还是单人价或床位价？",
+                "modality": "request",
+                "listing_ids": [
+                  "a42cdc30-44e1-452b-a603-e85700480af2"
+                ],
+                "original_text": true
+              }
+            ],
+            "control": "unchanged",
+            "version": "rental-task-context-v2"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "message": "关于刚才这套，哪些是广告原文已经写明的，哪些还需要问屋主？如果出现清洁费、押金或水电费，请区分已写明的金额和通常需要询问的项目。这一轮只解释已有依据，不要帮我们联系任何人，也不要找新广告。",
+    "proposals": [
+      {
+        "proposal": {
+          "reply": "我会只核对刚才这套广告的已有原文，区分明确写明的条件、费用金额与尚需向屋主确认的项目；不会联系任何人，也不会搜索新广告。夫妻能否入住及两人总月租，未明确写明就不会当作已确认。",
+          "task_context": {
+            "goals": [
+              {
+                "kind": "source_inspection",
+                "actor": "current_user",
+                "quote": "哪些是广告原文已经写明的，哪些还需要问屋主？",
+                "modality": "request",
+                "listing_ids": [
+                  "a42cdc30-44e1-452b-a603-e85700480af2"
+                ],
+                "original_text": true
+              }
+            ],
+            "control": "unchanged",
+            "version": "rental-task-context-v2"
+          }
+        }
+      }
+    ]
+  }
+]

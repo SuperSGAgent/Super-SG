@@ -1283,3 +1283,48 @@ claim of recovering the original wire or completing the real task. Keep all
 existing model/tool/time/output/cumulative bounds and unknown-reservation/replay
 guards; safe encoding savings are not a general capacity guarantee. Require the
 ordinary frozen-candidate USED and new unseen acceptance gates before delivery.
+
+### Same-source content contingency presentation and completion (C41)
+
+A model's short accepted source-inspection quote cannot erase the immediately
+adjacent, independently owned source-content explanation request in the original
+message. Reuse the existing content-contingency communication proof, exact
+original spans, unique accepted owned source, strong-sentence adjacency and
+selector/topic/attribution/denial fences. This changes presentation and completion
+only; no new source read, need, discovery, contact, route or control is admitted.
+
+Communication ownership alone is not renderer coverage. The fee renderer covers
+only a completely consumed list of supported fee objects and a closed request to
+separate stated material from unknown/ask-owner items. Word meanings, character
+counts, arithmetic, unknown conjuncts or extra predicates cannot borrow a fee
+word from the antecedent as proof of delivery. Renderer and completion consume
+one shared source-presentation coverage. An attached current request outside the
+renderer's proven coverage remains incomplete: retain the valid source read and
+an exact canonical partial receipt, while the active source goal records missing
+question coverage rather than falsely reporting delivered. Do not synthesize an
+explanation goal or demand another model call. Preserve original failure chains,
+ordinary current-act permissions, schema, semantic assessment revision r10 and
+all existing budgets. Historical replies/checkpoints are never rewritten.
+
+When the model already declares a separate valid explanation goal for that same
+whole content-contingency occurrence, retain it. Its completion may consume the
+same exact-span, same-source presentation and closed fee-predicate proof, with
+all canonical answer, facet, question, selected-ID and citation checks still
+required. A recognized antecedent topic alone cannot complete that explanation.
+Unsupported requests remain partial with their real missing completion proof.
+Fresh persisted completion/checkpoint, actual cold restore and full replay must
+preserve every single/dual-goal status without recomputation or fake delivery.
+
+An accepted explanation quote remains an original-occurrence request pointer:
+whole-envelope, full consequent, omitted polite prefix and legal clipped request
+pointers can map by exact original span and current-response proof to the same
+already proven consequent/envelope. Only the full envelope proves coverage;
+unknown conjuncts or extra predicates cannot disappear through a clipped quote.
+Nominal fragments gain no request authority. No text-only substring mapping.
+
+Every accepted base source-inspection occurrence must consume this same whole
+content coverage before any unique-source/adjacency early return. Full-envelope
+source quotes, adjacent narrow quotes, and multiple accepted source goals cannot
+route unsupported condition objects or extra predicates through legacy keyword
+projection and report completion. Keep canonical source IDs/read authority and
+all accepted goals; unsupported requests receive the same truthful partial proof.

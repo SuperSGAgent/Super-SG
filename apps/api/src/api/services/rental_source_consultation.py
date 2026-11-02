@@ -209,25 +209,53 @@ def source_explanation_delivery_complete(answer, tools, goal):
     """
     from api.domain.rental_followthrough import known_unknown_separation_quote
     from api.domain.rental_source_questions import (
+        complete_source_content_response_topics,
         complete_source_question_projection,
         requested_source_questions,
     )
     from api.services.rental_source_facet_delivery import source_facet_delivery_complete
-    from api.services.rental_source_question_scope import source_presentation_quotes
+    from api.services.rental_source_question_scope import source_presentation_coverage
     from api.services.rental_task_lifecycle import _selected_source_scope
 
-    if goal.kind != 'explanation':
+    if (goal.kind != 'explanation' or goal.actor != 'current_user'
+            or goal.modality != 'request'):
         return False
-    framed = original_source_explanation_question(tools.message, goal.quote, goal.span)
-    if framed is None:
+    from api.domain.rental_followthrough import (
+        current_response_occurrence,
+        source_content_response_occurrences,
+    )
+
+    presentation = source_presentation_coverage(tools.message, tools.task_state,
+        source_refs=tools.source_consultation_refs)
+    # An accepted quote is a current original-occurrence pointer, not a
+    # whole-question coverage claim. Map its exact span only to the consequent
+    # of this same-source envelope; the ENTIRE envelope must still be covered.
+    # Reuse the exact same-source, current full-envelope presentation proof.
+    # Ownership alone is not renderer coverage: require the closed predicate
+    # and complete fee-object list, never just a topic in its antecedent.
+    pointer = current_response_occurrence(tools.message, goal.quote, goal.span)
+    if pointer is None:
         return False
-    topics = set(complete_source_question_projection(framed[0]))
-    if (not complete_source_question_projection(goal.quote)
-            and not known_unknown_separation_quote(goal.quote)):
-        return False
+    # The full original quote above owns the request. Presentation strips
+    # final delimiters only; those delimiters are not semantic coverage.
+    pointer_start = goal.span[0] + len(goal.quote) - len(goal.quote.lstrip())
+    pointer_end = goal.span[0] + len(goal.quote.rstrip(' \t\r\n。；;.!！'))
+    content = next((item for item in source_content_response_occurrences(tools.message)
+        if item.span in presentation.content_response_spans
+        and ((pointer_start, pointer_end) == item.span
+            or item.span[1] - len(item.consequent) <= pointer_start
+                < pointer_end <= item.span[1])), None)
+    topics = set(complete_source_content_response_topics(content)) if content else set()
+    if not topics:
+        framed = original_source_explanation_question(tools.message, goal.quote, goal.span)
+        if framed is None:
+            return False
+        topics = set(complete_source_question_projection(framed[0]))
+        if (not complete_source_question_projection(goal.quote)
+                and not known_unknown_separation_quote(goal.quote)):
+            return False
     covered = set(requested_source_questions(tools.task_state,
-        request_quotes=source_presentation_quotes(tools.message, tools.task_state,
-            source_refs=tools.source_consultation_refs)))
+        request_quotes=presentation.quotes))
     # No recognized/rendered question is NOT a complete explanation. The
     # existing no-question validator deliberately returns True for other uses.
     if (not topics or not topics <= covered
@@ -392,10 +420,11 @@ def source_consultation_quote(tools, *, search_paused=None):
         return None
     chinese = chinese_response(tools)
     from api.domain.rental_source_questions import requested_source_questions
-    from api.services.rental_source_question_scope import source_presentation_quotes
+    from api.services.rental_source_question_scope import source_presentation_coverage
+    presentation = source_presentation_coverage(tools.message, getattr(tools, 'task_state', None),
+        source_refs=getattr(tools, 'source_consultation_refs', ()))
     questions = requested_source_questions(getattr(tools, 'task_state', None),
-        request_quotes=source_presentation_quotes(tools.message, getattr(tools, 'task_state', None),
-            source_refs=getattr(tools, 'source_consultation_refs', ())))
+        request_quotes=presentation.quotes)
     omit_travel = not original_text_requested(tools)
     reply = ('找房仍暂停。以下是本轮实际读取的已展示广告原文节选；仅核对广告报价与限制，不推定双人月租、费用、计价周期或当前空房，也不作适合推荐。交通描述仅为广告说法，未经通勤测量。\n' if chinese else
         'Search remains paused. These are verbatim excerpts of displayed advertisements actually read this turn, not suitability recommendations or confirmation of party rent, fees, period or vacancy. Any travel description is an unmeasured advertisement claim.\n')
@@ -443,6 +472,9 @@ def source_consultation_quote(tools, *, search_paused=None):
         from dataclasses import replace
         quotations.extend(replace(item, reply_start=item.reply_start + facet_offset,
             reply_end=item.reply_end + facet_offset) for item in facet_quotes)
+    if presentation.pending_response_quotes:
+        reply += ('\n你另外要求的说明本轮尚未答复，以上原文节选不能替代完整回答。\n' if chinese else
+            '\nThe additional explanation you requested remains unanswered this turn; the excerpts above are not a complete answer.\n')
     missing = len(consultation_ids(tools)) - len(sources)
     if missing:
         reply += (f'另有{missing}条已展示广告本轮未读成，不能据此断言其价格或费用。' if chinese else
@@ -525,7 +557,16 @@ def validate_consultation_delivery(answer, tools):
     if original_text_requested(tools) and not is_canonical_source_consultation(answer, tools):
         raise ValueError('ANSWER.SOURCE_ORIGINAL_NOT_VERBATIM')
     if not source_question_delivery_complete(answer, tools):
-        raise ValueError('ANSWER.SOURCE_QUESTION_NOT_DELIVERED')
+        from api.services.rental_source_question_scope import (
+            source_presentation_coverage,
+        )
+        pending = source_presentation_coverage(tools.message, getattr(tools, 'task_state', None),
+            source_refs=getattr(tools, 'source_consultation_refs', ())).pending_response_quotes
+        # A truthful canonical partial receipt is valid output, never complete
+        # delivery. Authored prose, missing source or omitted receipt cannot
+        # acquire this exception; the finalizer still records the missing goal.
+        if not (pending and is_canonical_source_consultation(answer, tools)):
+            raise ValueError('ANSWER.SOURCE_QUESTION_NOT_DELIVERED')
 
 
 def is_source_presentation_limit_receipt(answer, tools):
@@ -540,10 +581,13 @@ def is_source_presentation_limit_receipt(answer, tools):
 
 def source_question_delivery_complete(answer, tools):
     from api.domain.rental_source_questions import requested_source_questions
-    from api.services.rental_source_question_scope import source_presentation_quotes
+    from api.services.rental_source_question_scope import source_presentation_coverage
+    coverage = source_presentation_coverage(tools.message, getattr(tools, 'task_state', None),
+        source_refs=getattr(tools, 'source_consultation_refs', ()))
+    if coverage.pending_response_quotes:
+        return False
     if not requested_source_questions(getattr(tools, 'task_state', None),
-            request_quotes=source_presentation_quotes(tools.message, getattr(tools, 'task_state', None),
-            source_refs=getattr(tools, 'source_consultation_refs', ()))):
+            request_quotes=coverage.quotes):
         return True
     if is_source_presentation_limit_receipt(answer, tools):
         return False

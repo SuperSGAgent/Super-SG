@@ -33,6 +33,35 @@ def source_question_topics(quote):
         if re.search(pattern, quote, re.IGNORECASE))
 
 
+def complete_source_content_response_topics(occurrence):
+    """Closed material AND predicate coverage, not communication ownership.
+
+    Called only after an existing source frame and original response occurrence
+    are proven. Fee words cannot turn a word-definition/arithmetic request into
+    a fee explanation. Unknown conjuncts stay pending, never silently omitted.
+    """
+    from api.domain.rental_followthrough import known_unknown_separation_quote
+    response = occurrence.consequent.strip().rstrip('。.!！').strip()
+    separation = re.fullmatch(r'(?:(?:请|請|请你|先|只)\s*)*'
+        r'(?:区分|分开说明)(?:已经|已)(?:写明|说明)的(?:金额|内容)'
+        r'(?:和|与|及)(?:通常)?(?:需要|需)(?:向(?:屋主|房东))?'
+        r'(?:询问|确认)的(?:项目|部分|内容)', response)
+    if not (separation or known_unknown_separation_quote(response)):
+        return ()
+    # This is a refusal-only semantic projection over the already proven
+    # source-content condition, not a second source/current-act authority.
+    content = re.fullmatch(r'\s*(?:(?:在)?(?:广告|廣告|原文|来源|來源|资料|資料|证据|證據)'
+        r'(?:中|里|裡|内|內)?\s*)?'
+        r'(?:出现|出現|提及|提到|写明|寫明|写有|寫有|(?:只)?(?:写了|寫了)|另列|列出)'
+        r'(?P<objects>[^，,。；;.!！?？\n]+)\s*', occurrence.condition)
+    if content is None:
+        return ()
+    atoms = re.split(r'\s*(?:、|和|与|及|或者|或)\s*', content['objects'].strip())
+    if not atoms or any(not re.fullmatch(r'押金|清[洁理]费|电费|水费|水电(?:费)?', atom) for atom in atoms):
+        return ()
+    return tuple(dict.fromkeys(topic for atom in atoms for topic in source_question_topics(atom)))
+
+
 def complete_source_question_projection(quote):
     """Closed coverage for the new source-explanation completion adapter.
 
