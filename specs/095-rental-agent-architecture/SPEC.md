@@ -858,3 +858,16 @@ Qualify with the full recorded pool and equal canonical outputs, then actual
 browser-submit/readable-response and persisted settlement times. PostgreSQL
 transaction-default event timestamps do not identify individual function costs;
 an offline CPU profile does not itself measure live SQL waiting or an API SLA.
+
+### Saved-budget discussion is not an advertisement price
+
+A factual hypothetical-budget answer may restate the exact accepted budget and
+separately say it will not search/read advertisements. In the answer-only,
+accepted-budget-equality price check, a complete standalone no-discovery clause
+is not evidence that the budget amount is an advertised offer. Mask only that
+closed clause in the local exclusion view; retain every other clause, named
+source, room/offer assertion, original text and numeric offsets. Unknown suffixes,
+different or unsaved amounts and adjacent actual offers retain normal source
+validation. Raw advertisement parsing and all control/write permissions are
+unchanged. Qualify the original full draft through finalization, both structured
+transports, a cold SQL read and inert replay, then real multi-turn execution.
