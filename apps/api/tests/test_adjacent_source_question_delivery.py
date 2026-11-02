@@ -42,7 +42,7 @@ def test_original_O2_narrow_selector_retains_adjacent_room_party_price_question(
     assert answer.listing_ids == (row.listing_id,)
     assert '双人档为两人合计' in answer.reply and '不是每人的价格，也不是床位单价' in answer.reply
     assert '人数上限' in answer.reply and '仍需向屋主确认' in answer.reply
-    assert '不等于已核实接受你们两人' in answer.reply
+    assert '不能据此认定实际租客获准入住' in answer.reply
     assert source_question_delivery_complete(answer, tools)
     assert tools.task_state.model_dump(mode='json') == before
     assert len(answer.reply) < 4000
@@ -131,7 +131,7 @@ def test_literal_canonical_occupancy_rules_are_retained_without_default_unknown(
         chinese=True, reply_start=9, decision=decision)
     assert '广告已写人数规定' in text and quote in text
     assert '本轮未形成' not in text
-    assert '不能据此保证你们两人可入住' in text
+    assert '不能据此保证实际租客可入住' in text
     for item in quotes:
         assert getattr(row, item.field)[item.source_start:item.source_end] == item.text
         assert text[item.reply_start-9:item.reply_end-9] == item.text

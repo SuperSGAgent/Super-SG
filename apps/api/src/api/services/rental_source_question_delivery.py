@@ -38,13 +38,13 @@ def source_question_text(row, handle, topics, *, chinese, reply_start, decision=
                 add('广告已写人数规定（保留原话及适用限制）：' if chinese else 'Advertised occupancy terms, preserving the original wording and qualifications: ')
                 for term in material.occupancy_terms:
                     quote(term.field, *term.span)
-                add('；已写的规定不能忽略，未明确的具体入住资格仍需询问，不能据此保证你们两人可入住。\n' if chinese else '; retain these stated restrictions and confirm unstated eligibility. These do not guarantee acceptance of your two-person party.\n')
+                add('；已写的规定不能忽略，未明确的具体入住资格仍需询问，不能据此保证实际租客可入住。\n' if chinese else '; retain these stated restrictions and confirm unstated eligibility. These do not guarantee acceptance of the intended occupants.\n')
             else:
                 if material.room_scope_resolved and any(p.occupants == 2 for p in material.prices):
-                    add('广告列有同一房型的双人报价，但这不等于已核实接受你们两人或人数上限。' if chinese else
-                        'A two-person price is advertised for the same room type, but this does not verify acceptance of your party or a maximum occupancy. ')
-                add('本轮未形成可明确归属该房间的人数上限结论；原文如另有明确人数规定须保留核对，未写明的上限及具体两人入住资格仍需向屋主确认，不能把报价中的人数当作上限。\n' if chinese else
-                    'No verified maximum-occupancy proof is bound to this room; confirm the maximum and your two-person eligibility with the owner. A price tier is not an occupancy limit.\n')
+                    add('广告列有同一房型的双人报价，但不能据此认定实际租客获准入住或已核实人数上限。' if chinese else
+                        'A two-person price is advertised for the same room type, but this does not verify acceptance of the intended occupants or a maximum occupancy. ')
+                add('本轮未形成可明确归属该房间的人数上限结论；原文如另有明确人数规定须保留核对，未写明的上限及具体入住资格仍需向屋主确认，不能把报价中的人数当作上限。\n' if chinese else
+                    'No verified maximum-occupancy proof is bound to this room; confirm the maximum and eligibility of the intended occupants with the owner. A price tier is not an occupancy limit.\n')
             continue
         if material.topic == 'price_basis':
             add('\n计价依据：' if chinese else '\nPrice basis: ')
@@ -67,7 +67,7 @@ def source_question_text(row, handle, topics, *, chinese, reply_start, decision=
                 add('目前仅明确单人房间月租，双人整间月租仍未明确，需要询问。' if chinese else
                     'Only a single-person room-monthly price is explicit; the two-person room total still needs confirmation. ')
             else:
-                add('本轮原文未能明确绑定入住人数、房型与整间或床位计价，不能把不同报价拼成双人整间月租；需向屋主确认。' if chinese else
+                add('本轮原文未能明确绑定入住人数、房型与整间或床位计价，不能把不同报价拼成两人整间月租；需向屋主确认。' if chinese else
                     'Party size, room and whole-room versus bed basis are not unambiguously linked; do not combine different quotes into a two-person room total. Ask the owner to clarify. ')
             add('广告报价不等于屋主已接受夫妻入住，也不确认最终总价或当前空房。\n' if chinese else
                 'Advertised pricing does not confirm couple eligibility, final total or current vacancy.\n')

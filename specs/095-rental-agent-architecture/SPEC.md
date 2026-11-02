@@ -1058,6 +1058,12 @@ A price tier is not a maximum-occupancy proof or confirmation that this househol
 is accepted. Unresolved room scope and unwritten terms stay unknown. Full source
 quotations, occurrence attestations and the original 4000-character final-answer
 limit remain unchanged; do not truncate conditions to make the answer fit.
+Source-only price/occupancy renderers must refer neutrally to the intended
+occupants. An advertised two-person price never establishes that the requester
+or current renter is a two-person party, including single renters, unknown
+counts and nonresident helpers. Preserve the exact advertised price tiers and
+occupancy restrictions, unknown eligibility, original source occurrences and
+unchanged saved people count; do not manufacture a user identity from a price.
 
 ### Factual budget receipts and denied source labels (C31)
 
