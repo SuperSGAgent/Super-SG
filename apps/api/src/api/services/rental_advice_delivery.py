@@ -435,8 +435,8 @@ def source_advice_projection(tools, *, listing_ids, search_paused=False):
                 (*projection.source_terms, *projection.terms), len(reply)))
             reply += diagnostic
             if 'monthly_offer_not_linked_to_requested_party' in decision.price_issues:
-                reply += ('已读报价对应其他入住人数，不能套用给你当前人数，也不能认定符合月租预算。' if chinese else
-                    'The read quote is for a different party size; it is not your applicable price or proof of budget fit. ')
+                reply += ('当前人数适用的月租口径仍待核实；其他入住人数或未核实计价周期的数字不能套用，也不能认定符合月租预算。' if chinese else
+                    'An applicable monthly price for your party is unverified; a different party size or unverified billing period cannot be substituted or establish budget fit. ')
             if route:
                 reply += ('沿用当前有效的参考行程记录，并非新测房门到学校：\n' if chinese else
                     'Using the existing valid reference record, not a newly measured doorstep journey:\n')

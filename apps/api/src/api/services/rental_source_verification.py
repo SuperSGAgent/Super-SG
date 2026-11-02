@@ -37,10 +37,19 @@ def pending_comparable(row, decision, *, mode='source_verification'):
 
 
 def terminal_route_failure(tools):
-    """Observe current spent route work; never change route policy or admission."""
+    """All-unavailable fallback, not a batch-wide verdict from one failed child.
+
+    A current usable measurement belongs to the ordinary evidence comparison,
+    including a nearer unknown-price lead. Its siblings' failures remain in the
+    ledger and do not grant another call or complete the comparison. Reuse the
+    owned/identity/catalog/observation/expiry validator, not a success flag.
+    """
     from api.services.rental_completion import completion_failure_kind
+    from api.services.rental_evidence_preview import reference_summaries
     state = getattr(tools, 'task_state', None)
     if state is None:
+        return None
+    if next(reference_summaries(tools, include_over_goal=True, factual_only=True), None) is not None:
         return None
     for node in state.nodes:
         if node.tool not in {'commute.check', 'commute.compare'} or node.status not in {'succeeded', 'failed'}:

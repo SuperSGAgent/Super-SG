@@ -358,8 +358,8 @@ def retained_response_answer(tools):
         if selected and any(feature.feature == 'window' and feature.value for feature in published_room_quality(row, decision=decision).features):
             reply += ('当时广告写有窗。' if chinese else 'The advertisement stated a window. ')
         if not selected and 'monthly_offer_not_linked_to_requested_party' in decision.price_issues:
-            reply += ('已读报价对应其他入住人数，当时未核实你的人数适用的月租，不能套用或认定符合预算。' if chinese else
-                'The read quote was for another party size; an applicable rent for your party was unverified and cannot establish budget fit. ')
+            reply += ('当时未核实你的人数适用的月租；其他入住人数或未核实计价周期的数字不能套用，也不能认定符合预算。' if chinese else
+                'An applicable monthly rent for your party was unverified; another party size or unverified billing period cannot be substituted or establish budget fit. ')
         elif not selected and decision.price_issues:
             reply += ('当时该来源的月租口径仍有报价、人数或计价周期问题，不能据此认定符合预算。' if chinese else
                 'The earlier source had unresolved price, party or billing-period evidence; it did not establish budget fit. ')

@@ -606,6 +606,16 @@ fixture result and its 160 pure checks do not constitute a browser/business pass
 
 ### Owned single-source partial and terminal route-failure facts
 
+The all-unavailable route fallback requires absence of any current usable owned
+reference measurement, using the existing state/catalog/observation/expiry proof.
+One failed child in a mixed batch must not erase successful siblings or replace
+their comparison with a claim that no route was obtained. Retain every failure,
+execution stop reason and budget; the normal complete-payload canonical composer
+and unchanged identity/quotation/route validators govern the measured comparison.
+Nearer leads with unknown party-specific monthly prices remain nonselectable
+alternatives and leave comparison completion partial. An unlinked normalized
+amount does not prove that a quote for a different party was actually read.
+
 A current typed owned-comparison request may bind the exact single source that
 was actually displayed. The existing displayed-source resolver remains the only
 selector: no hidden, foreign, missing ordinal or additional ID is supplied.

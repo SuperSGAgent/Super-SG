@@ -265,6 +265,10 @@ def _coverage_text(status, *, chinese):
         return ''
     scope = (f'本批{status.requested_count}条线索只完成{status.checked_count}条路线核查；'
         if status.requested_count else '仍有相关线索未完成核查；')
+    if status.reason == 'priority_tradeoff_unresolved':
+        scope = ((f'本批{status.requested_count}条线索已完成{status.checked_count}条路线核查；'
+            if status.requested_count else '已有参考行程测量；') +
+            '较近线索的当前人数适用月租与取舍仍待核实；')
     reasons = {
         'tool_budget_reserved': ('本轮核查额度已用完。', 'The current checking allowance is exhausted. '),
         'time_budget_reserved_for_answer': ('剩余时间需用于交付已核实结果。', 'The remaining time is reserved for delivering the verified results. '),
@@ -275,6 +279,10 @@ def _coverage_text(status, *, chinese):
         return '\n比较尚未完成：'+scope+reason+'先保留上述已核实事实，不能把未查的线索视为更差，也不能认定当前选择最合适。'
     scope = (f'Only {status.checked_count}/{status.requested_count} sources in this batch had route checks; '
         if status.requested_count else 'Relevant sources remain unchecked; ')
+    if status.reason == 'priority_tradeoff_unresolved':
+        scope = ((f'{status.checked_count}/{status.requested_count} sources in this batch had route checks; '
+            if status.requested_count else 'Reference journeys were measured; ') +
+            'the applicable monthly price and tradeoff for nearer leads remain unverified; ')
     return '\nComparison remains partial: '+scope+reason+'Unchecked sources are not worse, and the current choices are not established as the best fit. '
 
 

@@ -185,7 +185,7 @@ def test_actual_C8_omitted_IDs_and_explanation_use_only_same_disclosed_scope():
 
 
 @pytest.mark.parametrize('mutation', ['wrong_ID', 'extra_ID', 'hidden', 'missing_ordinal',
-    'legacy', 'standalone_explanation', 'sourceful_last_answer_missing', 'ambiguous'])
+    'legacy', 'standalone_explanation', 'future_display', 'ambiguous'])
 def test_omitted_ID_normalization_does_not_repair_wrong_or_undisclosed_scope(mutation):
     from api.services.rental_task_lifecycle import bind_disclosed_source_scope
     tools, key = one_source_scope()
@@ -196,8 +196,8 @@ def test_omitted_ID_normalization_does_not_repair_wrong_or_undisclosed_scope(mut
     elif mutation == 'hidden': quote = '请比较没有提到的房源'
     elif mutation == 'missing_ordinal': quote = '请比较刚才第一套和第二套，不找新房，不查路线'
     elif mutation == 'ambiguous': quote = '请比较可能推荐过的房源'
-    elif mutation == 'sourceful_last_answer_missing':
-        tools.source_consultation_refs = tuple({**r, 'latest_turn_sequence': '2'} for r in tools.source_consultation_refs)
+    elif mutation == 'future_display':
+        tools.source_consultation_refs = tuple({**r, 'display_sequence': '3', 'latest_turn_sequence': '2'} for r in tools.source_consultation_refs)
     tools.message = quote
     kind = 'explanation' if mutation == 'standalone_explanation' else 'owned_comparison'
     if mutation == 'legacy': tools.task_protocol = 'rental-task-context-v1'
@@ -252,5 +252,24 @@ def test_repeated_source_quote_cannot_borrow_prior_positive_act_for_denied_occur
     raw = proposal(ORIGINAL_F1_QUOTE, 'owned_comparison', occurrence=1,
         **({'listing_ids': [str(key)]} if explicit_ids else {}))
     bound = bind_task_proposal_v2(raw, message=message)
+    with pytest.raises(ValueError, match='SOURCE_SCOPE_NOT_BOUND'):
+        reconcile_goal_scope(tools, bound)
+
+
+def test_generic_source_request_retains_proved_display_after_source_free_reply():
+    from api.services.rental_task_lifecycle import bind_disclosed_source_scope
+    tools, key = one_source_scope()
+    tools.source_consultation_refs = tuple({**r, 'latest_turn_sequence': '2'}
+        for r in tools.source_consultation_refs)
+    bound = bind_task_proposal_v2(proposal(ORIGINAL_F1_QUOTE, 'owned_comparison'), message=tools.message)
+    assert bind_disclosed_source_scope(tools, bound).goals[0].listing_ids == (str(key),)
+
+
+def test_explicit_latest_reply_does_not_borrow_an_older_proved_source_display():
+    from api.services.rental_task_lifecycle import reconcile_goal_scope
+    tools, _ = one_source_scope('请核对上一条回复第一条广告有没有明确写最多住几个人？')
+    tools.source_consultation_refs = tuple({**r, 'latest_turn_sequence': '2'}
+        for r in tools.source_consultation_refs)
+    bound = bind_task_proposal_v2(proposal(tools.message, 'source_inspection'), message=tools.message)
     with pytest.raises(ValueError, match='SOURCE_SCOPE_NOT_BOUND'):
         reconcile_goal_scope(tools, bound)
