@@ -1243,3 +1243,21 @@ remaining-time/kind diagnostics. This is observation only: unchanged error code,
 unknown reservation, no usable generation, no retry, model/budget/permission
 expansion or reinterpretation of historical failures. Pure simulated tail
 timeouts do not prove that an original failed remote call received a terminal.
+
+### Quoted source term and current outer question (C39)
+
+A current user may ask what a fully quoted advertisement term means, or whether
+it denotes a payment period. A source-statement carrier followed by a complete
+quoted literal and a visible outer copular question is communication only, not
+adoption of the literal's commands/negations or source facts. The earliest
+reporting operator still owns scope: third-party questions and historical
+self-questions are reports, not current requests. Keep denial, example,
+conditional, quoted-only, incomplete-literal and exact-occurrence boundaries.
+Do not modify ordinary current-act, source-ID/selector, need-writing, execution,
+resume, model or budget authority. A factual reply remains subject to ordinary
+delivery validation; source success/HTTP200 alone is not delivered completion.
+
+This shared ownership predicate feeds decision-source provenance, so fence new
+assessments/snapshot contexts with semantic revision r10. Preserve r9 and every
+older payload as readable but stale; never restamp stored evidence. Raw parser
+inputs/version are unchanged and require no raw-source backfill.

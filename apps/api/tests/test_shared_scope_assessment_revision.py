@@ -16,9 +16,9 @@ from api.domain.rental_decision import (
 )
 
 
-@pytest.mark.parametrize('prior_revision', ['r5', 'r6', 'r7', 'r8'])
+@pytest.mark.parametrize('prior_revision', ['r5', 'r6', 'r7', 'r8', 'r9'])
 def test_prior_r2_readable_but_not_current_after_shared_scope_change(prior_revision):
-    assert ASSESSMENT_SEMANTIC_REVISION == 'owned-conversation-provenance-20261103-r9'
+    assert ASSESSMENT_SEMANTIC_REVISION == 'owned-conversation-provenance-20261103-r10'
     row = room(description='限女生，单人900/月。', price=Decimal(900))
     ctx = context().model_copy(update={'reports': (
         '我是女生。刚才那句只是房源里的示例，不是我的实际情况。',
@@ -27,7 +27,8 @@ def test_prior_r2_readable_but_not_current_after_shared_scope_change(prior_revis
     assert assessment_is_current(current, row, ctx.state)
     prior = current.model_copy(update={
         'assessment_identity': _identity([
-            ASSESSMENT_POLICY_VERSION, 'owned-conversation-provenance-20261102-' + prior_revision,
+            ASSESSMENT_POLICY_VERSION, 'owned-conversation-provenance-'
+            + ('20261103-' if prior_revision == 'r9' else '20261102-') + prior_revision,
             current.source_identity, ctx.identity,
         ]),
         'eligibility': 'eligible',
@@ -46,11 +47,12 @@ def test_prior_r2_readable_but_not_current_after_shared_scope_change(prior_revis
     assert cold_prior.model_dump_json() == original
 
 
-@pytest.mark.parametrize('prior_revision', ['r5', 'r6', 'r7', 'r8'])
+@pytest.mark.parametrize('prior_revision', ['r5', 'r6', 'r7', 'r8', 'r9'])
 def test_prior_r2_snapshot_context_is_not_restamped_current(prior_revision):
     ctx = context()
     previous = _identity([
-        ASSESSMENT_POLICY_VERSION, 'owned-conversation-provenance-20261102-' + prior_revision,
+        ASSESSMENT_POLICY_VERSION, 'owned-conversation-provenance-'
+        + ('20261103-' if prior_revision == 'r9' else '20261102-') + prior_revision,
         str(ctx.owner_id), str(ctx.task_id), ctx.state.revision,
         state_identity(ctx.state), ctx.catalog_revision,
     ])

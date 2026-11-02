@@ -695,8 +695,54 @@ def _valid_response_request_quote(quote, message, *, span=None):
             # ("广告写的押金是什么？") instead ask about source content.
             report_object = clause[clause_report.end():].lstrip() if clause_report else ''
             relative_inquiry = re.match(r'^的(?!是)|^的(?:是)?(?:什么|什麼)\s*[?？。.!！]?\s*$', report_object)
+            quoted_outer_inquiry = False
+            if (actual_question and clause_report is not None
+                    and clause_report.re is _REPORTED_SPEECH
+                    and not re.fullmatch(r'ask(?:s|ed)|request(?:s|ed)',
+                        clause_report.group(), re.IGNORECASE)):
+                # A reporting carrier can name a quoted term, followed by the
+                # CURRENT speaker's copular question. The question must remain
+                # visible outside that complete literal, not inside a source's
+                # quoted question/instruction. Inspect only the earliest report:
+                # a foreign outer speaker cannot lend a nested report ownership.
+                # question_report (third-party/past questions) is NOT a source
+                # statement carrier, nor are English ask/request operators.
+                clause_offset = scope.index(clause, clause_start)
+                original = message[sentence.start() + clause_offset:
+                    sentence.start() + clause_offset + len(clause)]
+                gap = re.match(r'\s*[：:]?\s*', original[clause_report.end():])
+                literal = _QUOTED_SCOPE.match(original, clause_report.end() + gap.end())
+                if literal is not None and literal.group()[0] in literal.group()[1:-1]:
+                    # The shared flat masker cannot prove same-delimiter nested
+                    # quotations. Do not promote text still inside that source.
+                    literal = None
+                tail = clause[literal.end():].lstrip() if literal is not None else ''
+                # Consume the WHOLE outer interrogative. A wh-word embedded in
+                # "是他不知道什么意思的词" is not a current direct question.
+                meaning_question = re.fullmatch(
+                    r'(?:是(?:什么|什麼)意思|(?:的)?(?:意思|含义|含義)(?:是)?(?:什么|什麼)|'
+                    r'(?:指|表示|代表)(?:什么|什麼))\s*[?？。.!！]?\s*', tail)
+                copular_question = re.fullmatch(
+                    r'(?:的)?(?:(?:意思|含义|含義)\s*)?'
+                    r'(?:不是|是|代表|表示|说明|說明|意味着)'
+                    r'[^，,。；;.!！?？\n]+(?:吗|嗎)\s*[?？]?\s*', tail)
+                polar_question = re.fullmatch(
+                    r'(?:的)?(?:(?:意思|含义|含義)\s*)?(?:是否|是不是)'
+                    r'[^，,。；;.!！?？\n]+[?？]\s*', tail)
+                # Unlike a final 吗 or the closed "是什么意思" form, 是否
+                # also introduces indirect objects ("是否付款他不知道").
+                # This additional source-carrier exception therefore needs
+                # an actual OUTER interrogative boundary in the whole masked
+                # original clause. A clipped model quote, a literal's question
+                # mark or a later sentence cannot supply that boundary.
+                head = scope[:clause_start] + clause[:clause_report.start()]
+                example_intro = re.search(
+                    r'(?:举|舉)(?:个|個|一个|一個)?例(?:子|句)|举例|舉例|比如|例如|譬如|'
+                    r'\bfor\s+example\b', head, re.IGNORECASE)
+                quoted_outer_inquiry = bool((meaning_question or copular_question or polar_question)
+                    and (not example_intro or outer_question_carrier.match(scope)))
             if (clause_report is not None and not command.search(clause)
-                    and not relative_inquiry):
+                    and not (relative_inquiry or quoted_outer_inquiry)):
                 continue
             prior_clauses = scope[:clause_start]
             if reported(prior_clauses):
