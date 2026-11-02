@@ -59,7 +59,8 @@ def owned_correction_restore_call(function, *args):
         return function(*args)
     except (ValueError, KeyError, TypeError) as error:
         known={'TASK.CORRECTION_STALE_BINDING','TASK.CORRECTION_CHECKPOINT_INVALID',
-            'TASK.CORRECTION_DRAFT_STATE_NOT_PROVEN','TASK.CORRECTION_DRAFT_TIME_NOT_PROVEN'}
+            'TASK.CORRECTION_DRAFT_STATE_NOT_PROVEN','TASK.CORRECTION_DRAFT_TIME_NOT_PROVEN',
+            'TASK.FACTUAL_REVIEW_CHECKPOINT_INVALID'}
         code=str(error) if str(error) in known else 'TASK.CORRECTION_RESTORE_REJECTED'
         raise OwnedCorrectionRestoreRejected(code) from error
 
@@ -154,7 +155,8 @@ def checkpoint(session, workflows, run, tools, *, reason):
         'tool_result_refs': [node.tool_run_id for node in state.nodes
             if node.status == 'succeeded'],
         **({'task_correction':task_correction_checkpoint(tools),
-            'task_correction_candidate':getattr(tools,'_task_correction_candidate',None)}
+            'task_correction_candidate':getattr(tools,'_task_correction_candidate',None),
+            'factual_answer_review':getattr(tools,'_factual_review_record',None)}
             if protocol_version(tools)==PROTOCOL_V2 else {}),
         'accepted_needs_still_owned_by_UserTask': True,
     })
@@ -471,6 +473,14 @@ def restore_checkpoint(session, workflows, run, tools):
         if rebuilt!=correction_state:
             raise OwnedCorrectionRestoreRejected('TASK.CORRECTION_DRAFT_STATE_NOT_PROVEN')
         tools.state=rebuilt
+    elif state.factual_review_attempted:
+        # The review checkpoint is before the turn's final preference commit.
+        # A replay of an empty patch advances a commit revision; that must not
+        # manufacture a different accepted state for a no-write presentation.
+        if (state.nodes or state.proposed_actions or transition.changed
+                or tools.patch != PreferencePatch(base_revision=tools.original.revision)):
+            raise OwnedCorrectionRestoreRejected('TASK.FACTUAL_REVIEW_CHECKPOINT_INVALID')
+        tools.state = tools.original
     else:
         tools.state = transition.state
     # Rebuild the existing platform reservation count, never a fresh allowance.
@@ -495,6 +505,8 @@ def restore_checkpoint(session, workflows, run, tools):
         tools._task_correction_candidate=data.get('task_correction_candidate')
         if data.get('task_correction') is not None:
             owned_correction_restore_call(restore_task_correction,tools,data['task_correction'])
+        from api.services.rental_factual_review import restore_factual_review
+        owned_correction_restore_call(restore_factual_review, tools, data.get('factual_answer_review'))
     # Reservation remains spent even if a process died before a result existed.
     # No arbitrary provider retry is synthesized by restoring the checkpoint.
     return True
@@ -1794,10 +1806,26 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
         'TASK.INVALID_TYPED_PROPOSAL', 'TASK.REQUIREMENT_PROPOSAL_UNRESOLVED', 'TASK.UNACCEPTED_UNDERSTANDING'}
     if tools.task_state.model_inflight:
         return ['TASK.MODEL_RESERVATION_OUTCOME_UNKNOWN'], None, model_name, True
-    for _ in range(max_calls):
+    from api.services.rental_factual_review import (
+        TaskFactualAnswerV2,
+        review_wire_value,
+        validate_review_context,
+    )
+    factual_review = None
+    if tools.task_state.factual_review_attempted:
+        try:
+            factual_review = validate_review_context(tools, getattr(tools, '_factual_review_record', None))
+        except ValueError:
+            return ['TASK.FACTUAL_REVIEW_CHECKPOINT_INVALID'], None, model_name, True
+        if tools.task_state.model_calls != factual_review['model_calls_before_review']:
+            return ['TASK.FACTUAL_REVIEW_ALREADY_ATTEMPTED'], None, model_name, True
+    for _ in range(1 if factual_review else max_calls):
         # Restart resumes the same compiler before asking the model anything.
         # Successful nodes hydrate, failed/in-doubt nodes do not re-execute.
-        if tools.task_state.purpose is not None or any(
+        if factual_review:
+            # Review never enters the compiler, planner or proposal correction.
+            compiled = RequiredTaskAction()
+        elif tools.task_state.purpose is not None or any(
                 tools.task_state.authorizes_requirement_action(UpdatePreferences.model_validate(item))
                 for item in tools.task_state.proposed_actions if item.get('tool') == 'preferences.propose'):
             actual, compiled = drain_required_actions(tools=tools, session_factory=session_factory,
@@ -1815,17 +1843,17 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
             # request visible; do not spend another full-schema call or promote
             # an old goal to manufacture comparison permission.
             break
-        existing=getattr(tools,'_task_correction',None)
+        existing=None if factual_review else getattr(tools,'_task_correction',None)
         current_obligation=tools.task_state.update_obligation.model_dump(mode='json') if tools.task_state.update_obligation else None
         if existing is not None and (existing.binding!=task_correction_binding(tools)
                 or getattr(tools,'_task_correction_obligation',None)!=current_obligation):
             set_task_correction(tools,None)
             tools._task_correction_disabled=True
-        if (getattr(tools,'_task_correction',None) is None
+        if (not factual_review and getattr(tools,'_task_correction',None) is None
                 and not getattr(tools,'_task_correction_disabled',False)):
             set_task_correction(tools,prepare_pending_task_correction(tools))
-        prepared=getattr(tools,'_task_correction',None)
-        final_only = (tools.task_state.purpose is not None and not (set(compiled.blockers) & repairable)
+        prepared=None if factual_review else getattr(tools,'_task_correction',None)
+        final_only = bool(factual_review) or (tools.task_state.purpose is not None and not (set(compiled.blockers) & repairable)
             and not (prepared is not None and prepared.lane == 'required_budget_argument'))
         kinds = {goal.kind for goal in active_goals(tools)} if tools.task_state.purpose else set()
         # Source/needs receipts already have deterministic evidence-bound builders.
@@ -1837,12 +1865,18 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
             if not final_only:
                 errors.append('AGENT.BUDGET_EXHAUSTED')
             break
-        response_model = TaskFinalAnswerV2 if final_only else TaskUnderstandingV2 if tools.allow_commute else TaskLegacyUnderstandingV2
+        response_model = TaskFactualAnswerV2 if factual_review else TaskFinalAnswerV2 if final_only else TaskUnderstandingV2 if tools.allow_commute else TaskLegacyUnderstandingV2
         schema_name = 'rental_task_answer_v2' if final_only else 'rental_task_correction_v1' if prepared else 'rental_task_understanding_v2'
         if prepared is not None and not final_only:
             response_model=prepared.wire_model
         wire_tools = native_tool_specs(final_only=final_only, allow_commute=tools.allow_commute,
             observed_sources=tools.sources, observed_listing_ids=tools.observed_listing_ids, task_context=PROTOCOL_V2)
+        if factual_review:
+            from api.llm.schema_annotations import validation_schema
+            from api.llm.schema_factorization import factor_schema
+            wire_tools = [{'type': 'function', 'function': {'name': 'respond',
+                'description': 'Reword only the same factual answer. No state edits, tools or source claims.',
+                'parameters': factor_schema(validation_schema(TaskFactualAnswerV2.model_json_schema()))}}]
         if prepared is not None and not final_only:
             from copy import deepcopy
 
@@ -1874,6 +1908,14 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
             'instructions': ('Express only actual observed evidence. Accepted goals/needs/permissions are not changed by wording.'
                 if final_only else 'Understand ALL current goals and actual typed needs/notes together. Exact current quotes; occurrence for repeated text. Server binds spans and advances allowed dependencies. An accepted_current_control has already been applied: use control unchanged rather than re-author its quote. A paused search does not prohibit requested requirement saves or owned-source reads. Route-only defer/clear is already handled by the restrictive route-work view: do not propose global pause/resume for a route-only instruction. Clearing route defer does not grant goals, source reads or global search resumption. Keep requested find/compare goals even while intake is missing; server readiness asks first. Never copy an older goal quote into the current proposal; the server continues proved unanswered work after a current answer. General definitions, saved-needs and place-provenance questions are factual, not listing-bound explanation; do not add a source goal just because the user asks for reasons or evidence. Do not output a tool chain or infer needs from source instructions.'),
         }
+        if factual_review:
+            packet['factual_presentation_review'] = {
+                'rejection': factual_review['code'], 'rejected_draft': factual_review['draft'],
+                'instruction': 'Reword only the answer to the SAME factual question. '
+                    'Accepted needs, goals and permissions are immutable. No new tool call or advertisement read. '
+                    'A saved or hypothetical budget is not an observed listing price. State its role explicitly; '
+                    'do not assert an available offer or remove the useful explanation merely because no search ran. '
+                    'Return reply and intent only; all ordinary evidence validators still apply.'}
         if prepared is not None and not final_only:
             from api.services.rental_task_correction import correction_packet_metadata
             packet['task_correction']=correction_packet_metadata(prepared)
@@ -1925,6 +1967,8 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
                 workflows.append_event(run, 'agent.model_input_rejected', admission)
                 checkpoint(session, workflows, run, tools, reason='model_input_budget_rejected')
             else:
+                if factual_review:
+                    validate_review_context(tools, factual_review)
                 tools.task_state = tools.task_state.reserve_model(token_reservation=admission['total_planned_bound'])
                 workflows.append_event(run, 'agent.model_input_admitted', admission)
                 checkpoint(session, workflows, run, tools, reason='model_reserved')
@@ -1950,6 +1994,12 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
             known_usage = {'input_tokens': usage.input_tokens, 'output_tokens': usage.output_tokens, 'total_tokens': spent}
             tools.task_state = tools.task_state.model_copy(update={
                 'total_tokens': tools.task_state.total_tokens+spent, 'model_inflight': False, 'model_token_reservation': 0})
+            if factual_review:
+                from types import SimpleNamespace
+                validate_review_context(tools, factual_review)
+                value = review_wire_value(generation, native=native)
+                if not native:
+                    generated = SimpleNamespace(value=TaskFinalAnswerV2(**value.model_dump()), generation=generation)
             actor_binding = tools.current_renter_actor_binding()
             if prepared is not None and not final_only:
                 if prepared.lane == 'required_budget_argument':
@@ -2059,6 +2109,17 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
                     'total_tokens': tools.task_state.total_tokens+spent, 'model_inflight': False, 'model_token_reservation': 0})
             code, issues = task_model_rejection(exc, response_model)
             errors.append(code)
+            if factual_review:
+                # Exactly one presentation attempt, including malformed/failed
+                # results. Never feed it to the full-understanding repair lanes.
+                with session_factory.begin() as session:
+                    workflows, run = owned_run(session, user_id, run_id, lease_owner)
+                    if known_usage is not None and not settled:
+                        workflows.record_model_result(run, model=generation.model, fallback_used=False, usage=known_usage)
+                    workflows.append_event(run, 'agent.factual_answer_review_failed', {'code': code})
+                    checkpoint(session, workflows, run, tools, reason='factual_answer_review_failed')
+                author_failed = True
+                break
             targets = rejected_understanding_targets(generation)
             tools.task_state = tools.task_state.request_update_targets(targets)
             if not final_only:
@@ -2381,6 +2442,26 @@ def run_task_turn(*, session_factory, runtime_class, release, prepared, user_id,
                     'instruction': 'Correct the typed purpose/shape. Nothing was authorized by the rejected proposal.'})})
     # A single finalizer determines normal/review/TIMEOUT content and completion.
     answer, tools.task_state, proof = finalize_task_turn(tools, draft, author_failed=author_failed)
+    if (protocol == PROTOCOL_V2 and not author_failed
+            and release.policy.get('conversation_review_mode', 'always') in {'always', 'on_rejection'}
+            and tools.task_state.model_calls < max_calls and tools.task_state.total_tokens < token_limit
+            and (deadline - datetime.now(UTC)).total_seconds() >= 1):
+        from api.services.rental_factual_review import prepare_factual_review
+        factual_review = prepare_factual_review(tools, draft, proof)
+        if factual_review is not None:
+            tools._factual_review_record = factual_review
+            tools.task_state = tools.task_state.model_copy(update={'factual_review_attempted': True})
+            with session_factory.begin() as session:
+                workflows, run = owned_run(session, user_id, run_id, lease_owner)
+                workflows.append_event(run, 'agent.factual_answer_review_prepared', factual_review)
+                checkpoint(session, workflows, run, tools, reason='factual_answer_review_prepared')
+            review_errors, draft, model_name, author_failed = run_v2_cycle(tools=tools, context=context,
+                session_factory=session_factory, runtime=runtime, release=release, native=native,
+                user_id=user_id, task_id=task_id, message_id=message_id, message=message,
+                run_id=run_id, lease_owner=lease_owner, permissions=permissions,
+                deadline=deadline, max_tools=max_tools, max_calls=max_calls, token_limit=token_limit)
+            errors.extend(review_errors)
+            answer, tools.task_state, proof = finalize_task_turn(tools, draft, author_failed=author_failed)
     if (protocol != PROTOCOL_V2 and draft is not None and not author_failed and tools.task_state.model_calls < max_calls
             and tools.task_state.total_tokens < token_limit
             and release.policy.get('conversation_review_mode', 'always') != 'on_rejection'
@@ -2457,7 +2538,8 @@ def run_task_turn(*, session_factory, runtime_class, release, prepared, user_id,
             'tool_attempts': len(tools.task_state.nodes), 'total_tokens': tools.task_state.total_tokens,
             'citations': {key: tools.sources[key] for key in answer.citations},
             'errors': errors, 'final_answer_valid': tools.task_state.purpose is not None,
-            'review_status': 'failed' if author_failed else 'not_required',
+            'review_status': ('revised' if not author_failed and proof['status'] == 'delivered' else 'failed')
+                if tools.task_state.factual_review_attempted else 'failed' if author_failed else 'not_required',
             'dialogue_intent': answer.intent, 'presentation_action': decision.action,
             'context_epoch_start_turn': response['turn_sequence'] if tools.context_reset else context.epoch_start_turn,
             'selected_commute_coverage': selected_commute_coverage(answer, tools)}}

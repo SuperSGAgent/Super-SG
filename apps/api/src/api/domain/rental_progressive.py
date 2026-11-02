@@ -464,6 +464,7 @@ class RentalTaskState(BaseModel):
     execution_blockers: tuple[str, ...] = Field(default=(), max_length=32)
     model_calls: int = 0
     model_inflight: bool = False
+    factual_review_attempted: bool = False
     total_tokens: int = 0
     model_call_limit: int | None = None
     token_limit: int | None = None

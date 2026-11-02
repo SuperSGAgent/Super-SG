@@ -871,3 +871,28 @@ different or unsaved amounts and adjacent actual offers retain normal source
 validation. Raw advertisement parsing and all control/write permissions are
 unchanged. Qualify the original full draft through finalization, both structured
 transports, a cold SQL read and inert replay, then real multi-turn execution.
+
+### One bounded factual-presentation correction after final rejection
+
+A source-free factual answer rejected for monthly-price grounding may receive
+one answer-only correction through the existing V2 cycle. Preserve the original
+draft and first finalizer proof. The closed wire contains only reply and factual
+intent; server adaptation reuses the ordinary final-answer decoder and complete
+finalizer. Raw state/source/tool fields, even null or empty, and native calls
+other than one `respond` are rejected before any business decoder or control.
+
+Preparation requires current factual-only goals, no current tool nodes, action
+proposals or unresolved/accepted updates, and no in-flight model reservation.
+Historical incomplete work may remain but gains no activation. Fence the owned
+task/run/message/epoch/base, accepted state/actor/goals, controls and work refs.
+Persist the attempted-once marker, original draft, proof and binding before
+admission; review mode bypasses planning/compiler/proposal correction entirely.
+Use the unchanged cumulative input admission, reservation, usage, deadline,
+four-model-call and 800-output limits. Valid first answers need no extra call.
+
+An invalid, failed, malformed or unaffordable correction cannot open another
+understanding or presentation attempt. On restore, missing/stale proof fails
+closed; an uncertain reservation or already spent review is never retried. An
+owned pre-reservation, no-write checkpoint reconstructs the original accepted
+state rather than advancing an empty patch's final-commit revision early.
+All ordinary source/price validation still applies to the corrected answer.
