@@ -986,6 +986,15 @@ already disclosed advertisements; comparison during new discovery belongs to
 nor imply source comparison completion. Model/tool/token/deadline limits and
 readiness checks are unchanged.
 
+The transport description distinguishes bound disclosed-ad comparison from new
+discovery concisely. Descriptive wording is part of actual input accounting;
+equivalent clarification must not add redundant schema prose that prevents an
+otherwise unchanged request from entering the existing budget. Keep the full
+schema constraints, exact source context and current-user evidence, conservative
+byte/framing accounting, cumulative actual usage and output allowance unchanged.
+Controlled boundary fixtures are not reconstructed live packets or business
+acceptance; a new frozen real journey must still close any observed regression.
+
 
 ### Composed current household and source-only control proofs (C29)
 
