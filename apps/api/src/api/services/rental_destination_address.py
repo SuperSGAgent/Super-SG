@@ -7,16 +7,14 @@ address assertion. Notes and proposed search aliases supply no address authority
 import re
 from dataclasses import asdict, dataclass
 
+from api.domain.literal_destination_address import (
+    ADDRESS_ASSERTION as _ADDRESS,
+)
+from api.domain.literal_destination_address import current_address_assertion_scope
 from api.domain.preferences import PreferenceField as F
-from api.domain.rental_user_choices import owned_assertion_scope
-from api.domain.renter_actor import _uncertain_current_assertion
-from api.domain.requirement_semantics import assertion_sentence_span
 from api.enrichment.domain import AddressResolution
 
 DESTINATIONS = {F.DESTINATION_SCHOOL, F.DESTINATION_WORKPLACE, F.DESTINATION_FREQUENT}
-_ADDRESS = re.compile(r'[\s，,：:]*地址(?:是|为)\s*(?P<address>'
-    r'[0-9]{1,5}[A-Za-z]?\s+[A-Za-z][A-Za-z0-9 .\'-]{2,140}?[，,\s]*'
-    r'(?:邮编|postal(?:\s+code)?|Singapore)\s*[0-9]{6})(?![0-9])', re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -71,16 +69,7 @@ def current_destination_address(tools, query):
         return None
     # A directly following address attribution/withdrawal qualifies this
     # reference, not an unrelated older renter assertion or arbitrary note.
-    tail = message[address.end():]
-    if re.match(r'[\s，,。；;]*'
-            r'(?:以上|上述|这|那)(?:个|些)?(?:地址|校区|情况)?(?:只|仅|并)?'
-            r'(?:(?:是|来自|属于)(?:我(?:的)?)?(?:朋友|同事|亲戚|他|她)(?:的)?(?:地址|校区|情况)'
-            r'|(?:不是|并非|不属于)(?:我|我们|本人|当前|现在)'
-            r'|(?:是|属于)(?:我(?:的)?)?(?:旧地址|旧校区))', tail):
-        return None
-    low, high = assertion_sentence_span(message, start, address.end())
-    if (not owned_assertion_scope(message, start, address.end())
-            or _uncertain_current_assertion(message[low:high])):
+    if not current_address_assertion_scope(message, start, address.end()):
         return None
     return CurrentDestinationAddress(schema='rental-current-destination-address-v1',
         owner_id=str(tools.user_id), task_id=str(tools.task_id), message_id=tools.message_id,

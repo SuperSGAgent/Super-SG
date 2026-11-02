@@ -1198,3 +1198,27 @@ These shared response/provenance changes also feed source-passage ownership
 through `rental_user_choices`; advance the assessment semantic epoch to r9.
 Historical r8 and older verdicts/snapshots stay readable and byte-preserved but
 cannot regain current authority without an ordinary context-bound rebuild.
+
+### Original C35 literal destination evidence recovery (C36)
+
+The existing typed destination contract copies the whole contiguous supplied
+street/postal address. A lexical clause index may point at the beginning of this
+one atomic address assertion; it must not truncate that exact value at its postal
+comma. Reuse the existing explicit-address grammar and current ownership,
+uncertainty and postposed-attribution guards to retain only the original
+contiguous address evidence. The selected clause must start that assertion and
+contain the value's start. No preceding clause, alternate address, normalized or
+provider-derived value, residence field or unrelated statement may be borrowed.
+The strict entity writer, exact model value, field, strength, current purpose,
+source identity, budget and provider verification remain unchanged.
+An accepted raw address remains an unverified endpoint need, not proof of a
+campus/institution relationship. Keep the stronger accepted-current-campus
+relation binder and all its existing negative cases unchanged; a separately
+affirmative raw address does not itself confirm a denied/unconfirmed campus.
+
+An original now-safe literal proposal takes one ordinary writer directly; do not
+force it to fail to retain historical correction counts. Preserve original
+failures and fixtures, and use a separately labelled truly unsupported value to
+retain bounded correction, notes preservation, no free call, no-budget and
+checkpoint defenses. Actual spent15571 and a denied prospective30884 against
+remaining24429 are different measurements; never report actual40000 exhaustion.

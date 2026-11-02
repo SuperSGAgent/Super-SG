@@ -64,7 +64,8 @@ def cold_and_replay(agent, turn, before, body, mid, counts):  # noqa: F811
 
 
 @pytest.mark.parametrize('native', [False, True])
-def test_original_campus_rejected_entity_then_correction_uses_one_combined_writer(agent, monkeypatch, native):  # noqa: F811
+@pytest.mark.parametrize('unsupported_first', [False, True])
+def test_literal_campus_address_direct_or_genuinely_bad_entity_correction_uses_one_writer(agent, monkeypatch, native, unsupported_first):  # noqa: F811
     runtime(agent, monkeypatch, native)
     rows, calls, measured = install_inventory_io(agent, monkeypatch)
     # The controlled reference must name the requested campus, not borrow NUS.
@@ -78,6 +79,9 @@ def test_original_campus_rejected_entity_then_correction_uses_one_combined_write
         return value
     monkeypatch.setattr(conversation_commutes, 'check_candidate_commute', measure)
     initial, followup = original_case('F2')
+    followup = deepcopy(followup)
+    if unsupported_first:
+        followup['proposals'][0]['proposal']['changes']['school'] = '7 Jurong West Street 42，邮编649414'
     first = submit(agent, initial)
     assert first['conversation_agent']['final_answer_valid'] and not measured
     before = len(calls), len(agent.calls)
@@ -85,11 +89,12 @@ def test_original_campus_rejected_entity_then_correction_uses_one_combined_write
     body = submit(agent, followup, first, proposals=followup['proposals'], mid=mid)
     assert body['conversation_agent']['final_answer_valid'], body
     assert calls[before[0]:] == ['preferences.propose', 'places.lookup', 'listings.search', 'commute.compare'], body
-    assert len(agent.calls) == before[1] + 2 and body['conversation_agent']['tool_calls'] == 4
+    assert len(agent.calls) == before[1] + (2 if unsupported_first else 1) and body['conversation_agent']['tool_calls'] == 4
     assert set(measured) == {row.listing_id for row in rows}
     assert body['advisor']['candidate_ids'] and 'TASK.TOOL_BUDGET_EXHAUSTED' not in body['conversation_agent']['errors']
     values = {value['field']: value['value'] for value in body['preference_state']['values']}
-    assert values['destination.school'] == 'Canadian International School Lakeside 校区'
+    assert values['destination.school'] == ('Canadian International School Lakeside 校区'
+        if unsupported_first else '7 Jurong West Street 41，邮编649414')
     assert values['budget.max_monthly_sgd'] == 2200 and values['household.occupants'] == 1
     with agent.factory() as session:
         writes = list(session.scalars(select(RentalWorkflowToolRun).where(

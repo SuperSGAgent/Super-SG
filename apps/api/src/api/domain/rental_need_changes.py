@@ -294,6 +294,14 @@ class RentalNeedChanges(AgentModel):
             if index is not None and (index < 0 or index >= len(clauses)):
                 raise ValueError("CLAUSE_REFERENCE_OUT_OF_RANGE")
             quote = cooking_quote if key in {"cooking_minimum", "cooking_required"} else field_quote(key, index)
+            if key in {'school', 'workplace', 'frequent_destination'} and index is not None:
+                from api.domain.literal_destination_address import (
+                    complete_literal_destination_evidence,
+                )
+                # A lexical comma can split ONE verbatim supplied address.
+                # Complete its starting clause only with that same owned
+                # atomic postal span; the strict writer/value stays unchanged.
+                quote = complete_literal_destination_evidence(message, value, spans[index]) or quote
             if key in {'private_bathroom_required', 'utilities_included_required', 'landlord_cohabitation_accepted'} and index is not None:
                 from api.domain.room_requirement_proof import room_requirement_evidence
                 # A clause index points at the proposed field predicate, not

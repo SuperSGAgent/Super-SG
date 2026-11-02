@@ -1,0 +1,340 @@
+{
+  "scope": "Immutable C35 USED F2 observed failure, development only; never re-submit original tasks or count rerun as FIRST. Proposals are preserved decoded event objects; original generation content SHA is retained, not reconstructed provider wire bytes.",
+  "turns": [
+    {
+      "index": 0,
+      "message": "我是18岁的中国女生，实际一个人租房，就读于 Canadian International School。我想在学校附近租合租独立房间，月租最多2200新币，下个月入住、租一年。我不抽烟，没有宠物或访客，不需要做饭，接受房东同住。我还没有告诉你具体校区，请先问我确认校区，不要默认替我选，也先不要搜索房源。",
+      "proposals": [
+        {
+          "issues": [],
+          "schema": "rental_task_understanding_v2",
+          "status": "accepted",
+          "available": true,
+          "truncated": false,
+          "content_sha256": "7c5671bfb9db8487fc8e273bea821c37e90d5d3a0592d6170146e453af8d9780",
+          "character_count": 849,
+          "truncation_limits": [],
+          "visible_arguments": {
+            "place": null,
+            "reply": "好的，先不搜索房源，也不会默认替你选校区。你就读的是 Canadian International School 的哪个校区？",
+            "changes": {
+              "pets": "没有宠物",
+              "school": "Canadian International School",
+              "profile": "student",
+              "occupants": 1,
+              "lease_term": "一年",
+              "rental_mode": "shared",
+              "room_privacy": "private_room",
+              "visitors_policy": "not_required",
+              "cooking_required": false,
+              "evidence_clauses": {
+                "pets": 7,
+                "school": 2,
+                "profile": 2,
+                "occupants": 1,
+                "lease_term": 5,
+                "rental_mode": 3,
+                "room_privacy": 3,
+                "visitors_policy": 7,
+                "cooking_required": 8,
+                "budget_ceiling_sgd": 4,
+                "landlord_cohabitation_accepted": 9
+              },
+              "budget_ceiling_sgd": 2200,
+              "context_clause_indices": [
+                0,
+                3,
+                5,
+                6,
+                10
+              ],
+              "response_request_quote": "请先问我确认校区",
+              "landlord_cohabitation_accepted": true
+            },
+            "journey": null,
+            "task_context": {
+              "goals": [
+                {
+                  "kind": "needs",
+                  "actor": "current_user",
+                  "quote": "请先问我确认校区",
+                  "modality": "request"
+                }
+              ],
+              "control": "unchanged",
+              "version": "rental-task-context-v2"
+            }
+          }
+        }
+      ],
+      "model_usage": [
+        {
+          "model": "gpt-6.1-sol",
+          "usage": {
+            "input_tokens": 7722,
+            "total_tokens": 7987,
+            "output_tokens": 265
+          },
+          "fallback_used": false
+        }
+      ],
+      "input_admission": [
+        {
+          "method": "decoded_text_utf8_plus_wire_structure_conservative_v1",
+          "admitted": true,
+          "input_bound": 34504,
+          "prompt_role": "rental_task_v2",
+          "token_limit": 40000,
+          "spent_actual": 0,
+          "framing_bound": 496,
+          "submitted_bytes": 36849,
+          "submitted_sha256": "6fc585666c899f35ae5d5842f871fae921bff9a8505f046bfc072297a829d4d1",
+          "total_planned_bound": 35304,
+          "not_exact_token_count": true,
+          "remaining_before_call": 40000,
+          "input_payload_byte_bound": 34008,
+          "vendor_hard_output_bound": false,
+          "local_output_planning_bound": 800,
+          "outer_transport_escape_bytes": 2841
+        }
+      ],
+      "reply": "好的，先不搜索房源，也不会默认替你选校区。你就读的是 Canadian International School 的哪个校区？\n\n已暂停新的找房搜索和路线查询。"
+    },
+    {
+      "index": 1,
+      "message": "我确认是 Lakeside 校区，地址是 7 Jurong West Street 41，邮编649414。现在可以按照刚才的入住条件找房，请实际查询附近房源；地址仍需用地点工具核对。",
+      "proposals": [
+        {
+          "issues": [],
+          "schema": "rental_task_understanding_v2",
+          "status": "accepted",
+          "available": true,
+          "truncated": false,
+          "content_sha256": "c698422669c726e5fc5c7356283b46bca09fb8fba0d62906b7613b6c8d5a76ae",
+          "character_count": 608,
+          "truncation_limits": [],
+          "visible_arguments": {
+            "place": {
+              "tool": "places.lookup",
+              "query": "7 Jurong West Street 41，邮编649414",
+              "search_queries": [
+                "Canadian International School Lakeside 7 Jurong West Street 41 649414"
+              ]
+            },
+            "reply": "好的，我会先用地点工具核对你提供的 Lakeside 校区地址，再按此前的条件实际查询附近房源：一人入住、合租独立房间、月租不超过2200新币。房源的入住时间和一年租期也会核实；尚未查证的条件会明确标注。",
+            "changes": {
+              "school": "7 Jurong West Street 41，邮编649414",
+              "evidence_clauses": {
+                "school": 1
+              },
+              "context_clause_indices": [
+                0
+              ]
+            },
+            "task_context": {
+              "goals": [
+                {
+                  "kind": "personal_comparison",
+                  "actor": "current_user",
+                  "quote": "请实际查询附近房源",
+                  "modality": "request"
+                }
+              ],
+              "control": "resume",
+              "version": "rental-task-context-v2",
+              "control_quote": "现在可以按照刚才的入住条件找房"
+            }
+          }
+        },
+        {
+          "issues": [],
+          "schema": "rental_task_correction_v1",
+          "status": "accepted",
+          "available": true,
+          "truncated": false,
+          "content_sha256": "c698422669c726e5fc5c7356283b46bca09fb8fba0d62906b7613b6c8d5a76ae",
+          "character_count": 608,
+          "truncation_limits": [],
+          "visible_arguments": {
+            "place": {
+              "tool": "places.lookup",
+              "query": "7 Jurong West Street 41，邮编649414",
+              "search_queries": [
+                "Canadian International School Lakeside 7 Jurong West Street 41 649414"
+              ]
+            },
+            "reply": "好的，我会先用地点工具核对你提供的 Lakeside 校区地址，再按此前的条件实际查询附近房源：一人入住、合租独立房间、月租不超过2200新币。房源的入住时间和一年租期也会核实；尚未查证的条件会明确标注。",
+            "changes": {
+              "school": "7 Jurong West Street 41，邮编649414",
+              "evidence_clauses": {
+                "school": 1
+              },
+              "context_clause_indices": [
+                0
+              ]
+            },
+            "task_context": {
+              "goals": [
+                {
+                  "kind": "personal_comparison",
+                  "actor": "current_user",
+                  "quote": "请实际查询附近房源",
+                  "modality": "request"
+                }
+              ],
+              "control": "resume",
+              "version": "rental-task-context-v2",
+              "control_quote": "现在可以按照刚才的入住条件找房"
+            }
+          }
+        }
+      ],
+      "model_usage": [
+        {
+          "model": "gpt-6.1-sol",
+          "usage": {
+            "input_tokens": 8199,
+            "total_tokens": 8448,
+            "output_tokens": 249
+          },
+          "fallback_used": false
+        },
+        {
+          "model": "gpt-6.1-sol",
+          "usage": {
+            "input_tokens": 6890,
+            "total_tokens": 7123,
+            "output_tokens": 233
+          },
+          "fallback_used": false
+        }
+      ],
+      "input_admission": [
+        {
+          "method": "decoded_text_utf8_plus_wire_structure_conservative_v1",
+          "admitted": true,
+          "input_bound": 36361,
+          "prompt_role": "rental_task_v2",
+          "token_limit": 40000,
+          "spent_actual": 0,
+          "framing_bound": 656,
+          "submitted_bytes": 38722,
+          "submitted_sha256": "46c7375ea388da378a42800d3f5eaf2a7e19017105dcbb9f306c6fb5bb10c312",
+          "total_planned_bound": 37161,
+          "not_exact_token_count": true,
+          "remaining_before_call": 40000,
+          "input_payload_byte_bound": 35705,
+          "vendor_hard_output_bound": false,
+          "local_output_planning_bound": 800,
+          "outer_transport_escape_bytes": 3017
+        },
+        {
+          "method": "decoded_text_utf8_plus_wire_structure_conservative_v1",
+          "admitted": true,
+          "input_bound": 29565,
+          "prompt_role": "rental_task_v2",
+          "token_limit": 40000,
+          "spent_actual": 8448,
+          "framing_bound": 736,
+          "submitted_bytes": 31240,
+          "submitted_sha256": "4b28873d33c3445c885f595f7636007d57630766d612d5c058573bf388361539",
+          "total_planned_bound": 30365,
+          "not_exact_token_count": true,
+          "remaining_before_call": 31552,
+          "input_payload_byte_bound": 28829,
+          "vendor_hard_output_bound": false,
+          "local_output_planning_bound": 800,
+          "outer_transport_escape_bytes": 2411
+        },
+        {
+          "method": "decoded_text_utf8_plus_wire_structure_conservative_v1",
+          "admitted": false,
+          "input_bound": 30084,
+          "prompt_role": "rental_task_v2",
+          "token_limit": 40000,
+          "spent_actual": 15571,
+          "framing_bound": 736,
+          "submitted_bytes": 31823,
+          "submitted_sha256": "5e6263c1e599faf191aa45e4c29a935346b5b2f74bb8fbc7e43506db57bd9545",
+          "total_planned_bound": 30884,
+          "not_exact_token_count": true,
+          "remaining_before_call": 24429,
+          "input_payload_byte_bound": 29348,
+          "vendor_hard_output_bound": false,
+          "local_output_planning_bound": 800,
+          "outer_transport_escape_bytes": 2475
+        }
+      ],
+      "reply": "本轮尚未取得可交付的房源比较，不能确认有符合条件的选择，也不能据此说没有房源。已成功保存的条件保留，尚未完成的查询与比较仍待处理。"
+    },
+    {
+      "index": 2,
+      "message": "你这轮使用的学校地点依据是什么？请区分我提供的地址、地点工具核对结果以及还没确认的内容，不要新搜房。",
+      "proposals": [
+        {
+          "issues": [],
+          "schema": "rental_task_understanding_v2",
+          "status": "accepted",
+          "available": true,
+          "truncated": false,
+          "content_sha256": "52922fc0988932852b0e5c6cc4eb94720031df9d78ea7e8baf980c88c1ab3bd7",
+          "character_count": 579,
+          "truncation_limits": [],
+          "visible_arguments": {
+            "reply": "这轮可核实的地点依据需要分开说：\n\n你提供的信息是 Lakeside 校区，地址为 7 Jurong West Street 41，邮编 649414。这是你的确认，不是地点工具的核对结果。\n\n当前可见的记录没有地点工具返回的结果，因此我不能声称已核实该地址、校区对应关系或地图定位。已保存的学校字段目前仍仅显示 Canadian International School，也不能把上一轮“已成功保存”的笼统表述当成具体校区及地址已保存的证明。\n\n尚未确认的是该地址与 Lakeside 校区的工具匹配结果及准确参考点；也没有已核实的房源到校路线或通勤时间。这轮不会新搜房。",
+            "task_context": {
+              "goals": [
+                {
+                  "kind": "factual",
+                  "actor": "current_user",
+                  "quote": "你这轮使用的学校地点依据是什么",
+                  "modality": "request"
+                },
+                {
+                  "kind": "factual",
+                  "actor": "current_user",
+                  "quote": "请区分我提供的地址、地点工具核对结果以及还没确认的内容",
+                  "modality": "request"
+                }
+              ],
+              "control": "unchanged",
+              "version": "rental-task-context-v2"
+            }
+          }
+        }
+      ],
+      "model_usage": [
+        {
+          "model": "gpt-6.1-sol",
+          "usage": {
+            "input_tokens": 8142,
+            "total_tokens": 8410,
+            "output_tokens": 268
+          },
+          "fallback_used": false
+        }
+      ],
+      "input_admission": [
+        {
+          "method": "decoded_text_utf8_plus_wire_structure_conservative_v1",
+          "admitted": true,
+          "input_bound": 36094,
+          "prompt_role": "rental_task_v2",
+          "token_limit": 40000,
+          "spent_actual": 0,
+          "framing_bound": 656,
+          "submitted_bytes": 38445,
+          "submitted_sha256": "4e95d056ae5eb378eeddf440b3306e25f5b6093f686dc5a69972f8b0331c525f",
+          "total_planned_bound": 36894,
+          "not_exact_token_count": true,
+          "remaining_before_call": 40000,
+          "input_payload_byte_bound": 35438,
+          "vendor_hard_output_bound": false,
+          "local_output_planning_bound": 800,
+          "outer_transport_escape_bytes": 3007
+        }
+      ],
+      "reply": "这轮可核实的地点依据需要分开说：\n\n你提供的信息是 Lakeside 校区，地址为 7 Jurong West Street 41，邮编 649414。这是你的确认，不是地点工具的核对结果。\n\n当前可见的记录没有地点工具返回的结果，因此我不能声称已核实该地址、校区对应关系或地图定位。已保存的学校字段目前仍仅显示 Canadian International School，也不能把上一轮“已成功保存”的笼统表述当成具体校区及地址已保存的证明。\n\n尚未确认的是该地址与 Lakeside 校区的工具匹配结果及准确参考点；也没有已核实的房源到校路线或通勤时间。这轮不会新搜房。\n\n已暂停新的找房搜索和路线查询。"
+    }
+  ]
+}

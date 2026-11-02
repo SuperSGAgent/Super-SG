@@ -24,7 +24,7 @@ from api.services.rental_task_lifecycle import (
 )
 
 
-def pending(*, valid_budget=False, dispatched=False):
+def pending(*, valid_budget=False, dispatched=False, unsupported_entity=False):
     turn = original_case('F2')[-1]
     message = turn['message'] + ('预算最多1500。' if valid_budget else '')
     tools = correction_tools(message)
@@ -40,6 +40,10 @@ def pending(*, valid_budget=False, dispatched=False):
         tools.task_state = tools.task_state.observe_node(RentalWorkNode(node_id='existing',
             tool='places.lookup', parameters_sha256='a' * 64, tool_run_id='existing', status='succeeded'))
     value = deepcopy(turn['proposals'][0]['proposal'])
+    if unsupported_entity:
+        # Independently labelled genuinely unsupported value. The original
+        # contiguous 41/postal address is safe once its full evidence survives.
+        value['changes']['school'] = '7 Jurong West Street 42，邮编649414'
     if valid_budget:
         value['changes']['budget_ceiling_sgd'] = 1500
         value['changes']['evidence_clauses']['budget_ceiling_sgd'] = len(source_clauses(message)) - 1
@@ -50,7 +54,7 @@ def pending(*, valid_budget=False, dispatched=False):
 
 
 def test_invalid_entity_remains_rejected_notes_and_targets_remain_pending_without_dispatch():
-    tools, step = pending()
+    tools, step = pending(unsupported_entity=True)
     assert not any(isinstance(call, UpdatePreferences) for call in step.calls)
     assert step.need_resolution.accepted_action.note_quotes(tools.message) == ('我确认是 Lakeside 校区',)
     assert any(issue['reason'] == 'ENTITY_VALUE_REQUIRES_USER_LITERAL' for issue in step.need_resolution.issues)
@@ -63,7 +67,7 @@ def test_invalid_entity_remains_rejected_notes_and_targets_remain_pending_withou
 
 
 def test_zero_execution_pending_notes_correction_checkpoint_restores_not_commits():
-    tools, step = pending()
+    tools, step = pending(unsupported_entity=True)
     tools.task_state = tools.task_state.accept_purpose(step.purpose, message=tools.message, owned_ids=(),
         owned_context={key: getattr(tools.task_state, key) for key in ('owner_id', 'task_id', 'message_id', 'epoch')})
     remember_task_correction_candidate(tools, step)
@@ -82,7 +86,7 @@ def test_zero_execution_pending_notes_correction_checkpoint_restores_not_commits
 
 @pytest.mark.parametrize('valid_budget,dispatched', [(True, False), (False, True)])
 def test_real_value_or_prior_dispatch_keeps_immediate_strict_metadata_write(valid_budget, dispatched):
-    _, step = pending(valid_budget=valid_budget, dispatched=dispatched)
+    _, step = pending(valid_budget=valid_budget, dispatched=dispatched, unsupported_entity=True)
     writes = [call for call in step.calls if isinstance(call, UpdatePreferences)]
     assert len(writes) == 1 and writes[0].note_clauses == (0,)
     if valid_budget:
