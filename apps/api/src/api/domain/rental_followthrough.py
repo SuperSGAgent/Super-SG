@@ -515,9 +515,17 @@ def valid_response_request_quote(quote, message, *, span=None):
         if source_passage_open(message, start) or _communication_disclaimer(message, (start, end)):
             continue
         required = substantive(start, end)
+        # The first atom may include an original neutral selector carrier
+        # before a clipped current question. Prove that exact suffix against
+        # the COMPLETE original message; never clip the last atom/premise or
+        # use a favorable duplicate occurrence to cover missing content.
+        suffixes = {(start, atom_end) for atom_start, atom_end in proved
+            if atom_start < start < atom_end <= end
+            and _atomic_response_request_quote(message[start:atom_end], message,
+                span=(start, atom_end))}
         # The *complete* atom must be in the quote. In particular a conditional
         # premise alone cannot borrow the unquoted consequent's response proof.
-        complete = {atom for atom in proved if (positions := substantive(*atom))
+        complete = {atom for atom in (*proved, *suffixes) if (positions := substantive(*atom))
             and positions <= required}
         covered = set().union(*(substantive(*atom) for atom in complete)) if complete else set()
         if len(complete) >= 2 and required and required <= covered:
@@ -574,6 +582,19 @@ def _valid_response_request_quote(quote, message, *, span=None):
         r"(?:资料|資料|信息|資訊|证据|證據)(?:拿不准|不确定|不確定|不足|不完整|不够|不夠)(?:就|便|则|則)")
     response_verb = (r"解释|解釋|说明|說明|区分|區分|说清楚|說清楚|讲讲|告诉我|告訴我|问我|問我|回答|比较|比較|对比|核对|核查|"
         r"explain\b|clarify\b|distinguish\b|tell\s+me\b|ask\b|answer\b|compare\b|check\b")
+    # This response-only projection admits a CLOSED nominal object, never an
+    # arbitrary string before "分开说明". A wildcard plus result-verb blacklist
+    # swallows independent work (找出来/查清楚/完成后...). Relative attributives
+    # must end in 的 and still modify a nominal head; they request no action.
+    nominal_modifier = (r'(?:(?:广告|原文|来源|证据|资料|记录|已有|现有|当前|上述|这些|那些|'
+        r'适用|入住|租住|售后|实际|对应|已知|未知|已写明|未写明|已确认|未确认|'
+        r'已披露|未披露)(?:的)?|(?:已|未)?(?:写|列|查|取得|核实|确认)(?:好|明|出|清楚)?的)')
+    nominal_head = (r'(?:人数范围|人数|金额|费用|报价|价格|条件|规定|房型|信息|内容|依据|'
+        r'事实|项目|情况|部分|房源|广告|押金|水电费|家具|未知项|已知项)')
+    nominal = nominal_modifier + r'{0,6}' + nominal_head
+    nominal_object = nominal + r'(?:(?:、|和|与|及|以及)' + nominal + r'){0,5}'
+    response_verb = (r'把' + nominal_object + r'(?:分开|分别)(?:说明|說明|解释|解釋)|'
+        r'(?:没(?:有)?写(?:明)?的|未写(?:明)?的)(?:就|请)(?:说|说明)|' + response_verb)
     command = re.compile(
         r"^\s*(?:(?:请|請|麻烦|就|先|再|只|仅|僅|现在|然后|接着|继续|帮我|給我|给我|可以|能否|请你|"
         r"(?:按|依照|根据|按照)(?:已(?:经)?(?:确认|保存)|当前|目前|现有)(?:的)?条件|"
@@ -583,7 +604,7 @@ def _valid_response_request_quote(quote, message, *, span=None):
         r"是不是|会不会|能不能|有没有|要不要|可不可以|"
         r"(?:吗|嗎|呢|吧)\s*[?？]?\s*$|\b(?:what|why|how|which|when|where|whether)\b|"
         r"^\s*(?:is|are|does|do|can|could|would|will|should)\b", re.IGNORECASE)
-    denied = re.compile(r"(?:不要|不用|别|別|无需|不需要|不想|不再|暂不|先不|不是(?:要|让|在问)|并非)"
+    denied = re.compile(r"(?:不要|不用|(?<!分)别|(?<!分)別|无需|不需要|不想|不再|暂不|先不|不是(?:要|让|在问)|并非)"
         r"\s*(?:(?:再|先|继续|帮我|替我|我|" + response_modifier + r")\s*)*(?:" + response_verb + r"|问|問)|"
         r"\b(?:don't|do not|not asking|not requesting|no need to|never)\s+"
         r"(?:(?:you|to|" + response_modifier + r")\s+)*(?:explain|clarify|distinguish|tell|ask|answer|compare|check)\b", re.IGNORECASE)
@@ -819,7 +840,7 @@ def _source_content_condition(condition, message, condition_start):
     No fee, price, tenancy or other business-value vocabulary is classified.
     """
     source = r'(?:广告|廣告|原文|来源|來源|资料|資料|证据|證據)'
-    mention = r'(?:出现|出現|提及|提到|写明|寫明|写有|寫有)'
+    mention = r'(?:出现|出現|提及|提到|写明|寫明|写有|寫有|另列|列出)'
     content = r'[^，,。；;.!！?？\n]+'
     if re.fullmatch(r'\s*(?:在)?' + source + r'(?:中|里|裡|内|內)?\s*' + mention + content + r'\s*', condition):
         return True

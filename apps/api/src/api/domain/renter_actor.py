@@ -47,6 +47,22 @@ def _plural_target(target, *, reports=()):
         and pair.actor == target for report in reports if (helper := _HELPER.search(report)) is not None))
 
 
+def singular_reference_compatible(target):
+    """Reject explicit plural/collective referents, never infer their count.
+
+    This is a rejection floor for a singular pronoun, not an actor declaration
+    or permission to inherit attributes. Ordinary ownership must still prove
+    the named target and the complete original predicate.
+    """
+    from api.domain.rental_language import household_counts
+    from api.domain.rental_user_choices import _ambiguous_actor_target
+    return bool(target and not _ambiguous_actor_target(target)
+        and not any(count > 1 for count in household_counts(target))
+        and not re.search(r'们|一家|全家|全体|大家|众人|一群|团队|小组|父母|兄弟姐妹|'
+            r'\b(?:they|them|family|parents|children|siblings|roommates|people|persons|group|team)\b',
+            target, re.IGNORECASE))
+
+
 def _current_helper_pair(report, helper):
     """Three conjunctive same-report proofs, rebuilt on every cold binding.
 
@@ -430,6 +446,9 @@ def renter_assertion(report, start, end, *, actor_context=None):
     subject = _SUBJECT.match(text)
     if subject and subject['actor'] in _SELF_ACTORS:
         return None  # A poster cannot replace the actual renter by changing pronoun.
+    if (subject and subject['actor'].lower() in {'他', '她', 'he', 'she'}
+            and not singular_reference_compatible(actor_context.actor_label)):
+        return None
     if (subject and subject['actor'].lower() in _PLURAL_SUBJECTS
             and not _plural_target(actor_context.actor_label, reports=actor_context.reports)):
         return None

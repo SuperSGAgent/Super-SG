@@ -293,6 +293,13 @@ def _ambiguous_actor_target(target):
 
 def _actor_target(clause):
     clause = _declaration_text(clause)
+    # Subject-copular residence declares the same role as "入住人是X".
+    # This parses only a literal target; the full original report still gates
+    # ownership, uncertainty, quotation and competing role declarations.
+    copular_role = re.fullmatch(r'(?P<target>[^，,。；;！!？?\n]{1,20}?)'
+        r'(?:就|才)?(?:是|为)(?:实际|真正|当前)?入住(?:人|者)', clause.strip())
+    if copular_role:
+        return copular_role['target'].strip()
     # An explicit room beneficiary declares its intended resident, not the
     # poster's gender/job. Keep the complete report for source, uncertainty,
     # competing-role and current-actor validation in renter_declarations.
@@ -452,6 +459,7 @@ def _owned_assertion_local_scope(report, start, end, *, actual_target=None, adop
         inclusive_plural_speaker_subject,
         singular_speaker_subject,
     )
+    from api.domain.renter_actor import singular_reference_compatible
     for residence_clause in re.finditer(r'[^，,。；;!?！？\n]+', current):
         resident = re.fullmatch(r'(?:(?:现在|目前|实际|实际上|当前|总共|一共|这次|本次)\s*)*'
             r'(?P<actor>.+?)' + NUMBER + r'\s*(?:个|位|名)?人\s*'
@@ -474,6 +482,12 @@ def _owned_assertion_local_scope(report, start, end, *, actual_target=None, adop
                 resident_actor = focus['speaker']
             elif inclusive_plural_speaker_subject(resident_actor):
                 resident_actor = '我们'  # Apposition supplies no identity/count.
+            elif (actual_target is not None and actual_target not in _SELF_ACTORS
+                    and actual_target != 'self' and singular_reference_compatible(actual_target)) and re.fullmatch(
+                    CURRENT_SPEAKER_FOCUS + r'(?:只有|仅有)?(?:他|她)', resident_actor):
+                # Only the caller's already proved actual renter supplies the
+                # pronoun referent. This never binds a new named resident.
+                resident_actor = actual_target
 
             if re.fullmatch(r'(?:我(?:自己|本人)?|本人|自己)(?:和|与|跟)', resident_actor):
                 resident_actor = None

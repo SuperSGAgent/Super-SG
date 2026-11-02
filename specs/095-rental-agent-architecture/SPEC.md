@@ -1040,6 +1040,26 @@ new search, routes, preference updates or external contact.
 
 ### Adjacent owned source questions are presentation coverage only (C29)
 
+The P first-failure development contract retains original current source
+questions containing source-content listing verbs (另列 / 列出), disposal-object
+communication (把…分开说明), and an explicit unstated-content response directive.
+The disposal-object projection admits only a closed nominal-head/modifier and
+nominal-coordination grammar, including attributives ending in 的. It must not
+consume arbitrary text before the response verb: independent actions and their
+result or sequencing complements (including 找出来/查清楚/完成后) are not nominal
+objects. This bounded communication grammar grants no business facts or I/O.
+Each complete communication atom must pass its original occurrence proof. A
+first-atom suffix may drop only a carrier when that suffix independently passes
+the same full-message proof; an incomplete last condition cannot borrow its
+unquoted consequent. No source ID, need adoption or execution permission follows.
+
+A subject-copular actual renter declaration (X是实际入住人) has the existing
+predicate-copular role semantics, under the unchanged full-report provenance and
+competing-role fences. A singular third-person count can refer only to the
+already proved actual renter, never establish a role or lend the poster's
+attributes. These shared actor semantics advance assessment revision to r8;
+prior r5/r6/r7 payloads remain readable but stale, never restamped current.
+
 A single accepted current source-inspection goal with exactly one owned source
 may provide the referent for an immediately adjacent anaphoric communication
 question. Keep the accepted goal and exact current occurrence; reuse the current
