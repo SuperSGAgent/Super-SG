@@ -315,7 +315,7 @@ def bind_task_proposal_v2(proposal, *, message):
         span = _bind_exact_occurrence(message, goal.quote, goal.occurrence, path=path)
         from api.domain.rental_followthrough import current_response_occurrence
         current = (current_response_occurrence(message, goal.quote, span) is not None
-            if goal.kind in {'factual', 'explanation'} else current_user_request_occurrence(message, goal.quote, span,
+            if goal.kind in {'factual', 'explanation', 'source_inspection'} else current_user_request_occurrence(message, goal.quote, span,
                 personal_execution=goal.kind in {'personal_comparison', 'source_browse'}))
         if goal.modality not in {'request', 'statement'} or not current:
             raise TaskProposalBindingError('TASK.PURPOSE_NOT_CURRENT_USER_REQUEST', path=path)
@@ -363,7 +363,7 @@ def _accept_purpose_v2(state, proposal, *, message, owned_ids, owned_context, so
     for goal in proposal.goals:
         from api.domain.rental_followthrough import current_response_occurrence
         current = (current_response_occurrence(message, goal.quote, goal.span) is not None
-            if goal.kind in {'factual', 'explanation'} else current_user_request_occurrence(message, goal.quote, goal.span,
+            if goal.kind in {'factual', 'explanation', 'source_inspection'} else current_user_request_occurrence(message, goal.quote, goal.span,
                 personal_execution=goal.kind in {'personal_comparison', 'source_browse'}))
         if not current:
             raise ValueError('TASK.PURPOSE_NOT_CURRENT_USER_REQUEST')
@@ -576,7 +576,7 @@ class RentalTaskState(BaseModel):
             goal = RentalTaskGoal.model_validate(goal)
             from api.domain.rental_followthrough import current_response_occurrence
             current = (current_response_occurrence(message, goal.quote, goal.span) is not None
-                if goal.kind == 'explanation' else current_user_request_occurrence(
+                if goal.kind in {'explanation', 'source_inspection'} else current_user_request_occurrence(
                     message, goal.quote, goal.span, personal_execution=False))
             if not current:
                 raise ValueError('TASK.PURPOSE_NOT_CURRENT_USER_REQUEST')

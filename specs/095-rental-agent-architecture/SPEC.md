@@ -703,3 +703,30 @@ messages and read-view metadata must be accounted again before reservation or
 model execution. Mandatory context still too large remains an explicit failure;
 this grants no larger quota, extra call or semantic rewrite. Full history, cold
 responses and replay remain unchanged.
+
+### Original source-selector scope and quote-shape invariance
+
+A later singular source question may inherit an explicit source selector only
+from an independently current, affirmative source-read frame in the same or
+immediately preceding original sentence. Every intervening clause must preserve
+that frame; a positive topic change, conflicting selector, foreign/quoted,
+denied, future or past frame remains unbound. Reuse the existing disclosed-source
+resolver rather than trusting model IDs or parsing the unfiltered whole message.
+An opaque anaphoric price question cannot become permission to read every
+displayed advertisement. Nonempty wrong IDs remain rejected, and explicit plural
+source requests retain their existing proper-subset completion contract.
+
+Grouping adjacent owned source questions and communication directives into one
+model quote must not change their authority. Every substantive original position
+must be covered by complete independently proved original communication atoms;
+a conditional premise counts only with its proved full response envelope, never
+by borrowing an unquoted consequent. Quotation, attribution, denial and repeated
+occurrence boundaries remain original. Source inspection may consume this
+communication proof, but canonical current owner/task/epoch/source selectors
+still gate every read. It grants no need adoption, personal comparison, global
+search/control, route or contact authority.
+
+Ordinary quantity questions such as asking how much a disclosed source states
+are communication, not numeric need adoption. Their wh-word does not make a
+foreign/past asking act, a denied question or a postposed hypothetical example
+current; existing full original-scope and source-selection fences still apply.

@@ -855,13 +855,47 @@ def _current_disclosed_source_act(tools, goal):
 
 
 def _selected_source_scope(tools, goal):
-    """Resolve only the current quote over disclosed, owned source references."""
+    """Resolve the current source act and its strictly owned selector frame."""
+    from api.services.rental_source_consultation import (
+        anaphoric_source_question,
+        original_source_selector_frame,
+        source_ordinals,
+    )
+
+    if protocol_version(tools) == PROTOCOL_V2 and not _current_disclosed_source_act(tools, goal):
+        raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
+    if (protocol_version(tools) == PROTOCOL_V2 and goal.kind == 'source_inspection'
+            and anaphoric_source_question(goal.quote)):
+        frame = original_source_selector_frame(tools.message, goal.span)
+        if frame is None:
+            # Preserve the existing canonical unique referent (including an
+            # explicit selector in this quote), never a proposed model ID.
+            selected = _literal_disclosed_source_scope(tools, goal)
+            if len(selected) == 1:
+                return selected
+            raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
+        selections = []
+        for quote, span in frame.selectors:
+            # Reuse this SAME canonical selector over the original act. The
+            # model's proposed IDs never choose or widen the inherited frame.
+            selected = _selected_source_scope(tools, goal.model_copy(update={'quote': quote, 'span': span}))
+            if len(selected) != 1:
+                raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
+            selections.append(selected)
+        if not selections or any(selected != selections[0] for selected in selections):
+            raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
+        if source_ordinals(goal.quote) and _literal_disclosed_source_scope(tools, goal) != selections[0]:
+            raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
+        return selections[0]
+    return _literal_disclosed_source_scope(tools, goal)
+
+
+def _literal_disclosed_source_scope(tools, goal):
+    """Existing canonical quote selector; not an independent admission path."""
     from api.domain.rental_source_references import scoped_source_refs
     from api.services.rental_owned_comparison import comparison_ids
     from api.services.rental_source_consultation import consultation_ids
 
-    if protocol_version(tools) == PROTOCOL_V2 and not _current_disclosed_source_act(tools, goal):
-        raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
     refs, scope = scoped_source_refs(goal.quote, tools.source_consultation_refs)
     if scope.hidden or scope.ambiguous:
         raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')

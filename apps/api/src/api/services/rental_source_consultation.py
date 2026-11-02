@@ -1,5 +1,6 @@
 """Complete owned displayed-ad inspection using existing bounded detail tools."""
 import re
+from dataclasses import dataclass
 from types import SimpleNamespace
 
 from api.domain.conversation_agent import AgentStep, FinalAnswer, ReadHome
@@ -32,6 +33,67 @@ def _ordinal_index(value):
     return number - 1 if 1 <= number <= 99 else None
 
 
+def source_ordinals(message):
+    """The existing source-selector grammar; unsupported values stay explicit."""
+    return tuple(re.findall(r'第([^\s，。；;：:\n]{1,12}?)(?:套|条|个)', message))
+
+
+@dataclass(frozen=True)
+class SourceSelectorFrame:
+    """Original read-act occurrences, not identifiers or execution authority."""
+    selectors: tuple[tuple[str, tuple[int, int]], ...]
+    question_span: tuple[int, int]
+
+
+def anaphoric_source_question(quote):
+    return bool(re.match(r'^\s*(?:它(?:的)?|该(?:广告|房源)|这(?:一)?(?:套|条)(?:广告|房源)?)', quote))
+
+
+def original_source_selector_frame(message, question_span):
+    """A singular source question can borrow its immediately owned read frame.
+
+    No whole-message selector union: only its own prefix or the immediately
+    preceding strong sentence is considered. Unknown intervening assertions
+    and topic changes fail closed. Existing denial/provenance checks own every
+    original occurrence; a restrictive sibling never supplies a read selector.
+    """
+    from api.domain.rental_followthrough import denied_task_execution_occurrence
+    from api.domain.rental_selection import current_user_request_occurrence
+    from api.domain.requirement_semantics import assertion_sentence_scopes
+
+    scopes = tuple(assertion_sentence_scopes(message))
+    index = next((i for i, (a, b) in enumerate(scopes)
+        if a <= question_span[0] < question_span[1] <= b), None)
+    if index is None:
+        return None
+    low, _ = scopes[index]
+    if not message[low:question_span[0]].strip():
+        if index == 0:
+            return None
+        low = scopes[index - 1][0]
+    selectors = []
+    # Closed current imperative lead, as in the existing source comparison
+    # parser. Future/past/report prefixes cannot be skipped to find a verb.
+    current_read = re.compile(r'^\s*(?:(?:请|請|先|只|仅|僅|就|帮我|给我|給我|现在|这次|这轮|也)\s*)*'
+        r'(?:看|读|核对|核查|查看|读取|对照)')
+    for clause in re.finditer(r'[^，,。；;！!?？\n]+', message[low:question_span[0]]):
+        raw = clause.group()
+        start = low + clause.start() + len(raw) - len(raw.lstrip())
+        quote = raw.strip()
+        span = (start, start + len(quote))
+        if not quote:
+            continue
+        if not current_user_request_occurrence(message, quote, span, personal_execution=False):
+            return None
+        if denied_task_execution_occurrence(message, span):
+            continue
+        if not (current_read.match(quote) and source_ordinals(quote)
+                and source_consultation_requested(quote)):
+            return None
+        selectors.append((quote, span))
+    return SourceSelectorFrame(tuple(selectors), tuple(question_span)) if selectors else None
+
+
 def consultation_ids(tools):
     if getattr(tools, 'task_protocol', False):
         purpose = tools.task_state.purpose if tools.task_state else None
@@ -48,7 +110,7 @@ def consultation_ids(tools):
         by_id = {str(key): key for key in ordered}
         ordered = tuple(dict.fromkeys(by_id[ref['listing_id']] for ref in refs
             if ref.get('listing_id') in scoped_ids and ref.get('listing_id') in by_id))
-    ordinals = re.findall(r'第([^\s，。；;：:\n]{1,12}?)(?:套|条|个)', message)
+    ordinals = source_ordinals(message)
     if ordinals:
         chosen = tuple(dict.fromkeys(_ordinal_index(value) for value in ordinals))
         return (tuple(ordered[index] for index in chosen)

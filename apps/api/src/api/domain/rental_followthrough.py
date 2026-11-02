@@ -84,7 +84,9 @@ def _communication_disclaimer(message, span):
     adverb_en = r'(?:(?:[A-Za-z]+ly|just|earlier|already)\s+)*'
     inverted_report = re.fullmatch(adverb_en + report_en + r'\s+' + speaker_en, suffix, re.IGNORECASE)
     trailing_report = re.fullmatch(speaker_en + r'\s+' + adverb_en + report_en, suffix, re.IGNORECASE)
-    return bool(nominal_report or inverted_report or trailing_report)
+    hypothetical_example = re.fullmatch(r'(?:这(?:是)?|這(?:是)?)?(?:只是|仅仅是|僅僅是)'
+        r'(?:一个|一個)?(?:假设|假設)', suffix)
+    return bool(nominal_report or inverted_report or trailing_report or hypothetical_example)
 
 
 def _mask_quoted_scopes(message):
@@ -462,6 +464,47 @@ def source_consultation_requested(message):
 
 
 def valid_response_request_quote(quote, message, *, span=None):
+    """Compose only independently proved original communication occurrences.
+
+    A model may group an owned question and its conditional response directive
+    into one quote. Every substantive original character must still belong to
+    a complete proved atom; declarations and clipped condition premises cannot
+    borrow a later answer request. No model-supplied boundary grants authority.
+    """
+    if _atomic_response_request_quote(quote, message, span=span):
+        return True
+    if not quote or not quote.strip() or quote not in message:
+        return False
+    atoms = list(owned_task_request_scopes(message))
+    atoms.extend((message[start:end], start)
+        for start, _, end, _ in _conditional_response_scopes(message))
+    proved = []
+    for text, start in atoms:
+        end = start + len(text)
+        if _atomic_response_request_quote(text, message, span=(start, end)):
+            proved.append((start, end))
+    punctuation = '，,。；;.!！?？'
+    def substantive(start, end):
+        return {i for i in range(start, end)
+            if not message[i].isspace() and message[i] not in punctuation}
+    for occurrence in re.finditer(re.escape(quote), message):
+        if span is not None and occurrence.span() != tuple(span):
+            continue
+        start, end = occurrence.span()
+        if source_passage_open(message, start) or _communication_disclaimer(message, (start, end)):
+            continue
+        required = substantive(start, end)
+        # The *complete* atom must be in the quote. In particular a conditional
+        # premise alone cannot borrow the unquoted consequent's response proof.
+        complete = {atom for atom in proved if (positions := substantive(*atom))
+            and positions <= required}
+        covered = set().union(*(substantive(*atom) for atom in complete)) if complete else set()
+        if len(complete) >= 2 and required and required <= covered:
+            return True
+    return False
+
+
+def _atomic_response_request_quote(quote, message, *, span=None):
     """Prove an owned response act, including an epistemic fallback instruction.
 
     Communication purpose is not permission to edit needs or execute a search.
@@ -515,17 +558,25 @@ def _valid_response_request_quote(quote, message, *, span=None):
         r"(?:按|依照|根据|按照)(?:已(?:经)?(?:确认|保存)|当前|目前|现有)(?:的)?条件|"
         r"please|first|then|now|only|just|continue|can you|could you|would you|" + response_modifier + r")\s*)*"
         r"(?:" + response_verb + r")", re.IGNORECASE)
-    question = re.compile(r"什么|什麼|怎么|怎麼|怎样|怎樣|哪里|哪裡|哪儿|哪(?:些|个|個|种|種|类|類)|为何|為何|为什么|為什麼|是否|"
+    question = re.compile(r"什么|什麼|多少|怎么|怎麼|怎样|怎樣|哪里|哪裡|哪儿|哪(?:些|个|個|种|種|类|類)|为何|為何|为什么|為什麼|是否|"
         r"是不是|会不会|能不能|有没有|要不要|可不可以|"
         r"(?:吗|嗎|呢|吧)\s*[?？]?\s*$|\b(?:what|why|how|which|when|where|whether)\b|"
         r"^\s*(?:is|are|does|do|can|could|would|will|should)\b", re.IGNORECASE)
-    denied = re.compile(r"(?:不要|不用|别|別|无需|不需要|不是(?:要|让|在问)|并非)"
+    denied = re.compile(r"(?:不要|不用|别|別|无需|不需要|不想|不再|暂不|先不|不是(?:要|让|在问)|并非)"
         r"\s*(?:(?:再|先|继续|帮我|替我|我|" + response_modifier + r")\s*)*(?:" + response_verb + r"|问|問)|"
         r"\b(?:don't|do not|not asking|not requesting|no need to|never)\s+"
         r"(?:(?:you|to|" + response_modifier + r")\s+)*(?:explain|clarify|distinguish|tell|ask|answer|compare|check)\b", re.IGNORECASE)
     def reported(text):
-        return next(iter(reported_speech_matches(text)), None)
+        # Present self-questions are not reports. A foreign question carrier
+        # or an explicitly past asking act still owns its embedded wh-words.
+        question_report = re.compile(r'(?:朋友|同事|广告|廣告|房东|房東|屋主|中介|他|她|他们|她们)'
+            r'(?:(?:以前|之前|曾经|曾經)\s*)?(?:问|問|询问|詢問)|'
+            r'(?:(?:我|我们|我們)\s*)?(?:以前|之前|曾经|曾經|过去|過去)'
+            r'\s*(?:(?:我|我们|我們)\s*)?(?:问过|問過|问了|問了)')
+        return min((*reported_speech_matches(text), *question_report.finditer(text)),
+            key=lambda item: item.start(), default=None)
     nonrequest = re.compile(r"不是(?:在问|在問|我的请求|我的請求|要问|要問)|只是(?:例子|例句|示例|举例|舉例)|"
+        r"(?:只是|仅仅是|僅僅是)(?:一个|一個)?(?:假设|假設)\s*[。.!！]?\s*$|"
         r"\b(?:not asking|not requesting|not my request|only an example)\b", re.IGNORECASE)
     conditional = re.compile(r"假设|假設|假如|如果|要是|若(?!干)|比如|例如|以后|以後|"
         r"\b(?:if|suppose|hypothetically|example|later)\b", re.IGNORECASE)
