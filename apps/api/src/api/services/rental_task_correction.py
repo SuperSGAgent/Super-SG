@@ -112,7 +112,7 @@ def _resolution_sha(resolution):
 
 @dataclass(frozen=True)
 class PreparedTaskCorrection:
-    lane: Literal['typed_proposal', 'pending_requirements']
+    lane: Literal['typed_proposal', 'pending_requirements', 'task_context']
     binding: TaskCorrectionBinding
     base_json: str
     original_base_sha256: str
@@ -125,6 +125,7 @@ class PreparedTaskCorrection:
     wire_model: type[BaseModel]
     schema_sha256: str
     scope_sha256: str
+    context_guard_sha256: str | None = None
 
     @property
     def schema(self):
@@ -260,18 +261,81 @@ def _resolve(base, message, state, actor, binding, preflight):
         actor_context=actor, owned_context=binding.owned_context))
 
 
-def _prepare(lane, base, binding, resolution, targets, classification, allow_commute):
+def _prepare(lane, base, binding, resolution, targets, classification, allow_commute,
+        context_guard_sha256=None):
     selected = _closure(targets)
     # Unknown declarations must not be hidden by a smaller schema.
     if any(t.action == 'unknown' for t in resolution.declared_targets):
         raise TaskCorrectionError('TASK.CORRECTION_UNMAPPED_TARGET')
-    model = _wire_model(selected, allow_commute)
+    if lane == 'task_context':
+        from api.domain.rental_progressive import RentalTaskProposalV2
+        model = create_model('TaskContextCorrectionV1', __config__=ConfigDict(extra='forbid'),
+            task_context=(RentalTaskProposalV2, ...))
+        model.model_json_schema = classmethod(_projected_schema)
+    else:
+        model = _wire_model(selected, allow_commute)
     data = base.model_dump(mode='json', exclude_unset=True)
     prepared = PreparedTaskCorrection(lane, binding, _json(data), _sha(data), resolution,
         _resolution_sha(resolution), selected, tuple(targets), classification, allow_commute,
-        model, _sha(model.model_json_schema()), '')
+        model, _sha(model.model_json_schema()), '', context_guard_sha256)
     from dataclasses import replace
     return replace(prepared, scope_sha256=_scope_sha(prepared))
+
+
+def prepare_task_context_correction(base, *, message, binding, preference_state,
+        actor_context, classification, preflight_resolution, allow_commute, task_state):
+    """Reauthor ONLY a rejected context, not a valid-parent correction shortcut.
+
+    The immutable full structural candidate is server-owned. Nothing here
+    accepts a goal, control, source or need, and no sibling has been executed.
+    """
+    controls = {'TASK.CONTROL_NOT_CURRENT_USER_REQUEST'}
+    sources = {'TASK.SOURCE_SCOPE_NOT_BOUND'}
+    if classification not in controls | sources:
+        return None
+    _check_binding(binding, message, preference_state, actor_context)
+    _check_context_state(task_state, binding)
+    from api.services.conversation_transport import (
+        TaskLegacyUnderstandingV2,
+        TaskUnderstandingV2,
+    )
+    cls = TaskUnderstandingV2 if allow_commute else TaskLegacyUnderstandingV2
+    if type(base) is not cls:
+        raise TaskCorrectionError('TASK.CORRECTION_FULL_TYPED_BASE_REQUIRED')
+    base = cls.model_validate(base.model_dump(mode='json', exclude_unset=True))
+    if base.task_context is None or base.task_context.control == 'resume' or (base.changes is not None and (
+            base.changes.reset_search or base.changes.recover_source_message_id)):
+        return None
+    try:
+        bind_task_control_v2(base.task_context, message=message)
+        purpose = bind_task_proposal_v2(base.task_context, message=message)
+    except TaskProposalBindingError as exc:
+        if exc.code != classification or classification not in controls:
+            return None
+    else:
+        if classification not in sources or not any(g.kind in _SOURCE_GOALS for g in purpose.goals):
+            return None
+    resolution = _resolve(base, message, preference_state, actor_context, binding, preflight_resolution)
+    return _prepare('task_context', base, binding, resolution, (), classification, allow_commute,
+        context_guard_sha256=_context_guard_sha(task_state))
+
+
+def _check_context_state(state, binding):
+    from api.domain.rental_progressive import RentalTaskState
+    if (not isinstance(state, RentalTaskState)
+            or any(getattr(state, key) != getattr(binding, key)
+                for key in ('owner_id', 'task_id', 'run_id', 'message_id', 'epoch'))
+            or binding.accepted_task_sha256 != _sha(None)
+            or state.purpose is not None or state.nodes or state.proposed_actions
+            or state.model_inflight or state.model_token_reservation
+            or state.update_obligation is not None and state.update_obligation.accepted):
+        raise TaskCorrectionError('TASK.CORRECTION_PRIOR_EXECUTION_OR_CONTEXT')
+
+
+def _context_guard_sha(state):
+    return _sha({'search_paused': state.search_paused,
+        'accepted_control': state.accepted_control.model_dump(mode='json') if state.accepted_control else None,
+        'update_obligation': state.update_obligation.model_dump(mode='json') if state.update_obligation else None})
 
 
 def prepare_typed_proposal_correction(base, *, message, binding, preference_state,
@@ -323,7 +387,9 @@ def _scope_sha(prepared):
         'base': prepared.original_base_sha256, 'resolution': prepared.resolution_sha256,
         'schema': prepared.schema_sha256, 'selected': prepared.permitted_arguments,
         'targets': [t.model_dump() for t in prepared.pending_execution_targets],
-        'classification': prepared.classification, 'allow_commute': prepared.allow_commute})
+        'classification': prepared.classification, 'allow_commute': prepared.allow_commute,
+        **({'context_guard_sha256': prepared.context_guard_sha256}
+            if prepared.context_guard_sha256 is not None else {})})
 
 
 def correction_packet_metadata(prepared):
@@ -331,7 +397,11 @@ def correction_packet_metadata(prepared):
         'binding': asdict(prepared.binding), 'original_base_sha256': prepared.original_base_sha256,
         'resolution_sha256': prepared.resolution_sha256, 'schema_sha256': prepared.schema_sha256,
         'scope_sha256': prepared.scope_sha256,
-        'classification': prepared.classification, 'candidate_not_accepted_or_written': prepared.lane == 'typed_proposal',
+        'classification': prepared.classification, 'candidate_not_accepted_or_written': prepared.lane in {'typed_proposal', 'task_context'},
+        **({'context_guard_sha256': prepared.context_guard_sha256,
+            'permitted_goal_kinds': sorted({g.kind for g in prepared.original_typed_base.task_context.goals}),
+            'permitted_controls': ['unchanged', 'pause']}
+            if prepared.lane == 'task_context' else {}),
         'correctable_arguments': list(prepared.permitted_arguments),
         'pending_targets': [t.model_dump() for t in prepared.pending_execution_targets],
         'unaccepted_goal_proposal': prepared.original_typed_base.task_context.model_dump(mode='json', exclude_none=True),
@@ -386,10 +456,14 @@ def _expand_changes(base, correction, selected):
 
 
 def merge_task_correction(prepared, correction, *, message, current_binding,
-        preference_state, actor_context, preflight_resolution):
+        preference_state, actor_context, preflight_resolution, task_state=None):
     if not isinstance(prepared, PreparedTaskCorrection) or current_binding != prepared.binding:
         raise TaskCorrectionError('TASK.CORRECTION_STALE_BINDING')
     _check_binding(current_binding, message, preference_state, actor_context)
+    if prepared.lane == 'task_context':
+        _check_context_state(task_state, current_binding)
+        if _context_guard_sha(task_state) != prepared.context_guard_sha256:
+            raise TaskCorrectionError('TASK.CORRECTION_STALE_BINDING')
     if (_sha(json.loads(prepared.base_json)) != prepared.original_base_sha256
             or _resolution_sha(prepared.original_resolution) != prepared.resolution_sha256
             or _sha(prepared.schema) != prepared.schema_sha256
@@ -400,6 +474,11 @@ def merge_task_correction(prepared, correction, *, message, current_binding,
     elif isinstance(correction, BaseModel):
         correction = correction.model_dump(mode='json', exclude_unset=True)
     validated = prepared.wire_model.model_validate(correction)
+    if prepared.lane == 'task_context':
+        original = prepared.original_typed_base.task_context
+        if (validated.task_context.control == 'resume'
+                or not {g.kind for g in validated.task_context.goals} <= {g.kind for g in original.goals}):
+            raise TaskCorrectionError('TASK.CORRECTION_CONTEXT_SCOPE_EXPANSION')
     delta = validated.model_dump(mode='json', exclude_unset=True)
     full = json.loads(prepared.base_json)
     for key, value in delta.items():
@@ -411,11 +490,12 @@ def merge_task_correction(prepared, correction, *, message, current_binding,
     cls = type(prepared.original_typed_base)
     full = cls.model_validate(full)
     # This finite adapter has no independent source-selector authority.
-    full, _ = _typed_base(full, prepared.allow_commute, message)
+    if prepared.lane != 'task_context':
+        full, _ = _typed_base(full, prepared.allow_commute, message)
     step = decode_understanding_v2(full, message=message, preference_state=preference_state,
         actor_context=actor_context, owned_context=current_binding.owned_context)
     resolution = preflight_resolution(step.need_resolution) if step.need_resolution is not None else None
-    if prepared.lane == 'typed_proposal':
+    if prepared.lane in {'typed_proposal', 'task_context'}:
         return TaskCorrectionResult(full, resolution,
             resolution.rejected_targets if resolution is not None else (),
             resolution.issues if resolution is not None else ())

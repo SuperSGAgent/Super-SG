@@ -730,3 +730,30 @@ Ordinary quantity questions such as asking how much a disclosed source states
 are communication, not numeric need adoption. Their wh-word does not make a
 foreign/past asking act, a denied question or a postposed hypothetical example
 current; existing full original-scope and source-selection fences still apply.
+# Rejected task-context correction (bounded same-turn extension)
+
+After a structurally valid understanding is rejected for
+`TASK.CONTROL_NOT_CURRENT_USER_REQUEST` or `TASK.SOURCE_SCOPE_NOT_BOUND`, a
+separate server-only candidate may
+retain the original full understanding. It is **not** a provenance-bound parent:
+the existing valid-parent correction lane and its source exclusions stay unchanged.
+Only `task_context` is expressible on this smaller wire schema. Its goal kinds
+cannot expand beyond the rejected proposal and it cannot introduce resume.
+Needs, place,
+journey and wording remain immutable candidates, not accepted facts. Unknown,
+goal-origin, foreign-owner, unobserved-source and global reset/recovery failures do not admit
+this lane. No already accepted task purpose or executed sibling is reauthored.
+
+Bind the correction to the same owner/task/run/message/epoch, current preference
+revision, actor and accepted-task hashes; persist/rebuild with existing checkpoint
+guards. Preparation, merge and restoration require the same server task state
+with no accepted purpose, no nodes/proposed actions, no accepted update sibling,
+and no inflight model or outstanding reservation. Hash the accepted control,
+pause and update-obligation view; a changed control/obligation cannot reuse the
+scope. Restore the full candidate and run ordinary control/goal provenance,
+strict need preflight, canonical source ownership/selection, task acceptance and
+compiler permission checks before any execution. An independently accepted pause
+cannot be revoked by correction. Exact wire accounting, original remaining
+model/tool/token/time budgets, reservation and replay rules remain mandatory.
+Retain first-submit failures; bounded correction is recovery, not a waiver or a
+claim that every model proposal or end-user journey succeeds.

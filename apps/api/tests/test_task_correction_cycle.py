@@ -21,7 +21,10 @@ from api.services import rental_task_lifecycle as lifecycle
 from api.services.conversation_context import ConversationContext
 
 
-@pytest.mark.parametrize('lane,duplicate',[('typed_proposal',False),('pending_requirements',False),('typed_proposal',True)])
+@pytest.mark.parametrize('lane,duplicate',[
+    ('typed_proposal',False),('pending_requirements',False),('typed_proposal',True),
+    ('task_context',False),('task_context',True),
+])
 def test_json_object_cycle_same_wire_admission_and_no_repeated_budget(monkeypatch,lane,duplicate):
     message='请帮我找两个房间。预算最多1400。我需要做饭。'
     tools=correction_tools(message)
@@ -33,6 +36,10 @@ def test_json_object_cycle_same_wire_admission_and_no_repeated_budget(monkeypatc
         'evidence_clauses':{'budget_ceiling_sgd':1,'cooking_required':2}}}
     corrected={'task_context':proposal('请帮我找两个房间'),
         'changes':{'cooking_required':True,'evidence_clauses':{'cooking_required':2}}}
+    if lane == 'task_context':
+        first['task_context'].update(control='pause', control_quote='请帮我找两个房间')
+        first['changes']['cooking_required'] = True  # retained immutable candidate
+        corrected.pop('changes')
     events=[];usage=[];executed=[];sent=[]
     run=SimpleNamespace(id=tools.task_state.run_id,deadline_at=datetime.now(UTC)+timedelta(seconds=40),tool_calls_used=0)
     workflows=SimpleNamespace(append_event=lambda r,name,payload:events.append((name,payload)),
@@ -95,11 +102,16 @@ def test_json_object_cycle_same_wire_admission_and_no_repeated_budget(monkeypatc
         run_id=run.id,lease_owner='fixture',permissions={'listing:search'},deadline=run.deadline_at,
         max_tools=4,max_calls=4,token_limit=40000)
     assert len(sent)==(3 if duplicate else 2) and sent[1]['task_correction']['lane']==lane
+    if lane == 'task_context':
+        admissions = [p for name, p in events if name == 'agent.model_input_admitted']
+        assert admissions[1]['spent_actual'] == 8104
+        assert admissions[1]['total_planned_bound'] + 8104 <= 40000
+        assert set(sent[1]['response_schema']['properties']) == {'task_context'}
     assert 'task_correction' not in sent[0]  # first-call full capability unchanged
     assert [entry['total_tokens'] for entry in usage]==[8104,*([73]*(2 if duplicate else 1))]
     assert tools.task_state.total_tokens==(8250 if duplicate else 8177) and tools.task_state.model_calls==(3 if duplicate else 2)
     assert not tools.task_state.model_inflight
-    assert len(executed)==(1 if lane=='typed_proposal' else 2)
+    assert len(executed)==(2 if lane=='pending_requirements' else 1)
     fields=[op['f'] for call in executed for op in call['operations']]
     assert fields.count('budget.max_monthly_sgd')==1 and fields.count('cooking.required')==1
     assert not tools.task_state.update_obligation.unresolved

@@ -104,12 +104,15 @@ class TaskUnderstandingRejectionV2(LLMRuntimeError):
     It is not a successful understanding. The lifecycle may apply a pause,
     never a resume, only under its same-owner/message/epoch control reducer.
     """
-    def __init__(self, *, bound_control, validation_issues, generation=None, typed_base=None):
+    def __init__(self, *, bound_control, validation_issues, generation=None, typed_base=None,
+            context_correction_base=None):
         super().__init__(LLMErrorCode.MALFORMED_RESPONSE,
             validation_issues=validation_issues, generation=generation)
         self.bound_control = bound_control
         # Server-only structural model, never reconstructed from rejected JSON.
         self.typed_base = typed_base
+        # Structural candidate only, deliberately NOT a provenance-bound parent.
+        self.context_correction_base = context_correction_base
 
 
 def decode_understanding_v2(value, *, message, preference_state=None, pending_input=None,
@@ -121,7 +124,12 @@ def decode_understanding_v2(value, *, message, preference_state=None, pending_in
         raise TypeError('TASK.V2_COMPACT_RESPONSE_REQUIRED')
     proposal = value.task_context
     from api.domain.rental_progressive import bind_task_control_v2
-    bound_control = bind_task_control_v2(proposal, message=message) if proposal is not None else None
+    try:
+        bound_control = bind_task_control_v2(proposal, message=message) if proposal is not None else None
+    except TaskProposalBindingError as exc:
+        raise TaskUnderstandingRejectionV2(bound_control=None,
+            context_correction_base=value if isinstance(value, TaskLegacyUnderstandingV2) else None,
+            validation_issues=({'path': exc.path, 'reason': exc.code},)) from exc
     rejected_goal_issues = ()
     try:
         purpose = bind_task_proposal_v2(proposal, message=message) if proposal is not None else None
@@ -465,7 +473,7 @@ def json_step(generated, *, message, preference_state=None, pending_input=None, 
 
 def decode_task_correction_v2(value, *, prepared, current_binding, message,
         preference_state, actor_context, owned_context, preflight_resolution,
-        pending_input=None):
+        pending_input=None, task_state=None):
     """Untrusted correction -> original full decoder -> bounded execution delta.
 
     The prepared scope is server-only. Schema membership never substitutes for
@@ -476,7 +484,8 @@ def decode_task_correction_v2(value, *, prepared, current_binding, message,
     from api.services.rental_task_correction import merge_task_correction
     result = merge_task_correction(prepared, value, message=message,
         current_binding=current_binding, preference_state=preference_state,
-        actor_context=actor_context, preflight_resolution=preflight_resolution)
+        actor_context=actor_context, preflight_resolution=preflight_resolution,
+        task_state=task_state)
     step = decode_understanding_v2(result.merged_understanding, message=message,
         preference_state=preference_state, pending_input=pending_input,
         actor_context=actor_context, owned_context=owned_context)

@@ -1696,6 +1696,7 @@ def restore_task_correction(tools, value):
     from api.services.rental_task_correction import (
         correction_packet_metadata,
         prepare_pending_requirement_correction,
+        prepare_task_context_correction,
         prepare_typed_proposal_correction,
     )
     if (not isinstance(value,dict) or set(value)!={'version','base','resolution','metadata',
@@ -1715,6 +1716,13 @@ def restore_task_correction(tools, value):
         'allow_commute':tools.allow_commute}
     if value['metadata'].get('lane')=='typed_proposal':
         prepared=prepare_typed_proposal_correction(base,
+            classification=value['metadata'].get('classification'),
+            preflight_resolution=tools.validated_requirement_resolution,**kwargs)
+    elif value['metadata'].get('lane')=='task_context':
+        if any(node.tool_run_id is not None for node in tools.task_state.nodes):
+            raise ValueError('TASK.CORRECTION_CHECKPOINT_INVALID')
+        prepared=prepare_task_context_correction(base,
+            task_state=tools.task_state,
             classification=value['metadata'].get('classification'),
             preflight_resolution=tools.validated_requirement_resolution,**kwargs)
     elif value['metadata'].get('lane')=='pending_requirements':
@@ -1841,7 +1849,14 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
         if prepared is not None and not final_only:
             from api.services.rental_task_correction import correction_packet_metadata
             packet['task_correction']=correction_packet_metadata(prepared)
-            packet['instructions']='Correct only the server-scoped unresolved proposal. Omitted fields retain the server candidate for full validation, not execution permission. All current goals/place/journey remain expressible; never invent trip endpoints.'
+            packet['instructions']=(
+                'Reauthor only task_context for ALL current user goals and control. '
+                'Other fields are retained server-side and cannot be edited here. '
+                'No rejected quote or ID grants permission. Accepted current pause remains applied; '
+                'use unchanged control. Ordinary no-new-search source questions are not a global pause. '
+                'The full candidate will pass the ordinary current-user, source and writer checks.'
+                if prepared.lane == 'task_context' else
+                'Correct only the server-scoped unresolved proposal. Omitted fields retain the server candidate for full validation, not execution permission. All current goals/place/journey remain expressible; never invent trip endpoints.')
         from api.domain.conversation_agent import source_clauses
         packet['source_clauses'] = [{'index': index, 'quote': quote}
             for index, quote in enumerate(source_clauses(message))]
@@ -1904,6 +1919,7 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
             actor_binding = tools.current_renter_actor_binding()
             if prepared is not None and not final_only:
                 correction_kwargs={'prepared':prepared,'current_binding':task_correction_binding(tools),
+                    'task_state':tools.task_state,
                     'message':message,'preference_state':tools.state,
                     'actor_context':actor_binding.get('actor_context'),
                     'owned_context':{key:getattr(tools.task_state,key) for key in ('owner_id','task_id','message_id','epoch')},
@@ -2028,6 +2044,29 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
                     set_task_correction(tools,classified)
                 except TaskCorrectionError:
                     tools._task_correction=None
+            if (prepared is None and getattr(tools, '_task_correction', None) is None
+                    and not any(node.tool_run_id is not None for node in tools.task_state.nodes)):
+                from api.services.rental_task_correction import (
+                    TaskCorrectionError,
+                    prepare_task_context_correction,
+                )
+                context_base = (exc.context_correction_base
+                    if isinstance(exc, TaskUnderstandingRejectionV2) else
+                    step.original_typed_base if step is not None else None)
+                classification = (issues[0]['reason'] if len(issues) == 1 else code)
+                if context_base is not None:
+                    try:
+                        classified = prepare_task_context_correction(context_base,
+                            task_state=tools.task_state,
+                            message=message, binding=task_correction_binding(tools),
+                            preference_state=tools.state,
+                            actor_context=tools.current_renter_actor_binding().get('actor_context'),
+                            classification=classification,
+                            preflight_resolution=tools.validated_requirement_resolution,
+                            allow_commute=tools.allow_commute)
+                        set_task_correction(tools, classified)
+                    except TaskCorrectionError:
+                        set_task_correction(tools, None)
             with session_factory.begin() as session:
                 workflows, run = owned_run(session, user_id, run_id, lease_owner)
                 if known_usage is not None and not settled:
