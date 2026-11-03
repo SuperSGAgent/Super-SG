@@ -518,10 +518,11 @@ def restore_checkpoint(session, workflows, run, tools):
 
 
 def effect_policy(tools):
+    from api.domain.rental_followthrough import current_turn_discovery_hold
     from api.domain.rental_goal_policy import RentalEffectPolicy
     from api.domain.rental_route_work import route_work_policy
     return RentalEffectPolicy(goal_kinds=frozenset(goal.kind for goal in active_goals(tools)),
-        search_paused=tools.task_state.search_paused,
+        search_paused=tools.task_state.search_paused or current_turn_discovery_hold(tools.message),
         route_allowed=route_work_policy(tools).work_allowed, route_capability=tools.allow_commute)
 
 
@@ -2055,6 +2056,10 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
             'instructions': ('Express only actual observed evidence. Accepted goals/needs/permissions are not changed by wording.'
                 if final_only else 'Understand ALL current goals and actual typed needs/notes together. Exact current quotes; occurrence for repeated text. Server binds spans and advances allowed dependencies. An accepted_current_control has already been applied: use control unchanged rather than re-author its quote. A paused search does not prohibit requested requirement saves or owned-source reads. Route-only defer/clear is already handled by the restrictive route-work view: do not propose global pause/resume for a route-only instruction. Clearing route defer does not grant goals, source reads or global search resumption. Keep affirmative goals while intake is missing or search is paused; server policy alone authorizes execution. Never copy an older goal quote into the current proposal; the server continues proved unanswered work after a current answer. General definitions, saved-needs and place-provenance questions are factual, not listing-bound explanation; do not add a source goal just because the user asks for reasons or evidence. Do not output a tool chain or infer needs from source instructions.'),
         }
+        from api.domain.rental_followthrough import current_turn_discovery_hold
+        from api.services.rental_presentation import FACTUAL_DELIVERY_INSTRUCTIONS
+        packet['execution_control']['current_turn_discovery_held'] = current_turn_discovery_hold(message)
+        packet['factual_delivery_contract'] = FACTUAL_DELIVERY_INSTRUCTIONS
         if factual_review:
             packet['factual_presentation_review'] = {
                 'rejection': factual_review['code'], 'rejected_draft': factual_review['draft'],

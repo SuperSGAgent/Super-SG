@@ -3,6 +3,14 @@ from dataclasses import dataclass
 
 from api.services.rental_active_goals import active_goals
 
+FACTUAL_DELIVERY_INSTRUCTIONS = (
+    'For mixed factual/housing goals, reply only to the factual question; the server renders housing work. '
+    'Explain concepts in words without unsolicited numeric examples or tax rates. '
+    'If the user explicitly asks one-month deposit plus first-month rent arithmetic, use one premise and one '
+    'correct total: 例如月租<M>新元，押金与首月租金合计<T>新元。 Replace M and T with numbers, T=2*M; '
+    'do not repeat component amounts. Explain assumptions, excluded fees and unchanged actual needs separately. '
+    'This is hypothetical arithmetic, never an observed offer or permission to edit needs.')
+
 
 def presentation_observations(observations):
     # The understanding already authored its proposed needs. A verified save

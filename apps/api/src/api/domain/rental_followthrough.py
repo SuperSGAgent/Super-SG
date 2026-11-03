@@ -177,7 +177,7 @@ def _execution_stop_clause(clause):
     A target list composes scope/action/object independently, so search and
     route actions need not use the same verb.
     """
-    lead = r"(?:(?:请|麻烦|我想|我要|我|先|暂时|现在|这轮|这次|目前|仍然|仍|然后|接着|而且|并且|同时|也|但是|但|不过|还是|只|仅|就|please|now|for now,?)\s*)*"
+    lead = r"(?:(?:请|麻烦|我想|我要|我|先|暂时|现在|这(?:一)?轮|本轮|这次|目前|仍然|仍|然后|接着|而且|并且|同时|也|但是|但|不过|还是|只|仅|就|please|now|for now,?)\s*)*"
     scope = r"(?:新(?:增)?(?:的)?)?"
     search_object = r"(?:房|房源|(?:租房|房源)?广告)"
     search_action = r"(?:找|查|搜|搜索)"
@@ -198,7 +198,7 @@ def _execution_stop_clause(clause):
     joined = target + r"(?:\s*(?:和|与|及|以及|或|或者|、|也|and|or)\s*(?:" + negative + r")?" + target + r")*"
     stop = (r"(?:(?:暂停|停止|先停下|pause|stop)\s*|" + negative + r")" + joined)
     ending = r"(?:了|吧|一下|\s+now|\s+for now)?[。.!！]?\s*"
-    postposed_stop = joined + r"\s*(?:(?:先|暂时|现在)\s*)?(?:暂停|停止|停下|停住)"
+    postposed_stop = joined + r"\s*(?:(?:先|暂时|现在|继续|仍然|仍)\s*)?(?:暂停|停止|停下|停住)"
     postposed_stop += r"|" + joined + r"(?:,\s*)?\s*(?:please\s+)?(?:must\s+)?(?:stop|pause)"
     maintained = r"(?:leave|keep)\s+" + joined + r"\s+paused"
     postposed_stop += r"|" + maintained
@@ -244,7 +244,8 @@ def _turn_scoped_prohibition(message, clause, start):
         return False
     boundary = max((match.end() for match in re.finditer(r'[。.!！?？\n]', message[:start])), default=0)
     context = _mask_quoted_scopes(message)[boundary:start+len(clause)]
-    if re.search(r'(?:这(?:一)?轮|本轮)(?:只|仅)|\b(?:for|in|during) this (?:reply|answer|turn)\b', context, re.IGNORECASE):
+    if (re.search(r'这(?:一)?轮|本轮|这次(?:回复|回答)?|这个回答', clause)
+            or re.search(r'(?:这(?:一)?轮|本轮)(?:只|仅)|\b(?:for|in|during) this (?:reply|answer|turn)\b', context, re.IGNORECASE)):
         return True
     # A source-only answer with no new search/travel work does not request a durable
     # global pause. Its positive read scope still has to be the user's current
@@ -265,10 +266,10 @@ def _turn_scoped_prohibition(message, clause, start):
         for positive, offset in affirmative_request_clauses(message))
 
 
-def _legacy_affirmative_pause_clauses(message, *, save_proposal=False):
+def _legacy_affirmative_pause_clauses(message, *, save_proposal=False, include_turn_only=False):
     """Shared affirmative control admission; factual examples grant no control."""
     from api.domain.rental_selection import affirmative_request_clauses
-    lead = r"^(?:(?:请|麻烦|我想|我要|我|先|暂时|现在|这轮|这次|目前|然后|接着|但是|但|不过|还是|只|仅|就|but|please|for now)\s*)*"
+    lead = r"^(?:(?:请|麻烦|我想|我要|我|先|暂时|现在|这(?:一)?轮|本轮|这次|目前|然后|接着|但是|但|不过|还是|只|仅|就|but|please|for now)\s*)*"
     stop = r"(?:(?:继续)?保持(?:不(?:再)?(?:找房|搜房|搜索|查房)|暂停|停着)|继续(?:暂停|停着)|暂停(?:一下)?(?:找房|搜索|比较)?|(?:不要|不用|不需要|别|不)(?:再|继续)?(?:帮我|替我)?(?:找新(?:的)?房|找房|搜房|搜索|查房|找|搜|查|比较)|(?:keep|stay|remain)(?:\s+(?:the\s+)?search)?\s+paused)"
     # Retaining a named ceiling alongside an explicit pause is restrictive
     # control, not permission to accept or alter the quoted amount.
@@ -286,7 +287,7 @@ def _legacy_affirmative_pause_clauses(message, *, save_proposal=False):
         from api.domain.rental_route_work import route_control_shape
         if route_control_shape(clause) == 'hold':
             continue  # Target-specific route restriction is not global STOP.
-        if _turn_scoped_prohibition(message, clause, start):
+        if not include_turn_only and _turn_scoped_prohibition(message, clause, start):
             continue
         if re.search(r"不要只|别只|不只是|不能只|do not just|don't just", clause, re.IGNORECASE):
             continue
@@ -330,12 +331,13 @@ def pause_requires_existing_state(quote):
     return bool(scopes) and all(maintenance(clause) for clause, _ in scopes)
 
 
-def pause_control_spans(message, *, save_proposal=False):
+def pause_control_spans(message, *, save_proposal=False, include_turn_only=False):
     """Literal predicate/full-envelope pairs; no permission beyond STOP."""
     from api.domain.rental_directive_envelope import directive_envelopes
     envelopes = tuple(directive_envelopes(message))
     seen = set()
-    for clause, start in _legacy_affirmative_pause_clauses(message, save_proposal=save_proposal):
+    for clause, start in _legacy_affirmative_pause_clauses(message, save_proposal=save_proposal,
+            include_turn_only=include_turn_only):
         span = (start, start + len(clause))
         if any(not item.operative and item.governed_span[0] < span[1]
                 and span[0] < item.governed_span[1] for item in envelopes):
@@ -345,10 +347,11 @@ def pause_control_spans(message, *, save_proposal=False):
             yield span, span
     for item in envelopes:
         predicate = message[slice(*item.predicate_span)]
-        if _turn_scoped_prohibition(message, predicate, item.predicate_span[0]):
+        if not include_turn_only and _turn_scoped_prohibition(message, predicate, item.predicate_span[0]):
             continue
         proof = item.predicate_span if item.predicate_detachable else item.envelope_span
-        if (item.operative and any(_legacy_affirmative_pause_clauses(predicate, save_proposal=save_proposal))
+        if (item.operative and any(_legacy_affirmative_pause_clauses(predicate, save_proposal=save_proposal,
+                include_turn_only=include_turn_only))
                 and (proof, item.envelope_span) not in seen):
             seen.add((proof, item.envelope_span))
             yield proof, item.envelope_span
@@ -376,6 +379,12 @@ def pause_control_spans(message, *, save_proposal=False):
             for pos in range(low, covered_high)) and low < covered_high and (span, span) not in seen:
             seen.add((span, span))
             yield span, span
+
+
+def current_turn_discovery_hold(message):
+    """Owned current-turn restriction; never persisted as global pause/resume."""
+    return any(_turn_scoped_prohibition(message, message[slice(*predicate)], predicate[0])
+        for predicate, _ in pause_control_spans(message, include_turn_only=True))
 
 
 def affirmative_pause_clauses(message, *, save_proposal=False):

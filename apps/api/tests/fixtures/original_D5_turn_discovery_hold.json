@@ -1,0 +1,63 @@
+{
+  "message": "我一个人住，是26岁的新加坡华人女生，上班族，想找合租独享卧室，预算每月2300新币，下个月入住一年。我不抽烟，没有宠物和访客，不要求做饭或独卫，接受房东同住。工作地点是 One-North MRT，但请先只用地点工具核实这个参考点并说明来源，这一轮不要搜索房源，也不要计算路线。",
+  "proposal": {
+    "place": {
+      "tool": "places.lookup",
+      "query": "One-North MRT"
+    },
+    "reply": "这一轮只核实 One-North MRT 这个参考点，并根据地点工具返回的结果说明来源；不搜索房源，也不计算路线。",
+    "changes": {
+      "pets": "没有宠物",
+      "profile": "professional",
+      "occupants": 1,
+      "workplace": "One-North MRT",
+      "lease_term": "一年",
+      "rental_mode": "shared",
+      "room_privacy": "private_room",
+      "visitors_policy": "not_required",
+      "cooking_required": false,
+      "evidence_clauses": {
+        "pets": 7,
+        "profile": 2,
+        "occupants": 0,
+        "workplace": 10,
+        "lease_term": 5,
+        "rental_mode": 3,
+        "room_privacy": 3,
+        "visitors_policy": 7,
+        "cooking_required": 8,
+        "budget_ceiling_sgd": 4,
+        "private_bathroom_required": 8,
+        "landlord_cohabitation_accepted": 9
+      },
+      "budget_ceiling_sgd": 2300,
+      "context_clause_indices": [
+        1,
+        5,
+        6
+      ],
+      "private_bathroom_required": false,
+      "landlord_cohabitation_accepted": true
+    },
+    "journey": null,
+    "task_context": {
+      "goals": [
+        {
+          "kind": "personal_comparison",
+          "actor": "current_user",
+          "quote": "想找合租独享卧室",
+          "modality": "request"
+        },
+        {
+          "kind": "factual",
+          "actor": "current_user",
+          "quote": "但请先只用地点工具核实这个参考点并说明来源",
+          "modality": "request",
+          "place_query": "One-North MRT"
+        }
+      ],
+      "control": "unchanged",
+      "version": "rental-task-context-v2"
+    }
+  }
+}

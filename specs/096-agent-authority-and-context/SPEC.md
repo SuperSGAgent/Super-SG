@@ -162,6 +162,21 @@ unchanged. Measure complete submitted requests and keep the existing admission
 limits. Adding an independent effect must not prevent unrelated later turns
 from fitting their model input budget.
 
+## Current-turn effect lifetime
+
+A current-user prohibition explicitly limited to this turn blocks discovery in
+the same shared effect policy used by compiler, tool admission and completion.
+It does not mutate the durable search pause or erase an accepted long-term goal.
+Independent requirement saves and explicitly requested factual place reads remain
+allowed. Cold replay must preserve the original result; later turns recompute
+their own temporary restriction while retaining any separately durable pause.
+Quoted, conditional, reported and historical prohibitions supply no authority.
+
+The factual presentation packet states the existing closed hypothetical-arithmetic
+contract before generation, rather than relying on a later retry to discover it.
+Keep all numerical, source and saved-budget validators. Do not skip final authorship
+solely because the initial understanding contains text: a promise is not an answer.
+
 ## Design references
 
 Mixed factual-component rejection may use the existing single answer-only review.

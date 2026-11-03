@@ -231,3 +231,19 @@ asserts the actual authorized tool and verifies the selected original price.
 No execution guard was relaxed. Related suites pass 297 and 124 tests (overlap;
 not aggregated), including JSON/native/Responses place-source mapping and wrong
 receipt counterexamples. Full and real-provider qualification remain pending.
+
+Candidate 5a20cd6 passed **9,018 backend tests** in 747.39 seconds and seven
+isolated contacts tests; its 1,299-file source manifest remained unchanged.
+D5 captured Q 7, S 4 and T 5 responses with owned-run and cold-response equality,
+and original core12 preservation. Business acceptance failed: Q3 executed a
+listing search despite an explicit turn-only prohibition, Q1 factual review
+timed out, and Q2/T1 hypothetical arithmetic was rejected. Actual budgets remained
+unchanged. S now delivered saving, resumption and independent explanation; place
+source citations were corrected. T is now a known Codex-authored cohort.
+
+The next slice moves current-turn discovery restrictions into the shared effect
+policy without persisting a global pause, and supplies the existing arithmetic
+contract before generation. A proposed freshness optimization was rejected by
+regression tests because a promise could be mistaken for an answer; it was
+withdrawn without weakening delivery assertions. The original D5 Q3 proposal
+is preserved as a fixture. Full and real-provider qualification remain pending.

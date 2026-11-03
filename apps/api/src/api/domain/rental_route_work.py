@@ -73,7 +73,8 @@ def route_controls(report):
                 raw = context.group()
                 text = raw.strip()
                 low = left + context.start() + len(raw) - len(raw.lstrip())
-                if (re.fullmatch(limited_read, text)
+                from api.domain.rental_followthrough import current_turn_discovery_hold
+                if ((re.fullmatch(limited_read, text) or current_turn_discovery_hold(text))
                         and current_user_request_occurrence(report, text,
                             (low, low + len(text)), personal_execution=False)):
                     turn_only = True

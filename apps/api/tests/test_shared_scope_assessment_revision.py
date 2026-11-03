@@ -18,7 +18,7 @@ from api.domain.rental_decision import (
 
 @pytest.mark.parametrize('prior_revision', ['r5', 'r6', 'r7', 'r8', 'r9', 'r10', 'r11'])
 def test_prior_r2_readable_but_not_current_after_shared_scope_change(prior_revision):
-    assert ASSESSMENT_SEMANTIC_REVISION == 'owned-conversation-provenance-20261103-r14'
+    assert ASSESSMENT_SEMANTIC_REVISION == 'owned-conversation-provenance-20261103-r15'
     row = room(description='限女生，单人900/月。', price=Decimal(900))
     ctx = context().model_copy(update={'reports': (
         '我是女生。刚才那句只是房源里的示例，不是我的实际情况。',
