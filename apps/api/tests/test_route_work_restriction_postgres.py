@@ -120,12 +120,21 @@ def test_original_f3_search_comparison_is_provisional_with_zero_route_calls_and_
         observed.append((tools.message, result.deferred))
         return result
     monkeypatch.setattr(rental_route_work, 'route_work_policy', observe)
+    turn_only = traffic_hold == '交通时间这次不用算'
+    if turn_only:
+        # The explicit turn-only hold has expired. Observe permitted attempts
+        # with bounded synthetic failure, rather than asserting a durable ban.
+        def allowed_route(*args, **kwargs):
+            routes.append(kwargs['listing_id'])
+            return {'status': 'failed', 'code': 'TEST.CONTROLLED_ROUTE_FAILURE'}
+        monkeypatch.setattr(conversation_commutes, 'check_candidate_commute', allowed_route)
     agent.actions.append({'task_context': proposal('请继续找房'), 'reply': ''})
     second = post(agent, later, revision=source_body['preference_revision'])
-    assert second.status_code == 200 and not routes
+    assert second.status_code == 200, second.text
+    assert bool(routes) is turn_only
     # The intervening source request is also explicitly turn-only (本轮).
     # Neither that request nor a turn-only initial hold persists to this turn.
-    assert (later, traffic_hold != '交通时间这次不用算') in observed
+    assert (later, not turn_only) in observed
 
 
 def test_pre_final_route_event_survives_without_preference_turn_and_clear_cannot_resume_global_search(agent, monkeypatch):  # noqa: F811

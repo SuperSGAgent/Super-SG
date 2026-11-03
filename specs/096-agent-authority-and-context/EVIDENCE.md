@@ -64,3 +64,28 @@ budgets were not enlarged or claimed smaller.
 Original C41 failures and fixture bytes remain preserved. Suspended discovery is
 reported pending, independent communication is validated and delivered, and replay
 does not repeat requirement writes, provider calls or searches.
+
+## Full-suite contract alignment
+
+The complete second run preserved exit 1 with **8,912 passed and 5 failed** in
+797.99 seconds. Production source remained byte-identical during the run. The
+five failures were investigated rather than reclassified as passes:
+
+- The final-schema test still expected the old mutation-capable contract. It now
+  checks `TaskPresentationV2`, dynamic grounding and unchanged V1 annotations.
+- The contradictory resume test now expects rejection at the control boundary;
+  the affirmative objective itself remains valid under SPEC096. Accepted pause
+  and reducer state are still asserted unchanged.
+- Paused browse delivery asserts the explicit pending receipt and
+  `execution_suspended` ledger entry instead of requiring a former wording.
+- The source-only no-new-search test now follows SPEC095's existing C29/current
+  source-only turn-local rule; an additional explicit durable STOP counterexample
+  remains mandatory.
+- The route test used a provider stub that raised after an explicitly turn-only
+  restriction had expired, contradicting its own later policy assertion. It now
+  observes bounded synthetic attempts only after expiry; initial, source-only and
+  durable-hold turns still assert zero route calls.
+
+All five affected test modules pass: **58 tests**. No production code was changed
+for this alignment. A third complete regression is required and remains pending
+at this evidence snapshot; real-provider acceptance is still separate.

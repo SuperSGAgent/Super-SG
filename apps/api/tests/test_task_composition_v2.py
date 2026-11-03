@@ -214,9 +214,9 @@ def test_accepted_pause_without_purpose_cannot_be_resumed_by_same_message_extens
     state = state.accept_control(bind_task_control_v2(raw,message=message),message=message,owned_context=owned)
     paused = deepcopy(state)
     raw.update(control='resume',control_quote='继续找房')
-    # Original contradictory raw cannot authorize personal execution even
-    # before reducer acceptance. Retain the original personal proposal.
-    with pytest.raises(ValueError,match='PURPOSE_NOT_CURRENT_USER_REQUEST'):
+    # The affirmative goal survives, but contradictory control cannot authorize
+    # execution or replace the already accepted STOP (SPEC096).
+    with pytest.raises(ValueError,match='CONTROL_NOT_CURRENT_USER_REQUEST'):
         bind_task_proposal_v2(raw,message=message)
     assert state == paused and state.search_paused and state.purpose is None
 
