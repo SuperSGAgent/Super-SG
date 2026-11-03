@@ -253,3 +253,39 @@ legacy A08 expected an explicitly turn-limited prohibition to persist as global
 pause. SPEC096 now documents the lifetime change; its original input and all
 zero-model, zero-tool and replay assertions remain, with an explicit temporary
 hold assertion. This interrupted run is not a passing full regression.
+
+## Verified candidate cd415f6 (D6)
+
+Full v11 passed **9,037 tests** in 762.94 seconds (actual process exit 0;
+765.049 seconds elapsed). Log SHA256:
+`1130d30c861ed552b775c22a703661efd2883ed54045ca3349234ed655cf52f7`.
+All 1,302 frozen source files remained unchanged throughout regression and
+browser execution. The separate seven contacts tests passed and their database
+was removed. API Ruff and git diff checks passed. The immutable 255-file Web
+runtime and raw-parser fingerprint remained unchanged; no new derived writes.
+
+Known Q/R/S/T browser regressions produced **21 HTTP 200 responses**, each with
+a unique owned run and exact cold-response equality. Tool-event sequences were
+audited: no forbidden searches or routes; resumed searches used the actual
+2400/1700/2100/2000/1800 budgets. Hypothetical 800 and 900 calculations delivered
+1600 and 1800 respectively without modifying the saved 1900/1800 budgets.
+Mixed independent cost and room-type explanations were delivered, and explicit
+public-place queries cited actual lookup evidence without inventing employer
+entrances. Original core12 rows, including 140 tasks and 921 listings, remained
+unchanged. The shadow API was stopped after evidence capture; formal instances
+were not deployed or changed.
+
+**Limits:** 20 responses passed final-answer validation. R3 had no previous
+advertisement source; the first proposal incorrectly represented the temporary
+hold as durable pause and was rejected, then one correction terminated on the
+missing source. It performed zero I/O and retained a pending source obligation,
+but final_answer_valid was false and completion unknown. This is bounded failure
+containment, not successful comparison. Q1 source followup provided bounded
+original excerpts and a generic unknown-fee disclaimer, not exhaustive fee
+extraction. Inventory gaps and existing budgets still leave some housing goals
+partial. Do not claim overall product acceptance or independent blind evaluation.
+
+Remote CI 41574861131 at the last check: frontend, framework and security passed;
+backend still running. Superseded 41571942357 and 41574575990 were cancelled,
+not passed. Draft PR 173 remains unmerged. These observations support the targeted
+system repair, with the remaining product/CI limits explicitly open.
