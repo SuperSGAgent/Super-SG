@@ -54,6 +54,35 @@ def test_actual_restrictive_control_error_keeps_only_server_structural_candidate
     assert caught.value.validation_issues[0]['reason'] == 'TASK.CONTROL_NOT_CURRENT_USER_REQUEST'
 
 
+def test_compound_context_and_need_failure_declines_optional_lane_without_writes():
+    from api.domain.rental_need_changes import RentalNeedChanges
+    from api.services.rental_task_correction import TaskCorrectionError
+    tools, base = fixture()
+    base = base.model_copy(update={'changes': RentalNeedChanges(
+        evidence_clauses={'occupants': 0})})
+    before = deepcopy((tools.state, tools.patch, tools.task_state))
+    with pytest.raises(TaskUnderstandingRejectionV2) as rejected:
+        decode_understanding_v2(base, message=MESSAGE)
+    assert rejected.value.context_correction_base is base
+    with pytest.raises(TaskCorrectionError, match='INVALID_NEED_ARGUMENT'):
+        prepare(tools, base)
+    assert (tools.state, tools.patch, tools.task_state) == before
+
+
+def test_invalid_need_delta_retains_only_independently_bound_pause():
+    message = '暂停找房。一个人住。'
+    raw = proposal('一个人住', 'needs')
+    raw.update(control='pause', control_quote='暂停找房')
+    base = TaskUnderstandingV2(task_context=raw,
+        changes={'evidence_clauses': {'occupants': 1}})
+    with pytest.raises(TaskUnderstandingRejectionV2) as rejected:
+        decode_understanding_v2(base, message=message)
+    assert rejected.value.bound_control.action == 'pause'
+    assert rejected.value.typed_base is None
+    assert rejected.value.context_correction_base is None
+    assert rejected.value.validation_issues[0]['reason'] == 'EVIDENCE_REQUIRES_A_VALUE_IN_THIS_DELTA'
+
+
 def test_only_context_replaceable_all_other_candidate_fields_immutable_and_zero_write():
     tools, base = fixture()
     before = deepcopy((tools.state, tools.patch, tools.task_state))

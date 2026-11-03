@@ -21,6 +21,7 @@ from api.domain.rental_need_changes import (
     STRENGTH_FIELDS,
     VALUE_ARGUMENTS,
     NeedChangesResolution,
+    RentalNeedArgumentError,
     RentalNeedChanges,
     merge_need_change_groups,
     resolve_need_changes,
@@ -257,8 +258,15 @@ def _typed_base(base, allow_commute, message):
 def _resolve(base, message, state, actor, binding, preflight):
     if base.changes is None:
         return NeedChangesResolution(None, (), (), (), ())
-    return preflight(resolve_need_changes(base.changes, message, prior_state=state,
-        actor_context=actor, owned_context=binding.owned_context))
+    try:
+        return preflight(resolve_need_changes(base.changes, message, prior_state=state,
+            actor_context=actor, owned_context=binding.owned_context))
+    except RentalNeedArgumentError as exc:
+        # A structural candidate can contain a second, independent business
+        # error. Context-only repair cannot freeze invalid needs as its parent.
+        # Decline this optional lane; the original rejection remains auditable
+        # and the full decoder still owns any subsequent proposal.
+        raise TaskCorrectionError('TASK.CORRECTION_INVALID_NEED_ARGUMENT') from exc
 
 
 def _prepare(lane, base, binding, resolution, targets, classification, allow_commute,
@@ -464,6 +472,7 @@ def correction_packet_metadata(prepared):
             'permitted_controls': ['unchanged', 'pause']}
             if prepared.lane == 'task_context' else {}),
         'correctable_arguments': list(prepared.permitted_arguments),
+        'rejected_argument_issues': list(prepared.original_resolution.issues),
         'pending_targets': [t.model_dump() for t in prepared.pending_execution_targets],
         'unaccepted_goal_proposal': prepared.original_typed_base.task_context.model_dump(mode='json', exclude_none=True),
         'omission_retains_server_candidate': True}

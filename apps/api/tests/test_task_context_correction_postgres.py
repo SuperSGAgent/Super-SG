@@ -23,6 +23,71 @@ from api.services import conversation_tools
 from api.services.conversation_context import load_conversation_context
 
 
+def test_absent_owned_sources_stop_without_repeated_model_repair(agent, monkeypatch):  # noqa: F811
+    from test_rental_task_lifecycle_v2_postgres import qualified_runtime
+    qualified_runtime(agent, monkeypatch)
+    message = '只核对这次实际看到的广告：哪些费用明确写了，哪些还不确定？'
+    agent.actions.append({'task_context': proposal(message, 'source_inspection'),
+        'reply': '没有已展示广告可核对。'})
+    mid = uuid4().hex
+    response = post(agent, message, message_id=mid)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body['conversation_agent']['model_calls'] == 1
+    assert body['conversation_agent']['tool_calls'] == 0
+    assert '尚未对应到可读取的已展示来源' in body['reply']
+    completion = next(e.payload for e in events_for(agent, body) if e.event_type == 'agent.task_completion')
+    assert completion['status'] != 'delivered'
+    assert completion['pending_goal_obligations']
+    assert post(agent, message, message_id=mid).json()['replayed']
+    assert len(agent.calls) == 1
+
+
+@pytest.mark.parametrize('native', [False, True])
+@pytest.mark.parametrize('invalid_control', [False, True])
+def test_compound_rejection_is_recorded_and_recoverable_without_500(agent, monkeypatch, native, invalid_control):  # noqa: F811
+    from test_rental_task_lifecycle_v2_postgres import qualified_runtime
+    qualified_runtime(agent, monkeypatch, native=native)
+    message = '暂停找房。一个人住。'
+    raw = proposal('一个人住', 'needs')
+    raw.update(control='pause', control_quote='一个人住' if invalid_control else '暂停找房')
+    fixed = proposal('一个人住', 'needs')
+    fixed.update(control='pause' if invalid_control else 'unchanged',
+        control_quote='暂停找房' if invalid_control else None)
+    agent.actions.extend([
+        {'task_context': raw, 'changes': {'evidence_clauses': {'occupants': 1}}},
+        {'task_context': fixed, 'changes': {'occupants': 1}, 'reply': '已保存单人入住，保持暂停。'},
+    ])
+    mid = uuid4().hex
+    response = post(agent, message, message_id=mid)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body['conversation_agent']['model_calls'] == 2
+    assert body['conversation_agent']['tool_calls'] == 1
+    assert body['conversation_agent']['final_answer_valid']
+    assert next(v['value'] for v in body['preference_state']['values']
+        if v['field'] == 'household.occupants') == 1
+    events = events_for(agent, body)
+    visible = [e.payload for e in events if e.event_type == 'agent.task_visible_proposal']
+    assert [e['status'] for e in visible] == ['rejected', 'accepted']
+    if native:
+        arguments = visible[0]['visible_tool_calls'][0]['function']['arguments']
+    else:
+        arguments = visible[0]['visible_arguments']
+    assert arguments['changes'] == {'evidence_clauses': {'occupants': 1}}
+    assert sum(e.event_type == 'model.completed' for e in events) == 2
+    with agent.factory() as session:
+        cold = load_conversation_context(session, user_id=USER_ID, task_id=agent.task)
+        assert cold.preferences.model_dump(mode='json') == body['preference_state']
+        rows = list(session.scalars(select(RentalWorkflowToolRun).where(
+            RentalWorkflowToolRun.run_id == body['workflow_run_id'])))
+        assert [r.tool_name for r in rows] == ['preferences.propose']
+    replay = post(agent, message, message_id=mid)
+    assert replay.status_code == 200 and replay.json()['replayed']
+    assert replay.json()['reply'] == body['reply']
+    assert len(agent.calls) == 2
+
+
 @pytest.mark.parametrize('wrong_id', [False, True])
 def test_restrictive_control_correction_keeps_original_first_only_and_replay(agent, monkeypatch, wrong_id):  # noqa: F811
     initial_turn(agent, monkeypatch, '我们都不吸烟', 'pass')

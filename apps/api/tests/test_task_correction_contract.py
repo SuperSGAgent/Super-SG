@@ -109,6 +109,28 @@ def test_pending_only_executes_cooking_never_rewrites_accepted_budget():
     assert result.pending_targets == ()
 
 
+def test_original_q1_rejected_profile_exposes_reason_and_repairs_only_evidence():
+    import json
+    from pathlib import Path
+    original = json.loads((Path(__file__).parent / 'fixtures/original_fresh_Q1_rejected_profile.json').read_text())
+    tools, _ = setup(original['message'], trip=False)
+    base = TaskUnderstandingV2.model_validate(original['original_proposals'][0])
+    prepared, resolution, _, _ = pending(tools, base)
+    assert [issue['reason'] for issue in resolution.issues] == ['PROFILE_REQUIRES_CURRENT_LITERAL']
+    assert correction_packet_metadata(prepared)['rejected_argument_issues'] == list(resolution.issues)
+    # Original second proposal repeats unsupported clause 0; it remains rejected.
+    unchanged = merge(tools, prepared, original['original_proposals'][1])
+    assert unchanged.pending_targets
+    # Corrected model proposal selects the actual current workplace assertion;
+    # the ordinary writer validates it, without broadening nominal-role syntax.
+    fixed = {**original['original_proposals'][1], 'changes': {
+        'profile': 'professional', 'evidence_clauses': {'profile': 2}}}
+    result = merge(tools, prepared, fixed)
+    assert result.pending_targets == ()
+    assert result.execution_resolution.accepted_action.profile.value == 'professional'
+    assert result.execution_resolution.accepted_action.operations == ()
+
+
 def test_nonempty_budget_party_dependency_closure():
     msg = '请找两个房间，预算每月1500，理想每月1200，一个人住。'
     tools, base = setup(msg, trip=False, changes={'budget_ceiling_sgd': 999, 'ideal_budget_sgd': 1200, 'occupants': 1})

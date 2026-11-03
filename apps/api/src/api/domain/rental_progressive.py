@@ -161,6 +161,7 @@ class RentalTaskGoal(BaseModel):
     comparison_count: int = 4
     original_text: bool = False
     journey_detail: Literal['duration', 'itinerary'] | None = None
+    place_query: str | None = None
 
 
 class RentalTaskContext(BaseModel):
@@ -225,6 +226,8 @@ class FactualGoalProposalV2(TaskGoalProposalV2):
         description='Source-free communication, including general terminology, saved-needs questions and distinguishing a user-supplied place from an actual tool observation. Do not also add listing explanation unless the user separately asks about disclosed advertisements. This goal grants no new search or preference-write authority.')
     modality: Literal['request', 'statement'] = Field(
         description='Current communication speech act, not the discussed proposition. A current question ABOUT a hypothetical budget is request, never hypothetical adoption. Reported/quoted/denied questions are not current requests.')
+    place_query: str | None = Field(default=None, min_length=1, max_length=200,
+        description='Explicit NEW public-place lookup only: exact name in current user text. Omit for definitions, existing evidence and hypotheticals. No housing search, routes or implicit campus/entrance.')
 
 
 class JourneyGoalProposalV2(TaskGoalProposalV2):
@@ -375,6 +378,8 @@ def task_goal_id(state, goal):
         'quote': goal.quote, 'span': goal.span, 'listing_ids': sorted(goal.listing_ids),
         'facets': sorted(goal.requested_facets), 'original_text': goal.original_text,
         'journey_detail': goal.journey_detail}
+    if goal.place_query is not None:
+        value['place_query'] = goal.place_query
     return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 

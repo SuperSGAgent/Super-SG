@@ -123,3 +123,49 @@ five failures were investigated rather than reclassified as passes:
 All five affected test modules pass: **58 tests**. No production code was changed
 for this alignment. A third complete regression is required and remains pending
 at this evidence snapshot; real-provider acceptance is still separate.
+
+## Subsequent candidate and failed fresh Q acceptance
+
+Candidate `33aa539` passed the complete backend regression: **8,935 tests**,
+739.20 seconds; all four protected CI checks passed in run `41559126558`.
+The immutable exact-match catalog index reduced the measured inventory regression
+from 49.035 to 5.464 seconds with equivalent parser outputs on all 921 listings.
+Post-observation factual authorship now survives mixed housing/factual goals.
+
+Real browser cohorts F/M/N/O/P produced 41 HTTP responses with owned persistence
+and cold-read checks. These are finite known scenarios, not proof of universal
+business completion. Some housing facts remain explicitly unresolved; N also
+exposed an unbound explanation goal appended to an otherwise useful answer.
+
+Fresh Q was frozen before execution, but is not independently authored blind
+evidence. It **failed**: Q1 retained an unresolved profile evidence clause and
+exhausted context admission; its next source-only request retried despite no
+owned displayed ads. Q2 failed with `RentalNeedArgumentError`/HTTP 500, without a
+stored model proposal. Q3 proposed a place lookup but executed only a preference
+save. Its follow-up correctly admitted the absence of tool evidence. The first
+submission records remain unchanged; future Q reruns are known regressions.
+
+The next candidate contains typed containment for compound context/need errors,
+field diagnostics in correction packets, a bounded exact factual-place read
+effect shared by compiler and execution gate, and immediate source-gap handling
+when no owned listing exists. The Q2 regression is a synthetic reproduction of
+the identified exception family, **not a recovered original provider output**.
+The Q1 original visible proposals are retained as a fixture; selecting the
+actual workplace evidence clause repairs only the profile through the ordinary
+writer, without widening the profile grammar. Semantic revision is r12.
+
+Targeted recovery/effect regressions pass (55 tests), and the separate transport,
+checkpoint and presentation run passes (22 tests; overlapping counts are not
+aggregated). Full regression and real-provider acceptance of this new candidate
+are still required. All original rows in core12 were checked after D2 browser
+testing: no changes or deletions among the baseline 140 tasks, 921 listings and
+their original associated records. The PR remains a draft; no merge/deploy claim.
+
+The first new full regression was deliberately interrupted (exit 2, 3,241
+passed, one failed) after a separate negative probe found that a denied query
+could be attached to an unrelated valid factual goal. Query arguments now retain
+their own clause polarity as well as request provenance. The preserved C36
+native failure was input admission at 40,033 versus the unchanged 40,000 bound;
+shortening the new field's redundant schema prose restored admission without
+changing its validators or budget. The C36 and scoped recovery/transport suite
+then passed **63 tests**. An interrupted run is not a full pass.

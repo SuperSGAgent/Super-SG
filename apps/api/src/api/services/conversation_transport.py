@@ -182,10 +182,16 @@ def decode_understanding_v2(value, *, message, preference_state=None, pending_in
     resolution = None
     if isinstance(value, TaskLegacyUnderstandingV2):
         if value.changes is not None:
-            resolution = resolve_need_changes(value.changes, message,
-                prior_state=preference_state, pending_input=pending_input,
-                **({'actor_context': actor_context, 'owned_context': owned_context}
-                    if actor_context is not None else {}))
+            try:
+                resolution = resolve_need_changes(value.changes, message,
+                    prior_state=preference_state, pending_input=pending_input,
+                    **({'actor_context': actor_context, 'owned_context': owned_context}
+                        if actor_context is not None else {}))
+            except RentalNeedArgumentError as exc:
+                # A malformed need envelope grants no values or execution,
+                # but cannot erase an independently bound current pause.
+                raise TaskUnderstandingRejectionV2(bound_control=bound_control,
+                    validation_issues=({'path': exc.path, 'reason': exc.code},)) from exc
             if resolution.accepted_action is not None:
                 calls.append(resolution.accepted_action)
         if value.place is not None and not rejected_goal_issues:

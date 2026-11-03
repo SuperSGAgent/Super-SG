@@ -17,6 +17,15 @@ def current_goal_occurrence(message, goal, span):
 
     if goal.modality not in {'request', 'statement'}:
         return False
+    query = getattr(goal, 'place_query', None)
+    if query is not None:
+        from api.domain.rental_user_choices import owned_assertion_clauses
+        if (goal.kind != 'factual' or goal.modality != 'request'
+                or not current_user_request_occurrence(message, goal.quote, span, personal_execution=False)
+                or denied_task_execution_occurrence(message, span)
+                or not any(query in clause and not denied_task_execution_occurrence(message, (low, high))
+                    for clause, low, high in owned_assertion_clauses(message))):
+            return False
     if goal.kind in {'factual', 'explanation', 'source_inspection'}:
         return current_response_occurrence(message, goal.quote, span) is not None
     if not current_user_request_occurrence(message, goal.quote, span, personal_execution=False):
@@ -112,7 +121,9 @@ class RentalEffectPolicy(BaseModel):
             return 'TASK.ROUTE_CAPABILITY_NOT_ADMITTED'
         return None
 
-    def tool_blocker(self, tool):
+    def tool_blocker(self, tool, *, owned_factual_place=False):
+        if tool == 'places.lookup' and owned_factual_place and 'factual' in self.goal_kinds:
+            return None
         if tool in {'commute.check', 'commute.compare', 'journey.plan'} and (reason := self.route_blocker()):
             return reason
         if tool == 'journey.plan':

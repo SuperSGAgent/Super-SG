@@ -710,7 +710,10 @@ class ConversationTools:
                 from api.services.provider_cache import CachedAddressProvider
                 actual_provider = CachedAddressProvider(actual_provider, bind=session.get_bind(), user_id=self.user_id)
             from api.services.rental_completion import destination_lookup_applies
+            from api.services.rental_task_lifecycle import owned_factual_place
+            factual_place = self.task_protocol == 'rental-task-context-v2' and owned_factual_place(self, call)
             destination_reference = (self.task_protocol == 'rental-task-context-v2'
+                and not factual_place
                 and destination_lookup_applies(self.state, call.query))
             from api.services.rental_destination_address import (
                 CurrentDestinationAddressLookup,
@@ -754,7 +757,7 @@ class ConversationTools:
             if saved is not None or reference_binding is not None:
                 from api.services.dynamic_places import compatible_expansion
                 for value in self.state.values:
-                    if (value.field in {PreferenceField.DESTINATION_SCHOOL,
+                    if (not factual_place and value.field in {PreferenceField.DESTINATION_SCHOOL,
                             PreferenceField.DESTINATION_WORKPLACE, PreferenceField.DESTINATION_FREQUENT}
                             and value.value != call.query
                             and compatible_expansion(str(value.value), call.query)):

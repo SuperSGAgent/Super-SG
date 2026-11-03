@@ -122,6 +122,38 @@ matching. Because this catalog participates in the raw-parser fingerprint,
 refresh derived projections before evaluating a new live candidate; original
 source records remain unchanged. Verify output equivalence and measured runtime.
 
+## Rejection containment after fresh acceptance Q
+
+The first Q submissions are failed acceptance evidence and must remain intact.
+A structurally valid model envelope can contain several independent semantic
+errors. Preparing a smaller context correction must decline when its retained
+need arguments are invalid; a secondary argument error must not escape as HTTP
+500 or prevent recording the original model result. This is a typed boundary,
+not a catch-all that hides infrastructure or programming failures. A separately
+proven current pause survives malformed need arguments, while rejected needs,
+resume requests and external actions gain no authority. Test compound failures,
+the actual transport/lifecycle, usage accounting, persistence and replay.
+
+Correction packets must expose the actual field-level rejection diagnostics,
+including evidence failures. A repeated unsupported proposal is not progress.
+The writer keeps ownership and validates the corrected evidence normally.
+When no owned historical or current listing exists, an unbound source request
+terminates with the existing truthful source-gap receipt and pending obligation;
+model retries cannot supply absent evidence. It remains incomplete, never a
+successful source comparison or permission to search.
+
+An independent factual place lookup must be explicitly declared as a bounded
+read effect on the current factual goal, with an exact current-user place name.
+It does not depend on complete housing intake or unpaused housing discovery.
+The compiler and actual tool gate must authorize the same query, once, with
+normal owner, deadline and call budgets. A generic factual goal grants no read.
+Quoted, denied, hypothetical or historical place text cannot bind the effect.
+Factual lookups use generic provider resolution, never implicit campus defaults
+or destination expansion. Their real observations trigger fresh factual wording;
+failed or absent evidence remains unknown and cannot be reported as verified.
+No new listing search, route, source scope or preference mutation follows from
+this read effect. The exact effect is part of the durable goal identity.
+
 ## Design references
 
 - [Anthropic: Building effective agents](https://www.anthropic.com/research/building-effective-agents):

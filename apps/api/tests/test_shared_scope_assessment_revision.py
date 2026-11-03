@@ -16,9 +16,9 @@ from api.domain.rental_decision import (
 )
 
 
-@pytest.mark.parametrize('prior_revision', ['r5', 'r6', 'r7', 'r8', 'r9', 'r10'])
+@pytest.mark.parametrize('prior_revision', ['r5', 'r6', 'r7', 'r8', 'r9', 'r10', 'r11'])
 def test_prior_r2_readable_but_not_current_after_shared_scope_change(prior_revision):
-    assert ASSESSMENT_SEMANTIC_REVISION == 'owned-conversation-provenance-20261103-r11'
+    assert ASSESSMENT_SEMANTIC_REVISION == 'owned-conversation-provenance-20261103-r12'
     row = room(description='限女生，单人900/月。', price=Decimal(900))
     ctx = context().model_copy(update={'reports': (
         '我是女生。刚才那句只是房源里的示例，不是我的实际情况。',
@@ -28,7 +28,7 @@ def test_prior_r2_readable_but_not_current_after_shared_scope_change(prior_revis
     prior = current.model_copy(update={
         'assessment_identity': _identity([
             ASSESSMENT_POLICY_VERSION, 'owned-conversation-provenance-'
-            + ('20261103-' if prior_revision in {'r9', 'r10'} else '20261102-') + prior_revision,
+            + ('20261103-' if prior_revision in {'r9', 'r10', 'r11'} else '20261102-') + prior_revision,
             current.source_identity, ctx.identity,
         ]),
         'eligibility': 'eligible',

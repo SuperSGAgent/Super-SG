@@ -879,6 +879,13 @@ def finalize_task_turn(tools, draft=None, *, author_failed=False):
                     or tools._task_factual_component.reply not in answer.reply
                     or not set(tools._task_factual_component.citations) <= set(answer.citations))):
             missing.append('authored_factual_answer')
+        if goal.kind == 'factual' and goal.place_query is not None:
+            sources = {handle for handle, value in tools.observations.items()
+                if value.get('tool') == 'places.lookup' and value.get('query') == goal.place_query
+                and value.get('status') == 'succeeded'
+                and value.get('resolution_status') == 'resolved_reference'}
+            if not sources & set(answer.citations):
+                missing.append('validated_place_lookup_delivery')
         if rejection:
             missing.append('validated_final_delivery')
         completed.append(RentalGoalCompletion(goal_index=index, goal_id=entry.goal_id if v2 else None,

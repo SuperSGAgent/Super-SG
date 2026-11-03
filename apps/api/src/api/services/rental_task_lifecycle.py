@@ -525,6 +525,15 @@ def effect_policy(tools):
         route_allowed=route_work_policy(tools).work_allowed, route_capability=tools.allow_commute)
 
 
+def owned_factual_place(tools, call):
+    """Exact current goal effect; neither stored destinations nor prose grant it."""
+    from api.domain.rental_goal_policy import current_goal_occurrence
+    return call.tool == 'places.lookup' and any(
+        goal.kind == 'factual' and goal.place_query == call.query
+        and current_goal_occurrence(tools.message, goal, goal.span)
+        for goal in active_goals(tools))
+
+
 def admit_call(tools, call):
     state, purpose = tools.task_state, tools.task_state.purpose
     if purpose is None and not (isinstance(call, UpdatePreferences)
@@ -534,12 +543,13 @@ def admit_call(tools, call):
         raise ValueError('TASK.PRIOR_CALL_IN_DOUBT')
     kinds = {goal.kind for goal in active_goals(tools)}
     policy = effect_policy(tools)
-    if reason := policy.tool_blocker(call.tool):
+    factual_place = owned_factual_place(tools, call)
+    if reason := policy.tool_blocker(call.tool, owned_factual_place=factual_place):
         raise ValueError(reason)
     from api.domain.conversation_agent import CheckCommute
     if call.tool == 'places.lookup':
         from api.services.rental_completion import destination_lookup_applies
-        if not destination_lookup_applies(tools.state, call.query):
+        if not factual_place and not destination_lookup_applies(tools.state, call.query):
             raise ValueError('TASK.PLACE_NOT_CURRENT_REQUIREMENT')
     if isinstance(call, (SearchHomes, CompareCommutes, CheckCommute)):
         from api.services.rental_completion import readiness
@@ -1093,7 +1103,7 @@ def next_required_action(tools, *, tools_remaining, seconds_remaining, tokens_re
             blockers.append('TASK.PRIOR_ATTEMPT_FAILED')
         return False
     def ready(call):
-        if reason := policy.tool_blocker(call.tool):
+        if reason := policy.tool_blocker(call.tool, owned_factual_place=owned_factual_place(tools, call)):
             return RequiredTaskAction(blockers=tuple(dict.fromkeys((*blockers, reason))))
         if tools_remaining <= 0:
             return RequiredTaskAction(blockers=tuple(dict.fromkeys((*blockers, 'TASK.TOOL_BUDGET_EXHAUSTED'))))
@@ -1124,6 +1134,15 @@ def next_required_action(tools, *, tools_remaining, seconds_remaining, tokens_re
         blockers.append('TASK.REQUIREMENT_PROPOSAL_MISSING')
     if unapplied:
         blockers.append('TASK.REQUIREMENT_PROPOSAL_UNRESOLVED')
+    # Independent current-user public-place reads need no housing intake and
+    # survive a discovery pause. Both compiler and execution gate bind the
+    # same exact effect; generic factual wording alone cannot trigger I/O.
+    for goal in active_goals(tools):
+        if goal.kind == 'factual' and goal.place_query is not None:
+            call = next((item for item in proposals if isinstance(item, LookupPlace)
+                and item.query == goal.place_query), LookupPlace(tool='places.lookup', query=goal.place_query))
+            if owned_factual_place(tools, call) and pending(call):
+                return ready(call)
     # Independent paused exact-source inspection does not depend on a rejected edit.
     source_kinds = kinds & {'source_inspection', 'owned_comparison'}
     if source_kinds:
@@ -2064,7 +2083,11 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
                 'use unchanged control. Ordinary no-new-search source questions are not a global pause. '
                 'The full candidate will pass the ordinary current-user, source and writer checks.'
                 if prepared.lane == 'task_context' else
-                'Correct only the server-scoped unresolved proposal. Omitted fields retain the server candidate for full validation, not execution permission. All current goals/place/journey remain expressible; never invent trip endpoints.')
+                'Correct only the server-scoped unresolved proposal using rejected_argument_issues. '
+                'A grounding rejection can concern the selected evidence clause, not the proposed value: '
+                'select an actually supporting current-user clause, never repeat unsupported evidence. '
+                'Omitted fields retain the server candidate for full validation, not execution permission. '
+                'All current goals/place/journey remain expressible; never invent trip endpoints.')
             if prepared.lane == 'task_context' and prepared.classification == 'TASK.PURPOSE_NOT_CURRENT_USER_REQUEST':
                 packet['instructions'] = (
                     'Correct ONLY each source goal quote and optional occurrence inside its original quote span. '
@@ -2238,6 +2261,7 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
             from api.services.rental_completion import readiness
             kinds = {goal.kind for goal in active_goals(tools)}
             clarification_only = bool(step.draft is not None and not step.calls
+                and not any(goal.place_query is not None for goal in active_goals(tools))
                 and (kinds <= {'needs', 'factual'} or 'personal_comparison' in kinds and not readiness(tools).ready))
             # Do not feed phantom native business tool IDs back to the provider:
             # understand_task is one visible envelope, compiler steps are server I/O.
@@ -2338,6 +2362,12 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
                 if 'TASK.MODEL_RESERVATION_OUTCOME_UNKNOWN' not in errors:
                     errors.append('TASK.MODEL_RESERVATION_OUTCOME_UNKNOWN')
                 author_failed = True
+                break
+            if (code == 'TASK.SOURCE_SCOPE_NOT_BOUND'
+                    and not tools.historical_listing_ids and not tools.observed_listing_ids):
+                # No model correction can manufacture owned disclosed evidence.
+                # Preserve the non-authorizing obligation and canonical source
+                # gap instead of spending the remaining budget reauthoring IDs.
                 break
             if prepared is not None and prepared.lane == 'required_budget_argument':
                 # One finite prerequisite request only; a rejection cannot
