@@ -2069,6 +2069,8 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
                 'The server separately renders housing comparisons and their pending work. Use ask or advise; '
                 'do not select listings, cite advertisements or produce route plans in this factual component.')
         if final_only and not factual_review and 'factual' in presentation.kinds:
+            packet['factual_citation_sources'] = {key: value for key, value in tools.sources.items()
+                if value.get('tool') == 'places.lookup'}
             packet['instructions'] += (' Cite the committed places.lookup source ID when reporting a verified '
                 'place result; a successful lookup without its source citation leaves the factual goal incomplete. '
                 'Distinguish public reference points from an unverified exact entrance.')
@@ -2719,6 +2721,7 @@ def run_task_turn(*, session_factory, runtime_class, release, prepared, user_id,
             candidate_ids=tuple(map(str, answer.listing_ids)), preference_revision=response['preference_revision'],
             summary=answer.reply, model_status='fallback' if author_failed else 'model',
             reason_codes=('TASK_COMPLETE' if proof['status'] == 'delivered' else 'TASK_NEEDS_SAVED' if proof['status'] == 'needs_saved' else 'TASK_PARTIAL',))
+        from api.services.rental_factual_review import reviewed_factual_delivered
         from api.services.selection_commutes import selected_commute_coverage
         additions = {'advisor': decision.model_dump(mode='json'), 'conversation_agent': {
             'version': 'conversation-agent-v1', 'context_version': context.version,
@@ -2727,7 +2730,8 @@ def run_task_turn(*, session_factory, runtime_class, release, prepared, user_id,
             'tool_attempts': len(tools.task_state.nodes), 'total_tokens': tools.task_state.total_tokens,
             'citations': {key: tools.sources[key] for key in answer.citations},
             'errors': errors, 'final_answer_valid': tools.task_state.purpose is not None,
-            'review_status': ('revised' if not author_failed and proof['status'] == 'delivered' else 'failed')
+            'review_status': ('revised' if not author_failed and not proof.get('factual_component_rejection')
+                and reviewed_factual_delivered(tools) else 'failed')
                 if tools.task_state.factual_review_attempted else 'failed' if author_failed else 'not_required',
             'dialogue_intent': answer.intent, 'presentation_action': decision.action,
             'context_epoch_start_turn': response['turn_sequence'] if tools.context_reset else context.epoch_start_turn,

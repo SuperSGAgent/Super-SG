@@ -66,7 +66,17 @@ class TaskLegacyUnderstandingV2(BaseModel):
     def model_json_schema(cls, *args, **kwargs):
         # Reuse the serving projection without dropping descriptions or any
         # validation constraint. Runtime defaults and V1 exports are unchanged.
-        return validation_schema(super().model_json_schema(*args, **kwargs))
+        schema = super().model_json_schema(*args, **kwargs)
+        # V2 has one owner for goals and execution control: task_context.
+        # Keep the compatibility reader for old persisted proposals, but do not
+        # ask a new model to emit V1 controls inside its independent need delta.
+        changes = schema.get('$defs', {}).get('RentalNeedChanges', {})
+        legacy = {'save_only_quote', 'resume_search_quote', 'response_request_quote'}
+        for name in legacy:
+            changes.get('properties', {}).pop(name, None)
+        if 'required' in changes:
+            changes['required'] = [name for name in changes['required'] if name not in legacy]
+        return validation_schema(schema)
 
     task_context: RentalTaskProposalV2 | None = Field(default=None,
         description="personal_comparison includes listing-origin commute references. journey is a separate point-to-point trip requiring its own arguments; never invent an origin.")
@@ -130,6 +140,15 @@ def decode_understanding_v2(value, *, message, preference_state=None, pending_in
         value = TaskUnderstandingV2.model_validate(value)
     if not isinstance(value, (TaskLegacyUnderstandingV2, TaskFinalAnswerV2, TaskPresentationV2)):
         raise TypeError('TASK.V2_COMPACT_RESPONSE_REQUIRED')
+    if isinstance(value, TaskLegacyUnderstandingV2) and value.changes is not None:
+        legacy = {'save_only_quote': None, 'resume_search_quote': None, 'response_request_quote': None}
+        if any(getattr(value.changes, name) is not None for name in legacy):
+            # Compatibility parsing is not control authority. New V2 execution
+            # consumes only the separately bound task_context; legacy duplicate
+            # fields cannot make independent needs one atomic global-control
+            # operation or silently resume paused discovery. Raw model evidence
+            # is recorded before this server-side projection.
+            value = value.model_copy(update={'changes': value.changes.model_copy(update=legacy)})
     proposal = getattr(value, 'task_context', None)
     from api.domain.rental_progressive import bind_task_control_v2
     try:

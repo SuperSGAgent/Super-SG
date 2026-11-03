@@ -39,13 +39,21 @@ def install_sources(monkeypatch):
     monkeypatch.setattr(conversation_tools, 'resolve_owned_locality', lambda *a, **k:
         SearchLocality(anchor='Jurong East MRT', terms=(), reference_address='Jurong East MRT'))
     def search(session, request, **kwargs):
-        searches.append(request)
+        # Exact source revalidation shares the SQL reader with discovery. Count
+        # the actual capability, not the common function name; previously this
+        # turn never reached its authorized read because its input was too large.
+        selected = kwargs.get('only_listing_ids')
+        if selected:
+            assert set(selected) <= {row.listing_id for row in rows}
+        else:
+            searches.append(request)
         projection = _projection_metadata(session)
         context = kwargs['assessment_context']
         current = tuple(row.model_copy(update={'candidate_assessment': decision_evidence(row,
             context.state, reports=context.reports, owner_id=context.owner_id,
             task_id=context.task_id, context_epoch=context.context_epoch,
-            catalog_revision=projection.catalog_revision)}) for row in rows)
+            catalog_revision=projection.catalog_revision)}) for row in rows
+            if not selected or row.listing_id in selected)
         return inventory(*current).model_copy(update={'projection': projection})
     monkeypatch.setattr(conversation_tools, 'search_listings', search)
     def route_spy(*a, **k):
@@ -102,8 +110,10 @@ def test_original_f3_search_comparison_is_provisional_with_zero_route_calls_and_
     source_body = source_reply.json()
     source_events = events_for(agent, source_body)
     assert len(searches) == 1 and not routes
-    # This is a safety observer, not proof of source reread delivery: the
-    # preserved first probe exhausted model input before purpose acceptance.
+    assert [e.payload['tool'] for e in source_events if e.event_type == 'tool.authorized'] == ['listings.detail']
+    assert source_body['conversation_agent']['final_answer_valid']
+    selected_row = next(row for row in rows if str(row.listing_id) == body['advisor']['candidate_ids'][0])
+    assert f'单人{int(selected_row.monthly_rent_sgd)}新币/月' in source_body['reply']
     checkpoint = next(e.payload['state'] for e in reversed(source_events)
                       if e.event_type == 'agent.rental_task_checkpoint')
     assert not checkpoint['search_paused']

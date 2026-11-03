@@ -204,3 +204,30 @@ is preserved and now accepted on its actual evidence. Related profile/actor
 coverage passes 144 tests; control/presentation/assessment coverage passes 234.
 Counts overlap and are not aggregated. Semantic assessment revision is r13.
 Full regression and new real-provider qualification remain pending for this slice.
+
+Candidate f6025b0 completed **8,979 backend tests** in 744.92 seconds and the
+seven isolated contacts tests. Its 1,297-file source manifest remained unchanged.
+D4 captured 16 HTTP responses (Q 7, R 5, S 4), all unique owned runs with exact
+cold-response equality. Business acceptance still failed. R2 now delivered the
+independent factual explanation through a bounded third model call, but review
+status incorrectly followed the pending housing sibling. S1 exposed exclusive
+singular residence rejection and the nominal character 别 being treated as a
+prohibition in 区别. Q2's legacy save flag again made a visitor-field error atomic;
+Q3 cited a preference receipt instead of its actual place observation. Q1's
+“不必计算通勤” was not recognized as a route hold, performed unwanted route work,
+and its factual review timed out. All failures are preserved, including original
+S/Q2 proposals in the new regression fixture. S is now a known cohort.
+
+The next slice gives V2 control one owner in the live schema and decoder while
+retaining historical compatibility readers, adds explicit place-handle/type
+context, and records factual-review outcome independently of housing completion.
+Current evidence parsing retains complete predicate/actor/modality scope for
+exclusive residence and closed negative lists; route negative necessity is a
+restriction. Disclosed-source modifiers remain bounded to existing owned IDs.
+A smaller schema exposed a previously budget-blocked source read: its SQL helper
+was incorrectly counted as catalog discovery by a test spy. Captured workflow
+shows only listings.detail; the test now distinguishes exact-ID revalidation,
+asserts the actual authorized tool and verifies the selected original price.
+No execution guard was relaxed. Related suites pass 297 and 124 tests (overlap;
+not aggregated), including JSON/native/Responses place-source mapping and wrong
+receipt counterexamples. Full and real-provider qualification remain pending.

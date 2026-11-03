@@ -165,6 +165,13 @@ def household_counts(quote: str) -> set[int]:
         counts.add(2)
     if re.search(r"我独自|我自己住|\b(?:live alone|just myself)\b", quote, re.IGNORECASE):
         counts.add(1)
+    # Exclusive singular residence is cardinality evidence, unlike a bare
+    # pronoun or exclusive ownership of a room. Consume the full predicate;
+    # conjunctions, other residents and denials cannot be clipped away here.
+    if re.fullmatch(r'\s*(?:(?:目前|现在|实际)\s*)*(?:只有|仅有|仅|只|就)'
+            r'(?:我(?:自己|本人)?|本人)(?:一(?:个)?人)?(?:入住|居住|住|搬入|搬进)'
+            r'(?:这里|这间房)?\s*[。.!！]?\s*', quote):
+        counts.add(1)
     # An exclusive person object of residence/room use is explicit count,
     # unlike "my room" or a room-size adjective. Full source/actor/modality
     # checks remain at the strict writer; this never creates a proposal.

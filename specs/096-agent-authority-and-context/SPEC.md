@@ -180,6 +180,24 @@ professional status may carry nationality or ethnicity modifiers, but those opaq
 modifiers cannot absorb another subject, assertion verb, negation or temporal role.
 The evidence clause is still checked by the existing renter-ownership validator.
 
+The live V2 understanding schema exposes execution control only in task_context.
+V1 control/response quote fields remain readable for historical records but are
+not requested inside new requirement deltas. Scoped correction and group-level
+writer rejection must not be bypassed merely because a model repeats a legacy
+control field. Negative-necessity route requests are restrictive, not permission
+to perform optional route work. Exact source reads remain bounded to disclosed
+owned IDs, including a literal current-view modifier; they do not become catalog
+discovery merely because both capabilities share the same SQL reader.
+
+Evidence validators distinguish whole predicates from incidental characters:
+an exclusive singular residence predicate may prove a proposed count of one,
+while bare pronouns, ownership, additional residents and nonactual reports cannot.
+Closed coordinated no-pet/no-visitor predicates retain their complete actor and
+modality scope. Nominal characters in words such as 区别 are not prohibitions.
+Final factual authors receive the actual place-source handle/type mapping;
+a preference-writer receipt cannot satisfy place-proof delivery. A successful
+factual review is recorded independently of pending sibling housing goals.
+
 - [Anthropic: Building effective agents](https://www.anthropic.com/research/building-effective-agents):
   simple composable workflows and explicit tool interfaces.
 - [Anthropic: Effective context engineering](https://www.anthropic.com/research/effective-context-engineering-for-ai-agents):

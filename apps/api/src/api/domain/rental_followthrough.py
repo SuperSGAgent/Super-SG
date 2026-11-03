@@ -880,7 +880,10 @@ def denied_task_execution_occurrence(message, span):
             continue
         local = re.sub(r'不要只|別只|别只|不只是|不能只|\b(?:do not just|don\x27t just|not just|not only)\b',
             '', clause.group(), flags=re.IGNORECASE)
-        if re.search(r'不要|不用|不需要|不想|不再|先不|暂不|暫不|別|别|不是(?:要|让|讓)|并非|並非|'
+        # 别 is a prohibition before an action predicate, not the nominal
+        # character in 区别/分别/类别. Other denial operators keep their scope.
+        bie = r'(?<![区區分特类類识識辨差性个個级級告离離])(?:別|别)(?=[^\s，,。；;.!！?？])'
+        if re.search(r'不要|不用|不需要|不想|不再|先不|暂不|暫不|' + bie + r'|不是(?:要|让|讓)|并非|並非|'
                 r'(?:不|没有|没|未)(?:同意|允许|许可)|'
                 r'\b(?:do not|don\x27t|never|no need to|not asking|not requesting)\b', local, re.IGNORECASE):
             return True

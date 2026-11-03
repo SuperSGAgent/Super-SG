@@ -93,6 +93,7 @@ def test_mixed_review_freezes_housing_and_survives_cold_replay(agent, monkeypatc
     assert len(agent.calls) == 2 and len(agent.actions) == 1
     assert (repaired in body['reply']) == valid
     assert first['reply'] not in body['reply']
+    assert body['conversation_agent']['review_status'] == ('revised' if valid else 'failed')
     events = events_for(agent, body)
     assert len([e for e in events if e.event_type == 'agent.factual_answer_review_prepared']) == 1
     completion = next(e.payload for e in events if e.event_type == 'agent.task_completion')

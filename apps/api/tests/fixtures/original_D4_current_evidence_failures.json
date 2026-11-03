@@ -1,0 +1,333 @@
+{
+  "scope": "Preserved original failed D4 submissions; subsequent tests are known regressions.",
+  "turns": [
+    {
+      "archive": "S1_compound_control_and_independent_explanation-0-response.private.json",
+      "message": "我是35岁的马来西亚华裔女上班族，只有我入住，在 Bishan MRT 附近上班。找合租独享卧室，月租最多2200新币，下个月开始住一年。不吸烟、无宠物、不接待访客、不煮饭，接受房东同住，不要求独卫，地区灵活。先保存我的需求并暂停找房，不计算通勤。",
+      "original_proposals": [
+        {
+          "issues": [],
+          "schema": "rental_task_understanding_v2",
+          "status": "accepted",
+          "available": true,
+          "truncated": false,
+          "content_sha256": "bcf029bffeabc2ab2aa811cf86ac5b8ba602d8120d317b6fcfe9e472e2762b9e",
+          "character_count": 975,
+          "truncation_limits": [],
+          "visible_arguments": {
+            "place": null,
+            "reply": "我会按以上信息保存需求：你一人入住，找合租中的独享卧室，月租上限2200新币，下个月入住、计划住一年；工作地点在 Bishan MRT 附近，居住地区灵活。你不吸烟、无宠物、不接待访客、不煮饭，可接受房东同住，也不要求独卫。找房保持暂停，不计算通勤。",
+            "changes": {
+              "pets": "无宠物",
+              "profile": "professional",
+              "occupants": 1,
+              "workplace": "Bishan MRT 附近",
+              "lease_term": "一年",
+              "rental_mode": "shared",
+              "room_privacy": "private_room",
+              "residence_area": "地区灵活",
+              "visitors_policy": "not_required",
+              "cooking_required": false,
+              "evidence_clauses": {
+                "pets": 6,
+                "profile": 0,
+                "occupants": 1,
+                "workplace": 2,
+                "lease_term": 5,
+                "rental_mode": 3,
+                "room_privacy": 3,
+                "residence_area": 9,
+                "visitors_policy": 6,
+                "cooking_required": 6,
+                "budget_ceiling_sgd": 4,
+                "private_bathroom_required": 8,
+                "landlord_cohabitation_accepted": 7
+              },
+              "budget_ceiling_sgd": 2200,
+              "context_clause_indices": [
+                0,
+                5,
+                6
+              ],
+              "private_bathroom_required": false,
+              "landlord_cohabitation_accepted": true
+            },
+            "journey": null,
+            "task_context": {
+              "goals": [
+                {
+                  "kind": "needs",
+                  "actor": "current_user",
+                  "quote": "先保存我的需求并暂停找房",
+                  "modality": "request"
+                }
+              ],
+              "control": "unchanged",
+              "version": "rental-task-context-v2"
+            }
+          }
+        },
+        {
+          "issues": [],
+          "schema": "rental_task_correction_v1",
+          "status": "accepted",
+          "available": true,
+          "truncated": false,
+          "content_sha256": "4661bba221c53581795bc193fa4b6dbda1d258296c4ba86102645adce9c31213",
+          "character_count": 348,
+          "truncation_limits": [],
+          "visible_arguments": {
+            "reply": "找房已暂停，也不会计算通勤。需求目前尚未全部确认保存；我正在补正“一人入住、月租上限2200新币”这两项的保存信息。",
+            "changes": {
+              "occupants": 1,
+              "evidence_clauses": {
+                "occupants": 1,
+                "budget_ceiling_sgd": 4
+              },
+              "budget_ceiling_sgd": 2200
+            },
+            "task_context": {
+              "goals": [
+                {
+                  "kind": "needs",
+                  "actor": "current_user",
+                  "quote": "先保存我的需求并暂停找房",
+                  "modality": "request"
+                }
+              ],
+              "control": "unchanged",
+              "version": "rental-task-context-v2"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "archive": "S1_compound_control_and_independent_explanation-1-response.private.json",
+      "message": "实际月租上限调整为2000新币，并恢复按当前条件查询房源。请根据广告已知信息比较，也解释月租与入住首笔支出的区别，未知费用不要估计。仍然不计算通勤。",
+      "original_proposals": [
+        {
+          "issues": [
+            {
+              "path": "task_context.goals.2.quote",
+              "reason": "TASK.PURPOSE_NOT_CURRENT_USER_REQUEST"
+            }
+          ],
+          "schema": "rental_task_understanding_v2",
+          "status": "rejected",
+          "available": true,
+          "truncated": false,
+          "content_sha256": "77170100d9bb1a25b31e87a7b7bacf38f569d3e18ea91400028ed461192019cc",
+          "character_count": 654,
+          "truncation_limits": [],
+          "visible_arguments": {
+            "reply": "我会按月租上限2000新币及其余现有条件恢复查找，并只根据广告明确披露的信息比较；仍不计算通勤，未知费用不估算。\n\n月租是每月支付的租金；入住首笔支出则是入住时需支付的款项，可能包括首期租金、押金，以及适用的印花税或中介费。押金并非月租，通常按合同条件退还。比较时会分开列明广告已知的月租、首笔款项及尚待确认的费用，不把广告租金当作全部入住成本。",
+            "changes": {
+              "evidence_clauses": {
+                "budget_ceiling_sgd": 0
+              },
+              "budget_ceiling_sgd": 2000
+            },
+            "task_context": {
+              "goals": [
+                {
+                  "kind": "needs",
+                  "actor": "current_user",
+                  "quote": "实际月租上限调整为2000新币",
+                  "modality": "request"
+                },
+                {
+                  "kind": "personal_comparison",
+                  "actor": "current_user",
+                  "quote": "请根据广告已知信息比较",
+                  "modality": "request"
+                },
+                {
+                  "kind": "factual",
+                  "actor": "current_user",
+                  "quote": "也解释月租与入住首笔支出的区别",
+                  "modality": "request"
+                }
+              ],
+              "control": "resume",
+              "version": "rental-task-context-v2",
+              "control_quote": "并恢复按当前条件查询房源"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "archive": "Q2_paused_hypothetical_then_explicit_resume-0-response.private.json",
+      "message": "我是28岁中国女上班族，一个人住，在 Paya Lebar MRT 附近工作，找合租独享卧室。预算每月1900新币，下个月入住、至少一年，不抽烟，无宠物无访客，不需要做饭，接受房东同住，不要求独卫。先保存这些条件并暂停找房，通勤时间暂不计算。",
+      "original_proposals": [
+        {
+          "issues": [
+            {
+              "path": "visitors_policy",
+              "reason": "VISITOR_POLICY_REQUIRES_CURRENT_USER_CHOICE"
+            }
+          ],
+          "schema": "rental_task_understanding_v2",
+          "status": "rejected",
+          "available": true,
+          "truncated": false,
+          "content_sha256": "6b6faa168c7355d6d5df05920778e14220d6850b2f24337d28dfce54957af158",
+          "character_count": 1293,
+          "truncation_limits": [],
+          "visible_arguments": {
+            "place": null,
+            "reply": "好的，先记录这些条件，保持暂停找房，也暂不计算通勤。入住时间按你说的“下个月”保留；不需要做饭、不带访客和宠物是你的居住需求，不会被当作房源必须禁止这些行为的条件。",
+            "changes": {
+              "pets": "无宠物",
+              "profile": "professional",
+              "occupants": 1,
+              "workplace": "Paya Lebar MRT 附近",
+              "lease_term": "至少一年",
+              "rental_mode": "shared",
+              "room_privacy": "private_room",
+              "save_only_quote": "先保存这些条件并暂停找房",
+              "visitors_policy": "not_required",
+              "cooking_required": false,
+              "evidence_clauses": {
+                "pets": 7,
+                "profile": 0,
+                "occupants": 1,
+                "workplace": 2,
+                "lease_term": 5,
+                "rental_mode": 3,
+                "room_privacy": 3,
+                "visitors_policy": 7,
+                "cooking_required": 8,
+                "budget_ceiling_sgd": 4,
+                "lease_is_mandatory": 5,
+                "private_bathroom_required": 10,
+                "landlord_cohabitation_accepted": 9
+              },
+              "budget_ceiling_sgd": 1900,
+              "lease_is_mandatory": true,
+              "context_clause_indices": [
+                0,
+                5,
+                6,
+                12
+              ],
+              "private_bathroom_required": false,
+              "landlord_cohabitation_accepted": true
+            },
+            "journey": null,
+            "task_context": {
+              "goals": [
+                {
+                  "kind": "needs",
+                  "actor": "current_user",
+                  "quote": "先保存这些条件并暂停找房",
+                  "modality": "request"
+                }
+              ],
+              "control": "unchanged",
+              "version": "rental-task-context-v2"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "archive": "Q2_paused_hypothetical_then_explicit_resume-1-response.private.json",
+      "message": "现在仍然不要找房。只是假设月租是800新币，押一付一通常要先准备多少租金和押金？这不是把我的预算改成800。",
+      "original_proposals": [
+        {
+          "issues": [],
+          "schema": "rental_task_understanding_v2",
+          "status": "accepted",
+          "available": true,
+          "truncated": false,
+          "content_sha256": "c186299326db71c473460a40196710bfa17ac4cf9d1ea9b9ccdd08d69f6fd109",
+          "character_count": 359,
+          "truncation_limits": [],
+          "visible_arguments": {
+            "reply": "按假设月租800新币计算，“押一付一”通常是交1个月押金800新币，加上首个月租金800新币，合计先准备1600新币。\n\n押金不是最后一个月的租金，通常在退租后按合同结算退还；印花税、中介费（如有）及其他费用另计，具体付款时间以合同为准。\n\n这里只做假设计算，不会把你的预算改成800新币，也不会恢复找房。",
+            "changes": null,
+            "task_context": {
+              "goals": [
+                {
+                  "kind": "factual",
+                  "actor": "current_user",
+                  "quote": "押一付一通常要先准备多少租金和押金",
+                  "modality": "request"
+                }
+              ],
+              "control": "unchanged",
+              "version": "rental-task-context-v2"
+            }
+          }
+        },
+        {
+          "issues": [],
+          "schema": "rental_task_answer_v2",
+          "status": "accepted",
+          "available": true,
+          "truncated": false,
+          "content_sha256": "1f5d0f3d06a4589a31099cab3b71236c60eb0ae438f55d9c9aa865e0c78a9f8d",
+          "character_count": 216,
+          "truncation_limits": [],
+          "visible_arguments": {
+            "reply": "仅按你假设的月租800新币计算，“押一付一”通常是：1个月押金800新币，加首个月租金800新币，合计先准备1600新币。\n\n这1600新币只包含押金和首月租金；印花税、中介费（如有）及其他约定费用另计。押金通常不能直接抵最后一个月租金，退租时按合同结算退还。\n\n800新币只是计算假设，不是实际房源报价，也不会改动你的1900新币预算；继续暂停找房，不计算通勤。",
+            "intent": "advise"
+          }
+        }
+      ]
+    },
+    {
+      "archive": "Q2_paused_hypothetical_then_explicit_resume-2-response.private.json",
+      "message": "实际预算现在改为每月1700新币，并恢复按这些条件查询房源；请说明已核实的广告信息和仍需确认的事项。",
+      "original_proposals": [
+        {
+          "issues": [],
+          "schema": "rental_task_understanding_v2",
+          "status": "accepted",
+          "available": true,
+          "truncated": false,
+          "content_sha256": "3476c67814403a03eb0418a31f2a1a96f7c32211f9e7ef7a5a95379f1aed105c",
+          "character_count": 613,
+          "truncation_limits": [],
+          "visible_arguments": {
+            "reply": "我会按每月总预算不超过1700新币恢复查询，并区分广告中明确写出的信息与仍需向房东确认的事项。目前还没有可引用的房源核实结果。你希望在哪个区域租住，或靠近哪个工作／上学地点？",
+            "changes": {
+              "evidence_clauses": {
+                "budget_ceiling_sgd": 0
+              },
+              "budget_ceiling_sgd": 1700,
+              "resume_search_quote": "并恢复按这些条件查询房源"
+            },
+            "task_context": {
+              "goals": [
+                {
+                  "kind": "needs",
+                  "actor": "current_user",
+                  "quote": "实际预算现在改为每月1700新币",
+                  "modality": "request"
+                },
+                {
+                  "kind": "personal_comparison",
+                  "actor": "current_user",
+                  "quote": "并恢复按这些条件查询房源",
+                  "modality": "request"
+                },
+                {
+                  "kind": "explanation",
+                  "actor": "current_user",
+                  "quote": "请说明已核实的广告信息和仍需确认的事项",
+                  "modality": "request"
+                }
+              ],
+              "control": "resume",
+              "version": "rental-task-context-v2",
+              "control_quote": "并恢复按这些条件查询房源"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

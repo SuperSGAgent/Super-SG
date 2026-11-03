@@ -326,7 +326,9 @@ def literal_source_ids(message, ordered, source_refs):
     if scope.latest or scope.role:
         return ordered[:3]
     narrowed = re.search(r'(?:只看|只核对|只读|核对|查看)(?:一下)?\s*([^，。；;：:\n]{1,80})(?:广告|房源)', message)
-    if narrowed and not re.fullmatch(r'(?:已展示|已显示|已列出|上面|前面|之前|刚才|旧|所有|全部|这些|的|\s)+', narrowed.group(1)):
+    disclosed_scope = (r'(?:已展示|已显示|已列出|上面|前面|之前|刚才|旧|所有|全部|这些|的|\s)+'
+        r'|(?:这次|本次|这轮|本轮)?(?:实际)?(?:看到|展示|列出)的')
+    if narrowed and not re.fullmatch(disclosed_scope, narrowed.group(1)):
         return ()
     return ordered[:3]
 

@@ -20,7 +20,7 @@ def route_control_shape(clause):
     lead = r'(?:(?:但|但是|也|还是|仍然|仍|请|麻烦|我|我们|先|暂时|现在|目前|这轮|本轮|这次回复|这次|这个回答)\s*)*'
     route = r'(?:交通(?:时间|路线)?|通勤(?:时间|路线)?|路线(?:查询)?)'
     action = r'(?:算|计算|测|测算|查|查询|核查|规划)'
-    negative = r'(?:不|不要|不用|无需|不需要|别)(?:再|继续|重新|开始)?'
+    negative = r'(?:不|不要|不(?:用|必|需(?:要)?|须)|无(?:需|须)|别)(?:再|继续|重新|开始)?'
     hold = (lead + r'(?:(?:暂停|停止|停下)' + route + r'|'
         + negative + action + route + r'|' + route + lead + negative + action + r')')
     clear = (lead + r'(?:(?:恢复|继续|开始)(?:' + action + r')?' + route

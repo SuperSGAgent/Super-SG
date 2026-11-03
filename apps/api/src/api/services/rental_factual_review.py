@@ -11,6 +11,13 @@ VERSION = 'rental-factual-presentation-review-v1'
 REVIEWABLE = {'ANSWER.MONTHLY_PRICE_NOT_SOURCE_GROUNDED'}
 
 
+def reviewed_factual_delivered(tools):
+    from api.services.rental_active_goals import active_goal_entries
+    expected = {entry.goal_id for entry in active_goal_entries(tools) if entry.goal.kind == 'factual'}
+    delivered = {item.goal_id for item in tools.task_state.completion if item.status == 'delivered'}
+    return bool(expected) and expected <= delivered
+
+
 class TaskFactualAnswerV2(BaseModel):
     model_config = ConfigDict(extra='forbid')
     reply: str = Field(min_length=1, max_length=6000)

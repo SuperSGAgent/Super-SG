@@ -1,4 +1,5 @@
 """Independent current public-place read, real workflow persistence and replay."""
+import json
 from uuid import uuid4
 
 import pytest
@@ -22,7 +23,8 @@ from api.services.conversation_context import load_conversation_context
 
 @pytest.mark.parametrize('transport', ['json', 'native', 'responses'])
 @pytest.mark.parametrize('cite_observation', [False, True])
-def test_explicit_place_effect_survives_pause_without_housing_or_route_io(agent, monkeypatch, transport, cite_observation):  # noqa: F811
+@pytest.mark.parametrize('save_needs', [False, True])
+def test_explicit_place_effect_survives_pause_without_housing_or_route_io(agent, monkeypatch, transport, cite_observation, save_needs):  # noqa: F811
     if transport == 'json':
         runtime_for(agent, monkeypatch)
     else:
@@ -37,10 +39,17 @@ def test_explicit_place_effect_survives_pause_without_housing_or_route_io(agent,
     message = '暂停找房。请核实 One-North MRT 的公共参考点，不要计算路线。'
     goals = proposal('请核实 One-North MRT 的公共参考点', 'factual', place_query='One-North MRT')
     goals.update(control='pause', control_quote='暂停找房')
+    changes = None
+    if save_needs:
+        message += '请保存月租预算2200新币。'
+        goals['goals'].append({'kind': 'needs', 'actor': 'current_user', 'modality': 'request',
+            'quote': '请保存月租预算2200新币'})
+        changes = {'budget_ceiling_sgd': 2200}
+    place_source = 'source-2' if save_needs else 'source-1'
     initial = '将核实这个公共参考点。'
     final = '公共参考点不能当作具体公司的入口，公司的具体入口仍未核实。'
-    agent.actions.extend([{'task_context': goals, 'reply': initial},
-        {'reply': final, 'intent': 'advise', 'citations': ['source-1'] if cite_observation else []}])
+    agent.actions.extend([{'task_context': goals, 'changes': changes, 'reply': initial},
+        {'reply': final, 'intent': 'advise', 'citations': [place_source] if cite_observation else ['source-1'] if save_needs else []}])
     mid = uuid4().hex
     response = post(agent, message, message_id=mid)
     assert response.status_code == 200, response.text
@@ -49,12 +58,21 @@ def test_explicit_place_effect_survives_pause_without_housing_or_route_io(agent,
     assert body['conversation_agent']['model_calls'] == 2
     assert body['conversation_agent']['final_answer_valid'], body
     assert final in body['reply'] and initial not in body['reply']
-    assert body['preference_state']['values'] == []
+    if save_needs:
+        assert any(v['field'] == 'budget.max_monthly_sgd' and v['value'] == 2200
+            for v in body['preference_state']['values'])
+    else:
+        assert body['preference_state']['values'] == []
+    # Final authorship receives the actual handle/type relation even when a
+    # preceding save has consumed source-1. A writer receipt is not place proof.
+    packet = json.loads(agent.calls[-1]['messages'][0]['content'])
+    assert set(packet['factual_citation_sources']) == {place_source}
+    assert packet['factual_citation_sources'][place_source]['tool'] == 'places.lookup'
     with agent.factory() as session:
         rows = list(session.scalars(select(RentalWorkflowToolRun).where(
             RentalWorkflowToolRun.run_id == body['workflow_run_id'])))
-        assert [r.tool_name for r in rows] == ['places.lookup']
-        assert rows[0].status == 'succeeded'
+        assert sorted(r.tool_name for r in rows) == (['places.lookup', 'preferences.propose'] if save_needs else ['places.lookup'])
+        assert all(row.status == 'succeeded' for row in rows)
         cold = load_conversation_context(session, user_id=USER_ID, task_id=agent.task)
         assert cold.preferences.model_dump(mode='json') == body['preference_state']
     events = events_for(agent, body)
