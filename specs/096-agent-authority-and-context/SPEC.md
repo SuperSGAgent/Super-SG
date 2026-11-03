@@ -67,7 +67,7 @@ new service, autonomous external communication or new model provider is required
    neither invents a search intent from a keyword nor discards an unproved conjunct.
 
 These rules supersede only SPEC095's conflation of pause with goal-origin rejection.
-V1 historical behavior, historical failures and evidence are preserved. Canonical
+Historical V1 records, failures and evidence remain readable and preserved. Canonical
 V2 reconstruction must use the same policy as live admission. Existing assessment
 identities must not silently reuse proofs if their semantic producer changes.
 
@@ -166,6 +166,8 @@ from fitting their model input budget.
 
 A current-user prohibition explicitly limited to this turn blocks discovery in
 the same shared effect policy used by compiler, tool admission and completion.
+This supersedes the earlier A08 expectation that “这轮不要再找房或测路线”
+creates a durable pause; the original message and zero-I/O/replay checks remain.
 It does not mutate the durable search pause or erase an accepted long-term goal.
 Independent requirement saves and explicitly requested factual place reads remain
 allowed. Cold replay must preserve the original result; later turns recompute

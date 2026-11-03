@@ -247,3 +247,9 @@ contract before generation. A proposed freshness optimization was rejected by
 regression tests because a promise could be mistaken for an answer; it was
 withdrawn without weakening delivery assertions. The original D5 Q3 proposal
 is preserved as a fixture. Full and real-provider qualification remain pending.
+
+Full v10 was deliberately interrupted after 2,985 passes and one failure:
+legacy A08 expected an explicitly turn-limited prohibition to persist as global
+pause. SPEC096 now documents the lifetime change; its original input and all
+zero-model, zero-tool and replay assertions remain, with an explicit temporary
+hold assertion. This interrupted run is not a passing full regression.
