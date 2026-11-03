@@ -94,6 +94,25 @@ authoring step. Final-author admission, reservation and delivery accounting must
 agree about outstanding observations and goals, within the existing deadline.
 This remains an open acceptance item, not a successful delivery.
 
+Mixed factual delivery is an independently validated presentation component.
+After new committed observations, an earlier understanding draft is stale for
+authorship. The final author receives the observations and answers the factual
+goals; canonical housing renderers retain ownership of housing comparisons.
+Validate the factual component before composition and again at final validation.
+It cannot select listings, transport advertisement citations, assert route plans,
+or acquire canonical source-quotation exemptions. Ordinary claim validators
+remain active; only the sibling housing-completion obligation is assessed on
+the housing component rather than on the factual component. A rejected component
+leaves its goal incomplete without erasing a valid housing result. Never claim
+delivery merely because an initial draft exists or a lookup succeeded.
+Final factual authorship receives the exact current request and accepted-state
+packet plus complete place observations (including failures and ambiguity).
+Housing advertisement and route batches remain persisted and server-rendered;
+they are not copied into a factual author that cannot cite or select them.
+This read view must pass the unchanged measured input-admission gate. Successful
+preference saves alone do not invalidate an understanding draft; the existing
+deterministic save receipt remains responsible for the actual writer result.
+
 Profiling the whole-inventory locality regression found over 21 million
 `place_key` calls, primarily repeated normalization of static station aliases.
 Compile immutable exact-match catalog indexes once per process. Preserve catalog

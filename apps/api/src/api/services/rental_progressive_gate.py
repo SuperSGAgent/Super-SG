@@ -444,6 +444,9 @@ def validate_personalized_delivery(answer, tools):
         return
 
     def exact(candidate):
+        if candidate is not None and getattr(tools, '_task_factual_component', None) is not None:
+            from api.services.rental_completion import compose_task_auxiliaries
+            candidate = compose_task_auxiliaries(candidate, tools)
         return candidate is not None and answer.model_dump(exclude={"action", "calls"}) == candidate.model_dump(exclude={"action", "calls"})
 
     # Validation must not change which question was actually delivered.

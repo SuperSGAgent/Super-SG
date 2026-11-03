@@ -11,7 +11,21 @@ acceptance remains open. Not merged or deployed to the formal service.
   **not** business acceptance: the mixed location-verification/comparison turn
   omitted its independent factual delivery and timed out in route execution.
 - Its final-author reserve was 12 seconds even though the existing initial draft
-  suppressed final authoring. This scheduling/delivery inconsistency is still open.
+  suppressed final authoring. The follow-up candidate shares presentation planning
+  across reserve/admission, reauthors after new external observations, validates
+  factual components separately and preserves canonical housing delivery.
+  Real-provider qualification of this correction is still pending.
+- Follow-up delivery/price/control/persistence regression: 237 passed. Additional
+  context-view coverage and the full suite will run on the final frozen candidate.
+  JSON, native and actual Responses transport fixtures verify a second author call,
+  no repeated tools, persisted reply equality and replay. A bounded author timeout
+  retains housing evidence while marking the factual goal incomplete.
+- A full raw tool-history final-author input exceeded the unchanged 40,000-token
+  admission bound in controlled regression (49,398 planned). The factual-only
+  evidence view passes the same gate; it does not truncate ambiguous/failed place
+  results or enlarge the turn budget. Original failure logs remain preserved.
+- Protected CI for the preceding 4bdb3ad candidate passed all four jobs; this does
+  not substitute for checks on the follow-up candidate.
 - Original-data verification after the cohort preserved every baseline row across
   all 12 core tables, including 140 tasks and 921 listings.
 - Identical whole-inventory locality regression under cProfile: total measured

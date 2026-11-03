@@ -499,9 +499,18 @@ def compose_task_auxiliaries(answer, tools):
         pieces.append('已暂停新的找房搜索和路线查询。' if chinese_response(tools) else
             'New housing searches and route queries are paused.')
     original = answer
+    component = getattr(tools, '_task_factual_component', None)
     for piece in pieces:
         if piece not in answer.reply:
             answer = answer.model_copy(update={'reply': answer.reply + '\n\n' + piece})
+    if component is not None and component.reply not in answer.reply:
+        from api.domain.conversation_agent import AgentStep
+        reply = answer.reply + '\n\n' + component.reply
+        citations = tuple(dict.fromkeys((*answer.citations, *component.citations)))
+        limit = next(item.max_length for item in AgentStep.model_fields['reply'].metadata
+            if getattr(item, 'max_length', None) is not None)
+        if len(reply) <= limit and len(citations) <= 8:
+            answer = answer.model_copy(update={'reply': reply, 'citations': citations})
     from api.services.rental_source_quotation import carry_source_quotations
     return carry_source_quotations(original, answer, tools)
 
@@ -520,6 +529,8 @@ def finalize_task_turn(tools, draft=None, *, author_failed=False):
     from api.services.rental_task_lifecycle import digest
     tools._canonical_intake_delivery = None
     tools.source_verification_delivery = None
+    tools._task_factual_component = None
+    factual_component_rejection = None
     delivered_intake = None
     canonical_source_answer = False
     state, purpose = tools.task_state, tools.task_state.purpose
@@ -606,6 +617,16 @@ def finalize_task_turn(tools, draft=None, *, author_failed=False):
     policy = effect_policy(tools) if v2 else None
     independent_communication = bool(policy and policy.communication_only
         and draft is not None and not author_failed)
+    from api.services.rental_presentation import presentation_plan
+    if (v2 and presentation_plan(tools).mixed_factual and not independent_communication
+            and draft is not None and not author_failed):
+        try:
+            validate_answer(draft, tools, factual_component=True)
+        except ValueError as exc:
+            from api.services.conversation_agent import delivery_rejection_diagnostic
+            factual_component_rejection = delivery_rejection_diagnostic(exc, stage='factual_component')
+        else:
+            tools._task_factual_component = draft
     from api.services.rental_source_verification import terminal_route_failure
     if independent_communication:
         # Pending effects cannot overwrite a valid independent response. Its
@@ -853,7 +874,10 @@ def finalize_task_turn(tools, draft=None, *, author_failed=False):
             required_refs = answer.itinerary_references if goal.journey_detail == 'itinerary' else answer.travel_references
             if not sources & {ref.source for ref in required_refs}:
                 missing.append('validated_journey_' + goal.journey_detail)
-        elif draft is None or author_failed or (kinds != {'factual'} and not independent_communication):
+        elif draft is None or author_failed or (kinds != {'factual'} and not independent_communication
+                and (tools._task_factual_component is None
+                    or tools._task_factual_component.reply not in answer.reply
+                    or not set(tools._task_factual_component.citations) <= set(answer.citations))):
             missing.append('authored_factual_answer')
         if rejection:
             missing.append('validated_final_delivery')
@@ -878,4 +902,5 @@ def finalize_task_turn(tools, draft=None, *, author_failed=False):
         'goals': [item.model_dump(mode='json') for item in completed],
         'reply_sha256': digest(answer.model_dump(mode='json')), 'new_execution': False,
         'delivery_rejection': rejection,
+        'factual_component_rejection': factual_component_rejection,
         'workflow_terminal_is_not_goal_completion': True}

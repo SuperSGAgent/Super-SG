@@ -211,8 +211,8 @@ def finalization_reserve_seconds(tools):
     state = tools.task_state
     if protocol_version(tools) != PROTOCOL_V2 or state.purpose is None:
         return 12
-    kinds = {goal.kind for goal in active_goals(tools)}
-    return 12 if kinds & {'journey', 'factual'} else 2
+    from api.services.rental_presentation import presentation_plan
+    return presentation_plan(tools).reserve_seconds
 
 
 def observation_snapshot(tools):
@@ -1912,6 +1912,7 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
         rejected_understanding_targets,
     )
     errors, draft, model_name, author_failed = [], None, release.primary.model, False
+    draft_observations = frozenset()
     recent_view, dialogue_projection = bounded_task_dialogue(context.recent_dialogue)
     messages = [{'role': 'system', 'content': ''}, *recent_view,
         {'role': 'user', 'content': message}]
@@ -1975,8 +1976,18 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
         kinds = {goal.kind for goal in active_goals(tools)} if tools.task_state.purpose else set()
         # Source/needs receipts already have deterministic evidence-bound builders.
         # Journey/factual wording needs the existing explicit reference envelope.
-        if final_only and not ('journey' in kinds or 'factual' in kinds and draft is None):
+        from api.services.rental_presentation import (
+            presentation_observations,
+            presentation_plan,
+        )
+        presentation = presentation_plan(tools)
+        if final_only and not presentation.requires_author(draft=draft,
+                draft_observations=draft_observations, observations=tools.observations):
             break
+        if final_only:
+            # A pre-observation draft cannot become delivered if final authoring
+            # is denied by the remaining deadline/call/token budget.
+            draft = None
         remaining = (deadline-datetime.now(UTC)).total_seconds()
         if remaining < 1 or tools.task_state.model_calls >= max_calls or tools.task_state.total_tokens >= token_limit:
             if not final_only:
@@ -2033,6 +2044,10 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
                     'A saved or hypothetical budget is not an observed listing price. State its role explicitly; '
                     'do not assert an available offer or remove the useful explanation merely because no search ran. '
                     'Return reply and intent only; all ordinary evidence validators still apply.'}
+        elif final_only and presentation.mixed_factual:
+            packet['instructions'] += (' Answer only the accepted factual goals using the committed observations. '
+                'The server separately renders housing comparisons and their pending work. Use ask or advise; '
+                'do not select listings, cite advertisements or produce route plans in this factual component.')
         if prepared is not None and not final_only:
             from api.services.rental_task_correction import correction_packet_metadata
             packet['task_correction']=correction_packet_metadata(prepared)
@@ -2067,6 +2082,15 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
             # their ONE explicit schema; never remove it for native compacting.
             packet['response_schema'] = wire_tools[0]['function']['parameters']
         messages[0]['content'] = task_machine_json(packet)
+        if final_only and presentation.mixed_factual and not factual_review:
+            from api.services.rental_presentation import factual_observation_view
+            # A final factual author has no housing-selection responsibility.
+            # Do not resend the full advertisement/route batches it cannot cite.
+            # Accepted goals, controls, needs and failures remain in the packet.
+            messages = [messages[0], {'role': 'user', 'content': message},
+                {'role': 'user', 'content': task_machine_json({
+                    'committed_factual_observations': factual_observation_view(tools),
+                    'housing_delivery': 'Server renders housing evidence and pending work separately; do not claim completion.'})}]
         submitted_tools = wire_tools if native else None
         admission = model_input_admission(release, messages=messages, response_model=response_model,
             schema_name=schema_name, tools=submitted_tools, spent=tools.task_state.total_tokens, token_limit=token_limit)
@@ -2208,6 +2232,7 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
             author_failed = False
             if step.draft is not None:
                 draft = step.draft
+                draft_observations = presentation_observations(tools.observations)
             # Sparse intake may legitimately need clarification, not another
             # forced proposal/model call or a fabricated preference value.
             from api.services.rental_completion import readiness

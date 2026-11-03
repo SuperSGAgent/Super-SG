@@ -54,7 +54,7 @@ def _factual_budget_read_view(reply, accepted_budget):
     return ''.join(characters)
 
 
-def validate_advertised_monthly_prices(answer, tools):
+def validate_advertised_monthly_prices(answer, tools, *, factual_component=False):
     from api.services.rental_advice_delivery import is_canonical_source_advice
     from api.services.rental_completion_delivery import is_canonical_completion_evidence
     from api.services.rental_owned_comparison import is_canonical_owned_comparison
@@ -69,12 +69,22 @@ def validate_advertised_monthly_prices(answer, tools):
     source_names = tuple(name for row in getattr(result, 'listings', ()) for name in aliases(row))
     from api.services.rental_task_lifecycle import effect_policy
     factual_examples = (getattr(tools, 'task_protocol', None) == 'rental-task-context-v2'
-        and effect_policy(tools).communication_only
+        and (factual_component or effect_policy(tools).communication_only)
         and not answer.listing_ids and not answer.citations)
     accepted_budget = next((item.value for item in tools.state.values
         if item.field == PreferenceField.BUDGET_MAX_MONTHLY_SGD), None)
     reply_view = (_factual_budget_read_view(answer.reply, accepted_budget)
         if factual_examples else answer.reply)
+    component = getattr(tools, '_task_factual_component', None)
+    if (not factual_component and component is not None
+            and answer.reply.endswith('\n\n' + component.reply)):
+        # Validate the independent paragraph in its own factual scope, then
+        # preserve offsets while checking every remaining housing claim. A
+        # hypothetical cost must not acquire the sibling's advertisement scope.
+        from api.services.rental_presentation import validate_factual_component_scope
+        validate_factual_component_scope(component, tools)
+        validate_advertised_monthly_prices(component, tools, factual_component=True)
+        reply_view = reply_view[:-len(component.reply)] + ' ' * len(component.reply)
     claims = monthly_claims(reply_view, source_names=source_names,
         answer_cost_basis=True, factual_examples=factual_examples, accepted_budget=accepted_budget)
     if not claims:
