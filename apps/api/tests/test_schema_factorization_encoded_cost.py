@@ -53,6 +53,19 @@ def test_unprofitable_subtrees_do_not_grow_schema():
     assert factor_schema(schema) == schema
 
 
+@pytest.mark.parametrize('prefix', ['_w_', '_wire_shared_'])
+def test_compact_and_previous_reference_names_have_lossless_inverse_and_collision_guard(prefix):
+    original = {'type': 'object', 'properties': {
+        'first': {'type': 'string', 'maxLength': 80},
+        'second': {'type': 'string', 'maxLength': 80}}}
+    name = prefix + '0'
+    factored = {'type': 'object', 'properties': {
+        key: {'$ref': '#/$defs/' + name} for key in original['properties']},
+        '$defs': {name: original['properties']['first']}}
+    assert expand_factored_schema(factored) == original
+    assert factor_schema(factored) == factored
+
+
 @pytest.mark.parametrize('name', [
     'TaskConversationWireStep', 'TaskLegacyConversationWireStep', 'TaskFinalAnswer',
     'TaskUnderstandingV2', 'TaskLegacyUnderstandingV2', 'TaskFinalAnswerV2',

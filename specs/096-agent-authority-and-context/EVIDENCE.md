@@ -169,3 +169,14 @@ native failure was input admission at 40,033 versus the unchanged 40,000 bound;
 shortening the new field's redundant schema prose restored admission without
 changing its validators or budget. The C36 and scoped recovery/transport suite
 then passed **63 tests**. An interrupted run is not a full pass.
+
+The next complete run preserved exit 1: **8,955 passed, 3 failed**, 717.49
+seconds. The route-resume failure was another input-admission regression, not
+an incorrect route-hold reducer: the preceding source request exceeded 40,000,
+and the later repair exceeded its remaining bound. Two original schema-cost
+assertions also caught the added wire size. They were not weakened. Compact
+standard shared-definition names save 522 bytes on V2 understanding, 500 on
+legacy understanding and 34 on presentation, with exact inverse equality and
+both old/new namespace collision guards. All three failures plus surrounding
+transport, correction and factual-effect coverage pass: **72 tests**. Complete
+regression and real-provider acceptance remain pending for this latest change.

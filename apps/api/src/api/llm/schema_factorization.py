@@ -10,7 +10,8 @@ from copy import deepcopy
 
 from api.llm.schema_annotations import _SCHEMA_ARRAYS, _SCHEMA_MAPS, _SINGLE_SCHEMAS
 
-_PREFIX = "_wire_shared_"
+_PREFIX = "_w_"
+_RESERVED_PREFIXES = (_PREFIX, "_wire_shared_")
 
 
 def _encoded(value):
@@ -42,7 +43,7 @@ def expand_factored_schema(schema):
     """Inverse for this compiler's reserved local defs; no external resolution."""
     result = deepcopy(schema)
     definitions = result.get("$defs", {})
-    shared = {name: child for name, child in definitions.items() if name.startswith(_PREFIX)}
+    shared = {name: child for name, child in definitions.items() if name.startswith(_RESERVED_PREFIXES)}
     def expand(node, trail=()):
         if not isinstance(node, dict):
             return node
@@ -72,7 +73,7 @@ def factor_schema(schema):
     original = deepcopy(schema)
     if not isinstance(original, dict):
         raise TypeError("factor_schema requires a schema dictionary")
-    if any(name.startswith(_PREFIX) for name in original.get("$defs", {})):
+    if any(name.startswith(_RESERVED_PREFIXES) for name in original.get("$defs", {})):
         return original
     # Hoisting preserves a named definition, but not paths into its old body.
     # A structural inverse alone cannot prove those deep pointers still resolve.

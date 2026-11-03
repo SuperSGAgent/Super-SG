@@ -154,6 +154,14 @@ failed or absent evidence remains unknown and cannot be reported as verified.
 No new listing search, route, source scope or preference mutation follows from
 this read effect. The exact effect is part of the durable goal identity.
 
+Schema size is part of execution reliability. Use compact standard local
+JSON Schema definition names for exact shared subtrees; preserve both previous
+and current reserved namespaces, collision guards and inverse expansion. The
+full validator, descriptions, enum literals and reference semantics remain
+unchanged. Measure complete submitted requests and keep the existing admission
+limits. Adding an independent effect must not prevent unrelated later turns
+from fitting their model input budget.
+
 ## Design references
 
 - [Anthropic: Building effective agents](https://www.anthropic.com/research/building-effective-agents):
