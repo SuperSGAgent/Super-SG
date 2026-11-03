@@ -61,3 +61,10 @@ but read planners compared UUIDs. Completed reads occupied the truncated call
 allowance, starving a third source even with budget left. Normalize compiler
 attempt IDs to UUIDs before invoking both existing source planners. Do not add
 retries, increase budgets, or skip failed-attempt tracking.
+
+Browser acceptance additionally found current owned source cards carrying the
+raw retrieval score version. The frontend correctly rejected that mismatched
+advisor snapshot as historical and offered a new search. Bind source-inspection
+previews to existing advisor presentation-order version; preserve no-fit source
+projection and all expiry/catalog/context checks. Cold reloading must retain
+current source cards without claiming personal match or triggering discovery.

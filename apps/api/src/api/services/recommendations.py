@@ -230,8 +230,11 @@ class RecommendationService:
         )
         from api.domain.advisor_ranking import RANKING_VERSION, SCORE_VERSION
 
+        # Owned source cards use the advisor's presentation order, not the
+        # unranked retrieval row's legacy search score version. Keep the same
+        # current binding contract as other advisor previews after cold reload.
         score_version = (
-            (selected[0].score_version if selected else SCORE_VERSION)
+            (SCORE_VERSION if inspection_ids else selected[0].score_version if selected else SCORE_VERSION)
             if advisor is not None
             else (selected[0].score_version if selected else SEARCH_SCORE_VERSION)
         )

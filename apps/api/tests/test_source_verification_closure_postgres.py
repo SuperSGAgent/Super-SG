@@ -4,6 +4,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
+from rental_chat_test_support import USER_ID
 from sqlalchemy import select
 from test_advisor_ranking import inventory
 from test_conversation_agent_postgres import post, postgres_engine  # noqa: F401
@@ -180,6 +181,12 @@ def test_pending_cards_are_stored_and_cold_source_selector_reads_without_new_sea
     else:
         assert rb['advisor']['candidate_ids'] == [first_id], rb
         assert rb['recommendation']['preview'][0]['satisfied'] == []
+        assert rb['recommendation']['binding']['score_version'] == 'advisor-ordinal-v1'
+        from api.services.recommendations import RecommendationService
+        with agent.factory() as session:
+            restored = RecommendationService(session).current(user_id=USER_ID, task_id=agent.task)
+            assert restored.binding.context_current
+            assert restored.binding.score_version == 'advisor-ordinal-v1'
     assert len(searches) == 1 and not routes
     with agent.factory() as session:
         tools = list(session.scalars(select(RentalWorkflowToolRun).where(

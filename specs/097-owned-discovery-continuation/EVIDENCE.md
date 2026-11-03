@@ -46,3 +46,20 @@ No database migration, dependency, frontend or infrastructure changes. The
 existing frontend build is reused because its complete source is unchanged.
 Full backend suite was not rerun for this scoped follow-up; targeted suites above
 exercise the modified execution and delivery boundaries.
+
+## Actual 3300 acceptance and browser correction
+
+The deployed five-turn run on `3854750` delivered one pending card, then two
+fresh cards, then all three owned source reads (one preference tool plus three
+detail tools). The source-follow-up goal was delivered; no new discovery/routes
+ran. All five cold turn payloads equalled the returned responses. Original user
+task and its four turns remained byte-for-byte equal to the initial DB capture.
+Private receipt: `deployed-3300/acceptance.json` under the evidence directory.
+
+Browser reload then revealed source-only cards labelled historical because the
+snapshot carried the unranked retrieval row's score version. The follow-up uses
+the existing advisor presentation-order version for source-inspection snapshots;
+no ranking/eligibility/expiry validation was relaxed. Cold restored currentness
+and the public binding are asserted in the HTTP regression.
+`owned-discovery-097-v23`: 98 passed, exit 0, 11.52 seconds; log SHA256
+`5215985a8da15c69d56bd7c6e2335cc38dfbc2ec0690d3f8b6208a4ceff236d0`.
