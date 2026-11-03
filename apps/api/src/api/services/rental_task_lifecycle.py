@@ -2062,11 +2062,16 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
                     'Accepted needs, goals and permissions are immutable. No new tool call or advertisement read. '
                     'A saved or hypothetical budget is not an observed listing price. State its role explicitly; '
                     'do not assert an available offer or remove the useful explanation merely because no search ran. '
+                    'For a conceptual question, explain the distinction without adding unsolicited numeric examples. '
                     'Return reply and intent only; all ordinary evidence validators still apply.'}
         elif final_only and presentation.mixed_factual:
             packet['instructions'] += (' Answer only the accepted factual goals using the committed observations. '
                 'The server separately renders housing comparisons and their pending work. Use ask or advise; '
                 'do not select listings, cite advertisements or produce route plans in this factual component.')
+        if final_only and not factual_review and 'factual' in presentation.kinds:
+            packet['instructions'] += (' Cite the committed places.lookup source ID when reporting a verified '
+                'place result; a successful lookup without its source citation leaves the factual goal incomplete. '
+                'Distinguish public reference points from an unverified exact entrance.')
         if prepared is not None and not final_only:
             from api.services.rental_task_correction import correction_packet_metadata
             packet['task_correction']=correction_packet_metadata(prepared)
@@ -2105,7 +2110,7 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
             # their ONE explicit schema; never remove it for native compacting.
             packet['response_schema'] = wire_tools[0]['function']['parameters']
         messages[0]['content'] = task_machine_json(packet)
-        if final_only and presentation.mixed_factual and not factual_review:
+        if final_only and presentation.mixed_factual:
             from api.services.rental_presentation import factual_observation_view
             # A final factual author has no housing-selection responsibility.
             # Do not resend the full advertisement/route batches it cannot cite.

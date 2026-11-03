@@ -626,10 +626,10 @@ def _rental_profile_assertion(profile, clause, *, implicit_subject=False):
     # share the already-proved subject across adjacent comma predicates. These
     # words describe the status syntax only; they establish no demographic fact.
     professional_nominal = (r'(?:(?:[0-9]{1,3}岁(?:的)?)\s*)?'
-        r'(?:[\u3400-\u9fff]{1,12}(?:人|籍)\s*)?'
+        r'(?:[\u3400-\u9fff]{1,12}(?:人|籍|裔|国)\s*)?'
         r'(?:(?:男|女)(?:生|性)?\s*)?(?:上班族|职场人士)')
     def current_professional_nominal(value):
-        return (not re.search(r'不|非|没|未|想|希望|准备|打算|成为|将要|未来|以后', value)
+        return (not re.search(r'不|非|没|未|想|希望|准备|打算|是|为|说|将要|未来|以后', value)
             and bool(re.fullmatch(professional_nominal, value)))
     family_count = r"(?:[1-9][0-9]?|one|two|three|four|five|six|seven|eight|nine|ten)"
     family_subject = r"(?:一家[一二两三四五六七八九十0-9]+口|(?:a )?family of " + family_count + r")"

@@ -23,14 +23,22 @@ def _source_free(answer):
         and not answer.itinerary_references and not answer.route_plans)
 
 
-def _current_factual(tools):
+def _current_factual(tools, proof):
+    from api.services.rental_presentation import presentation_plan
     from api.services.rental_task_lifecycle import effect_policy
     state = tools.task_state
     obligation = state.update_obligation
-    return (getattr(tools, 'task_protocol', None) == 'rental-task-context-v2'
+    current = (getattr(tools, 'task_protocol', None) == 'rental-task-context-v2'
         and state.version == 'rental-task-checkpoint-v2'
-        and state.purpose is not None and bool(state.purpose.goals)
-        and effect_policy(tools).communication_only
+        and state.purpose is not None and bool(state.purpose.goals))
+    # Mixed delivery has already isolated and rejected the factual component.
+    # Existing housing work is immutable execution history, not review authority.
+    if (current and presentation_plan(tools).mixed_factual
+            and isinstance(proof, dict) and proof.get('factual_component_rejection')):
+        return (isinstance(proof, dict)
+            and isinstance(proof.get('factual_component_rejection'), dict)
+            and proof.get('delivery_rejection') is None)
+    return (current and effect_policy(tools).communication_only
         and not state.nodes and not state.proposed_actions
         and not state.unresolved_goal_obligations
         and not (obligation and (obligation.unresolved or obligation.accepted)))
@@ -46,7 +54,7 @@ def _binding(tools):
 
 
 def _rejection_code(proof):
-    rejection = proof.get('delivery_rejection') if isinstance(proof, dict) else None
+    rejection = (proof.get('delivery_rejection') or proof.get('factual_component_rejection')) if isinstance(proof, dict) else None
     return rejection.get('code') if isinstance(rejection, dict) else None
 
 
@@ -54,7 +62,7 @@ def prepare_factual_review(tools, draft, proof):
     state = tools.task_state
     code = _rejection_code(proof)
     if (state.factual_review_attempted or state.model_inflight or state.model_token_reservation
-            or draft is None or not _source_free(draft) or not _current_factual(tools)
+            or draft is None or not _source_free(draft) or not _current_factual(tools, proof)
             or not isinstance(code, str) or code not in REVIEWABLE):
         return None
     return {'version': VERSION, 'binding': _binding(tools),
@@ -72,7 +80,7 @@ def validate_review_context(tools, record):
             or type(record['model_calls_before_review']) is not int
             or record['model_calls_before_review'] < 1
             or not tools.task_state.factual_review_attempted
-            or not _current_factual(tools) or record['binding'] != _binding(tools)
+            or not _current_factual(tools, record['first_completion']) or record['binding'] != _binding(tools)
             or not _source_free(AgentStep.model_validate(record['draft']))):
         raise ValueError('TASK.FACTUAL_REVIEW_CHECKPOINT_INVALID')
     return record

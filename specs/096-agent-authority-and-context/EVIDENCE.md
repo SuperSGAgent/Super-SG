@@ -180,3 +180,27 @@ legacy understanding and 34 on presentation, with exact inverse equality and
 both old/new namespace collision guards. All three failures plus surrounding
 transport, correction and factual-effect coverage pass: **72 tests**. Complete
 regression and real-provider acceptance remain pending for this latest change.
+
+Candidate 222fbfd completed full backend regression: **8,960 passed**, 738.07
+seconds, and all four CI jobs passed. Separate contacts tests passed (7). Fresh
+Codex-authored cohort R and known cohort Q then exposed remaining functional
+failures despite HTTP 200/cold consistency: numeric examples lost their factual
+component; compound save/pause and qualified resume failed binding; explicit
+professional status with demographic modifiers repeatedly requested correction.
+Q2 no longer returned HTTP 500, but its needs were not saved. Q3 executed its
+place lookup but omitted the citation required for delivered status. These are
+failed acceptance records; R is now used and must not be relabelled blind.
+The post-browser core12 baseline check preserved every original row.
+
+The next bounded slice reuses the answer-only review for an independently
+rejected mixed factual component, freezes housing execution, and applies the
+compact factual read view to that review. JSON/native/Responses HTTP tests cover
+valid and invalid repairs, cold state, exact persisted replies, no tools, and
+idempotent replay (19 tests including existing pure-factual cases). Compound
+restrictive save/stop and current qualified resume share the original-scope
+polarity checks. Professional nominal modifiers now admit country/ethnicity
+suffixes while rejecting nested subject/assertion verbs; the original Q1 fixture
+is preserved and now accepted on its actual evidence. Related profile/actor
+coverage passes 144 tests; control/presentation/assessment coverage passes 234.
+Counts overlap and are not aggregated. Semantic assessment revision is r13.
+Full regression and new real-provider qualification remain pending for this slice.

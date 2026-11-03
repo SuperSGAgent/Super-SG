@@ -164,6 +164,22 @@ from fitting their model input budget.
 
 ## Design references
 
+Mixed factual-component rejection may use the existing single answer-only review.
+Its record binds the original rejection, exact draft, owner, turn, accepted needs,
+goals and execution state. Housing work remains frozen; this review cannot invoke
+the compiler, tools or preference writer. The factual read view excludes housing
+batches and retains the unchanged measured deadline and token limits. Every
+repaired component passes ordinary claim validation and delivery accounting again.
+An unavailable or unsuccessful review leaves housing intact and factual work pending.
+
+Current save-and-stop conjunctions are restrictive control evidence; only the
+existing writer may accept their need values. Qualified search resumption retains
+the whole current affirmative scope, including denial checks on its original
+clause. Neither a quoted nor hypothetical command grants control. Explicit current
+professional status may carry nationality or ethnicity modifiers, but those opaque
+modifiers cannot absorb another subject, assertion verb, negation or temporal role.
+The evidence clause is still checked by the existing renter-ownership validator.
+
 - [Anthropic: Building effective agents](https://www.anthropic.com/research/building-effective-agents):
   simple composable workflows and explicit tool interfaces.
 - [Anthropic: Effective context engineering](https://www.anthropic.com/research/effective-context-engineering-for-ai-agents):

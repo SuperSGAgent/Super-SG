@@ -72,6 +72,45 @@ def runtime(agent, monkeypatch, transport, *, first_input_tokens=8000):  # noqa:
 
 
 @pytest.mark.parametrize('transport', ['json', 'native', 'responses'])
+@pytest.mark.parametrize('valid', [True, False])
+def test_mixed_review_freezes_housing_and_survives_cold_replay(agent, monkeypatch, transport, valid):  # noqa: F811
+    runtime(agent, monkeypatch, transport)
+    message = '请帮我找房。请解释月租与押金的区别。'
+    first = {'task_context': {'version': 'rental-task-context-v2', 'goals': [
+        {'kind': 'personal_comparison', 'actor': 'current_user', 'modality': 'request', 'quote': '请帮我找房'},
+        {'kind': 'factual', 'actor': 'current_user', 'modality': 'request', 'quote': '请解释月租与押金的区别'},
+    ]}, 'reply': '这间房每月700新元。'}
+    repaired = '月租是按月支付的居住费用，押金是按合同保管的履约保证金。'
+    agent.actions.extend([first, {'reply': repaired if valid else first['reply'], 'intent': 'advise'},
+        {'reply': 'FORBIDDEN THIRD ATTEMPT'}])
+    def no_work(*args, **kwargs):
+        raise AssertionError('Missing housing intake and factual review cannot execute tools')
+    monkeypatch.setattr(ConversationTools, 'execute', no_work)
+    mid = uuid4().hex
+    response = post(agent, message, message_id=mid)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert len(agent.calls) == 2 and len(agent.actions) == 1
+    assert (repaired in body['reply']) == valid
+    assert first['reply'] not in body['reply']
+    events = events_for(agent, body)
+    assert len([e for e in events if e.event_type == 'agent.factual_answer_review_prepared']) == 1
+    completion = next(e.payload for e in events if e.event_type == 'agent.task_completion')
+    assert completion['status'] == 'partial'
+    with agent.factory() as session:
+        assert not list(session.scalars(select(RentalWorkflowToolRun).where(
+            RentalWorkflowToolRun.run_id == body['workflow_run_id'])))
+        cold = load_conversation_context(session, user_id=USER_ID, task_id=agent.task)
+        assert cold.preferences.model_dump(mode='json') == body['preference_state']
+        turn = session.scalar(select(RentalPreferenceTurn).where(
+            RentalPreferenceTurn.workflow_run_id == body['workflow_run_id']))
+        assert turn.assistant_reply == body['reply']
+    replay = post(agent, message, message_id=mid)
+    assert replay.json()['replayed'] and replay.json()['reply'] == body['reply']
+    assert len(agent.calls) == 2
+
+
+@pytest.mark.parametrize('transport', ['json', 'native', 'responses'])
 def test_unsupported_offer_is_repaired_once_with_same_needs_and_replay(agent, monkeypatch, transport):  # noqa: F811
     runtime(agent, monkeypatch, transport)
     first, saved = unsupported_first_and_saved()

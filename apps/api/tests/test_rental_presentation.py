@@ -97,3 +97,38 @@ def test_oversized_component_stays_incomplete_without_growing_reply_contract():
     answer, state, _ = finalize_task_turn(tools, draft)
     assert len(answer.reply) <= 4000
     assert state.completion[1].status == 'partial'
+
+
+def test_mixed_rejection_gets_one_frozen_answer_only_review():
+    from api.services.rental_factual_review import (
+        prepare_factual_review,
+        validate_review_context,
+    )
+    tools = mixed_tools()
+    tools.original = tools.state
+    tools.task_state = tools.task_state.model_copy(update={'model_calls': 2})
+    draft = AgentStep(action='answer', reply='这间房每月700新元。')
+    answer, tools.task_state, proof = finalize_task_turn(tools, draft)
+    record = prepare_factual_review(tools, draft, proof)
+    assert record is not None
+    tools.task_state = tools.task_state.model_copy(update={'factual_review_attempted': True})
+    assert validate_review_context(tools, record) == record
+    assert prepare_factual_review(tools, draft, proof) is None
+    repaired, state, _ = finalize_task_turn(tools,
+        AgentStep(action='answer', reply='月租按月支付；押金是按合同保管的履约保证金。'))
+    assert state.completion[0].status == 'partial'
+    assert state.completion[1].status == 'delivered'
+    assert '月租按月支付' in repaired.reply
+    assert answer.reply in repaired.reply
+    tools.task_state = tools.task_state.model_copy(update={'search_paused': True})
+    with pytest.raises(ValueError):
+        validate_review_context(tools, record)
+
+
+def test_mixed_review_requires_component_rejection_not_sibling_failure():
+    from api.services.rental_factual_review import prepare_factual_review
+    tools = mixed_tools()
+    tools.original = tools.state
+    draft = AgentStep(action='answer', reply='这间房每月700新元。')
+    proof = {'delivery_rejection': {'code': 'ANSWER.MONTHLY_PRICE_NOT_SOURCE_GROUNDED'}}
+    assert prepare_factual_review(tools, draft, proof) is None

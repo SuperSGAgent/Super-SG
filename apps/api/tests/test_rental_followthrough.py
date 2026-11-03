@@ -1,6 +1,30 @@
 from api.domain.rental_followthrough import explicit_save_only
 
 
+def test_save_and_stop_composes_without_granting_save_or_resume():
+    from api.domain.rental_followthrough import rental_search_control, valid_pause_quote
+    quote = '先保存这些条件并暂停找房'
+    message = quote + '，通勤时间暂不计算。'
+    assert rental_search_control(message) == 'pause'
+    assert valid_pause_quote(quote, message)
+    for prefix in ('如果需要，', '他说：', '不要', '假设'):
+        assert not valid_pause_quote(quote, prefix + message)
+    assert not valid_pause_quote(quote, '“' + quote + '”是什么意思？')
+    for tail in ('恢复找房', '查询房源', '暂停找房但明天自动恢复'):
+        text = '先保存这些条件并' + tail
+        assert rental_search_control(text) != 'pause'
+
+
+def test_qualified_resume_keeps_its_current_owned_scope():
+    from api.domain.rental_followthrough import valid_resume_quote
+    quote = '并恢复按这些条件查询房源'
+    assert valid_resume_quote(quote, '实际预算现在改为每月1700新币，' + quote + '。')
+    for prefix in ('不要', '如果需要，', '他说：', '我没有同意'):
+        assert not valid_resume_quote(quote, prefix + quote + '。')
+    assert not valid_resume_quote(quote, '“' + quote + '”是什么意思？')
+    assert not valid_resume_quote(quote, quote + '，但先暂停找房。')
+
+
 def test_control_is_grounded_in_command_not_model_quote_or_incidental_word():
     from api.domain.rental_followthrough import rental_search_control
     for message in ['先暂停找房，把预算调到1450，别重新搜索。', '只保存预算', 'please do not search', '先暂停']:

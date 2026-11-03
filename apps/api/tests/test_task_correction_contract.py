@@ -109,26 +109,35 @@ def test_pending_only_executes_cooking_never_rewrites_accepted_budget():
     assert result.pending_targets == ()
 
 
-def test_original_q1_rejected_profile_exposes_reason_and_repairs_only_evidence():
+def test_original_q1_explicit_profession_no_longer_requires_repeated_correction():
     import json
     from pathlib import Path
     original = json.loads((Path(__file__).parent / 'fixtures/original_fresh_Q1_rejected_profile.json').read_text())
     tools, _ = setup(original['message'], trip=False)
     base = TaskUnderstandingV2.model_validate(original['original_proposals'][0])
-    prepared, resolution, _, _ = pending(tools, base)
-    assert [issue['reason'] for issue in resolution.issues] == ['PROFILE_REQUIRES_CURRENT_LITERAL']
-    assert correction_packet_metadata(prepared)['rejected_argument_issues'] == list(resolution.issues)
-    # Original second proposal repeats unsupported clause 0; it remains rejected.
-    unchanged = merge(tools, prepared, original['original_proposals'][1])
-    assert unchanged.pending_targets
-    # Corrected model proposal selects the actual current workplace assertion;
-    # the ordinary writer validates it, without broadening nominal-role syntax.
-    fixed = {**original['original_proposals'][1], 'changes': {
-        'profile': 'professional', 'evidence_clauses': {'profile': 2}}}
-    result = merge(tools, prepared, fixed)
-    assert result.pending_targets == ()
-    assert result.execution_resolution.accepted_action.profile.value == 'professional'
-    assert result.execution_resolution.accepted_action.operations == ()
+    resolution = tools.validated_requirement_resolution(resolve_need_changes(base.changes,
+        tools.message, prior_state=tools.state, **tools.current_renter_actor_binding()))
+    assert not resolution.issues
+    assert resolution.accepted_action.profile.value == 'professional'
+
+
+@pytest.mark.parametrize('message,accepted', [
+    ('我是42岁的新加坡印度裔男上班族。', True),
+    ('我是28岁中国女上班族。', True),
+    ('我是印度裔但不是上班族。', False),
+    ('我是中国女学生，想成为上班族。', False),
+    ('房东是中国女上班族。', False),
+    ('我朋友是中国女上班族。', False),
+    ('假设我是中国女上班族。', False),
+    ('我是以前的中国女上班族。', False),
+])
+def test_nominal_profession_modifiers_do_not_change_subject_or_modality(message, accepted):
+    tools, _ = setup(message, trip=False)
+    changes = RentalNeedChanges(profile='professional', evidence_clauses={'profile': 0})
+    resolution = tools.validated_requirement_resolution(resolve_need_changes(changes,
+        message, prior_state=tools.state, **tools.current_renter_actor_binding()))
+    assert (resolution.accepted_action is not None
+        and resolution.accepted_action.profile is not None) == accepted
 
 
 def test_nonempty_budget_party_dependency_closure():

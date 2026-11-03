@@ -11,7 +11,7 @@ from api.persistence.models import UserTask
 
 @pytest.mark.parametrize('prior_revision', [None, 'owned-conversation-provenance-20261101-r4',
     'owned-conversation-provenance-20261102-r8', 'owned-conversation-provenance-20261103-r9',
-    'owned-conversation-provenance-20261103-r10'])
+    'owned-conversation-provenance-20261103-r10', 'owned-conversation-provenance-20261103-r12'])
 def test_prior_v4_snapshot_is_readable_but_stale_after_new_semantic_epoch(agent, monkeypatch, prior_revision):  # noqa: F811
     from copy import deepcopy
 

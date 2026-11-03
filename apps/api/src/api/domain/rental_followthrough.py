@@ -294,7 +294,16 @@ def _legacy_affirmative_pause_clauses(message, *, save_proposal=False):
         restrictive_conjunction = len(conjuncts) > 1 and all(
             _execution_stop_clause(part) or re.search(lead + stop + tail, part.strip(), re.IGNORECASE)
             for part in conjuncts)
-        if (_execution_stop_clause(clause) or restrictive_conjunction
+        # Saving named needs and stopping discovery are independent effects.
+        # Recognize the complete restrictive conjunction, never authorize the
+        # save itself here (the sole preference writer still owns that proof).
+        save_and_stop = re.fullmatch(lead + r'(?:' + save_actions + r')'
+            r'(?:这些|当前|我的|以上|刚才的)?(?:条件|需求|偏好|预算)'
+            r'(?:并且|并|且|然后)' + r'(?P<stop>.+)', clause)
+        composed_stop = bool(save_and_stop and (
+            _execution_stop_clause(save_and_stop['stop'])
+            or re.fullmatch(lead + stop + tail, save_and_stop['stop'], re.IGNORECASE)))
+        if (_execution_stop_clause(clause) or restrictive_conjunction or composed_stop
                 or re.search(lead + stop + tail, clause, re.IGNORECASE)
                 or re.search(lead + r"(?:只(?:帮我)?(?:" + save_actions + r")|(?:don't|do not|no)\s+search(?:\s+now)?$|just\s+(?:save|record|update)\b|(?:save|record|update)\s+only\b|only\s+(?:save|record|update)\b)", clause, re.IGNORECASE)):
             yield clause, start
@@ -414,7 +423,7 @@ def rental_search_control(message):
     if any(not pause_requires_existing_state(clause) for clause, _ in affirmative_pause_clauses(message)):
         return "pause"
     resume = False
-    lead = r"^(?:(?:请|麻烦|我想|我要|我|先|暂时|现在|这轮|这次|目前|然后|接着|但是|但|不过|还是|只|仅|就|but|please|for now)\s*)*"
+    lead = r"^(?:(?:请|麻烦|我想|我要|我|先|暂时|现在|这轮|这次|目前|然后|接着|并且|并|但是|但|不过|还是|只|仅|就|but|please|for now)\s*)*"
     tail = r"(?:了|吧|啊|哦|一下|现在|这轮|\s+now|\s+this turn|\s+please)?\s*$"
     original_scope = r"(?:(?:按|用|依照|按照)(?:原|当前|现有)(?:的)?(?:条件|要求|偏好)\s*)?"
     for clause, _ in affirmative_request_clauses(message):
@@ -422,7 +431,7 @@ def rental_search_control(message):
         from api.domain.rental_route_work import route_control_shape
         if route_control_shape(clause) == 'clear':
             continue  # A route-only permission cannot resume global search.
-        if (re.search(lead + r"(?:(?:可以|能)(?:开始|继续)?|继续|恢复)(?:按|用|依照|按照).{1,80}(?:找(?:房)?|搜索|匹配|比较|筛选)" + tail, clause)
+        if (re.search(lead + r"(?:(?:可以|能)(?:开始|继续)?|继续|恢复)(?:按|用|依照|按照).{1,80}(?:找(?:房)?|查询房源|搜索|匹配|比较|筛选)" + tail, clause)
                 and not re.search(r"(?:不要|别|不用|不需要|不再)(?:继续)?(?:找|搜|查|比较|匹配)", clause)):
             resume = True
         if re.fullmatch(lead + r'(?:可以|能)(?:开始|继续)?(?:查房|搜房|搜索|查)' + tail,
@@ -1038,7 +1047,8 @@ def valid_resume_quote(quote, message):
     from api.domain.rental_selection import affirmative_request_clauses
     # A literal quote match is not consent: the occurrence must belong to an
     # actual current user-request scope, not quoted/source/conditional text.
-    scopes = [clause for clause, _ in affirmative_request_clauses(message) if quote in clause]
+    scopes = [clause for clause, start in affirmative_request_clauses(message) if quote in clause
+        and not denied_task_execution_occurrence(message, (start, start + len(clause)))]
     return (any(_affirmative_resume_scope(quote, scope) for scope in scopes)
         or _elliptical_resume_with_current_target(quote, message))
 
