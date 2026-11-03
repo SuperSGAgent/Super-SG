@@ -10,6 +10,7 @@ import re
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
+from types import MappingProxyType
 
 
 def place_key(text: str) -> str:
@@ -236,11 +237,24 @@ def _rail_name_definitions():
 AREA_CATALOG = _rail_name_definitions()
 
 
+def _catalog_indexes():
+    areas: dict[str, AreaDefinition] = {}
+    stations: dict[str, AreaDefinition] = {}
+    for area in AREA_CATALOG:
+        for alias in area.aliases:
+            areas.setdefault(place_key(alias), area)
+        if area.station_name:
+            for alias in (*area.aliases, area.station_name):
+                for suffix in (" MRT", " MRT STATION", "地铁站", "地铁", "地鐵站", "地鐵", "站"):
+                    stations.setdefault(place_key(alias + suffix).replace(" ", ""), area)
+    return MappingProxyType(areas), MappingProxyType(stations)
+
+
+_AREA_INDEX, _STATION_INDEX = _catalog_indexes()
+
+
 def registered_area(text: str) -> AreaDefinition | None:
-    key = place_key(text)
-    return next(
-        (a for a in AREA_CATALOG if key in {place_key(v) for v in a.aliases}), None
-    )
+    return _AREA_INDEX.get(place_key(text))
 
 
 @dataclass(frozen=True)
@@ -261,17 +275,13 @@ class StationReference:
 
 
 def station_reference(text: str) -> StationReference | None:
-    area = registered_area(text)
+    key = place_key(text)
+    area = _AREA_INDEX.get(key)
     if area and area.station_name:
         return StationReference(area, True)
-    key = place_key(text)
-    for a in AREA_CATALOG:
-        if a.station_name and any(
-            key.replace(" ", "") == place_key(alias + suffix).replace(" ", "")
-            for alias in (*a.aliases, a.station_name)
-            for suffix in (" MRT", " MRT STATION", "地铁站", "地铁", "地鐵站", "地鐵", "站")
-        ):
-            return StationReference(a, False)
+    area = _STATION_INDEX.get(key.replace(" ", ""))
+    if area is not None:
+        return StationReference(area, False)
     # Explicit station names outside the historical snapshot may still be
     # resolved by the provider. No arbitrary area/address becomes a default.
     explicit = re.fullmatch(r"([A-Za-z][A-Za-z -]{1,48})\s+MRT(?:\s+STATION)?", text.strip(), re.IGNORECASE)

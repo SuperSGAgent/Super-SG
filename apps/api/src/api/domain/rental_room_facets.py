@@ -264,3 +264,23 @@ def room_comparison_facets(row, *, offer_room=None):
             tuple(dict.fromkeys(raw for _, raw in claims)) + tuple(dict.fromkeys(notes[key])),
             ('source_scope_or_current_availability_unconfirmed',) if notes[key] else (), condition_units, unknown))
     return tuple(facets)
+
+
+def published_room_comparison_facets(row, *, decision=None, offer_room=None):
+    """One restrictive publication view over unchanged source-fact ledgers."""
+    from dataclasses import replace
+
+    from api.domain.rental_claim_projection import project_rental_claims
+    facets = room_comparison_facets(row, offer_room=offer_room)
+    if (not getattr(row, "listing_id", None) or decision is not None and (
+            str(decision.listing_id) != str(row.listing_id)
+            or str(decision.observation_id) != str(row.observation_id))):
+        return tuple(replace(facet, status="unknown", value=None) for facet in facets)
+    material = project_rental_claims(row, decision)
+    result = []
+    for facet in facets:
+        status = material.feature_publication_status(facet.feature, facet.status,
+            evidence=facet.evidence)
+        result.append(facet if status == facet.status else replace(facet,
+            status=status, value=None))
+    return tuple(result)

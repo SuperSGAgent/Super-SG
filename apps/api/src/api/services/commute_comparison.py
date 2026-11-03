@@ -1,4 +1,5 @@
 """Bounded sequential coverage; reuse observations only inside this owned request."""
+from math import isfinite
 from time import monotonic
 
 from api.commute.providers import RouteProviderAuthenticationError, RouteProviderError
@@ -69,7 +70,30 @@ class MemoProvider:
         return self.cache[key]
 
 
-def compare_candidates(rows, check, *, offset=0, limit=4, seconds=25, goal=None, clock=monotonic, refine=None):
+def refinement_start_window(*providers):
+    """Original configured call caps, never the deadline-clipped HTTP timeout.
+
+    This minimum covers one address/route pair, NOT all reference resolver
+    fallbacks, cache waits, fences or result validation. Unknown caps grant no
+    optional start; successful cache hits may be conservatively skipped too.
+    """
+    from api.services.provider_cache import CachedAddressProvider
+    from api.services.route_budget import BudgetedRouteProvider
+    caps = []
+    for provider in providers:
+        # Inspect only our known transparent wrappers. In particular the
+        # address cache's fallback wait setting is not an unknown provider's
+        # configured HTTP cap.
+        while type(provider) in (MemoProvider, CachedAddressProvider, BudgetedRouteProvider):
+            provider = provider.provider
+        caps.append(getattr(provider, 'timeout_seconds', None))
+    if not caps or any(type(cap) not in (float, int) or not isfinite(cap) or cap <= 0 for cap in caps):
+        return None
+    return sum(caps)
+
+
+def compare_candidates(rows, check, *, offset=0, limit=4, seconds=25, goal=None, clock=monotonic, refine=None,
+                       minimum_refinement_work_seconds=0):
     if offset > len(rows):
         raise ValueError("ROUTE.COMPARISON_OFFSET_OUT_OF_RANGE")
     start = clock()
@@ -116,6 +140,13 @@ def compare_candidates(rows, check, *, offset=0, limit=4, seconds=25, goal=None,
                 break
             try:
                 work_checkpoint()
+                from api.services.comparison_deadline import current_deadline
+                deadline = current_deadline()
+                remaining = deadline.work_remaining() if deadline is not None else max(0, seconds - (clock() - start))
+                if minimum_refinement_work_seconds is None or remaining < minimum_refinement_work_seconds:
+                    refinement_stop_reason = ('ROUTE.REFINEMENT_WINDOW_UNKNOWN'
+                        if minimum_refinement_work_seconds is None else 'ROUTE.REFINEMENT_WINDOW_INSUFFICIENT')
+                    break
                 refined = refine(row)
                 work_checkpoint()
             except ComparisonWorkStopped as exc:
@@ -154,4 +185,4 @@ def compare_candidates(rows, check, *, offset=0, limit=4, seconds=25, goal=None,
                              "requires_remaining_original_budget": True},
             "ranked_reference_ids": [v["listing"]["listing_id"] for v in sorted(
                 observations, key=lambda v: (v["reference_minutes"] is None, v["reference_minutes"] or 0))],
-            "instruction": "Compare useful measured references, not certified doorstep matches. Failed/unexamined candidates are not unsuitable. If no routes were measured, use next_offset or show the next search page within the remaining original budget; never infer no suitable homes from this batch. Use each child source_id for numbers/itineraries; disclose remaining coverage."}
+            "instruction": "Compare useful measured references, not certified doorstep matches. Failed/unexamined candidates are not unsuitable. If no routes were measured, use next_offset or show the next search page within the remaining original budget; never infer no suitable homes from this batch. Use each child source_id for numbers/itineraries; disclose remaining coverage. A refinement stop leaves alternate reference points unexamined: do not claim globally fastest/nearest or complete reference coverage."}

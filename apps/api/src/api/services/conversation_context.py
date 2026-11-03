@@ -68,9 +68,8 @@ def proven_task_search_mode(session, *, user_id, task_id, epoch):
     """
     from uuid import UUID
 
-    from api.domain.rental_followthrough import valid_resume_quote
+    from api.domain.rental_goal_policy import current_resume_scope
     from api.domain.rental_progressive import RentalTaskState
-    from api.domain.rental_selection import current_user_request_occurrence
     from api.services.rental_preferences import request_hash
     from api.services.rental_task_lifecycle import CHECKPOINT_EVENT, digest
 
@@ -130,9 +129,8 @@ def proven_task_search_mode(session, *, user_id, task_id, epoch):
                 purpose = state.purpose
                 if (purpose is None or purpose.control != 'resume'
                         or purpose.control_span is None
-                        or not valid_resume_quote(purpose.control_quote, message)
-                        or not current_user_request_occurrence(message, purpose.control_quote,
-                            purpose.control_span, personal_execution=False)):
+                        or not current_resume_scope(message, purpose.control_quote, purpose.control_span,
+                            ((goal, goal.span) for goal in purpose.goals))):
                     continue
             return data['paused']
         except (ValueError, TypeError, KeyError):
@@ -290,7 +288,9 @@ def load_conversation_context(session, *, user_id, task_id):
     from api.services.rental_active_goals import load_pending_work
     from api.services.rental_continuation import pending_rental_input
     retained_work = load_pending_work(session, user_id=user_id, task_id=task_id, epoch=epoch)
-    return ConversationContext(pending_goal_refs=retained_work, search_paused=paused, pending_input=pending_rental_input(session, task, current), journey=journey, preferences=current, epoch_start_turn=epoch,
+    from api.services.rental_execution_receipts import load_previous_execution_receipts
+    receipts = load_previous_execution_receipts(session, task=task, state=current, epoch=epoch)
+    return ConversationContext(previous_execution_receipts=receipts, pending_goal_refs=retained_work, search_paused=paused, pending_input=pending_rental_input(session, task, current), journey=journey, preferences=current, epoch_start_turn=epoch,
                                recent_dialogue=recent, notes=notes,
                                comparison_history=tuple(history[:12]),
                                discovery_history=tuple(discovery_history[:12]),

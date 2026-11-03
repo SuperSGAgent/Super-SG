@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import fcntl
 import json
+import logging
 import os
 import stat
 import tempfile
@@ -26,6 +27,7 @@ from api.llm.contracts import (
 
 ORIGIN = "https://api.openai.com/v1"
 TOKEN_ENDPOINT = "https://auth.openai.com/api/accounts/oauth/token"
+logger = logging.getLogger(__name__)
 
 
 def _fail(code: LLMErrorCode = LLMErrorCode.NOT_CONFIGURED) -> LLMRuntimeError:
@@ -85,7 +87,10 @@ def _replace_private(path: Path, record: dict[str, Any]) -> None:
 
 
 def _validate_record(record: dict[str, Any]) -> None:
-    scopes = record.get("scope", "").split()
+    scope = record.get("scope", "")
+    if not isinstance(scope, str):
+        raise _fail(LLMErrorCode.AUTHENTICATION_FAILED)
+    scopes = scope.split()
     if (
         "chatgpt.tokens.use.direct" not in scopes
         or not record.get("subject")
@@ -93,6 +98,33 @@ def _validate_record(record: dict[str, Any]) -> None:
         or not record.get("access_token")
     ):
         raise _fail(LLMErrorCode.AUTHENTICATION_FAILED)
+
+
+def assert_membership_configured(endpoint: ModelEndpoint) -> None:
+    """Same transport boundary for admission and execution; no credential output."""
+    if (
+        not endpoint.membership_authorized
+        or not settings.CHATGPT_PLAN_LOCAL_ENABLED
+        or settings.APP_ENV not in {"local", "development", "test"}
+        or not settings.CHATGPT_PLAN_CREDENTIALS_FILE
+        or endpoint.provider_type != "openai"
+        or endpoint.base_url != ORIGIN
+        or endpoint.api_key_env is not None
+        or endpoint.api_key
+    ):
+        raise _fail()
+
+
+def assert_membership_credentials_ready() -> None:
+    """Read-only local credential admission; never refresh or test upstream."""
+    try:
+        record = _read_private(Path(settings.CHATGPT_PLAN_CREDENTIALS_FILE).expanduser())
+        _validate_record(record)
+        expires = float(record["saved_at"]) + float(record["expires_in"])
+        if not time.time() + 90 < expires and not record.get("refresh_token"):
+            raise _fail(LLMErrorCode.AUTHENTICATION_FAILED)
+    except (OSError, ValueError, TypeError, KeyError):
+        raise _fail() from None
 
 
 def _access_token(timeout: float) -> str:
@@ -204,17 +236,7 @@ def generate_membership_response(
     response_format: dict[str, Any] | None = None,
     reasoning_effort: str | None = None,
 ) -> GenerationResult:
-    if (
-        not endpoint.membership_authorized
-        or not settings.CHATGPT_PLAN_LOCAL_ENABLED
-        or settings.APP_ENV not in {"local", "development", "test"}
-        or not settings.CHATGPT_PLAN_CREDENTIALS_FILE
-        or endpoint.provider_type != "openai"
-        or endpoint.base_url != ORIGIN
-        or endpoint.api_key_env is not None
-        or endpoint.api_key
-    ):
-        raise _fail()
+    assert_membership_configured(endpoint)
     if max_output_tokens <= 0 or max_output_tokens > 4000:
         raise _fail(LLMErrorCode.CAPABILITY_UNSUPPORTED)
     payload: dict[str, Any] = {
@@ -241,11 +263,27 @@ def generate_membership_response(
         else:
             payload["text"] = {"format": {"type": "json_object"}}
     deadline = time.monotonic() + timeout_seconds
+    phase = "credentials"
+    final = None
+
+    def record_timeout(kind: str) -> None:
+        # Diagnostic evidence only: a validated frame is not acceptance of the
+        # complete stream. Never log credentials, exception text or user content.
+        remaining_seconds = round(max(0.0, deadline - time.monotonic()), 3)
+        diagnostic = {
+            "transport_phase": phase,
+            "validated_terminal_seen": final is not None,
+            "remaining_seconds": remaining_seconds,
+            "timeout_kind": kind,
+        }
+        logger.warning("membership_transport_timeout %s", json.dumps(diagnostic), extra=diagnostic)
+
     try:
         token = _access_token(timeout_seconds)
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise _fail(LLMErrorCode.TIMEOUT)
+        phase = "response_headers"
         with (
             httpx.Client(timeout=remaining, follow_redirects=False) as client,
             client.stream(
@@ -261,9 +299,9 @@ def generate_membership_response(
                 raise _fail(LLMErrorCode.RATE_LIMITED)
             if response.status_code != 200:
                 raise _fail(LLMErrorCode.UPSTREAM_FAILED)
+            phase = "response_stream"
             data: list[str] = []
             size = 0
-            final = None
             text_size = 0
             text_parts: list[str] = []
             for line in response.iter_lines():
@@ -313,10 +351,18 @@ def generate_membership_response(
                         )
             if final is None or data:
                 raise _fail(LLMErrorCode.MALFORMED_RESPONSE)
+            phase = "stream_close"
             return final
-    except LLMRuntimeError:
+    except LLMRuntimeError as exc:
+        if exc.code == LLMErrorCode.TIMEOUT:
+            record_timeout("deadline")
         raise
     except httpx.TimeoutException as exc:
+        kind = next((name for cls, name in (
+            (httpx.ReadTimeout, "read"), (httpx.ConnectTimeout, "connect"),
+            (httpx.WriteTimeout, "write"), (httpx.PoolTimeout, "pool"),
+        ) if isinstance(exc, cls)), "transport")
+        record_timeout(kind)
         raise _fail(LLMErrorCode.TIMEOUT) from exc
     except httpx.RequestError as exc:
         raise _fail(LLMErrorCode.UPSTREAM_FAILED) from exc

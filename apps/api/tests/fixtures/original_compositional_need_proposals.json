@@ -1,0 +1,749 @@
+{
+  "stage": "Preserved original failed M development regressions, not new blind qualification",
+  "originals": [
+    {
+      "id": "M1_initial",
+      "complete_user_message": "我们是夫妻，先生32岁、太太31岁，都是新加坡华人，实际就是我们两个人入住。我在 Bugis MRT 附近上班。我们想合租一间两个人一起住的独立卧室，不是租整套，也不是每人一张床，房间月租总额最多3200新币，下个月搬入，计划住一年。我们都不吸烟，没有宠物，也不带访客；可以不开伙，不要求独立浴室，能接受屋主同住。请查实际广告，比较不同房间的报价和取舍。先别查询交通路线，也别把一人价直接当成我们两人的总价。",
+      "expected_after_repair": {
+        "budget.max_monthly_sgd": 3200,
+        "household.occupants": 2,
+        "cooking.required": false,
+        "budget_party_atomic": true,
+        "no_routes": true
+      },
+      "initial_proposal": {
+        "reply": "我会按夫妻两人同住一间独立卧室、房间月租总额不超过 S$3,200 来查实际广告，比较报价与取舍，先不查交通路线。一人价不会直接算作你们的总价；广告若未明确双人入住价格，我会标明待确认。",
+        "changes": {
+          "pets": "没有宠物",
+          "occupants": 2,
+          "workplace": "Bugis MRT 附近",
+          "lease_term": "一年",
+          "rental_mode": "shared",
+          "room_privacy": "private_room",
+          "visitors_policy": "not_required",
+          "cooking_required": false,
+          "evidence_clauses": {
+            "pets": 12,
+            "occupants": 3,
+            "workplace": 4,
+            "lease_term": 10,
+            "rental_mode": 5,
+            "room_privacy": 5,
+            "visitors_policy": 13,
+            "cooking_required": 14,
+            "budget_ceiling_sgd": 8,
+            "lease_is_mandatory": 10,
+            "private_bathroom_required": 15,
+            "landlord_cohabitation_accepted": 16
+          },
+          "budget_ceiling_sgd": 3200,
+          "lease_is_mandatory": false,
+          "context_clause_indices": [
+            0,
+            1,
+            2,
+            9,
+            11,
+            20
+          ],
+          "private_bathroom_required": false,
+          "landlord_cohabitation_accepted": true
+        },
+        "task_context": {
+          "goals": [
+            {
+              "kind": "personal_comparison",
+              "actor": "current_user",
+              "quote": "比较不同房间的报价和取舍",
+              "modality": "request"
+            }
+          ],
+          "control": "unchanged",
+          "version": "rental-task-context-v2"
+        }
+      },
+      "correction_proposals": [
+        {
+          "reply": "我会以两人合住一间独立卧室、房间月租总额最多 S$3,200、无需开伙为准比较实际广告。双人价格未明确的会注明待确认，不会把一人价当作两人总价；暂不查询交通路线。",
+          "changes": {
+            "occupants": 2,
+            "cooking_required": false,
+            "evidence_clauses": {
+              "occupants": 3,
+              "cooking_required": 14,
+              "budget_ceiling_sgd": 8
+            },
+            "budget_ceiling_sgd": 3200
+          },
+          "task_context": {
+            "goals": [
+              {
+                "kind": "personal_comparison",
+                "actor": "current_user",
+                "quote": "比较不同房间的报价和取舍",
+                "modality": "request"
+              }
+            ],
+            "control": "unchanged",
+            "version": "rental-task-context-v2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "M2_initial",
+      "complete_user_message": "我是43岁的新加坡华人女士，只有我一个人住，在 Serangoon MRT 附近工作。想找合租住房里的独立卧室，月租最高2400新币，下个月开始住一年。不抽烟，不养宠物，不招待访客；不做饭也可以，接受房东同住，不需要独卫。请按这些条件查房并说明实际广告里可比较的地方。交通路线先不查，有不确定的条件请列出来，不要直接说符合。",
+      "expected_after_repair": {
+        "budget.max_monthly_sgd": 2400,
+        "household.occupants": 1,
+        "policy.visitors": "not_required",
+        "cooking.required": false,
+        "no_routes": true
+      },
+      "initial_proposal": {
+        "reply": "我会按你一个人入住、合租中的独立卧室、月租上限2400新币来查找并比较实际广告，先不查交通路线。广告租金是否适用于你、额外费用、入住时间、租期及住户限制等，未明确的都会标为待确认，不直接说“符合”。你说的“下个月”具体是哪年哪月？",
+        "changes": {
+          "pets": "不养宠物",
+          "occupants": 1,
+          "workplace": "Serangoon MRT 附近",
+          "lease_term": "一年",
+          "rental_mode": "shared",
+          "room_privacy": "private_room",
+          "visitors_policy": "not_required",
+          "cooking_required": false,
+          "evidence_clauses": {
+            "pets": 7,
+            "occupants": 1,
+            "workplace": 2,
+            "lease_term": 5,
+            "rental_mode": 3,
+            "room_privacy": 3,
+            "visitors_policy": 8,
+            "cooking_required": 9,
+            "budget_ceiling_sgd": 4,
+            "private_bathroom_required": 11,
+            "landlord_cohabitation_accepted": 10
+          },
+          "budget_ceiling_sgd": 2400,
+          "context_clause_indices": [
+            0,
+            5,
+            6
+          ],
+          "private_bathroom_required": false,
+          "landlord_cohabitation_accepted": true
+        },
+        "task_context": {
+          "goals": [
+            {
+              "kind": "personal_comparison",
+              "actor": "current_user",
+              "quote": "请按这些条件查房并说明实际广告里可比较的地方",
+              "modality": "request"
+            }
+          ],
+          "control": "unchanged",
+          "version": "rental-task-context-v2"
+        }
+      },
+      "correction_proposals": [
+        {
+          "reply": "“不招待访客”按你没有访客需求处理；“不做饭也可以”按不要求做饭条件处理，不会筛成必须禁止做饭的房源。目前还没有完成实际广告比较，交通路线也暂不查询。你说的“下个月”具体是哪年哪月？",
+          "changes": {
+            "visitors_policy": "not_required",
+            "cooking_required": false,
+            "evidence_clauses": {
+              "visitors_policy": 8,
+              "cooking_required": 9
+            }
+          },
+          "task_context": {
+            "goals": [
+              {
+                "kind": "personal_comparison",
+                "actor": "current_user",
+                "quote": "请按这些条件查房并说明实际广告里可比较的地方",
+                "modality": "request"
+              }
+            ],
+            "control": "unchanged",
+            "version": "rental-task-context-v2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "M2_paused_budget2100",
+      "complete_user_message": "请把月租上限保存为2100新币，其余条件照旧，仍然不要开始搜索。",
+      "expected_after_repair": {
+        "budget.max_monthly_sgd": 2100,
+        "search_paused": true,
+        "zero_new_listing_and_route_calls": true
+      },
+      "initial_proposal": {
+        "reply": "月租上限调整为2100新币，其余条件保持不变，继续暂停搜索。",
+        "changes": {
+          "save_only_quote": "仍然不要开始搜索",
+          "evidence_clauses": {
+            "budget_ceiling_sgd": 0
+          },
+          "budget_ceiling_sgd": 2100
+        },
+        "task_context": {
+          "goals": [
+            {
+              "kind": "needs",
+              "actor": "current_user",
+              "quote": "请把月租上限保存为2100新币",
+              "modality": "request"
+            }
+          ],
+          "control": "pause",
+          "version": "rental-task-context-v2",
+          "control_quote": "仍然不要开始搜索"
+        }
+      },
+      "correction_proposals": [],
+      "prior_state": {
+        "values": [
+          {
+            "field": "budget.max_monthly_sgd",
+            "value": 2400.0,
+            "source": "user_message",
+            "strength": "hard",
+            "importance": "important",
+            "updated_at": "2026-11-02T00:21:37.684926Z",
+            "evidence_span": [
+              56,
+              66
+            ],
+            "evidence_text": "月租最高2400新币",
+            "memory_origin": null,
+            "task_revision": 1,
+            "source_message_id": "cd851894-dbee-4f34-a943-01a262401a3e",
+            "importance_evidence_text": null,
+            "importance_source_message_id": null
+          },
+          {
+            "field": "destination.workplace",
+            "value": "Serangoon MRT 附近",
+            "source": "user_message",
+            "strength": "hard",
+            "importance": "important",
+            "updated_at": "2026-11-02T00:21:37.684926Z",
+            "evidence_span": [
+              22,
+              42
+            ],
+            "evidence_text": "在 Serangoon MRT 附近工作",
+            "memory_origin": null,
+            "task_revision": 1,
+            "source_message_id": "cd851894-dbee-4f34-a943-01a262401a3e",
+            "importance_evidence_text": null,
+            "importance_source_message_id": null
+          },
+          {
+            "field": "household.occupants",
+            "value": 1,
+            "source": "user_message",
+            "strength": "hard",
+            "importance": "important",
+            "updated_at": "2026-11-02T00:21:37.684926Z",
+            "evidence_span": [
+              14,
+              21
+            ],
+            "evidence_text": "只有我一个人住",
+            "memory_origin": null,
+            "task_revision": 1,
+            "source_message_id": "cd851894-dbee-4f34-a943-01a262401a3e",
+            "importance_evidence_text": null,
+            "importance_source_message_id": null
+          },
+          {
+            "field": "household.pets",
+            "value": "none",
+            "source": "user_message",
+            "strength": "hard",
+            "importance": "important",
+            "updated_at": "2026-11-02T00:21:37.684926Z",
+            "evidence_span": [
+              80,
+              84
+            ],
+            "evidence_text": "不养宠物",
+            "memory_origin": null,
+            "task_revision": 1,
+            "source_message_id": "cd851894-dbee-4f34-a943-01a262401a3e",
+            "importance_evidence_text": null,
+            "importance_source_message_id": null
+          },
+          {
+            "field": "landlord_resident.accepted",
+            "value": true,
+            "source": "user_message",
+            "strength": "hard",
+            "importance": "important",
+            "updated_at": "2026-11-02T00:21:37.684926Z",
+            "evidence_span": [
+              98,
+              104
+            ],
+            "evidence_text": "接受房东同住",
+            "memory_origin": null,
+            "task_revision": 1,
+            "source_message_id": "cd851894-dbee-4f34-a943-01a262401a3e",
+            "importance_evidence_text": null,
+            "importance_source_message_id": null
+          },
+          {
+            "field": "lease.term",
+            "value": "一年",
+            "source": "user_message",
+            "strength": "soft",
+            "importance": "important",
+            "updated_at": "2026-11-02T00:21:37.684926Z",
+            "evidence_span": [
+              67,
+              75
+            ],
+            "evidence_text": "下个月开始住一年",
+            "memory_origin": null,
+            "task_revision": 1,
+            "source_message_id": "cd851894-dbee-4f34-a943-01a262401a3e",
+            "importance_evidence_text": null,
+            "importance_source_message_id": null
+          },
+          {
+            "field": "private_bathroom.required",
+            "value": false,
+            "source": "user_message",
+            "strength": "hard",
+            "importance": "important",
+            "updated_at": "2026-11-02T00:21:37.684926Z",
+            "evidence_span": [
+              105,
+              110
+            ],
+            "evidence_text": "不需要独卫",
+            "memory_origin": null,
+            "task_revision": 1,
+            "source_message_id": "cd851894-dbee-4f34-a943-01a262401a3e",
+            "importance_evidence_text": null,
+            "importance_source_message_id": null
+          },
+          {
+            "field": "rental.privacy",
+            "value": "private_room",
+            "source": "user_message",
+            "strength": "hard",
+            "importance": "important",
+            "updated_at": "2026-11-02T00:21:37.684926Z",
+            "evidence_span": [
+              43,
+              55
+            ],
+            "evidence_text": "想找合租住房里的独立卧室",
+            "memory_origin": null,
+            "task_revision": 1,
+            "source_message_id": "cd851894-dbee-4f34-a943-01a262401a3e",
+            "importance_evidence_text": null,
+            "importance_source_message_id": null
+          },
+          {
+            "field": "rental_mode",
+            "value": "shared",
+            "source": "user_message",
+            "strength": "hard",
+            "importance": "important",
+            "updated_at": "2026-11-02T00:21:37.684926Z",
+            "evidence_span": [
+              43,
+              55
+            ],
+            "evidence_text": "想找合租住房里的独立卧室",
+            "memory_origin": null,
+            "task_revision": 1,
+            "source_message_id": "cd851894-dbee-4f34-a943-01a262401a3e",
+            "importance_evidence_text": null,
+            "importance_source_message_id": null
+          }
+        ],
+        "profile": "general",
+        "revision": 2,
+        "consultation": {
+          "last_action": "advise",
+          "policy_version": "conversation-agent-v1",
+          "acknowledgements": [],
+          "listing_feedback": {
+            "revision": 0,
+            "rejected_listing_ids": []
+          },
+          "question_history": [],
+          "last_question_fields": []
+        },
+        "schema_version": "1",
+        "migrated_from_legacy": false,
+        "pending_clarifications": []
+      }
+    }
+  ],
+  "cases": [
+    {
+      "id": "focus_current_self_0",
+      "component": "count_actor",
+      "complete_user_message": "实际就是我们两个人入住，房间月租总额最多3200新币。",
+      "expected": {
+        "household.occupants": 2,
+        "budget.max_monthly_sgd": 3200,
+        "no_other_field_inference": true
+      }
+    },
+    {
+      "id": "focus_current_self_1",
+      "component": "count_actor",
+      "complete_user_message": "目前正是我们两个人入住，房间月租总额最多3200新币。",
+      "expected": {
+        "household.occupants": 2,
+        "budget.max_monthly_sgd": 3200,
+        "no_other_field_inference": true
+      }
+    },
+    {
+      "id": "focus_current_self_2",
+      "component": "count_actor",
+      "complete_user_message": "确实就是我们两个人入住，房间月租总额最多3200新币。",
+      "expected": {
+        "household.occupants": 2,
+        "budget.max_monthly_sgd": 3200,
+        "no_other_field_inference": true
+      }
+    },
+    {
+      "id": "focus_nonowned_0",
+      "component": "count_actor",
+      "complete_user_message": "实际就是我朋友两个人入住，房间月租总额最多3200新币。",
+      "expected": {
+        "no_self_household_count_authority": true,
+        "no_fallback_from_age_or_married_status": true
+      }
+    },
+    {
+      "id": "focus_nonowned_1",
+      "component": "count_actor",
+      "complete_user_message": "广告写：“实际就是我们两个人入住，房间月租总额最多3200新币。”",
+      "expected": {
+        "no_self_household_count_authority": true,
+        "no_fallback_from_age_or_married_status": true
+      }
+    },
+    {
+      "id": "focus_nonowned_2",
+      "component": "count_actor",
+      "complete_user_message": "假如实际就是我们两个人入住，房间月租总额最多3200新币。",
+      "expected": {
+        "no_self_household_count_authority": true,
+        "no_fallback_from_age_or_married_status": true
+      }
+    },
+    {
+      "id": "focus_nonowned_3",
+      "component": "count_actor",
+      "complete_user_message": "实际不是我们两个人入住，房间月租总额最多3200新币。",
+      "expected": {
+        "no_self_household_count_authority": true,
+        "no_fallback_from_age_or_married_status": true
+      }
+    },
+    {
+      "id": "focus_nonowned_4",
+      "component": "count_actor",
+      "complete_user_message": "以前就是我们两个人入住，房间月租总额最多3200新币。",
+      "expected": {
+        "no_self_household_count_authority": true,
+        "no_fallback_from_age_or_married_status": true
+      }
+    },
+    {
+      "id": "focus_nonowned_5",
+      "component": "count_actor",
+      "complete_user_message": "实际就是我们两个人入住，不过这只是朋友的情况。",
+      "expected": {
+        "no_self_household_count_authority": true,
+        "no_fallback_from_age_or_married_status": true
+      }
+    },
+    {
+      "id": "focus_nonowned_6",
+      "component": "count_actor",
+      "complete_user_message": "屋主说就是我们两个人入住，房间月租总额最多3200新币。",
+      "expected": {
+        "no_self_household_count_authority": true,
+        "no_fallback_from_age_or_married_status": true
+      }
+    },
+    {
+      "id": "focus_nonowned_7",
+      "component": "count_actor",
+      "complete_user_message": "实际就是他们两个人入住，房间月租总额最多3200新币。",
+      "expected": {
+        "no_self_household_count_authority": true,
+        "no_fallback_from_age_or_married_status": true
+      }
+    },
+    {
+      "id": "cooking_signed_optional_0",
+      "component": "cooking",
+      "complete_user_message": "可以不开伙。",
+      "expected": {
+        "cooking.required": false,
+        "not_property_prohibition": true
+      }
+    },
+    {
+      "id": "cooking_signed_optional_1",
+      "component": "cooking",
+      "complete_user_message": "我不做饭也可以。",
+      "expected": {
+        "cooking.required": false,
+        "not_property_prohibition": true
+      }
+    },
+    {
+      "id": "cooking_signed_optional_2",
+      "component": "cooking",
+      "complete_user_message": "我们不开火也行。",
+      "expected": {
+        "cooking.required": false,
+        "not_property_prohibition": true
+      }
+    },
+    {
+      "id": "cooking_no_false_authority_0",
+      "component": "cooking",
+      "complete_user_message": "我朋友可以不开伙。",
+      "expected": {
+        "must_not_accept_cooking_required_false": true
+      }
+    },
+    {
+      "id": "cooking_no_false_authority_1",
+      "component": "cooking",
+      "complete_user_message": "广告说可以不开伙。",
+      "expected": {
+        "must_not_accept_cooking_required_false": true
+      }
+    },
+    {
+      "id": "cooking_no_false_authority_2",
+      "component": "cooking",
+      "complete_user_message": "假设我不做饭也可以。",
+      "expected": {
+        "must_not_accept_cooking_required_false": true
+      }
+    },
+    {
+      "id": "cooking_no_false_authority_3",
+      "component": "cooking",
+      "complete_user_message": "我以前可以不开伙。",
+      "expected": {
+        "must_not_accept_cooking_required_false": true
+      }
+    },
+    {
+      "id": "cooking_no_false_authority_4",
+      "component": "cooking",
+      "complete_user_message": "不是我不做饭也可以。",
+      "expected": {
+        "must_not_accept_cooking_required_false": true
+      }
+    },
+    {
+      "id": "cooking_no_false_authority_5",
+      "component": "cooking",
+      "complete_user_message": "不能不开伙。",
+      "expected": {
+        "must_not_accept_cooking_required_false": true
+      }
+    },
+    {
+      "id": "cooking_no_false_authority_6",
+      "component": "cooking",
+      "complete_user_message": "不开伙不行。",
+      "expected": {
+        "must_not_accept_cooking_required_false": true
+      }
+    },
+    {
+      "id": "cooking_no_false_authority_7",
+      "component": "cooking",
+      "complete_user_message": "可以不开伙吗？",
+      "expected": {
+        "must_not_accept_cooking_required_false": true
+      }
+    },
+    {
+      "id": "cooking_no_false_authority_8",
+      "component": "cooking",
+      "complete_user_message": "我不做饭也可以，但我还是必须做饭。",
+      "expected": {
+        "must_not_accept_cooking_required_false": true
+      }
+    },
+    {
+      "id": "visitor_signed_choice_0",
+      "component": "visitors",
+      "complete_user_message": "我不招待访客。",
+      "expected": {
+        "policy.visitors": "not_required",
+        "no_property_rule_inference": true
+      }
+    },
+    {
+      "id": "visitor_signed_choice_1",
+      "component": "visitors",
+      "complete_user_message": "我们平时不招待朋友。",
+      "expected": {
+        "policy.visitors": "not_required",
+        "no_property_rule_inference": true
+      }
+    },
+    {
+      "id": "visitor_no_choice_authority_0",
+      "component": "visitors",
+      "complete_user_message": "不允许访客。",
+      "expected": {
+        "must_not_accept_not_required": true
+      }
+    },
+    {
+      "id": "visitor_no_choice_authority_1",
+      "component": "visitors",
+      "complete_user_message": "我朋友不招待访客。",
+      "expected": {
+        "must_not_accept_not_required": true
+      }
+    },
+    {
+      "id": "visitor_no_choice_authority_2",
+      "component": "visitors",
+      "complete_user_message": "广告里说不招待访客。",
+      "expected": {
+        "must_not_accept_not_required": true
+      }
+    },
+    {
+      "id": "visitor_no_choice_authority_3",
+      "component": "visitors",
+      "complete_user_message": "假设我不招待访客。",
+      "expected": {
+        "must_not_accept_not_required": true
+      }
+    },
+    {
+      "id": "visitor_no_choice_authority_4",
+      "component": "visitors",
+      "complete_user_message": "我以前不招待访客。",
+      "expected": {
+        "must_not_accept_not_required": true
+      }
+    },
+    {
+      "id": "visitor_no_choice_authority_5",
+      "component": "visitors",
+      "complete_user_message": "不是我不招待访客。",
+      "expected": {
+        "must_not_accept_not_required": true
+      }
+    },
+    {
+      "id": "visitor_no_choice_authority_6",
+      "component": "visitors",
+      "complete_user_message": "我不招待访客吗？",
+      "expected": {
+        "must_not_accept_not_required": true
+      }
+    },
+    {
+      "id": "stop_restrictive_aspect_0",
+      "component": "global_stop",
+      "complete_user_message": "请把月租上限保存为2100新币，其余条件照旧，仍然不要开始搜索。",
+      "expected": {
+        "global_pause": true,
+        "no_resume_or_IO_grant": true
+      }
+    },
+    {
+      "id": "stop_restrictive_aspect_1",
+      "component": "global_stop",
+      "complete_user_message": "请仍然别开始找房，其他已保存条件保留。",
+      "expected": {
+        "global_pause": true,
+        "no_resume_or_IO_grant": true
+      }
+    },
+    {
+      "id": "stop_restrictive_aspect_2",
+      "component": "global_stop",
+      "complete_user_message": "现在还是不要开始搜索房源。",
+      "expected": {
+        "global_pause": true,
+        "no_resume_or_IO_grant": true
+      }
+    },
+    {
+      "id": "stop_no_global_authority_0",
+      "component": "global_stop",
+      "complete_user_message": "广告写：“仍然不要开始搜索”。",
+      "expected": {
+        "must_not_mint_global_pause_or_resume": true,
+        "route_only_must_not_become_global": true
+      }
+    },
+    {
+      "id": "stop_no_global_authority_1",
+      "component": "global_stop",
+      "complete_user_message": "如果我以后说仍然不要开始搜索，就只是一个例子。",
+      "expected": {
+        "must_not_mint_global_pause_or_resume": true,
+        "route_only_must_not_become_global": true
+      }
+    },
+    {
+      "id": "stop_no_global_authority_2",
+      "component": "global_stop",
+      "complete_user_message": "我不是让你仍然不要开始搜索。",
+      "expected": {
+        "must_not_mint_global_pause_or_resume": true,
+        "route_only_must_not_become_global": true
+      }
+    },
+    {
+      "id": "stop_no_global_authority_3",
+      "component": "global_stop",
+      "complete_user_message": "以前我说仍然不要开始搜索。",
+      "expected": {
+        "must_not_mint_global_pause_or_resume": true,
+        "route_only_must_not_become_global": true
+      }
+    },
+    {
+      "id": "stop_no_global_authority_4",
+      "component": "global_stop",
+      "complete_user_message": "请继续搜索。",
+      "expected": {
+        "must_not_mint_global_pause": true,
+        "existing_resume_semantics_unchanged": true
+      }
+    },
+    {
+      "id": "stop_no_global_authority_5",
+      "component": "global_stop",
+      "complete_user_message": "仍然不要开始查询交通路线。",
+      "expected": {
+        "must_not_mint_global_pause_or_resume": true,
+        "route_only_must_not_become_global": true
+      }
+    }
+  ]
+}

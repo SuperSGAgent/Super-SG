@@ -1,0 +1,17 @@
+{
+  "scope": "C23 original first failure, USED development evidence",
+  "reply": "只讨论假设：预算仍保留两人合计每月 S$2,100，不保存 S$2,400，也不重新查广告。\n\n假如以后提高到 S$2,400，每月多 S$300，通常是让你们在房间条件和位置之间少一些妥协：例如更有机会考虑带独立卫浴的主人房、空间较大或装修较好的房间，或为更方便到 Bishan 的位置留出余地。但这些只是可能增加的选择方向，不代表目前一定有符合条件的空房。\n\n对你们而言，关键仍是房东是否明确接受两位男性朋友同住一间，以及报价是否为两人总价、冷气和水电有没有额外收费；加预算不会自动解决这些限制，也不等于能升级为整套出租。\n\n所以，多出的 S$300 更适合用来换取明确的居住或通勤改善，而不是默认要花满。没有查看新广告，暂时无法判断实际会多出多少选择。",
+  "task_context": {
+    "goals": [
+      {
+        "kind": "factual",
+        "actor": "current_user",
+        "quote": "如果以后把上限变成2400新币，通常会多出什么选择空间？",
+        "modality": "request"
+      }
+    ],
+    "control": "unchanged",
+    "version": "rental-task-context-v2"
+  },
+  "code": "ANSWER.MONTHLY_PRICE_NOT_SOURCE_GROUNDED"
+}

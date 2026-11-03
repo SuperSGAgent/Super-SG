@@ -60,15 +60,15 @@ def deliver_reference_commutes(answer, tools, *, search_paused=False):
             # Equivalent endpoints/time/itineraries may serve several listings.
             # Admission above independently checked each selected ledger.
             # One exact common station query needs no duplicate displayed text.
+            if measured.scope_disclosure and measured.scope_disclosure not in reply:
+                reply += '\n' + measured.scope_disclosure
+                citations.append(measured.source)
             continue
         label = (getattr(measured.row, 'address', None) or
                  ('这条房源' if chinese else 'This listing'))[:120]
         prefix = f'\n{label}：' if chinese else f'\n{label}: '
         start = len(reply) + len(prefix)
-        reply += prefix + measured.text + measured.departure
-        assumption = measured.observation.get('destination_assumption')
-        if assumption:
-            reply += assumption
+        reply += prefix + measured.text + ' '.join(measured.annotations)
         reply += ('住处到起点、终点到实际目的地的接驳未计入，不保证实时班次。' if chinese else
             ' Access from the home to the reference origin and from the reference destination to the actual destination is not included; schedules are not guaranteed live.')
         refs.append(measured.reference(start))

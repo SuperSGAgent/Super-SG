@@ -4,7 +4,15 @@ from dataclasses import dataclass
 from typing import Literal
 
 _QUOTED_SCOPE = re.compile(r'''“[^”]*”|「[^」]*」|『[^』]*』|《[^》]*》|‘[^’]*’|"[^"\n]*"|(?<!\w)'[^'\n]*'(?!\w)''')
+# Reporting one's own earlier speech is attribution, just like another
+# speaker's report. Temporal adjuncts elsewhere (e.g. a move-in date) are not.
+_PAST_SPEECH_TIME = r'(?:昨天|上次|之前|以前|曾经|过去|当时)'
+_SELF_SPEAKER = r'(?:我|我们|本人)'
+_SELF_REPORT = (r'(?:' + _PAST_SPEECH_TIME + _SELF_SPEAKER + r'|'
+    + _SELF_SPEAKER + _PAST_SPEECH_TIME + r')\s*(?:曾经|已经)?'
+    r'(?:说|說|问|問|要求|请求|指示|告诉|告訴)')
 _REPORTED_SPEECH = re.compile(r"有人说|有人說|他说|她说|他說|她說|"
+    + _SELF_REPORT + r'|'
     r"(?:广告|廣告|原文|房东|房東|屋主|中介|朋友|对方|别人|他们|她们)(?:里|中)?"
     r"(?:说|說|写|寫|表示|要求|提到|声称|聲稱|描述|标注|標註)|"
     r"\b(?:said|says|wrote|writes|ask(?:s|ed)|instruct(?:s|ed)|report(?:s|ed)|"
@@ -84,7 +92,9 @@ def _communication_disclaimer(message, span):
     adverb_en = r'(?:(?:[A-Za-z]+ly|just|earlier|already)\s+)*'
     inverted_report = re.fullmatch(adverb_en + report_en + r'\s+' + speaker_en, suffix, re.IGNORECASE)
     trailing_report = re.fullmatch(speaker_en + r'\s+' + adverb_en + report_en, suffix, re.IGNORECASE)
-    return bool(nominal_report or inverted_report or trailing_report)
+    hypothetical_example = re.fullmatch(r'(?:这(?:是)?|這(?:是)?)?(?:只是|仅仅是|僅僅是)'
+        r'(?:一个|一個)?(?:假设|假設)', suffix)
+    return bool(nominal_report or inverted_report or trailing_report or hypothetical_example)
 
 
 def _mask_quoted_scopes(message):
@@ -167,7 +177,7 @@ def _execution_stop_clause(clause):
     A target list composes scope/action/object independently, so search and
     route actions need not use the same verb.
     """
-    lead = r"(?:(?:请|麻烦|我想|我要|我|先|暂时|现在|这轮|这次|目前|然后|接着|而且|并且|同时|也|但是|但|不过|还是|只|仅|就|please|now|for now,?)\s*)*"
+    lead = r"(?:(?:请|麻烦|我想|我要|我|先|暂时|现在|这(?:一)?轮|本轮|这次|目前|仍然|仍|然后|接着|而且|并且|同时|也|但是|但|不过|还是|只|仅|就|please|now|for now,?)\s*)*"
     scope = r"(?:新(?:增)?(?:的)?)?"
     search_object = r"(?:房|房源|(?:租房|房源)?广告)"
     search_action = r"(?:找|查|搜|搜索)"
@@ -184,11 +194,11 @@ def _execution_stop_clause(clause):
         + route_action + scope + route_object + r"|"
         + scope + route_object + route_action + r"|"
         + english_scope + r"(?:" + english_search + r"|" + english_route + r"|" + english_action + r"))")
-    negative = r"(?:不要|不用|不需要|别|不)(?:再|继续)?(?:帮我|替我)?"
+    negative = r"(?:不要|不用|不需要|别|不)(?:再|继续|开始)?(?:帮我|替我)?"
     joined = target + r"(?:\s*(?:和|与|及|以及|或|或者|、|也|and|or)\s*(?:" + negative + r")?" + target + r")*"
     stop = (r"(?:(?:暂停|停止|先停下|pause|stop)\s*|" + negative + r")" + joined)
     ending = r"(?:了|吧|一下|\s+now|\s+for now)?[。.!！]?\s*"
-    postposed_stop = joined + r"\s*(?:(?:先|暂时|现在)\s*)?(?:暂停|停止|停下|停住)"
+    postposed_stop = joined + r"\s*(?:(?:先|暂时|现在|继续|仍然|仍)\s*)?(?:暂停|停止|停下|停住)"
     postposed_stop += r"|" + joined + r"(?:,\s*)?\s*(?:please\s+)?(?:must\s+)?(?:stop|pause)"
     maintained = r"(?:leave|keep)\s+" + joined + r"\s+paused"
     postposed_stop += r"|" + maintained
@@ -213,6 +223,19 @@ def _complete_control_scopes(message, scopes):
             yield text, sentence.start()
 
 
+def exclusive_source_response_clause(clause):
+    """A complete source-only communication act, not a search permission."""
+    return bool(re.fullmatch(
+        r'\s*(?:(?:请|先|这轮|本轮|现在|麻烦)\s*)*(?:只|仅)'
+        r'(?:查看|读取|核对|核查|看|读|对照|解释|说明)'
+        r'[^，,。；;!?！？\n]{0,120}(?:房源|广告|原文)'
+        r'(?:的?(?:来源|原文|文字))?\s*|'
+        r'\s*(?:(?:please|first|now)\s+)*(?:only|just)\s+'
+        r'(?:read|show|inspect|check|explain)\s+[^,;.!?\n]{0,120}'
+        r'\b(?:ads?|advertisements?|listings?|source text)(?:\s+text)?\s*',
+        clause, re.IGNORECASE))
+
+
 def _turn_scoped_prohibition(message, clause, start):
     """A reply-limited ban is not a durable STOP; explicit pause remains one."""
     if re.search(r'暂停|停止|停下|\b(?:pause|stop)\b', clause, re.IGNORECASE):
@@ -220,31 +243,34 @@ def _turn_scoped_prohibition(message, clause, start):
     if not re.search(r'不要|不用|别|不|\b(?:no|do not|don\x27t)\b', clause, re.IGNORECASE):
         return False
     boundary = max((match.end() for match in re.finditer(r'[。.!！?？\n]', message[:start])), default=0)
-    context = message[boundary:start+len(clause)]
-    if re.search(r'(?:这轮|本轮)(?:只|仅)|\b(?:for|in|during) this (?:reply|answer|turn)\b', context, re.IGNORECASE):
+    context = _mask_quoted_scopes(message)[boundary:start+len(clause)]
+    if (re.search(r'这(?:一)?轮|本轮|这次(?:回复|回答)?|这个回答', clause)
+            or re.search(r'(?:这(?:一)?轮|本轮)(?:只|仅)|\b(?:for|in|during) this (?:reply|answer|turn)\b', context, re.IGNORECASE)):
         return True
-    # A source-only answer with no travel work does not request a durable
+    # A source-only answer with no new search/travel work does not request a durable
     # global pause. Its positive read scope still has to be the user's current
     # act; a quotation/example cannot supply it. This grants no route authority
     # and does not resume a previously paused task (control stays unchanged).
-    route_only = re.fullmatch(r'(?:(?:也|请|先|暂时)\s*)*(?:不要|不用|不需要|别|不)'
-        r'(?:再|继续)?(?:测|算|计算|测算|规划|查|查询)(?:新(?:的)?)?(?:路线|通勤(?:路线)?)'
-        r'(?:了|吧|一下)?[。.!！]?\s*', clause.strip())
-    if not route_only:
+    if not (_execution_stop_clause(clause) or re.fullmatch(
+            r"(?:do not|don't)\s+(?:search|look for (?:homes?|rooms?|properties))\s*[.!]?",
+            clause.strip(), re.IGNORECASE)):
         return False
-    from api.domain.rental_selection import affirmative_request_clauses
-    source_only = re.compile(r'^(?:(?:请|先|这轮|本轮|现在|麻烦)\s*)*(?:只|仅)'
-        r'(?:查看|读取|核对|看|读)(?:已有|现有|刚才的)?(?:房源|广告|原文)'
-        r'[^，,。；;!?！？\n]{0,32}(?:来源|原文|文字)?\s*$')
-    return any(boundary <= offset < start and source_only.fullmatch(positive.strip())
+    from api.domain.rental_selection import (
+        affirmative_request_clauses,
+        current_user_request_occurrence,
+    )
+    return any(boundary <= offset < start and exclusive_source_response_clause(positive.strip())
+        and current_user_request_occurrence(message, positive.strip(),
+            (offset + len(positive) - len(positive.lstrip()), offset + len(positive.rstrip())),
+            personal_execution=False)
         for positive, offset in affirmative_request_clauses(message))
 
 
-def _legacy_affirmative_pause_clauses(message, *, save_proposal=False):
+def _legacy_affirmative_pause_clauses(message, *, save_proposal=False, include_turn_only=False):
     """Shared affirmative control admission; factual examples grant no control."""
     from api.domain.rental_selection import affirmative_request_clauses
-    lead = r"^(?:(?:请|麻烦|我想|我要|我|先|暂时|现在|这轮|这次|目前|然后|接着|但是|但|不过|还是|只|仅|就|but|please|for now)\s*)*"
-    stop = r"(?:(?:保持|继续)(?:暂停|停着)|暂停(?:一下)?(?:找房|搜索|比较)?|(?:不要|不用|不需要|别|不)(?:再|继续)?(?:帮我|替我)?(?:找新(?:的)?房|找房|搜房|搜索|查房|找|搜|查|比较)|(?:keep|stay|remain)(?:\s+(?:the\s+)?search)?\s+paused)"
+    lead = r"^(?:(?:请|麻烦|我想|我要|我|先|暂时|现在|这(?:一)?轮|本轮|这次|目前|然后|接着|但是|但|不过|还是|只|仅|就|but|please|for now)\s*)*"
+    stop = r"(?:(?:继续)?保持(?:不(?:再)?(?:找房|搜房|搜索|查房)|暂停|停着)|继续(?:暂停|停着)|暂停(?:一下)?(?:找房|搜索|比较)?|(?:不要|不用|不需要|别|不)(?:再|继续)?(?:帮我|替我)?(?:找新(?:的)?房|找房|搜房|搜索|查房|找|搜|查|比较)|(?:keep|stay|remain)(?:\s+(?:the\s+)?search)?\s+paused)"
     # Retaining a named ceiling alongside an explicit pause is restrictive
     # control, not permission to accept or alter the quoted amount.
     retained_amount = r'(?:S\$|SGD\s*|\$)\s*\d+(?:,\d{3})*(?:\.\d+)?'
@@ -258,7 +284,10 @@ def _legacy_affirmative_pause_clauses(message, *, save_proposal=False):
     for clause, start in (*scopes, *_complete_control_scopes(message, scopes)):
         start += len(clause) - len(clause.lstrip())
         clause = clause.strip()
-        if _turn_scoped_prohibition(message, clause, start):
+        from api.domain.rental_route_work import route_control_shape
+        if route_control_shape(clause) == 'hold':
+            continue  # Target-specific route restriction is not global STOP.
+        if not include_turn_only and _turn_scoped_prohibition(message, clause, start):
             continue
         if re.search(r"不要只|别只|不只是|不能只|do not just|don't just", clause, re.IGNORECASE):
             continue
@@ -266,7 +295,16 @@ def _legacy_affirmative_pause_clauses(message, *, save_proposal=False):
         restrictive_conjunction = len(conjuncts) > 1 and all(
             _execution_stop_clause(part) or re.search(lead + stop + tail, part.strip(), re.IGNORECASE)
             for part in conjuncts)
-        if (_execution_stop_clause(clause) or restrictive_conjunction
+        # Saving named needs and stopping discovery are independent effects.
+        # Recognize the complete restrictive conjunction, never authorize the
+        # save itself here (the sole preference writer still owns that proof).
+        save_and_stop = re.fullmatch(lead + r'(?:' + save_actions + r')'
+            r'(?:这些|当前|我的|以上|刚才的)?(?:条件|需求|偏好|预算)'
+            r'(?:并且|并|且|然后)' + r'(?P<stop>.+)', clause)
+        composed_stop = bool(save_and_stop and (
+            _execution_stop_clause(save_and_stop['stop'])
+            or re.fullmatch(lead + stop + tail, save_and_stop['stop'], re.IGNORECASE)))
+        if (_execution_stop_clause(clause) or restrictive_conjunction or composed_stop
                 or re.search(lead + stop + tail, clause, re.IGNORECASE)
                 or re.search(lead + r"(?:只(?:帮我)?(?:" + save_actions + r")|(?:don't|do not|no)\s+search(?:\s+now)?$|just\s+(?:save|record|update)\b|(?:save|record|update)\s+only\b|only\s+(?:save|record|update)\b)", clause, re.IGNORECASE)):
             yield clause, start
@@ -293,12 +331,13 @@ def pause_requires_existing_state(quote):
     return bool(scopes) and all(maintenance(clause) for clause, _ in scopes)
 
 
-def pause_control_spans(message, *, save_proposal=False):
+def pause_control_spans(message, *, save_proposal=False, include_turn_only=False):
     """Literal predicate/full-envelope pairs; no permission beyond STOP."""
     from api.domain.rental_directive_envelope import directive_envelopes
     envelopes = tuple(directive_envelopes(message))
     seen = set()
-    for clause, start in _legacy_affirmative_pause_clauses(message, save_proposal=save_proposal):
+    for clause, start in _legacy_affirmative_pause_clauses(message, save_proposal=save_proposal,
+            include_turn_only=include_turn_only):
         span = (start, start + len(clause))
         if any(not item.operative and item.governed_span[0] < span[1]
                 and span[0] < item.governed_span[1] for item in envelopes):
@@ -308,10 +347,11 @@ def pause_control_spans(message, *, save_proposal=False):
             yield span, span
     for item in envelopes:
         predicate = message[slice(*item.predicate_span)]
-        if _turn_scoped_prohibition(message, predicate, item.predicate_span[0]):
+        if not include_turn_only and _turn_scoped_prohibition(message, predicate, item.predicate_span[0]):
             continue
         proof = item.predicate_span if item.predicate_detachable else item.envelope_span
-        if (item.operative and any(_legacy_affirmative_pause_clauses(predicate, save_proposal=save_proposal))
+        if (item.operative and any(_legacy_affirmative_pause_clauses(predicate, save_proposal=save_proposal,
+                include_turn_only=include_turn_only))
                 and (proof, item.envelope_span) not in seen):
             seen.add((proof, item.envelope_span))
             yield proof, item.envelope_span
@@ -339,6 +379,12 @@ def pause_control_spans(message, *, save_proposal=False):
             for pos in range(low, covered_high)) and low < covered_high and (span, span) not in seen:
             seen.add((span, span))
             yield span, span
+
+
+def current_turn_discovery_hold(message):
+    """Owned current-turn restriction; never persisted as global pause/resume."""
+    return any(_turn_scoped_prohibition(message, message[slice(*predicate)], predicate[0])
+        for predicate, _ in pause_control_spans(message, include_turn_only=True))
 
 
 def affirmative_pause_clauses(message, *, save_proposal=False):
@@ -386,16 +432,25 @@ def rental_search_control(message):
     if any(not pause_requires_existing_state(clause) for clause, _ in affirmative_pause_clauses(message)):
         return "pause"
     resume = False
-    lead = r"^(?:(?:请|麻烦|我想|我要|我|先|暂时|现在|这轮|这次|目前|然后|接着|但是|但|不过|还是|只|仅|就|but|please|for now)\s*)*"
+    lead = r"^(?:(?:请|麻烦|我想|我要|我|先|暂时|现在|这轮|这次|目前|然后|接着|并且|并|但是|但|不过|还是|只|仅|就|but|please|for now)\s*)*"
     tail = r"(?:了|吧|啊|哦|一下|现在|这轮|\s+now|\s+this turn|\s+please)?\s*$"
     original_scope = r"(?:(?:按|用|依照|按照)(?:原|当前|现有)(?:的)?(?:条件|要求|偏好)\s*)?"
     for clause, _ in affirmative_request_clauses(message):
         clause = clause.strip()
-        if (re.search(lead + r"(?:继续|恢复)(?:按|用|依照|按照).{1,80}(?:找(?:房)?|搜索|匹配|比较|筛选)" + tail, clause)
+        from api.domain.rental_route_work import route_control_shape
+        if route_control_shape(clause) == 'clear':
+            continue  # A route-only permission cannot resume global search.
+        if (re.search(lead + r"(?:(?:可以|能)(?:开始|继续)?|继续|恢复)(?:按|用|依照|按照).{1,80}(?:找(?:房)?|查询房源|搜索|匹配|比较|筛选)" + tail, clause)
                 and not re.search(r"(?:不要|别|不用|不需要|不再)(?:继续)?(?:找|搜|查|比较|匹配)", clause)):
             resume = True
         if re.fullmatch(lead + r'(?:可以|能)(?:开始|继续)?(?:查房|搜房|搜索|查)' + tail,
                 clause, re.IGNORECASE):
+            resume = True
+        # Permission/aspect modify the SAME explicit discovery object. Bare
+        # restoration needs the separate adjacent-target proof below.
+        request_lead = lead.replace('|我|', '|')  # A bare self statement is not a delegated request.
+        if re.fullmatch(request_lead + r'(?:可以|能)?(?:实际)?(?:恢复|继续|重新|开始)?'
+                r'(?:帮我|替我)?(?:找房|查房|搜房|搜索(?:房源)?)' + tail, clause):
             resume = True
         # Reversal of a pause and restoration of comparison share the same
         # affirmative, current, full-scope control proof as discovery resumption.
@@ -456,6 +511,55 @@ def source_consultation_requested(message):
 
 
 def valid_response_request_quote(quote, message, *, span=None):
+    """Compose only independently proved original communication occurrences.
+
+    A model may group an owned question and its conditional response directive
+    into one quote. Every substantive original character must still belong to
+    a complete proved atom; declarations and clipped condition premises cannot
+    borrow a later answer request. No model-supplied boundary grants authority.
+    """
+    if _atomic_response_request_quote(quote, message, span=span):
+        return True
+    if not quote or not quote.strip() or quote not in message:
+        return False
+    atoms = list(owned_task_request_scopes(message))
+    atoms.extend((message[start:end], start)
+        for start, _, end, _ in _conditional_response_scopes(message))
+    proved = []
+    for text, start in atoms:
+        end = start + len(text)
+        if _atomic_response_request_quote(text, message, span=(start, end)):
+            proved.append((start, end))
+    punctuation = '，,。；;.!！?？'
+    def substantive(start, end):
+        return {i for i in range(start, end)
+            if not message[i].isspace() and message[i] not in punctuation}
+    for occurrence in re.finditer(re.escape(quote), message):
+        if span is not None and occurrence.span() != tuple(span):
+            continue
+        start, end = occurrence.span()
+        if source_passage_open(message, start) or _communication_disclaimer(message, (start, end)):
+            continue
+        required = substantive(start, end)
+        # The first atom may include an original neutral selector carrier
+        # before a clipped current question. Prove that exact suffix against
+        # the COMPLETE original message; never clip the last atom/premise or
+        # use a favorable duplicate occurrence to cover missing content.
+        suffixes = {(start, atom_end) for atom_start, atom_end in proved
+            if atom_start < start < atom_end <= end
+            and _atomic_response_request_quote(message[start:atom_end], message,
+                span=(start, atom_end))}
+        # The *complete* atom must be in the quote. In particular a conditional
+        # premise alone cannot borrow the unquoted consequent's response proof.
+        complete = {atom for atom in (*proved, *suffixes) if (positions := substantive(*atom))
+            and positions <= required}
+        covered = set().union(*(substantive(*atom) for atom in complete)) if complete else set()
+        if len(complete) >= 2 and required and required <= covered:
+            return True
+    return False
+
+
+def _atomic_response_request_quote(quote, message, *, span=None):
     """Prove an owned response act, including an epistemic fallback instruction.
 
     Communication purpose is not permission to edit needs or execute a search.
@@ -484,6 +588,18 @@ def valid_response_request_quote(quote, message, *, span=None):
     return False
 
 
+_KNOWN_UNKNOWN_SEPARATION = (
+    r'把(?:已经知道|已知|已经确认|已确认)的(?:信息|内容|部分)?'
+    r'(?:和|与|及)(?:(?:仍|还)?(?:需|需要)|待)(?:向房东)?'
+    r'(?:确认|核实)的(?:信息|内容|部分)分开')
+
+
+def known_unknown_separation_quote(quote):
+    """Closed communication content only; callers still prove ownership."""
+    return bool(re.fullmatch(r'\s*(?:(?:请|請|请你|先|只)\s*)*'
+        + _KNOWN_UNKNOWN_SEPARATION + r'[。！？!?]?\s*', quote))
+
+
 def _valid_response_request_quote(quote, message, *, span=None):
     """Bind a typed response purpose to an actual current request occurrence.
 
@@ -502,24 +618,49 @@ def _valid_response_request_quote(quote, message, *, span=None):
         r"清楚(?:地)?|如实(?:地)?|如實(?:地)?|坦白(?:地)?|顺便|順便|另外|此外|"
         r"(?:directly|briefly|simply|clearly|honestly|also|additionally)\b|in detail\b|"
         r"(?:资料|資料|信息|資訊|证据|證據)(?:拿不准|不确定|不確定|不足|不完整|不够|不夠)(?:就|便|则|則)")
-    response_verb = (r"解释|解釋|说明|說明|说清楚|說清楚|讲讲|告诉我|告訴我|问我|問我|回答|比较|比較|对比|核对|核查|"
-        r"explain\b|clarify\b|tell\s+me\b|ask\b|answer\b|compare\b|check\b")
+    response_verb = (r"解释|解釋|说明|說明|区分|區分|说清楚|說清楚|讲讲|告诉我|告訴我|问我|問我|回答|比较|比較|对比|核对|核查|"
+        r"explain\b|clarify\b|distinguish\b|tell\s+me\b|ask\b|answer\b|compare\b|check\b")
+    # This response-only projection admits a CLOSED nominal object, never an
+    # arbitrary string before "分开说明". A wildcard plus result-verb blacklist
+    # swallows independent work (找出来/查清楚/完成后...). Relative attributives
+    # must end in 的 and still modify a nominal head; they request no action.
+    nominal_modifier = (r'(?:(?:广告|原文|来源|证据|资料|记录|已有|现有|当前|上述|这些|那些|'
+        r'适用|入住|租住|售后|实际|对应|已知|未知|已写明|未写明|已确认|未确认|'
+        r'已披露|未披露)(?:的)?|(?:已|未)?(?:写|列|查|取得|核实|确认)(?:好|明|出|清楚)?的)')
+    nominal_head = (r'(?:人数范围|人数|金额|费用|报价|价格|条件|规定|房型|信息|内容|依据|'
+        r'事实|项目|情况|部分|房源|广告|押金|水电费|家具|未知项|已知项)')
+    nominal = nominal_modifier + r'{0,6}' + nominal_head
+    nominal_object = nominal + r'(?:(?:、|和|与|及|以及)' + nominal + r'){0,5}'
+    # A closed pair of informational relative nominals, with an explicit
+    # shared head on the latter. "需向房东确认的部分" names unknown information;
+    # it is not an instruction to contact anyone or complete an action first.
+    separate_parts = _KNOWN_UNKNOWN_SEPARATION + r'(?=\s*(?:[，,。；;！？!?]|$))'
+    response_verb = (separate_parts + r'|把' + nominal_object + r'(?:分开|分别)(?:说明|說明|解释|解釋)|'
+        r'(?:没(?:有)?写(?:明)?的|未写(?:明)?的)(?:就|请)(?:说|说明)|' + response_verb)
     command = re.compile(
         r"^\s*(?:(?:请|請|麻烦|就|先|再|只|仅|僅|现在|然后|接着|继续|帮我|給我|给我|可以|能否|请你|"
         r"(?:按|依照|根据|按照)(?:已(?:经)?(?:确认|保存)|当前|目前|现有)(?:的)?条件|"
         r"please|first|then|now|only|just|continue|can you|could you|would you|" + response_modifier + r")\s*)*"
         r"(?:" + response_verb + r")", re.IGNORECASE)
-    question = re.compile(r"什么|什麼|怎么|怎麼|怎样|怎樣|哪里|哪裡|哪儿|哪(?:些|个|個|种|種|类|類)|为何|為何|为什么|為什麼|是否|"
+    question = re.compile(r"什么|什麼|多少|怎么|怎麼|怎样|怎樣|哪里|哪裡|哪儿|哪(?:些|个|個|种|種|类|類)|为何|為何|为什么|為什麼|是否|"
         r"是不是|会不会|能不能|有没有|要不要|可不可以|"
         r"(?:吗|嗎|呢|吧)\s*[?？]?\s*$|\b(?:what|why|how|which|when|where|whether)\b|"
         r"^\s*(?:is|are|does|do|can|could|would|will|should)\b", re.IGNORECASE)
-    denied = re.compile(r"(?:不要|不用|别|別|无需|不需要|不是(?:要|让|在问)|并非)"
+    denied = re.compile(r"(?:不要|不用|(?<!分)别|(?<!分)別|无需|不需要|不想|不再|暂不|先不|不是(?:要|让|在问)|并非)"
         r"\s*(?:(?:再|先|继续|帮我|替我|我|" + response_modifier + r")\s*)*(?:" + response_verb + r"|问|問)|"
         r"\b(?:don't|do not|not asking|not requesting|no need to|never)\s+"
-        r"(?:(?:you|to|" + response_modifier + r")\s+)*(?:explain|clarify|tell|ask|answer|compare|check)\b", re.IGNORECASE)
+        r"(?:(?:you|to|" + response_modifier + r")\s+)*(?:explain|clarify|distinguish|tell|ask|answer|compare|check)\b", re.IGNORECASE)
     def reported(text):
-        return next(iter(reported_speech_matches(text)), None)
+        # Present self-questions are not reports. A foreign question carrier
+        # or an explicitly past asking act still owns its embedded wh-words.
+        question_report = re.compile(r'(?:朋友|同事|广告|廣告|房东|房東|屋主|中介|他|她|他们|她们)'
+            r'(?:(?:以前|之前|曾经|曾經)\s*)?(?:问|問|询问|詢問)|'
+            r'(?:(?:我|我们|我們)\s*)?(?:以前|之前|曾经|曾經|过去|過去)'
+            r'\s*(?:(?:我|我们|我們)\s*)?(?:问过|問過|问了|問了)')
+        return min((*reported_speech_matches(text), *question_report.finditer(text)),
+            key=lambda item: item.start(), default=None)
     nonrequest = re.compile(r"不是(?:在问|在問|我的请求|我的請求|要问|要問)|只是(?:例子|例句|示例|举例|舉例)|"
+        r"(?:只是|仅仅是|僅僅是)(?:一个|一個)?(?:假设|假設)\s*[。.!！]?\s*$|"
         r"\b(?:not asking|not requesting|not my request|only an example)\b", re.IGNORECASE)
     conditional = re.compile(r"假设|假設|假如|如果|要是|若(?!干)|比如|例如|以后|以後|"
         r"\b(?:if|suppose|hypothetically|example|later)\b", re.IGNORECASE)
@@ -580,8 +721,54 @@ def _valid_response_request_quote(quote, message, *, span=None):
             # ("广告写的押金是什么？") instead ask about source content.
             report_object = clause[clause_report.end():].lstrip() if clause_report else ''
             relative_inquiry = re.match(r'^的(?!是)|^的(?:是)?(?:什么|什麼)\s*[?？。.!！]?\s*$', report_object)
+            quoted_outer_inquiry = False
+            if (actual_question and clause_report is not None
+                    and clause_report.re is _REPORTED_SPEECH
+                    and not re.fullmatch(r'ask(?:s|ed)|request(?:s|ed)',
+                        clause_report.group(), re.IGNORECASE)):
+                # A reporting carrier can name a quoted term, followed by the
+                # CURRENT speaker's copular question. The question must remain
+                # visible outside that complete literal, not inside a source's
+                # quoted question/instruction. Inspect only the earliest report:
+                # a foreign outer speaker cannot lend a nested report ownership.
+                # question_report (third-party/past questions) is NOT a source
+                # statement carrier, nor are English ask/request operators.
+                clause_offset = scope.index(clause, clause_start)
+                original = message[sentence.start() + clause_offset:
+                    sentence.start() + clause_offset + len(clause)]
+                gap = re.match(r'\s*[：:]?\s*', original[clause_report.end():])
+                literal = _QUOTED_SCOPE.match(original, clause_report.end() + gap.end())
+                if literal is not None and literal.group()[0] in literal.group()[1:-1]:
+                    # The shared flat masker cannot prove same-delimiter nested
+                    # quotations. Do not promote text still inside that source.
+                    literal = None
+                tail = clause[literal.end():].lstrip() if literal is not None else ''
+                # Consume the WHOLE outer interrogative. A wh-word embedded in
+                # "是他不知道什么意思的词" is not a current direct question.
+                meaning_question = re.fullmatch(
+                    r'(?:是(?:什么|什麼)意思|(?:的)?(?:意思|含义|含義)(?:是)?(?:什么|什麼)|'
+                    r'(?:指|表示|代表)(?:什么|什麼))\s*[?？。.!！]?\s*', tail)
+                copular_question = re.fullmatch(
+                    r'(?:的)?(?:(?:意思|含义|含義)\s*)?'
+                    r'(?:不是|是|代表|表示|说明|說明|意味着)'
+                    r'[^，,。；;.!！?？\n]+(?:吗|嗎)\s*[?？]?\s*', tail)
+                polar_question = re.fullmatch(
+                    r'(?:的)?(?:(?:意思|含义|含義)\s*)?(?:是否|是不是)'
+                    r'[^，,。；;.!！?？\n]+[?？]\s*', tail)
+                # Unlike a final 吗 or the closed "是什么意思" form, 是否
+                # also introduces indirect objects ("是否付款他不知道").
+                # This additional source-carrier exception therefore needs
+                # an actual OUTER interrogative boundary in the whole masked
+                # original clause. A clipped model quote, a literal's question
+                # mark or a later sentence cannot supply that boundary.
+                head = scope[:clause_start] + clause[:clause_report.start()]
+                example_intro = re.search(
+                    r'(?:举|舉)(?:个|個|一个|一個)?例(?:子|句)|举例|舉例|比如|例如|譬如|'
+                    r'\bfor\s+example\b', head, re.IGNORECASE)
+                quoted_outer_inquiry = bool((meaning_question or copular_question or polar_question)
+                    and (not example_intro or outer_question_carrier.match(scope)))
             if (clause_report is not None and not command.search(clause)
-                    and not relative_inquiry):
+                    and not (relative_inquiry or quoted_outer_inquiry)):
                 continue
             prior_clauses = scope[:clause_start]
             if reported(prior_clauses):
@@ -702,7 +889,11 @@ def denied_task_execution_occurrence(message, span):
             continue
         local = re.sub(r'不要只|別只|别只|不只是|不能只|\b(?:do not just|don\x27t just|not just|not only)\b',
             '', clause.group(), flags=re.IGNORECASE)
-        if re.search(r'不要|不用|不需要|不想|不再|先不|暂不|暫不|別|别|不是(?:要|让|讓)|并非|並非|'
+        # 别 is a prohibition before an action predicate, not the nominal
+        # character in 区别/分别/类别. Other denial operators keep their scope.
+        bie = r'(?<![区區分特类類识識辨差性个個级級告离離])(?:別|别)(?=[^\s，,。；;.!！?？])'
+        if re.search(r'不要|不用|不需要|不想|不再|先不|暂不|暫不|' + bie + r'|不是(?:要|让|讓)|并非|並非|'
+                r'(?:不|没有|没|未)(?:同意|允许|许可)|'
                 r'\b(?:do not|don\x27t|never|no need to|not asking|not requesting)\b', local, re.IGNORECASE):
             return True
     return False
@@ -732,11 +923,45 @@ def _communication_condition(condition):
         condition, re.IGNORECASE))
 
 
+def _source_content_condition(condition, message, condition_start):
+    """Content occurrence, not a claim that a rental-world condition is true.
+
+    An explicit source-text subject frames itself. A bare occurrence needs the
+    immediately preceding, independently owned source question. This is only a
+    communication proof; canonical disclosed-source selectors still own reads.
+    No fee, price, tenancy or other business-value vocabulary is classified.
+    """
+    source = r'(?:广告|廣告|原文|来源|來源|资料|資料|证据|證據)'
+    mention = r'(?:出现|出現|提及|提到|写明|寫明|写有|寫有|(?:只)?(?:写了|寫了)|另列|列出)'
+    content = r'[^，,。；;.!！?？\n]+'
+    if re.fullmatch(r'\s*(?:在)?' + source + r'(?:中|里|裡|内|內)?\s*' + mention + content + r'\s*', condition):
+        return True
+    if not re.fullmatch(r'\s*' + mention + content + r'\s*', condition):
+        return False
+    prefix = message[:condition_start].rstrip()
+    frame = re.search(r'[^。；;.!！?？\n]+[?？]$', prefix)
+    if frame is None or not re.search(source, frame.group()) or _CONDITIONAL_MARKER.search(frame.group()):
+        return False
+    from api.domain.rental_selection import current_user_request_occurrence
+    if not current_user_request_occurrence(message, frame.group(), frame.span(), personal_execution=False):
+        return False
+    # A neutral source carrier can precede the question across a comma. Its
+    # whole original frame remains origin-bound; only an actual question act
+    # inside that frame supplies communication, never the carrier alone.
+    return any(_valid_response_request_quote(clause.group(), message,
+        span=(frame.start() + clause.start(), frame.start() + clause.end()))
+        for clause in re.finditer(r'[^，,]+', frame.group()))
+
+
 def _conditional_response_scopes(message):
     for occurrence in _CONDITIONAL_MARKER.finditer(message):
         tail = message[occurrence.end():]
         separator = re.search(r'[，,]', tail)
-        if separator is None or not _communication_condition(tail[:separator.start()]):
+        if separator is None:
+            continue
+        condition = tail[:separator.start()]
+        if not (_communication_condition(condition)
+                or _source_content_condition(condition, message, occurrence.start())):
             continue
         end = occurrence.end() + separator.end()
         stop = re.search(r'[。；;.!！\n]', message[end:])
@@ -749,6 +974,39 @@ def _conditional_response_scopes(message):
         if _valid_response_request_quote(consequent, owned_scope,
                 span=(consequent_start, stripped_end)):
             yield occurrence.start(), end, consequent_end, owned_scope
+
+
+@dataclass(frozen=True)
+class SourceContentResponseOccurrence:
+    quote: str
+    span: tuple[int, int]
+    condition: str
+    consequent: str
+
+
+def source_content_response_occurrences(message):
+    """Exact current communication envelopes about source-text occurrences.
+
+    Reuse the original content-condition and response ownership proofs. This
+    does not assert the condition, select a source, or authorize a read/action.
+    Consumers must still bind an already accepted source frame independently.
+    """
+    for start, consequent_start, end, _ in _conditional_response_scopes(message):
+        marker = _CONDITIONAL_MARKER.match(message, start)
+        condition = re.split(r'[，,]', message[marker.end():consequent_start], maxsplit=1)[0]
+        if not _source_content_condition(condition, message, start):
+            continue
+        end = start + len(message[start:end].rstrip(' \t\r\n。；;.!！'))
+        quote = message[start:end]
+        # A whole-envelope pointer cannot hide a postposed attribution inside
+        # itself. Re-prove its actual response clause against the full original.
+        consequent_end = consequent_start + len(re.split(r'[，,]',
+            message[consequent_start:end], maxsplit=1)[0])
+        consequent = message[consequent_start:consequent_end]
+        if (current_response_occurrence(message, consequent, (consequent_start, consequent_end)) is not None
+                and current_response_occurrence(message, quote, (start, end)) is not None):
+            yield SourceContentResponseOccurrence(quote, (start, end), condition,
+                message[consequent_start:end])
 
 
 def has_unbound_conditional_scope(message):
@@ -801,10 +1059,84 @@ def valid_resume_quote(quote, message):
     from api.domain.rental_selection import affirmative_request_clauses
     # A literal quote match is not consent: the occurrence must belong to an
     # actual current user-request scope, not quoted/source/conditional text.
-    scopes = [clause for clause, _ in affirmative_request_clauses(message) if quote in clause]
-    if not scopes:
+    scopes = [clause for clause, start in affirmative_request_clauses(message) if quote in clause
+        and not denied_task_execution_occurrence(message, (start, start + len(clause)))]
+    return (any(_affirmative_resume_scope(quote, scope) for scope in scopes)
+        or _elliptical_resume_with_current_target(quote, message))
+
+
+def _elliptical_resume_with_current_target(quote, message):
+    if message.count(quote) != 1:
         return False
-    return any(_affirmative_resume_scope(quote, scope) for scope in scopes)
+    start = message.index(quote)
+    span = (start, start + len(quote))
+    return any(candidate[0] == span[0] and candidate[1] <= span[1]
+        and not message[candidate[1]:span[1]].strip(' 。.!！\t\r\n')
+        for predicate, envelope in resume_control_spans(message)
+        for candidate in (predicate, envelope))
+
+
+def resume_control_spans(message):
+    """Bind a detached resume predicate to its adjacent owned search target.
+
+    A typed control may quote just ``现在恢复`` while the next comma clause
+    supplies ``按…条件继续找房``. Neither the bare predicate nor a model goal
+    supplies execution permission. Both original clauses must be current owned
+    requests, comprising one complete sentence, with a full explicit
+    search-resumption predicate. Additional qualifier clauses cannot be dropped.
+    Emit the original predicate AND its complete envelope, like STOP proof;
+    do not reconstruct text or require the model to clip an otherwise valid
+    complete instruction. No preference value is interpreted here.
+    """
+    from api.domain.rental_selection import (
+        affirmative_request_clauses,
+        current_user_request_occurrence,
+    )
+    lead = r'(?:(?:请|麻烦|我想|我要|现在|目前|此刻|这轮|这次|立即|马上)\s*)*'
+    owned = {(text.strip(), start + len(text) - len(text.lstrip()))
+        for text, start in affirmative_request_clauses(message)}
+    # Conditions are opaque literal adjuncts, not extracted needs or defaults.
+    conditions = r'(?:(?:按|按照|用|依照)[^，,。；;!?！？\n]{1,80}(?:条件|要求|偏好)\s*)?'
+    target = (lead + conditions + r'(?:继续|恢复|重新|开始)(?:帮我|替我)?'
+        r'(?:找房|搜索(?:房源)?|筛选房源|匹配房源|比较房源)(?:吧|一下)?\s*')
+    for sentence in re.finditer(r'[^。；;.!！?？\n]+[?？]?', message):
+        scope = sentence.group()
+        if (nonactual_request_scope(scope)
+                or has_reported_speech(scope) or re.search(r'[?？]', scope)):
+            continue
+        clauses = list(re.finditer(r'[^，,]+', scope))
+        if len(clauses) < 2:
+            continue
+        if len(clauses) > 2:
+            # Extra siblings remain part of the original control envelope.
+            # A later retrospective/example/deferred execution or refusal of
+            # permission qualifies the preceding command, not a new grant.
+            tail_scope = scope[clauses[2].start():]
+            if re.search(r'以前|之前|昨天|上次|曾经|明天|以后|下周|下次|'
+                    r'(?:只是|仅仅是)(?:一个|一個)?(?:例子|例句|示例|假设)|'
+                    r'(?:不|没|未)(?:同意|允许|许可)|'
+                    r'\b(?:previously|yesterday|earlier|tomorrow|later|example|not allowed|no permission)\b',
+                    tail_scope, re.IGNORECASE):
+                continue
+        current, following = clauses[:2]
+        raw, next_raw = current.group(), following.group()
+        start = sentence.start() + current.start() + len(raw) - len(raw.lstrip())
+        next_start = sentence.start() + following.start() + len(next_raw) - len(next_raw.lstrip())
+        from api.domain.rental_readiness import explicit_ad_browsing
+        browsing = explicit_ad_browsing(next_raw.strip())
+        envelope = (start, sentence.start() + len(scope.rstrip()))
+        if (re.fullmatch(lead + r'(?:可以|能)?恢复(?:吧|一下)?', raw.strip())
+                and (raw.strip(), start) in owned
+                and (next_raw.strip(), next_start) in owned
+                and current_user_request_occurrence(message, raw.strip(),
+                    (start, start + len(raw.strip())), personal_execution=False)
+                and current_user_request_occurrence(message, next_raw.strip(),
+                    (next_start, next_start + len(next_raw.strip())), personal_execution=False)
+                and current_user_request_occurrence(message, message[slice(*envelope)],
+                    envelope, personal_execution=False)
+                and (browsing or re.fullmatch(target, next_raw.strip())
+                    and _affirmative_resume_scope(next_raw.strip(), next_raw.strip()))):
+            yield (start, start + len(raw.strip())), envelope
 
 
 def _affirmative_resume_scope(quote, scope):
@@ -834,6 +1166,8 @@ def _affirmative_resume_scope(quote, scope):
         # Do not clip a current-looking reversal out of a past/declarative or
         # negated carrier. The complete original clause must itself be control.
         return rental_search_control(scope) == 'resume'
+    # 查房 is an action alias, not permission by its mere occurrence (e.g.
+    # 我已经查房了). Require the closed request/permission predicate above.
     return rental_search_control(quote) == "resume" or bool(re.search(r"找|搜|筛选|匹配|推荐|挑房|挑选房", quote))
 
 
@@ -1003,7 +1337,7 @@ class ExistingSourceComparisonGoal:
     unresolved_addition: bool = False
 
 
-def existing_source_comparison_goal(message):
+def existing_source_comparison_goal(message, *, typed_owned_scope=False):
     """Separate owned comparison, displayed-set selector and inert aspects.
 
     This is read-only permission, not selection, discovery or route authority.
@@ -1016,6 +1350,8 @@ def existing_source_comparison_goal(message):
     no_search = re.search(r'(?:不|不要|不用|无需)(?:再|重新)?(?:找新房|找新(?:的)?|搜索|找房)|no new search|do not search', text, re.IGNORECASE)
     no_route = re.search(r'(?:也)?(?:不|不要|不用|无需)(?:再|重新|重)?(?:算|查|核查|计算)(?:通勤|路线|路)|no rerout|do not recalculate', text, re.IGNORECASE)
     anchor = r'刚才|之前|已展示|已显示|已经看过|看过|(?:上一|前一)(?:条|轮)(?:回答|回复)?|already shown|previously shown|(?:last|previous) (?:answer|reply)'
+    if typed_owned_scope:
+        anchor += r'|本轮实际查到'
     additions = bool(re.search(r'另(?:外)?(?:那|这|一|第[一二两三四五六七八九十\d]+)?(?:套|条|间)|(?:和|以及|及|再|把)[^。；;]{0,12}第[一二两三四五六七八九十\d]+(?:套|条|间)|(?:再|也)[^。；;]{0,30}(?:放进来|加进来|加入)|\b(?:another|additional)\s+(?:one|listing|source|room)\b', text, re.IGNORECASE))
     for clause in clauses:
         act = re.search(r'比较|对比|\bcompare\b', clause, re.IGNORECASE)
@@ -1033,14 +1369,18 @@ def existing_source_comparison_goal(message):
             r'I want to|I would like you to)\s*)*'
             r'(?:(?:按|按照|用|依照)(?:这(?:个)?|当前|现有|已保存|已确认)(?:的)?'
             r'(?:软|硬)?(?:偏好|条件|要求))?\s*')
+        if typed_owned_scope and lead.rstrip().endswith('把'):
+            lead = lead.rstrip()[:-1]
         if not re.fullmatch(request_lead, lead, re.IGNORECASE):
             continue
         exclusive = bool(re.search(r'(?:只|仅|就)(?:比较|对比)|^\s*(?:请|先)?就(?:刚才|之前|已展示|已显示)|\b(?:only|just)\s+compare\b', clause, re.IGNORECASE))
-        if not (no_search and no_route or rental_search_control(message) == 'pause' and exclusive):
+        if not typed_owned_scope and not (no_search and no_route or rental_search_control(message) == 'pause' and exclusive):
             continue
         # Both "compare [shown pair] [aspects]" and "[shown pair]'s
         # [aspects] compare" preserve the same contiguous reference proof.
         body = clause[prior.start():] if act.start() < prior.start() else clause[prior.start():act.start()]
+        if typed_owned_scope:
+            body = re.sub(r'放在一起\s*$', '', body).strip()
         counted = re.compile(r'(?<![第零一二两三四五六七八九十百\d])(?P<count>[两二三一\d]+)\s*(?:套|条|间)').search(
             body, prior.end() - prior.start())
         if counted:

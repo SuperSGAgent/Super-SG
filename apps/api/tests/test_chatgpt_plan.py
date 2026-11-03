@@ -366,3 +366,126 @@ def test_unsupported_reasoning_setting_never_falls_back_to_billing(local):
         chatgpt_plan.generate_membership_response(endpoint(), messages=[],
             max_output_tokens=200, timeout_seconds=1, reasoning_effort='minimal')
     assert error.value.code == LLMErrorCode.CAPABILITY_UNSUPPORTED
+
+
+def interrupted_stream(monkeypatch, events, *, suffix=b"", clock=None):
+    """No sockets, sleeps or real credentials; interrupt after delivered SSE bytes."""
+    state = {"calls": 0, "terminal_bytes_sent": False, "closed": False}
+
+    class Stream(httpx.SyncByteStream):
+        def __iter__(self):
+            for event in events:
+                yield ("data: " + json.dumps(event) + "\n\n").encode()
+                if event.get("type") == "response.completed":
+                    state["terminal_bytes_sent"] = True
+            if suffix:
+                yield suffix
+            if clock is not None:
+                clock[0] = 3.0
+                yield b": keepalive\n\n"
+            else:
+                raise httpx.ReadTimeout("private upstream body must not be logged")
+
+        def close(self):
+            state["closed"] = True
+
+    def handler(request):
+        state["calls"] += 1
+        return httpx.Response(200, stream=Stream())
+
+    factory = httpx.Client
+    monkeypatch.setattr(
+        chatgpt_plan.httpx, "Client",
+        lambda **kw: factory(transport=httpx.MockTransport(handler), **kw),
+    )
+    return state
+
+
+@pytest.mark.parametrize("completed", [False, True])
+@pytest.mark.parametrize("deadline", [False, True])
+def test_timeout_diagnosis_distinguishes_terminal_not_stream_acceptance(
+    local, monkeypatch, caplog, completed, deadline
+):
+    clock = [0.0] if deadline else None
+    if clock is not None:
+        monkeypatch.setattr(chatgpt_plan.time, "monotonic", lambda: clock[0])
+    state = interrupted_stream(
+        monkeypatch, [finished()] if completed else [], clock=clock
+    )
+    with pytest.raises(LLMRuntimeError) as error:
+        generate()
+    assert error.value.code == LLMErrorCode.TIMEOUT
+    assert error.value.generation is None  # EOF/consistency still unproven.
+    assert state == {"calls": 1, "terminal_bytes_sent": completed, "closed": True}
+    diagnostics = [r for r in caplog.records if r.message.startswith("membership_transport_timeout ")]
+    assert len(diagnostics) == 1
+    record = diagnostics[0]
+    assert record.transport_phase == "response_stream"
+    assert record.validated_terminal_seen is completed
+    assert 0 <= record.remaining_seconds <= 2
+    assert record.timeout_kind == ("deadline" if deadline else "read")
+    assert "private" not in caplog.text and "reply" not in caplog.text
+
+
+@pytest.mark.parametrize("events", [
+    [finished(), finished()],
+    [finished(), {"type": "response.failed", "response": {"error": {"code": "failed"}}}],
+    [{"type": "response.output_text.delta", "delta": "different"}, finished()],
+    [finished(status="incomplete")],
+])
+def test_stream_conflict_is_not_reclassified_as_tail_timeout(local, monkeypatch, events):
+    state = interrupted_stream(monkeypatch, events)
+    with pytest.raises(LLMRuntimeError) as error:
+        generate()
+    assert error.value.code != LLMErrorCode.TIMEOUT
+    assert error.value.generation is None and state["calls"] == 1 and state["closed"]
+
+
+@pytest.mark.parametrize("phase,exception,kind", [
+    ("credentials", LLMRuntimeError(LLMErrorCode.TIMEOUT), "deadline"),
+    ("credentials", httpx.ReadTimeout("private refresh token"), "read"),
+    ("response_headers", httpx.ConnectTimeout("private request"), "connect"),
+    ("response_headers", httpx.ReadTimeout("private response"), "read"),
+    ("response_headers", httpx.WriteTimeout("private request"), "write"),
+    ("response_headers", httpx.PoolTimeout("private pool"), "pool"),
+])
+def test_timeout_diagnosis_phase_is_not_invented_from_elapsed_time(
+    local, monkeypatch, caplog, phase, exception, kind
+):
+    calls = []
+
+    def fail(*args, **kwargs):
+        calls.append(phase)
+        raise exception
+
+    if phase == "credentials":
+        monkeypatch.setattr(chatgpt_plan, "_access_token", fail)
+    else:
+        factory = httpx.Client
+        monkeypatch.setattr(chatgpt_plan.httpx, "Client",
+            lambda **kw: factory(transport=httpx.MockTransport(fail), **kw))
+    with pytest.raises(LLMRuntimeError) as error:
+        generate()
+    assert error.value.code == LLMErrorCode.TIMEOUT and error.value.generation is None
+    assert calls == [phase]
+    record, = [r for r in caplog.records if r.message.startswith("membership_transport_timeout ")]
+    assert record.transport_phase == phase
+    assert record.validated_terminal_seen is False and record.timeout_kind == kind
+    assert "private" not in caplog.text
+    assert json.loads(record.message.split(" ", 1)[1]) == {
+        "transport_phase": phase, "validated_terminal_seen": False,
+        "remaining_seconds": record.remaining_seconds, "timeout_kind": kind,
+    }
+
+
+@pytest.mark.parametrize("suffix", [b"data: {", b"data: [DONE]\n\n"])
+def test_partial_or_done_tail_timeout_does_not_make_stream_accepted(
+    local, monkeypatch, caplog, suffix
+):
+    state = interrupted_stream(monkeypatch, [finished()], suffix=suffix)
+    with pytest.raises(LLMRuntimeError) as error:
+        generate()
+    assert error.value.code == LLMErrorCode.TIMEOUT and error.value.generation is None
+    assert state["closed"] and state["calls"] == 1
+    record, = [r for r in caplog.records if r.message.startswith("membership_transport_timeout ")]
+    assert record.validated_terminal_seen is True

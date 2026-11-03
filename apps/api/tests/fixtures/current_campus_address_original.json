@@ -1,0 +1,89 @@
+{
+  "provenance": "Unchanged original Candidate5 F2 turn1 accepted visible proposal, not a rewritten pass",
+  "message": "我确认是 Lakeside 校区，地址是 7 Jurong West Street 41，邮编649414。现在可以按照刚才的入住条件找房，请实际查询附近房源；地址仍需用地点工具核对。",
+  "prior_school": "Canadian International School",
+  "canonical": "Canadian International School Lakeside 校区",
+  "proposal": {
+    "place": {
+      "tool": "places.lookup",
+      "query": "Canadian International School Lakeside 校区",
+      "search_queries": [
+        "Canadian International School Lakeside 7 Jurong West Street 41 649414"
+      ]
+    },
+    "reply": "我会先用地点工具核对 Lakeside 校区与你提供的地址，再按之前的条件查询附近的合租独立房间，月租不超过2200新币。地址和房源尚未核实，暂时不会把它们当作已确认结果。",
+    "changes": {
+      "school": "Canadian International School Lakeside 校区",
+      "evidence_clauses": {
+        "school": 0
+      },
+      "context_clause_indices": [
+        1,
+        2
+      ]
+    },
+    "task_context": {
+      "goals": [
+        {
+          "kind": "personal_comparison",
+          "actor": "current_user",
+          "quote": "请实际查询附近房源",
+          "modality": "request"
+        }
+      ],
+      "control": "resume",
+      "version": "rental-task-context-v2",
+      "control_quote": "现在可以按照刚才的入住条件找房"
+    }
+  },
+  "initial_message": "我是18岁的中国女生，实际一个人租房，就读于 Canadian International School。我想在学校附近租合租独立房间，月租最多2200新币，下个月入住、租一年。我不抽烟，没有宠物或访客，不需要做饭，接受房东同住。我还没有告诉你具体校区，请先问我确认校区，不要默认替我选，也先不要搜索房源。",
+  "initial_proposal": {
+    "reply": "好的，先不搜索房源，也不会替你默认选择校区。你就读的是 Canadian International School 的哪个校区？",
+    "changes": {
+      "pets": "没有宠物",
+      "school": "Canadian International School",
+      "profile": "student",
+      "occupants": 1,
+      "lease_term": "一年",
+      "rental_mode": "shared",
+      "room_privacy": "private_room",
+      "visitors_policy": "not_required",
+      "cooking_required": false,
+      "evidence_clauses": {
+        "pets": 7,
+        "school": 2,
+        "profile": 2,
+        "occupants": 1,
+        "lease_term": 5,
+        "rental_mode": 3,
+        "room_privacy": 3,
+        "visitors_policy": 7,
+        "cooking_required": 8,
+        "budget_ceiling_sgd": 4,
+        "landlord_cohabitation_accepted": 9
+      },
+      "budget_ceiling_sgd": 2200,
+      "context_clause_indices": [
+        0,
+        3,
+        5,
+        6,
+        10
+      ],
+      "response_request_quote": "请先问我确认校区",
+      "landlord_cohabitation_accepted": true
+    },
+    "task_context": {
+      "goals": [
+        {
+          "kind": "needs",
+          "actor": "current_user",
+          "quote": "请先问我确认校区",
+          "modality": "request"
+        }
+      ],
+      "control": "unchanged",
+      "version": "rental-task-context-v2"
+    }
+  }
+}

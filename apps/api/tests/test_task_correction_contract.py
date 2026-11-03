@@ -109,6 +109,37 @@ def test_pending_only_executes_cooking_never_rewrites_accepted_budget():
     assert result.pending_targets == ()
 
 
+def test_original_q1_explicit_profession_no_longer_requires_repeated_correction():
+    import json
+    from pathlib import Path
+    original = json.loads((Path(__file__).parent / 'fixtures/original_fresh_Q1_rejected_profile.json').read_text())
+    tools, _ = setup(original['message'], trip=False)
+    base = TaskUnderstandingV2.model_validate(original['original_proposals'][0])
+    resolution = tools.validated_requirement_resolution(resolve_need_changes(base.changes,
+        tools.message, prior_state=tools.state, **tools.current_renter_actor_binding()))
+    assert not resolution.issues
+    assert resolution.accepted_action.profile.value == 'professional'
+
+
+@pytest.mark.parametrize('message,accepted', [
+    ('我是42岁的新加坡印度裔男上班族。', True),
+    ('我是28岁中国女上班族。', True),
+    ('我是印度裔但不是上班族。', False),
+    ('我是中国女学生，想成为上班族。', False),
+    ('房东是中国女上班族。', False),
+    ('我朋友是中国女上班族。', False),
+    ('假设我是中国女上班族。', False),
+    ('我是以前的中国女上班族。', False),
+])
+def test_nominal_profession_modifiers_do_not_change_subject_or_modality(message, accepted):
+    tools, _ = setup(message, trip=False)
+    changes = RentalNeedChanges(profile='professional', evidence_clauses={'profile': 0})
+    resolution = tools.validated_requirement_resolution(resolve_need_changes(changes,
+        message, prior_state=tools.state, **tools.current_renter_actor_binding()))
+    assert (resolution.accepted_action is not None
+        and resolution.accepted_action.profile is not None) == accepted
+
+
 def test_nonempty_budget_party_dependency_closure():
     msg = '请找两个房间，预算每月1500，理想每月1200，一个人住。'
     tools, base = setup(msg, trip=False, changes={'budget_ceiling_sgd': 999, 'ideal_budget_sgd': 1200, 'occupants': 1})

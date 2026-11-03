@@ -1,0 +1,23 @@
+{
+  "scope": "Original C22 N2 hypothetical-budget first failure, USED development regression",
+  "message": "如果以后把上限变成2400新币，通常会多出什么选择空间？这只是讨论假设，还没有决定，不要保存这个数字，也不要重新查广告。",
+  "accepted_budget": 2100,
+  "proposal": {
+    "place": null,
+    "reply": "可以，只讨论假设：预算仍保留为两人合计每月 S$2,100，这次不重新查广告。\n\n假如以后上限提高到 S$2,400，每月多 S$300（约14%），通常意味着有更多余地在同样一间双人房里挑条件，例如更宽敞、装修或家具较好，或位置更方便；也可能增加带独卫的主人房选择。你们不要求独卫，所以不必为了用满预算而优先选主人房。\n\n但加预算不一定解决最关键的限制：房东是否接受两位男性朋友同住一间、报价是否确实适用于两人，以及水电和空调是否另收费，都仍需逐项确认。\n\n这只是一般的选择空间分析，并不代表目前 S$2,100–2,400 区间已有这些空房，也不能据此认定贵一点就更合适。",
+    "changes": null,
+    "journey": null,
+    "task_context": {
+      "goals": [
+        {
+          "kind": "factual",
+          "actor": "current_user",
+          "quote": "如果以后把上限变成2400新币，通常会多出什么选择空间？",
+          "modality": "request"
+        }
+      ],
+      "control": "unchanged",
+      "version": "rental-task-context-v2"
+    }
+  }
+}

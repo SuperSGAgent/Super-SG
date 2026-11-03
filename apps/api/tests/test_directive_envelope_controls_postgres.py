@@ -98,7 +98,12 @@ def test_original_A16_simple_HTTP_setups(agent, monkeypatch, cid):  # noqa: F811
     mid = uuid4().hex
     response = post(agent, raw, revision=revision, message_id=mid)
     assert response.status_code == 200, response.text
-    expected = cid not in {'A13', 'A14', 'A16'}
+    # SPEC096 distinguishes an explicitly turn-limited ban from durable STOP.
+    # Preserve A08's original input and its zero-I/O/replay assertions.
+    expected = cid not in {'A08', 'A13', 'A14', 'A16'}
+    if cid == 'A08':
+        from api.domain.rental_followthrough import current_turn_discovery_hold
+        assert current_turn_discovery_hold(raw)
     with agent.factory() as session:
         assert load_conversation_context(session, user_id=USER_ID, task_id=agent.task).search_paused is expected
     assert not agent.calls and response.json()['conversation_agent']['model_calls'] == 0

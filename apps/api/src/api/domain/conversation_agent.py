@@ -27,6 +27,7 @@ from api.domain.preferences import (
     RentalProfile,
     preference_value_schema,
 )
+from api.domain.rental_execution_receipts import PreviousExecutionReceipts
 from api.domain.rental_owned_goals import OwnedGoalContinuationRef
 
 AGENT_POLICY_VERSION = "conversation-agent-v1"
@@ -76,6 +77,7 @@ class ConversationContext(AgentModel):
     notes: tuple[ContextNote, ...] = Field(default=(), max_length=30)
     journey: JourneyState | None = None
     historical_candidate_refs: tuple[dict[str, str], ...] = Field(default=(), max_length=32)
+    previous_execution_receipts: PreviousExecutionReceipts | None = None
     comparison_history: tuple[ComparisonHistory, ...] = Field(default=(), max_length=12)
     discovery_history: tuple[DiscoveryHistory, ...] = Field(default=(), max_length=12)
 

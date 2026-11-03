@@ -53,6 +53,16 @@ resolver. Shadow/canary/global selection alone cannot grant that authorization.
   output because text was already sent in deltas; accumulate bounded deltas, then
   require completed status. A delta, HTTP200 or visible catalog is not success.
 - Validate structured output with the same application Pydantic contract.
+- A transport timeout is not proof that no terminal frame arrived. The safe
+  `membership_transport_timeout` log records credentials/response-headers/
+  response-stream/stream-close phase, validated-terminal-seen, remaining seconds,
+  and timeout kind only; it excludes credentials, paths, exception bodies and
+  user/model text. A validated frame followed by a tail timeout is still not an
+  accepted stream: retain duplicate-terminal, subsequent-failure and content
+  consistency rejection. Do not attach the tentative generation as a usable
+  result, release its unknown reservation, retry for free, or expand the budget.
+  Old timeouts without this evidence remain stage-unknown; a pure mock cannot
+  establish the cause of a historical remote timeout.
 - Check persisted `model.completed`, actual model and token usage,
   `model.fallback_applied`, `extraction_status`, task facts and response behavior.
   A correctly generated patch can still be altered by deterministic repair.

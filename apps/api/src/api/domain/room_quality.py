@@ -175,3 +175,18 @@ def requested_comparison_features(state):
     if F.AMENITIES in values and window_requirement(values[F.AMENITIES]):
         requested.append('window')
     return tuple(requested)
+
+
+def published_room_quality(row, *, decision=None):
+    """Comfort claims share source-disposition fences; ranking stays raw."""
+    from api.domain.rental_claim_projection import project_rental_claims
+    quality = room_quality(row)
+    if (not getattr(row, "listing_id", None) or decision is not None and (
+            str(decision.listing_id) != str(row.listing_id)
+            or str(decision.observation_id) != str(row.observation_id))):
+        return quality.model_copy(update={"features": ()})
+    material = project_rental_claims(row, decision)
+    return quality.model_copy(update={'features': tuple(f for f in quality.features
+        if material.feature_publication_status(f.feature,
+            'absent' if f.value is False else 'present', evidence=(f,))
+            in {'present', 'absent'})})

@@ -66,7 +66,17 @@ class TaskLegacyUnderstandingV2(BaseModel):
     def model_json_schema(cls, *args, **kwargs):
         # Reuse the serving projection without dropping descriptions or any
         # validation constraint. Runtime defaults and V1 exports are unchanged.
-        return validation_schema(super().model_json_schema(*args, **kwargs))
+        schema = super().model_json_schema(*args, **kwargs)
+        # V2 has one owner for goals and execution control: task_context.
+        # Keep the compatibility reader for old persisted proposals, but do not
+        # ask a new model to emit V1 controls inside its independent need delta.
+        changes = schema.get('$defs', {}).get('RentalNeedChanges', {})
+        legacy = {'save_only_quote', 'resume_search_quote', 'response_request_quote'}
+        for name in legacy:
+            changes.get('properties', {}).pop(name, None)
+        if 'required' in changes:
+            changes['required'] = [name for name in changes['required'] if name not in legacy]
+        return validation_schema(schema)
 
     task_context: RentalTaskProposalV2 | None = Field(default=None,
         description="personal_comparison includes listing-origin commute references. journey is a separate point-to-point trip requiring its own arguments; never invent an origin.")
@@ -84,6 +94,14 @@ class TaskUnderstandingV2(TaskLegacyUnderstandingV2):
 
 class TaskFinalAnswerV2(FinalAnswer):
     task_context: RentalTaskProposalV2 | None = Field(default=None, exclude=True)
+
+
+class TaskPresentationV2(FinalAnswer):
+    """Presentation contract: no purpose, control or requirement mutation.
+
+    Historical TaskFinalAnswerV2 remains readable by compatibility consumers;
+    live presentation uses this smaller schema and rejects extra fields.
+    """
 
 
 @dataclass(frozen=True)
@@ -104,12 +122,15 @@ class TaskUnderstandingRejectionV2(LLMRuntimeError):
     It is not a successful understanding. The lifecycle may apply a pause,
     never a resume, only under its same-owner/message/epoch control reducer.
     """
-    def __init__(self, *, bound_control, validation_issues, generation=None, typed_base=None):
+    def __init__(self, *, bound_control, validation_issues, generation=None, typed_base=None,
+            context_correction_base=None):
         super().__init__(LLMErrorCode.MALFORMED_RESPONSE,
             validation_issues=validation_issues, generation=generation)
         self.bound_control = bound_control
         # Server-only structural model, never reconstructed from rejected JSON.
         self.typed_base = typed_base
+        # Structural candidate only, deliberately NOT a provenance-bound parent.
+        self.context_correction_base = context_correction_base
 
 
 def decode_understanding_v2(value, *, message, preference_state=None, pending_input=None,
@@ -117,11 +138,25 @@ def decode_understanding_v2(value, *, message, preference_state=None, pending_in
     """One same-call business decoder; does not compile tools or infer needs."""
     if isinstance(value, dict):
         value = TaskUnderstandingV2.model_validate(value)
-    if not isinstance(value, (TaskLegacyUnderstandingV2, TaskFinalAnswerV2)):
+    if not isinstance(value, (TaskLegacyUnderstandingV2, TaskFinalAnswerV2, TaskPresentationV2)):
         raise TypeError('TASK.V2_COMPACT_RESPONSE_REQUIRED')
-    proposal = value.task_context
+    if isinstance(value, TaskLegacyUnderstandingV2) and value.changes is not None:
+        legacy = {'save_only_quote': None, 'resume_search_quote': None, 'response_request_quote': None}
+        if any(getattr(value.changes, name) is not None for name in legacy):
+            # Compatibility parsing is not control authority. New V2 execution
+            # consumes only the separately bound task_context; legacy duplicate
+            # fields cannot make independent needs one atomic global-control
+            # operation or silently resume paused discovery. Raw model evidence
+            # is recorded before this server-side projection.
+            value = value.model_copy(update={'changes': value.changes.model_copy(update=legacy)})
+    proposal = getattr(value, 'task_context', None)
     from api.domain.rental_progressive import bind_task_control_v2
-    bound_control = bind_task_control_v2(proposal, message=message) if proposal is not None else None
+    try:
+        bound_control = bind_task_control_v2(proposal, message=message) if proposal is not None else None
+    except TaskProposalBindingError as exc:
+        raise TaskUnderstandingRejectionV2(bound_control=None,
+            context_correction_base=value if isinstance(value, TaskLegacyUnderstandingV2) else None,
+            validation_issues=({'path': exc.path, 'reason': exc.code},)) from exc
     rejected_goal_issues = ()
     try:
         purpose = bind_task_proposal_v2(proposal, message=message) if proposal is not None else None
@@ -140,7 +175,14 @@ def decode_understanding_v2(value, *, message, preference_state=None, pending_in
                 else:
                     bound.extend(one.goals)
         if not any(goal.kind == 'needs' for goal in bound) or not rejected:
+            from api.domain.rental_progressive import source_quote_review_scopes
+            source_review_base = (value if isinstance(value, TaskLegacyUnderstandingV2)
+                and value.changes is None and value.place is None
+                and getattr(value, 'journey', None) is None and proposal is not None
+                and exc.code == 'TASK.PURPOSE_NOT_CURRENT_USER_REQUEST'
+                and source_quote_review_scopes(proposal, message=message) is not None else None)
             raise TaskUnderstandingRejectionV2(bound_control=bound_control,
+                context_correction_base=source_review_base,
                 validation_issues=({'path': exc.path, 'reason': exc.code},)) from exc
         purpose = RentalTaskContextV2(version=TASK_CONTEXT_VERSION_V2, goals=tuple(bound),
             control=proposal.control, control_quote=proposal.control_quote,
@@ -159,10 +201,16 @@ def decode_understanding_v2(value, *, message, preference_state=None, pending_in
     resolution = None
     if isinstance(value, TaskLegacyUnderstandingV2):
         if value.changes is not None:
-            resolution = resolve_need_changes(value.changes, message,
-                prior_state=preference_state, pending_input=pending_input,
-                **({'actor_context': actor_context, 'owned_context': owned_context}
-                    if actor_context is not None else {}))
+            try:
+                resolution = resolve_need_changes(value.changes, message,
+                    prior_state=preference_state, pending_input=pending_input,
+                    **({'actor_context': actor_context, 'owned_context': owned_context}
+                        if actor_context is not None else {}))
+            except RentalNeedArgumentError as exc:
+                # A malformed need envelope grants no values or execution,
+                # but cannot erase an independently bound current pause.
+                raise TaskUnderstandingRejectionV2(bound_control=bound_control,
+                    validation_issues=({'path': exc.path, 'reason': exc.code},)) from exc
             if resolution.accepted_action is not None:
                 calls.append(resolution.accepted_action)
         if value.place is not None and not rejected_goal_issues:
@@ -180,8 +228,8 @@ def decode_understanding_v2(value, *, message, preference_state=None, pending_in
 
 def _v2_tool_specs(*, final_only, allow_commute, observed_sources, observed_listing_ids):
     if final_only:
-        schema = grounding_schema(TaskFinalAnswerV2, sources=observed_sources, listing_ids=observed_listing_ids)
-        name, description = 'respond', 'Deliver only actual observed evidence; goals/permissions/needs remain server-validated.'
+        schema = grounding_schema(TaskPresentationV2, sources=observed_sources, listing_ids=observed_listing_ids)
+        name, description = 'respond', 'Present actual observed evidence only. Goals, permissions and needs are immutable in this phase.'
     else:
         schema = (TaskUnderstandingV2 if allow_commute else TaskLegacyUnderstandingV2).model_json_schema()
         name, description = 'understand_task', 'Propose current user goals with exact quotes (occurrence only for repeats), actual typed changes/notes and optional wording. Server binds provenance and advances permitted dependencies; do not propose spans or executable tool chains.'
@@ -200,7 +248,7 @@ def _native_step_v2(generation, *, message, preference_state, pending_input,
         if not isinstance(call.get('id'), str) or not call['id']:
             raise ValueError('TASK.V2_CALL_ID_REQUIRED')
         function = call['function']
-        model = TaskUnderstandingV2 if function['name'] == 'understand_task' else TaskFinalAnswerV2 if function['name'] == 'respond' else None
+        model = TaskUnderstandingV2 if function['name'] == 'understand_task' else TaskPresentationV2 if function['name'] == 'respond' else None
         if model is None:
             raise ValueError('TASK.V2_COMPACT_RESPONSE_REQUIRED')
         value = model.model_validate_json(function['arguments'])
@@ -465,7 +513,7 @@ def json_step(generated, *, message, preference_state=None, pending_input=None, 
 
 def decode_task_correction_v2(value, *, prepared, current_binding, message,
         preference_state, actor_context, owned_context, preflight_resolution,
-        pending_input=None):
+        pending_input=None, task_state=None):
     """Untrusted correction -> original full decoder -> bounded execution delta.
 
     The prepared scope is server-only. Schema membership never substitutes for
@@ -476,7 +524,8 @@ def decode_task_correction_v2(value, *, prepared, current_binding, message,
     from api.services.rental_task_correction import merge_task_correction
     result = merge_task_correction(prepared, value, message=message,
         current_binding=current_binding, preference_state=preference_state,
-        actor_context=actor_context, preflight_resolution=preflight_resolution)
+        actor_context=actor_context, preflight_resolution=preflight_resolution,
+        task_state=task_state)
     step = decode_understanding_v2(result.merged_understanding, message=message,
         preference_state=preference_state, pending_input=pending_input,
         actor_context=actor_context, owned_context=owned_context)

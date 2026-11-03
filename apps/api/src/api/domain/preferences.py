@@ -622,21 +622,45 @@ def _rental_profile_assertion(profile, clause, *, implicit_subject=False):
     assertion = re.fullmatch(actor + current + r"(?:是|为)\s*(?P<status>.+)", text)
     english = re.fullmatch(r"(?:I am|I'm|we are|we're|the (?:actual )?(?:renter|occupant) is)\s+(?P<status>.+)", text, re.IGNORECASE)
     status = (assertion or english)['status'] if assertion or english else None
+    # A current renter's nominal role may carry age/demographic modifiers, or
+    # share the already-proved subject across adjacent comma predicates. These
+    # words describe the status syntax only; they establish no demographic fact.
+    professional_nominal = (r'(?:(?:[0-9]{1,3}岁(?:的)?)\s*)?'
+        r'(?:[\u3400-\u9fff]{1,12}(?:人|籍|裔|国)\s*)?'
+        r'(?:(?:男|女)(?:生|性)?\s*)?(?:上班族|职场人士)')
+    def current_professional_nominal(value):
+        return (not re.search(r'不|非|没|未|想|希望|准备|打算|是|为|说|将要|未来|以后', value)
+            and bool(re.fullmatch(professional_nominal, value)))
     family_count = r"(?:[1-9][0-9]?|one|two|three|four|five|six|seven|eight|nine|ten)"
     family_subject = r"(?:一家[一二两三四五六七八九十0-9]+口|(?:a )?family of " + family_count + r")"
     if status is not None:
         # A second predicate/coordinate actor is not a descriptor of the first.
         if re.search(r"(?:是|并非|不是|但|而|说|想找|想租)|\b(?:but|and|he|she|they|is|are|says?)\b", status, re.IGNORECASE):
             return False
-        if profile == RentalProfile.STUDENT:
-            return bool(re.fullmatch(r"[^，,。；;!?！？]{0,64}(?:留学生|学生)|(?:an? )?student(?: at [A-Za-z0-9 .&()-]{1,64})?", status, re.IGNORECASE))
+        if profile == RentalProfile.STUDENT and re.fullmatch(r"[^，,。；;!?！？]{0,64}(?:留学生|学生)|(?:an? )?students?(?: at [A-Za-z0-9 .&()-]{1,64})?", status, re.IGNORECASE):
+            return True
         if profile == RentalProfile.PROFESSIONAL:
-            return bool(re.fullmatch(r"(?:一(?:名|位|个))?(?:上班族|职场人士)|(?:an? )?(?:working )?professional", status, re.IGNORECASE))
+            return (current_professional_nominal(status) or bool(re.fullmatch(
+                r"(?:一(?:名|位|个))?(?:上班族|职场人士)|(?:an? )?(?:working )?professional", status, re.IGNORECASE)))
         if profile == RentalProfile.FAMILY:
             return bool(re.fullmatch(r"(?:一(?:个|户))?家庭|一家|(?:an? )?family|" + family_subject, status, re.IGNORECASE))
+    if profile == RentalProfile.STUDENT:
+        subject = '(?:' + actor + ')?' if implicit_subject else actor
+        schooling = re.fullmatch(subject + current
+            + r"(?:在(?P<place>[^，,。；;!?！？]{1,80})(?:上学|就读)|就读于[^，,。；;!?！？]{1,80})", text)
+        if schooling:
+            place = schooling['place']
+            # The opaque place span cannot absorb an operator governing the
+            # following schooling predicate. These are polarity/tense classes,
+            # not institution aliases or alternate need extraction.
+            return place is None or not re.search(
+                r'(?:不|没|未|没有|不再|未曾|不会|不想|尚未|还没|还未)[^，,。；;]{0,8}$|'
+                r'准备|打算|计划|将要|即将|以后|未来|明年|明天|下(?:周|月|年)', place.strip())
+        return False
     if profile == RentalProfile.PROFESSIONAL:
         subject = '(?:' + actor + ')?' if implicit_subject else actor
-        return bool(re.fullmatch(subject + current + r"(?:在[^，,。；;!?！？]{1,64}(?:上班|工作)|做[^，,。；;!?！？]{1,64}工作|(?:办公室|公司|工厂|学校|医院|餐厅|酒店)(?:里)?(?:上班|工作))", text)
+        return bool(implicit_subject and current_professional_nominal(text)
+                    or re.fullmatch(subject + current + r"(?:在[^，,。；;!?！？]{1,64}(?:上班|工作)|做[^，,。；;!?！？]{1,64}工作|(?:办公室|公司|工厂|学校|医院|餐厅|酒店)(?:里)?(?:上班|工作))", text)
                     or re.fullmatch(r"(?:I|we) (?:work|am working|are working) (?:at|in) [A-Za-z0-9 .&()-]{1,64}", text, re.IGNORECASE))
     if profile == RentalProfile.FAMILY:
         # A closed household declaration carries its own renter subject; a
@@ -653,6 +677,13 @@ def grounded_rental_profile(profile, message, *, quote=None, span=None, actor_co
         owned_assertion_scope,
     )
     def current_assertion(clause, start, end):
+        # A backward-looking temporal qualification retracts the preceding
+        # status; a separate account of an earlier school/job does not.
+        qualifier = re.search(r'[^，,。；;!?！？\n]+', message[end:])
+        if qualifier is not None and re.fullmatch(r'\s*(?:但|不过|但是)?\s*(?:那|这|上述情况|刚才说的)'
+                    r'(?:是|都只是|只是)(?:以前|过去|之前|曾经)(?:的事|的情况|的身份|的经历)?\s*',
+                qualifier.group()):
+            return False
         # A modal-only lead-in scopes a later comma clause; do not drop it by
         # selecting just the status assertion as the model's evidence.
         left = max((message.rfind(p, 0, start) for p in "。；;！!\n"), default=-1) + 1
@@ -667,7 +698,7 @@ def grounded_rental_profile(profile, message, *, quote=None, span=None, actor_co
                 return False
         if _rental_profile_assertion(profile, clause) and owned_assertion_scope(message, start, end):
             return True
-        if profile == RentalProfile.PROFESSIONAL:
+        if profile in {RentalProfile.PROFESSIONAL, RentalProfile.STUDENT}:
             from api.domain.renter_actor import renter_assertion
             proof = proof or renter_assertion(message, start, end, actor_context=actor_context)
             if proof is not None:

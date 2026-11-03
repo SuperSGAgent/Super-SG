@@ -1,4 +1,5 @@
 """Real migrated PG snapshot invalidation, not metadata-only SQL fixtures."""
+import pytest
 from rental_chat_test_support import USER_ID
 from sqlalchemy import select
 from test_rental_source_party_binding_v9b_postgres import postgres_engine  # noqa: F401
@@ -8,7 +9,11 @@ from api.domain.preferences import PreferenceState
 from api.persistence.models import UserTask
 
 
-def test_prior_v4_snapshot_is_readable_but_stale_after_new_semantic_epoch(agent, monkeypatch):  # noqa: F811
+@pytest.mark.parametrize('prior_revision', [None, 'owned-conversation-provenance-20261101-r4',
+    'owned-conversation-provenance-20261102-r8', 'owned-conversation-provenance-20261103-r9',
+    'owned-conversation-provenance-20261103-r10', 'owned-conversation-provenance-20261103-r12',
+    'owned-conversation-provenance-20261103-r13', 'owned-conversation-provenance-20261103-r14'])
+def test_prior_v4_snapshot_is_readable_but_stale_after_new_semantic_epoch(agent, monkeypatch, prior_revision):  # noqa: F811
     from copy import deepcopy
 
     from test_candidate_authority_spec095_postgres import (
@@ -39,7 +44,7 @@ def test_prior_v4_snapshot_is_readable_but_stale_after_new_semantic_epoch(agent,
         state = PreferenceState.model_validate(task.preference_state)
         prior = deepcopy(current)
         prior['binding']['assessment_context_identity'] = _identity([
-            ASSESSMENT_POLICY_VERSION, str(USER_ID), str(agent.task), state.revision,
+            ASSESSMENT_POLICY_VERSION, *([prior_revision] if prior_revision else ()), str(USER_ID), str(agent.task), state.revision,
             state_identity(state), prior['binding']['catalog_revision']])
         snapshot.response_payload = prior
         snapshot_id = snapshot.id

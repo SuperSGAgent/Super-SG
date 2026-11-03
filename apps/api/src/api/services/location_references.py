@@ -52,9 +52,11 @@ class StationReferenceLookup:
         )
         for candidate in candidates[:self.max_candidate_attempts]:
             precise = self.provider.resolve(candidate.address)
-            if self._trusted(precise) and place_key(
-                precise.standardized_address or ""
-            ) == place_key(candidate.address):
+            if (self._trusted(precise) and len(precise.candidates) == 1
+                    and place_key(precise.standardized_address or "") == place_key(candidate.address)
+                    and place_key(precise.candidates[0].address) == place_key(candidate.address)
+                    and (precise.latitude, precise.longitude)
+                        == (precise.candidates[0].latitude, precise.candidates[0].longitude)):
                 return precise.model_copy(update={"query_text": raw_text})
         return AddressResolution(
             query_text=raw_text,
@@ -78,18 +80,35 @@ class StationReferenceLookup:
         )
 
 
+def destination_reference_name(raw):
+    """Normalize only an existing registered reference, never an arbitrary address."""
+    from api.domain.campus_references import campus_query
+    reference = re.sub(r"(?:附近|一带|一帶|周边|周邊|\s+nearby)\s*$", "", raw.strip(), flags=re.IGNORECASE).strip()
+    return reference if station_reference(reference) or campus_query(reference) else raw
+
+
+def destination_reference_disclosure(raw):
+    from api.domain.campus_references import campus_disclosure, default_campus
+    reference = destination_reference_name(raw)
+    station = station_reference(reference)
+    return campus_disclosure(reference) if default_campus(reference) else station.disclosure() if station else None
+
+
 class DestinationReferenceLookup(StationReferenceLookup):
     """Only route endpoints use the reversible campus assumption, not place facts."""
+    def __init__(self, provider, *, max_candidate_attempts=2, alternatives=()):
+        super().__init__(provider, max_candidate_attempts=max_candidate_attempts)
+        self.alternatives = alternatives
+
     def resolve(self, raw_text):
         from api.domain.campus_references import campus_query
-        # A conversational area qualifier is not part of a station/building
-        # search name. Resolve only a registered/explicit reference, retaining
-        # the user's literal report; never trim an arbitrary precise address.
-        reference = re.sub(r"(?:附近|一带|一帶|周边|周邊|\s+nearby)\s*$", "", raw_text.strip(), flags=re.IGNORECASE).strip()
-        if reference != raw_text.strip() and (station_reference(reference) or campus_query(reference)):
+        reference = destination_reference_name(raw_text)
+        if reference != raw_text:
             return self.resolve(reference).model_copy(update={"query_text": raw_text})
+        if station_reference(raw_text) is not None:
+            return super().resolve(raw_text)
         registered_query = campus_query(raw_text)
         if registered_query is not None:
             return self.provider.resolve(registered_query).model_copy(update={"query_text": raw_text})
         from api.services.dynamic_places import DynamicPlaceLookup
-        return DynamicPlaceLookup(self.provider).resolve(raw_text)
+        return DynamicPlaceLookup(self.provider, self.alternatives).resolve(raw_text)

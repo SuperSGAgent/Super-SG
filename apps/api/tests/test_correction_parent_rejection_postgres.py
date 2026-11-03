@@ -4,10 +4,12 @@ import os
 import subprocess
 import sys
 import traceback
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
+import httpx
 import pytest
 from sqlalchemy import select
 from test_conversation_agent_postgres import post, postgres_engine  # noqa: F401
@@ -74,7 +76,75 @@ def assert_owned_subset(client, body):
         return json.loads(json.dumps(event.payload))
 
 
-def test_original_B15_partial_need_group_survives_rejected_parent_and_replays(agent, monkeypatch):  # noqa: F811
+def actual_responses_runtime(monkeypatch):
+    """Keep the original packet/limits; exercise the serving encoder, not a size stub."""
+    import test_owned_pending_goal_continuation_postgres as continuation
+
+    from api.config import settings
+    from api.llm import chatgpt_plan
+    from api.llm.runtime import AgentRuntime
+    from api.routes import rental_chat
+
+    original_runtime = continuation.qualified_runtime
+    submitted = []
+
+    def qualified(client, patch, **kwargs):
+        original_runtime(client, patch, **kwargs)
+        original_release = rental_chat.resolve_agent_release_plan
+
+        def release(*args, **kwargs):
+            selected = original_release(*args, **kwargs)
+            endpoint = replace(selected.served.primary, base_url=chatgpt_plan.ORIGIN,
+                model='gpt-6.1-sol', membership_authorized=True, provider_type='openai',
+                api_key=None, api_key_env=None, capabilities={**selected.served.primary.capabilities,
+                    'chatgpt_plan': True, 'json_schema': False, 'json_object': True})
+            return replace(selected, served=replace(selected.served, primary=endpoint))
+
+        patch.setattr(rental_chat, 'resolve_agent_release_plan', release)
+
+        def handler(request):
+            submitted.append(request.content)
+            value = client.actions.pop(0)
+            if isinstance(value, Exception):
+                assert isinstance(value, LLMRuntimeError) and value.code == LLMErrorCode.TIMEOUT
+                raise httpx.ReadTimeout('Original controlled repair timeout', request=request)
+            response = {'status': 'completed', 'model': 'gpt-6.1-sol', 'output': [
+                {'type': 'message', 'content': [{'type': 'output_text',
+                    'text': json.dumps(value, ensure_ascii=False)}]}],
+                'usage': {'input_tokens': 50, 'output_tokens': 23, 'total_tokens': 73}}
+            return httpx.Response(200, text='data: ' + json.dumps(
+                {'type': 'response.completed', 'response': response}) + '\n\n')
+
+        def no_compatible_transport(*args, **kwargs):
+            raise AssertionError('Unexpected compatible network transport')
+
+        http_client = httpx.Client
+        patch.setattr(httpx, 'post', no_compatible_transport)
+        patch.setattr(chatgpt_plan.httpx, 'Client', lambda **kwargs: http_client(
+            **kwargs, transport=httpx.MockTransport(handler)))
+        patch.setattr(chatgpt_plan, '_access_token', lambda timeout: 'fixture-no-network')
+        patch.setattr(settings, 'CHATGPT_PLAN_LOCAL_ENABLED', True)
+        patch.setattr(settings, 'CHATGPT_PLAN_CREDENTIALS_FILE', 'fixture-not-read')
+        patch.setattr(settings, 'APP_ENV', 'test')
+
+        class Runtime:
+            def __init__(self, selected):
+                assert selected.primary.capabilities['chatgpt_plan']
+                self.actual = AgentRuntime(selected)
+
+            def generate_structured(self, **kwargs):
+                client.calls.append(kwargs)
+                return self.actual.generate_structured(**kwargs)
+
+        patch.setattr(rental_chat, 'AgentRuntime', Runtime)
+
+    monkeypatch.setattr(continuation, 'qualified_runtime', qualified)
+    return submitted
+
+
+@pytest.mark.parametrize('transport', ['responses', 'compatible'])
+def test_original_B15_partial_need_group_survives_rejected_parent_and_replays(agent, monkeypatch, transport):  # noqa: F811
+    submitted = actual_responses_runtime(monkeypatch) if transport == 'responses' else []
     first, sources = first_browse(agent, monkeypatch)
     original = correction._typed_base
 
@@ -100,7 +170,30 @@ def test_original_B15_partial_need_group_survives_rejected_parent_and_replays(ag
                 'response': body, 'events': [{'type': e.event_type, 'payload': e.payload} for e in events]},
                 ensure_ascii=False, indent=2, default=str))
     assert_subset(body)
-    assert len(sources) == 1 and len(agent.calls) == 3  # opening, original proposal, bounded failed repair
+    # Exact schema factoring now lets both complete envelopes admit the bounded
+    # failed repair. The original 40k guard and all business assertions remain;
+    # no schema/history is removed to achieve this third attempted call.
+    assert len(sources) == 1 and len(agent.calls) == 3
+    with agent.factory() as session:
+        events = list(session.scalars(select(RentalWorkflowEvent).where(
+            RentalWorkflowEvent.run_id == body['workflow_run_id']).order_by(RentalWorkflowEvent.sequence)))
+    admitted = [e.payload for e in events if e.event_type == 'agent.model_input_admitted']
+    rejected = [e.payload for e in events if e.event_type == 'agent.model_input_rejected']
+    assert len(admitted) == 2 and not rejected
+    assert all(proof['total_planned_bound'] <= proof['remaining_before_call']
+        and proof['token_limit'] == 40000 for proof in admitted)
+    if transport == 'responses':
+        import hashlib
+
+        assert len(submitted) == 3 and len(admitted) == 2 and not rejected
+        for proof, wire in zip(admitted, submitted[1:], strict=True):
+            assert proof['submitted_sha256'] == hashlib.sha256(wire).hexdigest()
+            assert proof['submitted_bytes'] == len(wire)
+            assert proof['total_planned_bound'] <= proof['remaining_before_call']
+            assert proof['token_limit'] == 40000
+            payload = json.loads(wire)
+            assert payload['text']['format'] == {'type': 'json_object'}
+            assert any(m['role'] == 'user' and m['content'] == MESSAGE for m in payload['input'])
     assert body['conversation_agent']['tool_calls'] == 1
     assert_owned_subset(agent, body)
     calls = len(agent.calls)
@@ -108,6 +201,7 @@ def test_original_B15_partial_need_group_survives_rejected_parent_and_replays(ag
     assert replay.status_code == 200 and replay.json()['replayed']
     assert replay.json()['reply'] == body['reply'] and len(agent.calls) == calls
     assert len(sources) == 1
+    assert len(submitted) == (3 if transport == 'responses' else 0)
 
 
 @pytest.mark.parametrize('binder', ['bind_task_proposal_v2', 'bind_task_control_v2'])

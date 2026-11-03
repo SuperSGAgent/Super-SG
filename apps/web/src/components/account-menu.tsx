@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { LogIn, LogOut, UserRound } from "lucide-react";
 import { useAuth } from "@/components/auth-provider";
 
@@ -10,6 +10,12 @@ export function AccountMenu() {
   const [mode, setMode] = useState<"signIn" | "signUp">("signIn");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+
+  useEffect(() => {
+    const requestSignIn = () => { auth.clearError(); setMode("signIn"); setOpen(true); };
+    window.addEventListener("super-sg:sign-in", requestSignIn);
+    return () => window.removeEventListener("super-sg:sign-in", requestSignIn);
+  }, [auth]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -22,9 +28,15 @@ export function AccountMenu() {
   }
 
   if (!auth.isGuest && auth.session) {
-    return <div className="flex min-w-0 items-center gap-2">
-      <span className="hidden max-w-48 truncate text-xs text-muted-foreground sm:block">{auth.email}</span>
-      <button type="button" onClick={() => void auth.signOut()} disabled={auth.loading} className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50"><LogOut className="size-4" />Sign out</button>
+    return <div className="relative flex min-w-0 max-w-full items-center gap-2">
+      <div className="flex min-w-0 items-center gap-2">
+        <span className="hidden max-w-48 truncate text-xs text-muted-foreground sm:block">{auth.email}</span>
+        <button type="button" onClick={() => void auth.signOut()} disabled={auth.loading} className="inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm font-medium hover:bg-muted disabled:opacity-50"><LogOut className="size-4" />Sign out</button>
+      </div>
+      {auth.error ? <div role="alert" className="absolute right-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-lg border bg-card p-3 text-xs text-destructive shadow-lg">
+        <p>{auth.error}</p>
+        <button type="button" onClick={auth.clearError} className="mt-1 underline">Dismiss</button>
+      </div> : null}
     </div>;
   }
 

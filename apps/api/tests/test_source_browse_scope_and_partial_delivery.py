@@ -46,7 +46,10 @@ def test_failed_browse_keeps_honest_partial_and_only_admissible_intake_question(
     answer, _, proof = finalize_task_turn(tools, draft)
     assert proof['status'] == 'partial'
     assert not answer.listing_ids and not answer.citations
-    assert '已经找到' not in answer.reply and '尚未完成' in answer.reply
+    assert '已经找到' not in answer.reply
+    assert ('仍待执行' if paused else '尚未完成') in answer.reply
+    if paused:
+        assert 'execution_suspended' in proof['goals'][0]['missing']
     assert ('预算' in answer.reply) is not paused
     assert tools.state.model_dump() == before
 

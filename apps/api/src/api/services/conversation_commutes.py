@@ -48,6 +48,10 @@ class DestinationLookup:
         codes = set(re.findall(r"(?<![0-9])[0-9]{6}(?![0-9])", raw_text))
         query = next(iter(codes)) if len(codes) == 1 else raw_text
         result = self.provider.resolve(query)
+        if len(codes) > 1:
+            return result.model_copy(update={"query_text": raw_text, "standardized_address": None,
+                "postal_code": None, "latitude": None, "longitude": None,
+                "precision": "unresolved", "ambiguous": bool(result.candidates)})
         if query != raw_text:
             remainder = re.sub(r"(?<![0-9])[0-9]{6}(?![0-9])", " ", raw_text)
             remainder = re.sub(
@@ -193,9 +197,13 @@ def check_candidate_commute(
         and destination.ambiguous
         and len(set(re.findall(r"(?<![0-9])[0-9]{6}(?![0-9])", anchor))) == 1
     )
-    reference = station_reference(anchor)
-    from api.domain.campus_references import campus_disclosure, default_campus
-    retry_station = destination is not None and destination.ambiguous and (reference is not None or default_campus(anchor))
+    from api.services.location_references import (
+        destination_reference_disclosure,
+        destination_reference_name,
+    )
+    reference = station_reference(destination_reference_name(anchor))
+    from api.domain.campus_references import default_campus
+    retry_station = destination is not None and destination.ambiguous and (reference is not None or default_campus(destination_reference_name(anchor)))
     if destination is None or retry_compound or retry_station:
         destination = service.resolve_destination(
             user_id=user_id,
@@ -266,6 +274,13 @@ def check_candidate_commute(
     except RouteProviderError:
         session.commit()  # Circuit/provider operational evidence only; no fake route.
         raise
+    from api.services.rental_destination_address import (
+        owned_address_reference_disclosure,
+    )
+    reference_disclosure = ("采用用户已确认的具体端点，不以默认MRT替换。"
+        if destination.confirmed_by_user else owned_address_reference_disclosure(session,
+            user_id=user_id, task_id=task_id, query=anchor, address=destination.standardized_address)
+            or destination_reference_disclosure(anchor))
     for row in result["results"]:
         if row.get("cache_id") and row.get("status") == "available":
             cache = session.get(CommuteRouteCache, row["cache_id"])
@@ -281,9 +296,9 @@ def check_candidate_commute(
                 "conversation_bound_states": bindings,
                 "destination_reference": {
                     "policy": REFERENCE_POLICY,
-                    "assumed": bool((default_campus(anchor) or (reference and reference.assumed)) and not destination.confirmed_by_user),
+                    "assumed": bool((default_campus(destination_reference_name(anchor)) or (reference and reference.assumed)) and not destination.confirmed_by_user),
                     "address": destination.standardized_address,
-                    "disclosure": campus_disclosure(anchor) if default_campus(anchor) else reference.disclosure() if reference else None,
+                    "disclosure": reference_disclosure,
                 },
             }
     session.commit()  # Durable provider/cache evidence, independent of final prose.
@@ -306,9 +321,9 @@ def check_candidate_commute(
         "assumptions": scenario_disclosure(state, scenario),
         "destination_reference": {
             "policy": REFERENCE_POLICY,
-            "assumed": bool((default_campus(anchor) or (reference and reference.assumed)) and not destination.confirmed_by_user),
+            "assumed": bool((default_campus(destination_reference_name(anchor)) or (reference and reference.assumed)) and not destination.confirmed_by_user),
             "address": destination.standardized_address,
-            "disclosure": campus_disclosure(anchor) if default_campus(anchor) else reference.disclosure() if reference else None,
+            "disclosure": reference_disclosure,
         },
         "provider_calls": result.get("provider_calls", 0),
         "binding": {

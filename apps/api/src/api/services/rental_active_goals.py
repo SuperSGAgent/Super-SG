@@ -10,6 +10,7 @@ from sqlalchemy import select
 
 from api.domain.preference_identity import state_identity
 from api.domain.preferences import PreferenceState
+from api.domain.rental_goal_policy import current_goal_occurrence
 from api.domain.rental_owned_goals import (
     CurrentAnswerActivation,
     OwnedGoalContinuationRef,
@@ -21,7 +22,6 @@ from api.domain.rental_readiness import (
     rental_input_assessment,
     requirement_answer_fields,
 )
-from api.domain.rental_selection import current_user_request_occurrence
 from api.persistence.models import (
     RentalPreferenceTurn,
     RentalWorkflowEvent,
@@ -32,6 +32,51 @@ from api.persistence.models import (
 CONTINUABLE = {'source_browse', 'personal_comparison'}
 QUESTION_SCHEMA = 'rental-delivered-intake-question-v1'
 DESTINATION_QUESTION_SCHEMA = 'rental-delivered-input-question-v2'
+DESTINATION_REFINEMENT_SCHEMA = 'rental-delivered-destination-question-v3'
+
+
+def _observed_destination_question(session, run, turn, before_sequence, *, owner_id, epoch):
+    """Reconstruct a refinement question from owned committed tool records.
+
+    A signed pointer or a plausible address in an event is not a lookup result.
+    This reader performs no provider call and accepts no supplied coordinates.
+    """
+    from api.domain.place_information import place_search_name
+    from api.services.rental_completion import destination_clarification
+    from api.services.rental_task_lifecycle import CHECKPOINT_EVENT, digest
+    checkpoint = session.scalar(select(RentalWorkflowEvent).where(
+        RentalWorkflowEvent.run_id == run.id,
+        RentalWorkflowEvent.event_type == CHECKPOINT_EVENT,
+        RentalWorkflowEvent.sequence < before_sequence)
+        .order_by(RentalWorkflowEvent.sequence.desc()).limit(1))
+    if checkpoint is None:
+        return None
+    accepted = PreferenceState.model_validate(turn.preference_state)
+    if not rental_input_assessment(accepted, personal_comparison=True).ready:
+        return None
+    state = RentalTaskState.model_validate(checkpoint.payload['state'])
+    if (state.owner_id, state.task_id, state.run_id, state.message_id, state.base_revision, state.epoch) != (
+            owner_id, str(run.task_id), str(run.id), turn.client_message_id, run.expected_preference_revision, epoch):
+        return None
+    observations = {}
+    for node in state.nodes:
+        if node.tool != 'places.lookup' or node.status != 'succeeded' or not node.tool_run_id:
+            continue
+        row = session.get(RentalWorkflowToolRun, UUID(node.tool_run_id))
+        if (row is None or row.run_id != run.id or row.task_id != run.task_id
+                or row.tool_name != 'places.lookup' or row.status != 'succeeded'
+                or digest(row.parameters) != node.parameters_sha256 or not isinstance(row.result, dict)):
+            return None
+        result = row.result
+        snapshot = result.get('_rental_observation', {})
+        if (snapshot.get('schema') != 'rental-server-observation-v1'
+                or (snapshot.get('owner_id'), snapshot.get('task_id'), snapshot.get('message_id'), snapshot.get('base_revision')) != (
+                    state.owner_id, state.task_id, state.message_id, state.base_revision)
+                or not isinstance(result.get('query'), str)
+                or row.parameters.get('query') != place_search_name(result['query'])):
+            return None
+        observations[str(row.id)] = {'tool': 'places.lookup', **result}
+    return destination_clarification(accepted, observations)
 
 
 @dataclass(frozen=True)
@@ -107,8 +152,7 @@ def _origin(session, ref, *, owner_id, task_id, epoch):
     done = next((item for item in old.completion if item.goal_id == ref.goal_id), None)
     if (goal.kind not in CONTINUABLE or task_goal_id(old, goal) != ref.goal_id
             or done is None or done.status == 'delivered'
-            or not current_user_request_occurrence(turn.user_message, goal.quote, goal.span,
-                personal_execution=True)):
+            or not current_goal_occurrence(turn.user_message, goal, goal.span)):
         raise ValueError('TASK.CONTINUATION_NOT_OWNED')
     return goal
 
@@ -116,7 +160,7 @@ def _origin(session, ref, *, owner_id, task_id, epoch):
 def _question(session, ref, *, task_id, epoch, latest_run_id=None, original_kind=None):
     from api.services.rental_task_lifecycle import digest
     pointer = ref.question
-    if pointer is None or latest_run_id is not None and pointer.run_id != str(latest_run_id):
+    if pointer is None:
         return None
     run_id = UUID(pointer.run_id)
     event = session.scalar(select(RentalWorkflowEvent).where(
@@ -133,8 +177,13 @@ def _question(session, ref, *, task_id, epoch, latest_run_id=None, original_kind
                 base_revision=run.expected_preference_revision, message=turn.user_message) != run.request_hash):
         return None
     data = event.payload
-    if (not isinstance(data, dict) or digest(data) != pointer.payload_sha256
-            or data.get('schema') not in {QUESTION_SCHEMA, DESTINATION_QUESTION_SCHEMA} or data.get('epoch') != epoch
+    if not isinstance(data, dict):
+        return None
+    if (latest_run_id is not None and pointer.run_id != str(latest_run_id)
+            and data.get('schema') != DESTINATION_REFINEMENT_SCHEMA):
+        return None
+    if (digest(data) != pointer.payload_sha256
+            or data.get('schema') not in {QUESTION_SCHEMA, DESTINATION_QUESTION_SCHEMA, DESTINATION_REFINEMENT_SCHEMA} or data.get('epoch') != epoch
             or data.get('owner_id') != ref.owner_id or data.get('task_id') != ref.task_id
             or data.get('source_message_id') != turn.client_message_id
             or data.get('run_id') != str(run_id) or ref.goal_id not in data.get('goal_ids', ())
@@ -143,7 +192,18 @@ def _question(session, ref, *, task_id, epoch, latest_run_id=None, original_kind
         return None
     policy = rental_input_assessment(PreferenceState.model_validate(turn.preference_state),
         personal_comparison=original_kind == 'personal_comparison')
-    requirement = policy.next_requirement
+    if data.get('schema') == DESTINATION_REFINEMENT_SCHEMA:
+        from api.services.rental_completion import destination_clarification_reply
+        requirement = _observed_destination_question(session, run, turn, event.sequence,
+            owner_id=ref.owner_id, epoch=epoch)
+        if (original_kind != 'personal_comparison' or requirement is None
+                or data.get('requirement') != requirement.model_dump(mode='json')):
+            return None
+        expected_texts = tuple(destination_clarification_reply(requirement, chinese=chinese)
+            for chinese in (True, False))
+    else:
+        requirement = policy.next_requirement
+        expected_texts = (intake_reply(policy, chinese=True), intake_reply(policy, chinese=False))
     if (requirement is None or (data.get('schema') == DESTINATION_QUESTION_SCHEMA and (
             original_kind != 'personal_comparison' or requirement.kind != 'destination'
             or data.get('requirement') != requirement.model_dump(mode='json')))
@@ -155,7 +215,7 @@ def _question(session, ref, *, task_id, epoch, latest_run_id=None, original_kind
             or not isinstance(span, list) or len(span) != 2 or not all(type(n) is int for n in span)
             or not 0 <= span[0] < span[1] <= len(turn.assistant_reply)
             or turn.assistant_reply[slice(*span)] != text
-            or text not in (intake_reply(policy, chinese=True), intake_reply(policy, chinese=False))):
+            or text not in expected_texts):
         return None
     return requirement
 
@@ -238,6 +298,25 @@ def _current_answer_fields(tools, requirement):
     state = tools.task_state
     if state.update_obligation is None or state.update_obligation.unresolved:
         return ()
+    if requirement.kind == 'destination_refinement':
+        from api.services.rental_completion import DESTINATIONS
+        previous = dict(requirement.destinations)
+        original = {value.field: str(value.value) for value in tools.original.values if value.field in DESTINATIONS}
+        if original != previous:
+            return ()
+        current = {value.field: str(value.value) for value in tools.state.values if value.field in DESTINATIONS}
+        if requirement.reason == 'multiple':
+            # A choice cannot silently erase the other accepted destinations.
+            # Only the validated writer's explicit current removals can do so.
+            if len(set(current.values())) != 1:
+                return ()
+            return tuple(item.field for item in state.update_obligation.accepted
+                if item.action == 'remove' and item.field in {field.value for field in previous}
+                and item.field not in {field.value for field in current})
+        changed = {value.field.value for value in tools.state.values if value.field in previous
+            and value.source_message_id == tools.message_id and str(value.value) != previous[value.field]}
+        return tuple(field.value for field in requirement.target_fields if field.value in changed
+            and any(item.field == field.value and item.action == 'set' for item in state.update_obligation.accepted))
     # Destination acknowledgements cannot stand in for an actual endpoint set.
     actions = {'set'} if requirement.kind == 'destination' else {'set', 'acknowledge'}
     accepted = {item.field for item in state.update_obligation.accepted if item.action in actions}
@@ -261,7 +340,7 @@ def activate_answered_pending_work(session, tools, tool):
         return
     from api.services.rental_task_lifecycle import owned_observation_fields
     owned_observation_fields(tools, tool)
-    accepted = {item.field for item in state.update_obligation.accepted if item.action in {'set', 'acknowledge'}}
+    accepted = {item.field for item in state.update_obligation.accepted if item.action in {'set', 'remove', 'acknowledge'}}
     if not accepted:
         return
     latest = session.scalar(select(RentalPreferenceTurn).where(RentalPreferenceTurn.task_id == tools.task_id)
@@ -331,24 +410,29 @@ def persist_pending_work(session, workflows, run, tools, answer, response, origi
     question_ids = tuple(dict.fromkeys((*(entry.goal_id for entry in entries
         if entry.goal.kind in CONTINUABLE and entry.goal_id in refs),
         *(goal_id for goal_id in pending_intake_question_ids(tools) if goal_id in refs))))
-    if candidate is not None and candidate[0].kind == 'destination':
+    if candidate is not None and candidate[0].kind in {'destination', 'destination_refinement'}:
         origins = {entry.goal_id: entry.goal for entry in entries}
         origins.update(getattr(tools, '_continued_goal_origins', {}))
         question_ids = tuple(key for key in question_ids if key in origins and origins[key].kind == 'personal_comparison')
-    if (candidate is not None and policy.next_requirement is not None and candidate[0] == policy.next_requirement
+    from api.services.rental_completion import current_destination_clarification
+    expected_requirement = (current_destination_clarification(tools)
+        if candidate is not None and candidate[0].kind == 'destination_refinement' else policy.next_requirement)
+    if (candidate is not None and expected_requirement is not None and candidate[0] == expected_requirement
             and question_ids and response['reply'] == answer.reply
             and answer.reply[candidate[2]:candidate[2] + len(candidate[1])] == candidate[1]):
         text = candidate[1]; start = candidate[2]
-        payload = {'schema': DESTINATION_QUESTION_SCHEMA if candidate[0].kind == 'destination' else QUESTION_SCHEMA, 'owner_id': state.owner_id, 'task_id': state.task_id,
+        destination_question = candidate[0].kind in {'destination', 'destination_refinement'}
+        payload = {'schema': (DESTINATION_REFINEMENT_SCHEMA if candidate[0].kind == 'destination_refinement'
+            else DESTINATION_QUESTION_SCHEMA if destination_question else QUESTION_SCHEMA), 'owner_id': state.owner_id, 'task_id': state.task_id,
             'run_id': state.run_id, 'source_message_id': state.message_id, 'epoch': state.epoch,
-            'topic': 'required_intake:' + (candidate[0].kind if candidate[0].kind == 'destination' else candidate[0].target_fields[0].value),
-            'signature': digest(((candidate[0].model_dump(mode='json') if candidate[0].kind == 'destination'
+            'topic': 'required_intake:' + (candidate[0].kind if destination_question else candidate[0].target_fields[0].value),
+            'signature': digest(((candidate[0].model_dump(mode='json') if destination_question
                 else candidate[0].target_fields[0].value), *candidate[1:])),
             'goal_ids': list(question_ids), 'target_fields': [field.value for field in candidate[0].target_fields], 'text': text,
             'span': [start, start + len(text)], 'reply_sha256': digest(answer.reply),
             'preference_revision': response['preference_revision'], 'execution_authorized': False,
             'candidate_count': 0, 'source_references': [], 'matching_completed': False}
-        if candidate[0].kind == 'destination':
+        if destination_question:
             payload['requirement'] = candidate[0].model_dump(mode='json')
         event = workflows.append_event(run, 'agent.rental_progressive_question', payload)
         pointer = OwnedQuestionRef(run_id=state.run_id, turn_sequence=response['turn_sequence'],

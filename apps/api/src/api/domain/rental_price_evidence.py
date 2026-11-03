@@ -74,6 +74,27 @@ class PriceClaim:
     number_end: int
 
 
+def _budget_restatement_context(sentence):
+    """No-I/O disclaimers are not offer assertions in a saved-budget receipt.
+
+    This is an answer-only classification view, not a source rewrite or a
+    control/permission proof. Unknown clause suffixes and all other clauses
+    remain visible to the existing offer exclusions.
+    """
+    characters = list(sentence)
+    left = 0
+    for boundary in (*BREAK.finditer(sentence), None):
+        right = boundary.start() if boundary else len(sentence)
+        if re.fullmatch(
+                r'\s*(?:(?:这次|本轮|这一轮)\s*)?(?:我\s*)?'
+                r'(?:不|不会|不要|不再)\s*(?:(?:重新|再次|新)\s*)?'
+                r'(?:查|搜索|查询|检索|读取)\s*(?:新的?\s*)?(?:广告|房源)\s*',
+                sentence[left:right]):
+            characters[left:right] = ' ' * (right - left)
+        left = boundary.end() if boundary else len(sentence)
+    return ''.join(characters)
+
+
 def monthly_claims(text, *, source_names=(), answer_cost_basis=False, factual_examples=False, accepted_budget=None):
     claims = {}
     for pattern in (SUFFIX, PREFIX):
@@ -103,12 +124,13 @@ def monthly_claims(text, *, source_names=(), answer_cost_basis=False, factual_ex
                 sentence_left = max((m.end() for m in re.finditer(r'[。！？!?\n]', text[:match.start()])), default=0)
                 sentence_right = next((m.start() for m in re.finditer(r'[。！？!?\n]', text) if m.start() >= match.end()), len(text))
                 sentence = text[sentence_left:sentence_right]
-                sentence_budgets = re.search(r'预算|預算|\b(?:budget|ceiling|cap|goal|maximum|limit)\b', text[sentence_left:match.start()], re.IGNORECASE)
+                budget_context = _budget_restatement_context(sentence)
+                sentence_budgets = re.search(r'预算|預算|(?:房租|月租|租金)上限|\b(?:budget|ceiling|cap|goal|maximum|limit)\b', text[sentence_left:match.start()], re.IGNORECASE)
                 if (sentence_budgets and not source_context
                         and not any(name.casefold() in sentence.casefold() for name in source_names)
-                        and not any(re.search(pattern, sentence, re.IGNORECASE) for pattern in ROOMS.values())
-                        and not re.search(r'独立房|单间|套房|床位|(?:是|为).{0,20}的租金|\b(?:bedspace|bedroom|room|unit)\b', sentence, re.IGNORECASE)
-                        and not re.search(r'这[套间个]|那[套间个]|该房|此房|本房|房源|广告|报价|地址|出租|可租|有房|找到|找到了|租到|租下|拿下|可用|供应|已确认|推荐|适合你|成交|\b(?:listing|advertisement|available|this room|that room|address|offer|found|rentable|quoted|confirmed|recommend)\b', sentence, re.IGNORECASE)):
+                        and not any(re.search(pattern, budget_context, re.IGNORECASE) for pattern in ROOMS.values())
+                        and not re.search(r'独立房|单间|套房|床位|(?:是|为).{0,20}的租金|\b(?:bedspace|bedroom|room|unit)\b', budget_context, re.IGNORECASE)
+                        and not re.search(r'这[套间个]|那[套间个]|该房|此房|本房|房源|广告|报价|地址|出租|可租|有房|找到|找到了|租到|租下|拿下|可用|供应|已确认|推荐|适合你|成交|\b(?:listing|advertisement|available|this room|that room|address|offer|found|rentable|quoted|confirmed|recommend)\b', budget_context, re.IGNORECASE)):
                     continue
             if (answer_cost_basis and not source_context
                     and re.match(r'\s*(?:新币|新元|元|SGD)?\s*(?:的)?\s*(?:预算|預算|上限)(?!房)', text[match.end():])):

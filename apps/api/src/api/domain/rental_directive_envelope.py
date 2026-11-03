@@ -50,6 +50,43 @@ _DELIBERATIVE_CONTEXT = re.compile(
 _SOURCE_CONTEXT = re.compile(r'广告|原文|正文|标题|引文|房东|屋主|\b(?:ad|advertisement|source|quotation|landlord|owner)\b', re.IGNORECASE)
 
 
+def _closed_information_before_request(message, sentence, separator):
+    """A completed tell-information clause is not a directive carrier.
+
+    ``我还没有告诉你具体校区，请先问我…`` contains an informational
+    object BEFORE the comma and a new explicit polite request AFTER it. The
+    negated tell does not own all later sibling directives. Conversely a colon
+    or a missing object still introduces a complement: ``我没有告诉你：…``.
+    This projects grammatical scope only, never rental fields or execution.
+    """
+    if separator is None or separator.group() not in {',', '，'}:
+        return False
+    text = sentence.group()
+    head = text[:separator.start()]
+    closed = re.fullmatch(r'\s*(?:我|本人)\s*(?:还|尚)?(?:没有|没|未)\s*告诉\s*(?:你|您)'
+        r'(?P<object>[^，,。；;!?！？:：\n]{1,80})\s*', head)
+    if closed is None or not closed['object'].strip():
+        return False
+    # An explicit instruction/quoted command is not an information object.
+    if (_speech_operators(closed['object'])
+            or re.search(r'[“”「」『』\"]|^(?:请|要|让|叫|去|不要|别)', closed['object'].strip())):
+        return False
+    following = re.match(r'\s*(?:请|麻烦)[^，,。；;!?！？\n]*', text[separator.end():])
+    if following is None:
+        return False
+    from api.domain.rental_followthrough import (
+        _communication_disclaimer,
+        has_reported_speech,
+        nonactual_request_scope,
+        source_passage_open,
+    )
+    start = sentence.start() + separator.end() + following.start()
+    end = sentence.start() + separator.end() + following.end()
+    return (not nonactual_request_scope(text) and not has_reported_speech(text)
+        and not source_passage_open(message, sentence.start())
+        and not _communication_disclaimer(message, (start, end)))
+
+
 @dataclass(frozen=True)
 class DirectiveEnvelope:
     envelope_span: tuple[int, int]
@@ -79,6 +116,8 @@ def directive_envelopes(message):
     for sentence in re.finditer(r'[^。；;.!！?？\n]+', masked):
         text = sentence.group()
         separator = re.search(r'[:：，]|,(?!\d{3}\b)', text)
+        if _closed_information_before_request(message, sentence, separator):
+            continue
         neutral = bool(separator is not None and separator.group() in {':', '：'}
             and _DELIBERATIVE_CONTEXT.fullmatch(text[:separator.start()])
             and not _speech_operators(text[:separator.start()])

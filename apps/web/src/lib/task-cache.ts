@@ -48,6 +48,7 @@ export function clearUserWorkspaceCaches() {
   clearTaskCache("list_property");
   saveWorkspaceMode(null);
   window.sessionStorage.removeItem("super-sg-search-session");
+  window.sessionStorage.removeItem("super-sg-concierge-draft");
 }
 
 export function synchronizeWorkspaceOwner(userId: string, preserve = false) {

@@ -4,6 +4,7 @@ from uuid import uuid4
 
 from api.domain.preferences import PreferenceField as F
 from api.domain.rental_room_facets import room_comparison_facets
+from api.services.candidate_pool import ComparisonDeliveryStatus
 from api.services.rental_advice_comparison import comparison_text, presentation_plan
 
 
@@ -60,7 +61,7 @@ def test_explicit_bathroom_followup_leads_with_each_source_known_or_unknown():
 
 
 def test_partial_comparison_is_not_hidden_by_a_single_successful_route():
-    status = SimpleNamespace(status='partial', checked_count=2, requested_count=4,
+    status = ComparisonDeliveryStatus(status='partial', reason='measurement_pending', checked_count=2, requested_count=4,
         execution_stop_reason='tool_budget_reserved')
     reply = comparison_text([entry('普通房有窗。')], delivery_status=status)
     assert '比较尚未完成' in reply and '4条线索只完成2条' in reply
@@ -70,7 +71,7 @@ def test_partial_comparison_is_not_hidden_by_a_single_successful_route():
 
 def test_complete_current_scope_does_not_claim_inventory_optimum_or_add_more_work():
     entries = [entry('普通房有窗有冷气。'), entry('普通房有窗没有冷气。')]
-    status = SimpleNamespace(status='complete')
+    status = ComparisonDeliveryStatus(status='complete', reason='current_scope_checked')
     assert '比较尚未完成' not in comparison_text(entries, delivery_status=status)
     plan = presentation_plan(entries, [room_comparison_facets(e[0]) for e in entries], ())
     assert plan.material_features == ('air_conditioning',)

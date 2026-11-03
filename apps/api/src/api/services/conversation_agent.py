@@ -203,7 +203,15 @@ def bind_execution_evidence(answer, tools, *, search_paused=False):
     return deliver_reference_commutes(answer, tools, search_paused=search_paused)
 
 
-def validate_answer(answer, tools):
+def validate_answer(answer, tools, *, factual_component=False):
+    if factual_component:
+        from api.services.rental_presentation import validate_factual_component_scope
+        validate_factual_component_scope(answer, tools)
+    else:
+        component = getattr(tools, '_task_factual_component', None)
+        if component is not None:
+            # Canonical housing equality cannot launder the appended model prose.
+            validate_answer(component, tools, factual_component=True)
     from api.domain.cooking_need import validate_cooking_transition
     validate_cooking_transition(getattr(tools, "original", tools.state), tools.state, getattr(tools, "message", ""))
     from api.services.rental_response_delivery import (
@@ -253,7 +261,7 @@ def validate_answer(answer, tools):
     from api.services.rental_progressive_gate import validate_personalized_selection
     validate_personalized_selection(answer, tools)
     from api.services.rental_price_validation import validate_advertised_monthly_prices
-    validate_advertised_monthly_prices(answer, tools)
+    validate_advertised_monthly_prices(answer, tools, factual_component=factual_component)
     from api.services.rental_constraint_validation import (
         validate_advertised_cooking_limits,
     )
@@ -265,7 +273,8 @@ def validate_answer(answer, tools):
     if gap:
         raise ValueError(gap)
     from api.services.rental_progressive_gate import validate_personalized_delivery
-    validate_personalized_delivery(answer, tools)
+    if not factual_component:
+        validate_personalized_delivery(answer, tools)
     if answer.intent == "no_suitable_candidates" and (
         tools.search_result is None or tools.search_identity != state_identity(tools.state)
         or any(r.advisor_group in {"primary", "alternative"} for r in tools.search_result.listings)

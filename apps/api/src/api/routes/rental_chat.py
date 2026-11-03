@@ -34,7 +34,12 @@ from api.persistence.session import SessionFactory
 from api.security.auth import (
     AuthenticatedPrincipal,
     authorize_listing_search,
+    is_anonymous_principal,
     permissions_for,
+)
+from api.services.rental_access import (
+    RentalConversationAccess,
+    rental_conversation_access,
 )
 from api.services.rental_preferences import (
     RentalMessageIdConflictError,
@@ -48,6 +53,19 @@ from api.services.workflows import RentalWorkflowService
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/v1", tags=["rental-chat"])
+
+
+@router.get("/rental-chat/access", response_model=RentalConversationAccess)
+def rental_chat_access(
+    principal: Annotated[AuthenticatedPrincipal, Depends(authorize_listing_search)],
+    task_id: UUID | None = None,
+) -> RentalConversationAccess:
+    with SessionFactory() as session:
+        try:
+            return rental_conversation_access(session, user_id=principal.subject,
+                is_guest=is_anonymous_principal(principal), task_id=task_id)
+        except LookupError as exc:
+            raise HTTPException(status_code=404, detail={"code": "USER_TASK.NOT_FOUND"}) from exc
 
 
 class ChatMessage(BaseModel):

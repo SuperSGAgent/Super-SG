@@ -69,7 +69,7 @@ _PATTERNS = {
         "smokes": r"(?:我(?:们)?|实际入住者|入住者)(?:会|有时|偶尔)?(?:吸烟|抽烟)|(?:I|we) smoke",
     },
     "visitors": {
-        "not_required": r"(?:我(?:们)?(?:平时|入住时)?(?:会)?|也)?(?:不(?:会)?带(?:访客|朋友(?:回家)?|人)|不(?:需要|要求)(?:访客|朋友来访))|(?:I|we) (?:do not|don't|will not|won't) (?:have|bring|need) (?:visitors|guests)",
+        "not_required": r"(?:我(?:们)?(?:平时|入住时)?(?:会)?|也)?(?:无访客|不(?:会)?(?:带(?:访客|朋友(?:回家|来(?:访)?)?|人)|(?:接待|招待)(?:访客|朋友))|不(?:需要|要求)(?:访客|朋友来访))|(?:I|we) (?:do not|don't|will not|won't) (?:have|bring|need) (?:visitors|guests)",
         "flexible": r"(?:访客|带(?:访客|朋友|人))(?:(?:的)?(?:条件|要求))?(?:都可以|不限|无所谓|不作要求|不做要求|没有要求|不要求)|(?:访客)(?:方面)?(?:灵活|随便)",
         "required": r"(?:我(?:们)?(?:入住时)?(?:会|要|需要)|(?:必须|需要))(?:允许)?(?:带)?(?:访客|朋友(?:来访|回家)?)|(?:允许|能带)(?:访客|朋友)(?:是必须的|更好|加分)|(?:I|we) (?:need|require|will have) (?:visitors|guests)",
     },
@@ -79,7 +79,7 @@ _PATTERNS = {
     },
     "pets": {
         "has_pets": r"我(?:们)?(?:有|养|会带|带)(?:[一二两三四五六七八九十0-9]+)?(?:只|条)?(?:猫|狗|宠物)",
-        "no_pets": r"(?:我(?:们)?(?:入住时)?|也)?(?:没有|没养|没|不养|不带|不会带)(?:任何)?宠物|(?:I|we) (?:(?:do not|don't) (?:have|bring) (?:any )?pets|have no pets)|without pets",
+        "no_pets": r"(?:我(?:们)?(?:入住时)?|也)?(?:无|没有|没养|没|不养|不带|不会带)(?:任何)?宠物|(?:I|we) (?:(?:do not|don't) (?:have|bring) (?:any )?pets|have no pets)|without pets",
     },
 }
 
@@ -99,10 +99,26 @@ def composed_assertion_parts(text):
     if not text or len(text) > 500:
         return ()
     declared = _declaration_text(text)
+    # A contrast joins complete predicates; it does not change their actor.
+    # Whole-report provenance runs before this syntax layer, so quoted or
+    # hypothetical contrasts cannot acquire current-speaker authority here.
+    declared = re.sub(r'^(?:但是|但)\s*(?=我)', '', declared)
     offset = len(text) - len(declared)
     if offset:
         return tuple((start + offset, end + offset, topic, value)
             for start, end, topic, value in composed_assertion_parts(declared))
+    # A universal modifier belongs between an explicit plural self subject and
+    # its complete predicate. This is syntax, not actor authority: the caller
+    # must still prove the original whole report. In particular 不都/并非都
+    # cannot be erased into a positive or universally negative assertion.
+    universal = re.match(r'(我们)(?:(?:现在|目前|平时|入住时)\s*)*(?:也)?都', text)
+    if universal is not None:
+        subject_end = universal.end(1)
+        removed = universal.end() - subject_end
+        normalized = text[:subject_end] + text[universal.end():]
+        return tuple((start if start < subject_end else start + removed,
+                      end if end <= subject_end else end + removed, topic, value)
+            for start, end, topic, value in composed_assertion_parts(normalized))
     # An enumeration separates complete predicates, not an arbitrary suffix.
     # Authority still belongs to the original WHOLE clause in every caller.
     # Parse known siblings independently, retaining conflicting same-topic
@@ -166,11 +182,24 @@ def accepted_living_choices(predicate):
 
 
 def _without_cohabitation_objects(prefix):
-    """A landlord as cohabitation object is not an attributed speech actor."""
+    """Closed living/visitor objects are not attributed speech subjects.
+
+    Mask only literal objects in fully parsed predicates. Unknown siblings,
+    reported speech and every source/modality qualifier remain in place.
+    This produces no actor or preference authority.
+    """
     masked = list(prefix)
     from api.domain.room_requirement_proof import cohabitation_object_spans
     for low, high in cohabitation_object_spans(prefix):
         masked[low:high] = ' ' * (high-low)
+    for clause in re.finditer(r'[^，,。；;!?！？\n]+', prefix):
+        parts = composed_assertion_parts(clause.group())
+        for low, high, topic, _ in parts:
+            if topic != 'visitors':
+                continue
+            for obj in re.finditer('朋友', clause.group()[low:high]):
+                start = clause.start() + low + obj.start()
+                masked[start:start + len(obj.group())] = ' ' * len(obj.group())
     return ''.join(masked)
 
 
@@ -201,6 +230,15 @@ def _without_negated_obligation(text):
     # Mask ONLY that operator. Unknown suffixes, source actors, hypotheses and
     # all original evidence offsets remain available to the enclosing guard.
     for clause in re.finditer(r'[^，,。；;!?！？\n]+', text):
+        shape = re.fullmatch(r'\s*(?:(?:我|我们)\s*)?(?:也|并且)?'
+            r'(?P<operator>不是|并非)(?:分别|各自)?租'
+            r'(?:整套(?:房(?:子)?)?|整间(?:房(?:间)?)?|床位)\s*', clause.group())
+        if shape is not None:
+            # A complete negative rental-object choice is an actual signed
+            # preference, not retraction of a separate people predicate.
+            # Unknown tails, people-denial, quotation and source scope remain.
+            start, end = shape.span('operator')
+            masked[clause.start()+start:clause.start()+end] = ' ' * (end-start)
         signed = re.fullmatch(r'\s*(?:(?:我|我们)(?:现在|目前)?\s*)?(?P<operator>不是)'
             r'(?:跟|和|与)(?:别人|陌生人)(?:搭房|搭床|共用卧室|合住卧室)\s*', clause.group())
         if signed is not None:
@@ -255,6 +293,13 @@ def _ambiguous_actor_target(target):
 
 def _actor_target(clause):
     clause = _declaration_text(clause)
+    # Subject-copular residence declares the same role as "入住人是X".
+    # This parses only a literal target; the full original report still gates
+    # ownership, uncertainty, quotation and competing role declarations.
+    copular_role = re.fullmatch(r'(?P<target>[^，,。；;！!？?\n]{1,20}?)'
+        r'(?:就|才)?(?:是|为)(?:实际|真正|当前)?入住(?:人|者)', clause.strip())
+    if copular_role:
+        return copular_role['target'].strip()
     # An explicit room beneficiary declares its intended resident, not the
     # poster's gender/job. Keep the complete report for source, uncertainty,
     # competing-role and current-actor validation in renter_declarations.
@@ -340,6 +385,32 @@ def unquoted_occurrence(source, start, end):
     return True
 
 
+def assertion_retracted_by_reference(report, end):
+    """Original-span retrospective scope, shared by needs and complete roles.
+
+    Whole-report references (以上/上述) may qualify the preceding account. A
+    demonstrative (这/那) qualifies only its immediately preceding assertion,
+    never a different renter's older independent assertion across intervening
+    statements. Qualifying source/past/hypothetical text is not a new need.
+    """
+    for later in re.finditer(r'[^，,。；;!?！？\n]+', report[end:]):
+        qualifier = later.group().strip()
+        reference = re.match(r'(?:(?:但|但是|不过|其实)\s*)?'
+            r'(?P<reference>以上|上述|上面|前面|刚才|这(?:个|些)?|那(?:个|些)?)(?:的)?'
+            r'(?:(?:这|那)(?:些|一)?(?:句|段|条|番)?(?:的)?)?'
+            r'(?:情况|内容|描述|安排|说法|话|句|段)?(?:都|只|仅)?(?:是|来自|引用|转述|不代表)', qualifier)
+        if reference is None:
+            continue
+        if (reference['reference'].startswith(('这', '那'))
+                and not re.fullmatch(r'[\s，,。；;!?！？]*', report[end:end + later.start()])):
+            continue
+        if re.search(r'广告|房源|房东|屋主|例子|举例|假设|假如|虚构|以前|过去|之前|曾经|'
+                r'(?:我(?:的)?)?(?:朋友|同事|亲戚)的(?:情况|需求|描述)|'
+                r'不代表.{0,8}(?:实际|当前)', qualifier):
+            return True
+    return False
+
+
 def owned_assertion_scope(report, start, end, *, actual_target=None, adopted_actor_anchor=None):
     """Full owned utterance scope; comma slicing never sheds attribution.
 
@@ -363,17 +434,8 @@ def _owned_assertion_local_scope(report, start, end, *, actual_target=None, adop
     """
     if not unquoted_occurrence(report, start, end):
         return False
-    for later in re.finditer(r'[^，,。；;!?！？\n]+', report[end:]):
-        qualifier = later.group().strip()
-        if (re.match(r'(?:以上|上述|上面|前面|刚才)(?:的)?'
-                r'(?:(?:这|那)(?:些|一)?(?:句|段|条|番)?(?:的)?)?'
-                r'(?:情况|内容|描述|安排|说法|话|句|段)?(?:都|只|仅)?(?:是|来自|引用|转述|不代表)', qualifier)
-                and re.search(r'广告|房源|房东|屋主|例子|举例|假设|虚构|'
-                    r'(?:我(?:的)?)?(?:朋友|同事|亲戚)的(?:情况|需求|描述)|'
-                    r'不代表.{0,8}(?:实际|当前)', qualifier)):
-            # Explicit backward-looking qualification retracts the referenced
-            # statement. It is not a new independent source-reading request.
-            return False
+    if assertion_retracted_by_reference(report, end):
+        return False
     from api.domain.requirement_semantics import assertion_sentence_span
     left, right = assertion_sentence_span(report, start, end)
     # A new finite reported-speech actor owns its own following proposition,
@@ -391,12 +453,18 @@ def _owned_assertion_local_scope(report, start, end, *, actual_target=None, adop
     # An explicitly named resident is not an omitted self subject. Residence
     # quantities can be literal while describing somebody else's household.
     # Only an already established actual target may bind such a name/relation.
-    from api.domain.rental_language import NUMBER, singular_speaker_subject
+    from api.domain.rental_language import (
+        CURRENT_SPEAKER_FOCUS,
+        NUMBER,
+        inclusive_plural_speaker_subject,
+        singular_speaker_subject,
+    )
+    from api.domain.renter_actor import singular_reference_compatible
     for residence_clause in re.finditer(r'[^，,。；;!?！？\n]+', current):
         resident = re.fullmatch(r'(?:(?:现在|目前|实际|实际上|当前|总共|一共|这次|本次)\s*)*'
             r'(?P<actor>.+?)' + NUMBER + r'\s*(?:个|位|名)?人\s*'
             r'(?:将|会|要)?(?:一起|共同)?(?:入住|居住|住)', residence_clause.group().strip())
-        english_resident = re.fullmatch(r'(?P<actor>.+?)\s+(?:live|lives|stay|stays)\s+alone',
+        english_resident = re.fullmatch(r'(?P<actor>.+?)\s+(?:will\s+)?(?:live|lives|stay|stays)\s+alone',
             residence_clause.group().strip(), re.IGNORECASE)
         resident_actor = ((resident or english_resident)['actor'].strip()
                           if resident or english_resident else None)
@@ -408,6 +476,19 @@ def _owned_assertion_local_scope(report, start, end, *, actual_target=None, adop
             # not reinterpreted as a foreign person named "我和".
             resident_actor = re.sub(r'^(?:先|再|现在)?(?:说明|补充说明|补充|确认|更正)(?:一下)?\s*',
                                     '', resident_actor).strip()
+            focus = re.fullmatch(CURRENT_SPEAKER_FOCUS +
+                r'(?P<speaker>我们|我(?:自己|本人)?|本人|自己)', resident_actor)
+            if focus is not None:
+                resident_actor = focus['speaker']
+            elif inclusive_plural_speaker_subject(resident_actor):
+                resident_actor = '我们'  # Apposition supplies no identity/count.
+            elif (actual_target is not None and actual_target not in _SELF_ACTORS
+                    and actual_target != 'self' and singular_reference_compatible(actual_target)) and re.fullmatch(
+                    CURRENT_SPEAKER_FOCUS + r'(?:只有|仅有)?(?:他|她)', resident_actor):
+                # Only the caller's already proved actual renter supplies the
+                # pronoun referent. This never binds a new named resident.
+                resident_actor = actual_target
+
             if re.fullmatch(r'(?:我(?:自己|本人)?|本人|自己)(?:和|与|跟)', resident_actor):
                 resident_actor = None
         if (resident_actor

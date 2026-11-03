@@ -15,6 +15,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import select
+from sqlalchemy.exc import DBAPIError
 
 from api.domain.conversation_agent import (
     AgentStep,
@@ -35,6 +36,7 @@ from api.domain.rental_progressive import (
     RentalTaskState,
     RentalWorkNode,
 )
+from api.domain.rental_user_choices import user_choice_projection_scope
 from api.domain.search import ListingSearchRequest, restore_server_search_result
 from api.domain.workflows import WorkflowConflictError, WorkflowPhase
 from api.persistence.models import RentalWorkflowEvent, RentalWorkflowToolRun
@@ -57,7 +59,8 @@ def owned_correction_restore_call(function, *args):
         return function(*args)
     except (ValueError, KeyError, TypeError) as error:
         known={'TASK.CORRECTION_STALE_BINDING','TASK.CORRECTION_CHECKPOINT_INVALID',
-            'TASK.CORRECTION_DRAFT_STATE_NOT_PROVEN','TASK.CORRECTION_DRAFT_TIME_NOT_PROVEN'}
+            'TASK.CORRECTION_DRAFT_STATE_NOT_PROVEN','TASK.CORRECTION_DRAFT_TIME_NOT_PROVEN',
+            'TASK.FACTUAL_REVIEW_CHECKPOINT_INVALID'}
         code=str(error) if str(error) in known else 'TASK.CORRECTION_RESTORE_REJECTED'
         raise OwnedCorrectionRestoreRejected(code) from error
 
@@ -73,6 +76,11 @@ def digest(value):
 
 def json_value(value):
     """Private server result codec, including excluded assessment/source fields."""
+    # Preserve the complete private codec, including excluded model fields.
+    # Native JSON leaves need no encode/decode roundtrip. Exact types avoid
+    # changing Enum or custom scalar fallback behavior.
+    if value is None or type(value) in (str, int, float, bool):
+        return value
     if isinstance(value, BaseModel):
         return {name: json_value(getattr(value, name)) for name in type(value).model_fields}
     if is_dataclass(value):
@@ -152,7 +160,8 @@ def checkpoint(session, workflows, run, tools, *, reason):
         'tool_result_refs': [node.tool_run_id for node in state.nodes
             if node.status == 'succeeded'],
         **({'task_correction':task_correction_checkpoint(tools),
-            'task_correction_candidate':getattr(tools,'_task_correction_candidate',None)}
+            'task_correction_candidate':getattr(tools,'_task_correction_candidate',None),
+            'factual_answer_review':getattr(tools,'_factual_review_record',None)}
             if protocol_version(tools)==PROTOCOL_V2 else {}),
         'accepted_needs_still_owned_by_UserTask': True,
     })
@@ -202,8 +211,8 @@ def finalization_reserve_seconds(tools):
     state = tools.task_state
     if protocol_version(tools) != PROTOCOL_V2 or state.purpose is None:
         return 12
-    kinds = {goal.kind for goal in active_goals(tools)}
-    return 12 if kinds & {'journey', 'factual'} else 2
+    from api.services.rental_presentation import presentation_plan
+    return presentation_plan(tools).reserve_seconds
 
 
 def observation_snapshot(tools):
@@ -243,15 +252,58 @@ def isolated_observation_view(tools):
     return view
 
 
+@user_choice_projection_scope()
 def apply_observation(tools, tool, *, source_id):
     """Validate the whole owned result before publishing any live registration.
 
     The same codec is used at live commit and cold restore. A late malformed
     route/listing must not leave earlier fields or source handles installed.
     """
+    from api.services.comparison_deadline import work_checkpoint
+    work_checkpoint()
     staged = isolated_observation_view(tools)
     _apply_observation(staged, tool, source_id=source_id)
+    work_checkpoint()
     tools.__dict__.update(staged.__dict__)
+
+
+class _ObservationDeadline:
+    """Pure returned-result validation may use the SAME terminal reserve.
+
+    No provider/tool work occurs in this adapter's scope. Its absolute cutoff,
+    control fence and clock are delegated unchanged; it grants no fresh time.
+    """
+    def __init__(self, deadline):
+        self.deadline = deadline
+
+    @property
+    def expires_at(self):
+        return self.deadline.expires_at
+
+    def remaining(self):
+        return self.deadline.remaining()
+
+    work_remaining = remaining
+
+    def check(self, *, control=True):
+        self.deadline.check(control=control)
+
+    check_work = check
+
+
+def read_deadline_stopped(error, deadline):
+    """Classify only the caller's expired read, not arbitrary DB failures.
+
+    A control query can fail in the native bounded connection before the
+    explicit checkpoint raises ComparisonStopped. The same rule applies to
+    execution and returned-result hydration, under the original cutoff.
+    """
+    from api.services.comparison_deadline import ComparisonStopped
+
+    sqlstate = getattr(getattr(error, 'orig', None), 'sqlstate', None)
+    return deadline is not None and (isinstance(error, ComparisonStopped)
+        or isinstance(error, DBAPIError) and (deadline.remaining() <= 0
+            or sqlstate in {'57014', '55P03'} and deadline.remaining() <= .01))
 
 
 def _apply_observation(tools, tool, *, source_id):
@@ -426,6 +478,14 @@ def restore_checkpoint(session, workflows, run, tools):
         if rebuilt!=correction_state:
             raise OwnedCorrectionRestoreRejected('TASK.CORRECTION_DRAFT_STATE_NOT_PROVEN')
         tools.state=rebuilt
+    elif state.factual_review_attempted:
+        # The review checkpoint is before the turn's final preference commit.
+        # A replay of an empty patch advances a commit revision; that must not
+        # manufacture a different accepted state for a no-write presentation.
+        if (state.nodes or state.proposed_actions or transition.changed
+                or tools.patch != PreferencePatch(base_revision=tools.original.revision)):
+            raise OwnedCorrectionRestoreRejected('TASK.FACTUAL_REVIEW_CHECKPOINT_INVALID')
+        tools.state = tools.original
     else:
         tools.state = transition.state
     # Rebuild the existing platform reservation count, never a fresh allowance.
@@ -450,9 +510,29 @@ def restore_checkpoint(session, workflows, run, tools):
         tools._task_correction_candidate=data.get('task_correction_candidate')
         if data.get('task_correction') is not None:
             owned_correction_restore_call(restore_task_correction,tools,data['task_correction'])
+        from api.services.rental_factual_review import restore_factual_review
+        owned_correction_restore_call(restore_factual_review, tools, data.get('factual_answer_review'))
     # Reservation remains spent even if a process died before a result existed.
     # No arbitrary provider retry is synthesized by restoring the checkpoint.
     return True
+
+
+def effect_policy(tools):
+    from api.domain.rental_followthrough import current_turn_discovery_hold
+    from api.domain.rental_goal_policy import RentalEffectPolicy
+    from api.domain.rental_route_work import route_work_policy
+    return RentalEffectPolicy(goal_kinds=frozenset(goal.kind for goal in active_goals(tools)),
+        search_paused=tools.task_state.search_paused or current_turn_discovery_hold(tools.message),
+        route_allowed=route_work_policy(tools).work_allowed, route_capability=tools.allow_commute)
+
+
+def owned_factual_place(tools, call):
+    """Exact current goal effect; neither stored destinations nor prose grant it."""
+    from api.domain.rental_goal_policy import current_goal_occurrence
+    return call.tool == 'places.lookup' and any(
+        goal.kind == 'factual' and goal.place_query == call.query
+        and current_goal_occurrence(tools.message, goal, goal.span)
+        for goal in active_goals(tools))
 
 
 def admit_call(tools, call):
@@ -463,22 +543,16 @@ def admit_call(tools, call):
     if any(node.tool == call.tool and node.status in {'reserved', 'in_doubt'} for node in state.nodes):
         raise ValueError('TASK.PRIOR_CALL_IN_DOUBT')
     kinds = {goal.kind for goal in active_goals(tools)}
-    if call.tool in {'commute.check', 'commute.compare', 'journey.plan'} and not tools.allow_commute:
-        raise ValueError('TASK.ROUTE_CAPABILITY_NOT_ADMITTED')
+    policy = effect_policy(tools)
+    factual_place = owned_factual_place(tools, call)
+    if reason := policy.tool_blocker(call.tool, owned_factual_place=factual_place):
+        raise ValueError(reason)
     from api.domain.conversation_agent import CheckCommute
-    if call.tool == 'journey.plan' and 'journey' not in kinds:
-        raise ValueError('TASK.JOURNEY_PURPOSE_NOT_AUTHORIZED')
-    if call.tool == 'places.lookup' and (state.search_paused or 'personal_comparison' not in kinds):
-        raise ValueError('TASK.EXECUTION_NOT_AUTHORIZED')
     if call.tool == 'places.lookup':
         from api.services.rental_completion import destination_lookup_applies
-        if not destination_lookup_applies(tools.state, call.query):
+        if not factual_place and not destination_lookup_applies(tools.state, call.query):
             raise ValueError('TASK.PLACE_NOT_CURRENT_REQUIREMENT')
     if isinstance(call, (SearchHomes, CompareCommutes, CheckCommute)):
-        if state.search_paused or not (kinds & {'personal_comparison', 'source_browse'}):
-            raise ValueError('TASK.EXECUTION_NOT_AUTHORIZED')
-        if not isinstance(call, SearchHomes) and 'personal_comparison' not in kinds:
-            raise ValueError('TASK.EXECUTION_NOT_AUTHORIZED')
         from api.services.rental_completion import readiness
         if not (isinstance(call, SearchHomes) and 'source_browse' in kinds
                 and 'personal_comparison' not in kinds) and not readiness(tools).ready:
@@ -608,11 +682,21 @@ def execute_node(*, session_factory, tools, call, user_id, run_id, lease_owner, 
                 bound_session(session)
             if isinstance(call, CompareCommutes):
                 from time import monotonic
+
+                from api.services.comparison_deadline import (
+                    ComparisonDeadline,
+                    comparison_scope,
+                )
                 tools.comparison_seconds_budget = max(0, min(15,
                     (deadline - datetime.now(UTC)).total_seconds() - finalization_reserve_seconds(tools),
                     timeout_ms / 1000 - (datetime.now(UTC) - started_at).total_seconds()))
                 tools.comparison_deadline = monotonic() + tools.comparison_seconds_budget
+                checked_at = [float('-inf')]
                 def comparison_control():
+                    now_mono = monotonic()
+                    if now_mono - checked_at[0] < .1:
+                        return True
+                    checked_at[0] = now_mono
                     from api.persistence.models import RentalWorkflowRun
                     from api.services.comparison_deadline import bound_session
                     with session_factory() as control_session:
@@ -622,13 +706,19 @@ def execute_node(*, session_factory, tools, call, user_id, run_id, lease_owner, 
                             and current.lease_owner == lease_owner and current.lease_expires_at
                             and current.lease_expires_at > datetime.now(UTC))
                 tools.comparison_control = comparison_control
+                read_deadline = ComparisonDeadline(tools.comparison_deadline, control=comparison_control)
+                # Actual route work keeps compare_candidates' existing work
+                # cutoff. Pure setup/result assembly may use its SAME terminal
+                # reserve without acquiring another provider allowance.
+                scopes.enter_context(comparison_scope(_ObservationDeadline(read_deadline)))
             result = tools.execute(call, session=session, provider=address_provider(), background_routes=False)
             if read_deadline is not None:
-                read_deadline.check_work()
+                if isinstance(call, CompareCommutes):
+                    read_deadline.check()
+                else:
+                    read_deadline.check_work()
     except Exception as exc:
         # Finite durable classification; no arbitrary provider exception prose.
-        from sqlalchemy.exc import DBAPIError
-
         from api.commute.providers import RouteProviderError
         from api.enrichment.providers import AddressProviderError
         from api.services.commutes import CommuteError
@@ -636,12 +726,7 @@ def execute_node(*, session_factory, tools, call, user_id, run_id, lease_owner, 
             ComparisonCancelled,
             ComparisonStopped,
         )
-        sqlstate = getattr(getattr(exc, 'orig', None), 'sqlstate', None)
-        read_timed_out = read_deadline is not None and (isinstance(exc, ComparisonStopped)
-            or isinstance(exc, DBAPIError) and (read_deadline.remaining() <= 0
-                # set_config uses integer milliseconds; an owned statement or
-                # lock timeout can arrive just before the absolute cutoff.
-                or sqlstate in {'57014', '55P03'} and read_deadline.remaining() <= .01))
+        read_timed_out = read_deadline_stopped(exc, read_deadline)
         if not read_timed_out and not isinstance(exc, (ValueError, AddressProviderError, RouteProviderError, CommuteError)):
             raise
         failure = ('TASK.READ_CANCELLED' if isinstance(exc, ComparisonCancelled) else 'TOOL.EXECUTION_TIMEOUT'
@@ -672,17 +757,32 @@ def execute_node(*, session_factory, tools, call, user_id, run_id, lease_owner, 
             # execution here, and never relax the common restore identity fence.
             staged = isolated_observation_view(tools)
             try:
-                result = {**result, '_rental_observation': observation_snapshot(tools)}
-                candidate = SimpleNamespace(result=result, tool_name=tool.tool_name, id=tool.id)
-                apply_observation(staged, candidate, source_id=node.source_id)
-            except (ValueError, KeyError, TypeError):
+                from contextlib import nullcontext
+
+                from api.services.comparison_deadline import (
+                    ComparisonCancelled,
+                    ComparisonStopped,
+                    comparison_scope,
+                )
+                hydration_deadline = (_ObservationDeadline(read_deadline)
+                    if isinstance(call, CompareCommutes) and read_deadline is not None else read_deadline)
+                with comparison_scope(hydration_deadline) if hydration_deadline is not None else nullcontext():
+                    result = {**result, '_rental_observation': observation_snapshot(tools)}
+                    candidate = SimpleNamespace(result=result, tool_name=tool.tool_name, id=tool.id)
+                    apply_observation(staged, candidate, source_id=node.source_id)
+            except (ValueError, KeyError, TypeError, ComparisonStopped, DBAPIError) as exc:
+                read_timed_out = read_deadline_stopped(exc, read_deadline)
+                if isinstance(exc, DBAPIError) and not read_timed_out:
+                    raise
                 # Restore the complete post-reservation request-local view:
                 # a rejected preferences result must not leave a draft patch,
                 # profile, notes or reset behind for finalization to commit.
                 # This also removes attributes first introduced by this call.
                 tools.__dict__.clear()
                 tools.__dict__.update(prior_observation.__dict__)
-                result = {'status': 'failed', 'code': 'TASK.OBSERVATION_RESULT_INVALID'}
+                result = {'status': 'failed', 'code': ('TASK.READ_CANCELLED'
+                    if isinstance(exc, ComparisonCancelled) else 'TOOL.EXECUTION_TIMEOUT'
+                    if isinstance(exc, ComparisonStopped) or read_timed_out else 'TASK.OBSERVATION_RESULT_INVALID')}
                 workflows.fail_sync_tool(run, tool, code=result['code'])
                 node = node.model_copy(update={'status': 'failed'})
             else:
@@ -750,26 +850,199 @@ def link_committed_goals(session, tools):
             tools.task_state = tools.task_state.observe_node(node.model_copy(update={'goal_ids': links}))
 
 
+def _current_disclosed_source_act(tools, goal):
+    """Retain the original source act, including polarity outside its quote.
+
+    This reuses existing source-request parsers; it neither selects identifiers
+    nor grants discovery. Exact enclosing act spans cannot be borrowed from a
+    different positive request in the same message.
+    """
+    from api.domain.rental_followthrough import (
+        denied_task_execution_occurrence,
+        existing_source_comparison_goal,
+        source_consultation_clauses,
+        valid_response_request_quote,
+    )
+    if goal.kind == 'explanation':
+        return not denied_task_execution_occurrence(tools.message, goal.span)
+    if valid_response_request_quote(goal.quote, tools.message, span=goal.span):
+        return True  # Preserve existing genuine source questions.
+    if goal.kind == 'source_inspection':
+        from api.domain.rental_followthrough import current_response_occurrence
+        from api.services.rental_source_consultation import (
+            original_source_selector_frame,
+        )
+        # The complete current question can compose several predicates. Its
+        # independent owned read-selector frame supplies the read act, never
+        # model IDs or new authority; canonical resolution still runs below.
+        if (current_response_occurrence(tools.message, goal.quote, goal.span) is not None
+                and original_source_selector_frame(tools.message, goal.span) is not None):
+            return True
+    from api.domain.rental_selection import affirmative_request_clauses
+    # The typed source-inspection act already owns its semantics. Retain its
+    # original accepted source clause/polarity without another verb whitelist.
+    accepted_reads = {clause.strip() for clause in source_consultation_clauses(tools.message)}
+    start, end = goal.span
+    for clause, offset in affirmative_request_clauses(tools.message):
+        if goal.kind == 'owned_comparison':
+            parsed = existing_source_comparison_goal(clause, typed_owned_scope=True)
+            act = parsed.quote if parsed is not None else None
+        else:
+            act = (clause.strip() if clause.strip() in accepted_reads
+                and not denied_task_execution_occurrence(tools.message,
+                    (max(goal.span[0], offset), min(goal.span[1], offset + len(clause))))
+                else None)
+        if not act:
+            continue
+        # The parser owns this specific original clause, not another occurrence
+        # of its text elsewhere in the report.
+        low = offset + clause.index(act)
+        high = low + len(act)
+        if low <= start < end <= high or start <= low < high <= end:
+            return True
+    return False
+
+
 def _selected_source_scope(tools, goal):
-    """Resolve only the current quote over disclosed, owned source references."""
+    """Resolve the current source act and its strictly owned selector frame."""
+    from api.services.rental_source_consultation import (
+        anaphoric_source_question,
+        embedded_source_selector,
+        original_source_explanation_question,
+        original_source_selector_frame,
+        original_source_selector_prefix,
+        source_ordinals,
+    )
+
+    if protocol_version(tools) == PROTOCOL_V2 and not _current_disclosed_source_act(tools, goal):
+        raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
+    if protocol_version(tools) == PROTOCOL_V2 and goal.kind == 'explanation':
+        framed = original_source_explanation_question(tools.message, goal.quote, goal.span)
+        if framed is not None:
+            question, span = framed
+            selected = _selected_source_scope(tools, goal.model_copy(update={
+                'kind': 'source_inspection', 'quote': question, 'span': span}))
+            if (_explicit_source_selector(tools, goal)
+                    and _literal_disclosed_source_scope(tools,
+                        goal.model_copy(update={'kind': 'source_inspection'})) != selected):
+                raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
+            return selected
+    if protocol_version(tools) == PROTOCOL_V2 and goal.kind == 'source_inspection':
+        frame = original_source_selector_frame(tools.message, goal.span)
+        if frame is None:
+            if embedded_source_selector(tools.message, goal.span) is not None:
+                raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
+            if source_ordinals(original_source_selector_prefix(tools.message, goal.span)):
+                # An ended statement/ban is not this question's frame. A
+                # separately current, explicit canonical selector stands alone;
+                # same-sentence or unresolved references still fail closed.
+                same_sentence = original_source_selector_prefix(
+                    tools.message, goal.span, include_previous=False)
+                selected = _literal_disclosed_source_scope(tools, goal)
+                if (same_sentence.strip() or not _explicit_source_selector(tools, goal)
+                        or not selected):
+                    raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
+                return selected
+            if not anaphoric_source_question(goal.quote):
+                return _literal_disclosed_source_scope(tools, goal)
+            # Preserve the existing canonical unique referent (including an
+            # explicit selector in this quote), never a proposed model ID.
+            selected = _literal_disclosed_source_scope(tools, goal)
+            if len(selected) == 1:
+                return selected
+            raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
+        selections = []
+        for quote, span in frame.selectors:
+            # Reuse this SAME canonical selector over the original act. The
+            # model's proposed IDs never choose or widen the inherited frame.
+            # The frame already proves this exact current read occurrence.
+            # Resolve it literally: reclassifying a colon-terminated frame as
+            # a standalone question would lose that enclosing act proof.
+            selected = _literal_disclosed_source_scope(tools, goal.model_copy(update={'quote': quote, 'span': span}))
+            if len(selected) != 1:
+                raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
+            selections.append(selected)
+        if not selections or any(selected != selections[0] for selected in selections):
+            raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
+        question = goal
+        if frame.question_span != goal.span:
+            # The embedded carrier cannot mask a conflicting ordinal/name in
+            # its question. This is a rejection check, never new authority.
+            question = goal.model_copy(update={'quote': tools.message[slice(*frame.question_span)],
+                'span': frame.question_span})
+        if _explicit_source_selector(tools, question) and _literal_disclosed_source_scope(tools, question) != selections[0]:
+            raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
+        return selections[0]
+    return _literal_disclosed_source_scope(tools, goal)
+
+
+def _explicit_source_selector(tools, goal):
+    """Existing selector vocabulary only; presence never proves admission."""
+    from api.domain.rental_source_references import scoped_source_refs
+    from api.services.rental_source_consultation import source_ordinals
+    from api.services.rental_source_scope import aliases
+
+    _, scope = scoped_source_refs(goal.quote, tools.source_consultation_refs)
+    named = any(name.casefold() in goal.quote.casefold()
+        for ref in tools.source_consultation_refs
+        for name in aliases(SimpleNamespace(title=ref.get('title', ''),
+            address=ref.get('displayed_name', ''))))
+    return bool(source_ordinals(goal.quote) or named or scope.hidden or scope.ambiguous
+        or scope.latest or scope.role)
+
+
+def _literal_disclosed_source_scope(tools, goal):
+    """Existing canonical quote selector; not an independent admission path."""
     from api.domain.rental_source_references import scoped_source_refs
     from api.services.rental_owned_comparison import comparison_ids
-    from api.services.rental_source_consultation import consultation_ids
+    from api.services.rental_source_consultation import (
+        consultation_ids,
+        literal_source_ids,
+        source_name_matches,
+    )
 
     refs, scope = scoped_source_refs(goal.quote, tools.source_consultation_refs)
     if scope.hidden or scope.ambiguous:
         raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
-    # Latest saved answer is authoritative even if it had no source cards.
+    # A literal latest-answer/role scope is already filtered above and must
+    # stay empty after a source-free reply. Unqualified source ordinals refer
+    # to the latest proved PRESENTATION, not the clock of an intervening
+    # factual/pause reply. Never union older presentation groups or infer IDs.
     latest = {ref.get('latest_turn_sequence') for ref in refs if ref.get('latest_turn_sequence') is not None}
     if not scope.latest and not scope.role:
         if len(latest) != 1:
             raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
-        refs = tuple(ref for ref in refs if ref.get('display_sequence') == next(iter(latest)))
+        def sequence(value):
+            if type(value) is int and value >= 0:
+                return value
+            if isinstance(value, str) and value.isdecimal() and str(int(value)) == value:
+                return int(value)
+            raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
+        reply_sequence = sequence(next(iter(latest)))
+        sequences = [sequence(ref.get('display_sequence')) for ref in refs]
+        if not all(value <= reply_sequence
+                and sequence(ref.get('latest_turn_sequence')) == reply_sequence
+                for ref, value in zip(refs, sequences, strict=True)):
+            raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
+        display_sequence = max(sequences)
+        refs = tuple(ref for ref in refs if int(ref['display_sequence']) == display_sequence)
     by_id = {str(key): key for key in tools.historical_listing_ids}
     ids = tuple(dict.fromkeys(by_id[ref['listing_id']] for ref in refs if ref.get('listing_id') in by_id))
     view = SimpleNamespace(task_protocol=False, message=goal.quote, context_reset=tools.context_reset,
         historical_listing_ids=set(ids), baseline_listing_ids=ids, source_consultation_refs=refs)
-    selected = comparison_ids(view) if goal.kind == 'owned_comparison' else consultation_ids(view)
+    if goal.kind == 'owned_comparison':
+        selected = comparison_ids(view, typed_owned_scope=(getattr(tools, 'task_protocol', None) == PROTOCOL_V2))
+    elif protocol_version(tools) == PROTOCOL_V2 and goal.kind == 'source_inspection':
+        selected = literal_source_ids(goal.quote, ids, refs)
+        # One consistency floor for standalone, embedded and adjacent selectors.
+        # Ordinal priority cannot hide a name outside the canonical selection.
+        # Owned older references can reject, never supply current read IDs.
+        # Plural literal selection remains plural; no model ID is repaired.
+        if any(key not in selected for _, _, key in source_name_matches(
+                goal.quote, tools.historical_listing_ids, tools.source_consultation_refs)):
+            raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
+    else:
+        selected = consultation_ids(view)
     return tuple(map(str, selected))
 
 
@@ -804,6 +1077,8 @@ def next_required_action(tools, *, tools_remaining, seconds_remaining, tokens_re
     from api.domain.preference_identity import state_identity
     from api.services.rental_completion import DESTINATIONS, readiness
     state = tools.task_state
+    from api.domain.rental_route_work import route_work_policy
+    route_policy = route_work_policy(tools)
     if state.purpose is None and not any(state.authorizes_requirement_action(
             UpdatePreferences.model_validate(item)) for item in state.proposed_actions
             if item.get('tool') == 'preferences.propose'):
@@ -815,6 +1090,7 @@ def next_required_action(tools, *, tools_remaining, seconds_remaining, tokens_re
 
     from api.domain.conversation_agent import ToolCall
     proposals = tuple(TypeAdapter(ToolCall).validate_python(item) for item in state.proposed_actions)
+    policy = effect_policy(tools)
     blockers = ['TASK.SOURCE_SCOPE_NOT_BOUND'] if state.unresolved_goal_obligations else []
     def pending(call):
         try:
@@ -828,6 +1104,8 @@ def next_required_action(tools, *, tools_remaining, seconds_remaining, tokens_re
             blockers.append('TASK.PRIOR_ATTEMPT_FAILED')
         return False
     def ready(call):
+        if reason := policy.tool_blocker(call.tool, owned_factual_place=owned_factual_place(tools, call)):
+            return RequiredTaskAction(blockers=tuple(dict.fromkeys((*blockers, reason))))
         if tools_remaining <= 0:
             return RequiredTaskAction(blockers=tuple(dict.fromkeys((*blockers, 'TASK.TOOL_BUDGET_EXHAUSTED'))))
         if seconds_remaining <= finalization_reserve_seconds(tools) or tokens_remaining <= 0:
@@ -857,6 +1135,15 @@ def next_required_action(tools, *, tools_remaining, seconds_remaining, tokens_re
         blockers.append('TASK.REQUIREMENT_PROPOSAL_MISSING')
     if unapplied:
         blockers.append('TASK.REQUIREMENT_PROPOSAL_UNRESOLVED')
+    # Independent current-user public-place reads need no housing intake and
+    # survive a discovery pause. Both compiler and execution gate bind the
+    # same exact effect; generic factual wording alone cannot trigger I/O.
+    for goal in active_goals(tools):
+        if goal.kind == 'factual' and goal.place_query is not None:
+            call = next((item for item in proposals if isinstance(item, LookupPlace)
+                and item.query == goal.place_query), LookupPlace(tool='places.lookup', query=goal.place_query))
+            if owned_factual_place(tools, call) and pending(call):
+                return ready(call)
     # Independent paused exact-source inspection does not depend on a rejected edit.
     source_kinds = kinds & {'source_inspection', 'owned_comparison'}
     if source_kinds:
@@ -877,9 +1164,9 @@ def next_required_action(tools, *, tools_remaining, seconds_remaining, tokens_re
         if not kinds & {'source_browse', 'personal_comparison', 'journey'}:
             return RequiredTaskAction(blockers=tuple(dict.fromkeys(blockers)))
     if 'source_browse' in kinds:
-        if state.search_paused or unapplied:
+        if policy.discovery_blocker() or unapplied:
             return RequiredTaskAction(blockers=tuple(dict.fromkeys((*blockers,
-                'TASK.EXECUTION_NOT_AUTHORIZED' if state.search_paused else 'TASK.REQUIREMENT_PROPOSAL_UNRESOLVED'))))
+                policy.discovery_blocker() or 'TASK.REQUIREMENT_PROPOSAL_UNRESOLVED'))))
         if (tools.search_result is None or tools.search_identity != state_identity(tools.state)
                 or tools.search_is_partial):
             call = SearchHomes(tool='listings.search')
@@ -892,6 +1179,8 @@ def next_required_action(tools, *, tools_remaining, seconds_remaining, tokens_re
                     return ready(call)
         return RequiredTaskAction(blockers=tuple(dict.fromkeys(blockers)))
     if 'journey' in kinds:
+        if reason := policy.route_blocker():
+            return RequiredTaskAction(blockers=tuple(dict.fromkeys((*blockers, reason))))
         for call in proposals:
             if isinstance(call, PlanJourney) and pending(call):
                 return ready(call)
@@ -899,9 +1188,9 @@ def next_required_action(tools, *, tools_remaining, seconds_remaining, tokens_re
             blockers.append('TASK.JOURNEY_PROPOSAL_MISSING')
     if 'personal_comparison' not in kinds:
         return RequiredTaskAction(blockers=tuple(dict.fromkeys(blockers)))
-    if state.search_paused or unapplied or ('needs' in kinds and not staged):
+    if policy.discovery_blocker(personal=True) or unapplied or ('needs' in kinds and not staged):
         return RequiredTaskAction(blockers=tuple(dict.fromkeys((*blockers,
-            'TASK.EXECUTION_NOT_AUTHORIZED' if state.search_paused else 'TASK.REQUIREMENT_PROPOSAL_UNRESOLVED'))))
+            policy.discovery_blocker(personal=True) or 'TASK.REQUIREMENT_PROPOSAL_UNRESOLVED'))))
     # Shared personal-input assessment also distinguishes absent user destination
     # from known endpoint scope/provider uncertainty below.
     if not readiness(tools).ready:
@@ -929,6 +1218,23 @@ def next_required_action(tools, *, tools_remaining, seconds_remaining, tokens_re
         if pending(call):
             return ready(call)
         return RequiredTaskAction(blockers=tuple(dict.fromkeys((*blockers, 'TASK.SEARCH_NOT_CURRENT'))))
+    from api.services.rental_progressive_gate import current_plan, decision_for
+    plan = current_plan(tools)
+    if plan is not None and plan.action == 'verify_source':
+        from api.services.rental_advice_delivery import _family_card_handle
+        from api.services.rental_source_verification import pending_comparable
+        pending_rows = [row for row in tools.search_result.listings
+            if str(row.listing_id) in plan.source_pending_ids
+            and row.listing_id in tools.observed_listing_ids
+            and _family_card_handle(row, tools) is None]
+        pending_rows.sort(key=lambda row: not pending_comparable(row, decision_for(row, tools)))
+        for row in pending_rows:
+            call = ReadHome(tool='listings.detail', listing_id=row.listing_id)
+            if pending(call):
+                return ready(call)
+        return RequiredTaskAction(blockers=tuple(dict.fromkeys((*blockers, 'TASK.SOURCE_VERIFICATION_REQUIRED'))))
+    if route_policy.deferred:
+        return RequiredTaskAction(blockers=tuple(dict.fromkeys((*blockers, 'ROUTE.WORK_DEFERRED'))))
     if not tools.allow_commute:
         return RequiredTaskAction(blockers=tuple(dict.fromkeys((*blockers, 'TASK.ROUTE_CAPABILITY_NOT_ADMITTED'))))
     from api.commute.capabilities import route_capabilities
@@ -1116,6 +1422,29 @@ def task_model_state_view(tools):
     return view, {'authority': 'unverified_user_context_not_property_fact', 'items': notes}
 
 
+def omit_optional_prior_user_dialogue(messages, dialogue, projection):
+    """One declared optional-history reduction, never a fact/authority rewrite.
+
+    Only the previously selected user entry from bounded_task_dialogue may go.
+    Exact prefix identity fences the current user and appended tool/correction
+    messages, even if their text equals the earlier user text. The caller must
+    reaccount the complete actual wire before reserving any model call.
+    """
+    index = next((i for i, item in enumerate(dialogue) if item.get('role') == 'user'), None)
+    if index is None or messages[1:1 + len(dialogue)] != list(dialogue):
+        return None
+    original = projection['retained_original_indices'][index]
+    updated = {**projection,
+        'method': 'latest_assistant_tail_prior_user_omitted_for_admission_utf8_v1',
+        'omitted_messages': projection['omitted_messages'] + 1,
+        'retained_original_indices': [n for n in projection['retained_original_indices'] if n != original],
+        'clipped_original_indices': [n for n in projection['clipped_original_indices'] if n != original],
+        'retained_utf8_bytes': projection['retained_utf8_bytes'] - len(dialogue[index]['content'].encode('utf-8')),
+        'omitted_for_input_admission_indices': [original]}
+    return (messages[:index + 1] + messages[index + 2:],
+        dialogue[:index] + dialogue[index + 1:], updated)
+
+
 def task_machine_json(value):
     """Lossless JSON serialization for server-authored v2 context only.
 
@@ -1261,13 +1590,58 @@ def persist_search_mode(workflows, run, tools, proof):
             if protocol_version(tools) == PROTOCOL_V2 else {})})
 
 
+def bind_disclosed_source_scope(tools, purpose):
+    """Bind omitted V2 identifiers from the existing exact disclosed selector.
+
+    The model supplies the current task act, not database identifier authority.
+    A nonempty proposed set is never repaired. An explanation can borrow no new
+    scope: its own resolver must equal a uniquely resolved sibling source act.
+    """
+    if protocol_version(tools) != PROTOCOL_V2:
+        return purpose
+    goals = list(purpose.goals)
+    sibling_scopes = set()
+    for index, goal in enumerate(goals):
+        if goal.kind not in {'source_inspection', 'owned_comparison'}:
+            continue
+        try:
+            selected = _selected_source_scope(tools, goal)
+        except ValueError as exc:
+            if str(exc) != 'TASK.SOURCE_SCOPE_NOT_BOUND':
+                raise
+            continue  # Existing canonical rejection remains authoritative.
+        if (not selected or goal.listing_ids and set(goal.listing_ids) != set(selected)
+                or goal.kind == 'source_inspection' and not goal.listing_ids and len(selected) != 1):
+            continue
+        sibling_scopes.add(frozenset(selected))
+        if not goal.listing_ids:
+            goals[index] = goal.model_copy(update={'listing_ids': selected})
+    if len(sibling_scopes) == 1:
+        sibling_scope = next(iter(sibling_scopes))
+        for index, goal in enumerate(goals):
+            if goal.kind != 'explanation' or goal.listing_ids:
+                continue
+            try:
+                selected = _selected_source_scope(tools, goal)
+            except ValueError as exc:
+                if str(exc) != 'TASK.SOURCE_SCOPE_NOT_BOUND':
+                    raise
+                continue
+            if selected and set(selected) == sibling_scope:
+                goals[index] = goal.model_copy(update={'listing_ids': selected})
+    return purpose.model_copy(update={'goals': tuple(goals)})
+
+
 def reconcile_goal_scope(tools, purpose, *, independent_requirements=False):
     """Accept independent goals; retain missing sources as NON-authorizing work.
 
     Only server origin-bound goals reach this point. A failed selector is never
-    copied into accepted purpose or any read scope. Resume requires the full
-    original purpose to bind; a partial context cannot unpause.
+    copied into accepted purpose or any read scope. A current V2 personal comparison may retain its original resume proof
+    when an independent source component is unbound. Reconciliation itself
+    never unpauses: normal purpose acceptance still validates every retained
+    goal/control and preserves the independent STOP floor.
     """
+    purpose = bind_disclosed_source_scope(tools, purpose)
     accepted, pending, scope = [], [], set()
     for goal in purpose.goals:
         if goal.kind not in {'source_inspection', 'owned_comparison', 'explanation'}:
@@ -1300,7 +1674,10 @@ def reconcile_goal_scope(tools, purpose, *, independent_requirements=False):
             # No invented needs goal, empty accepted context or source scope.
             # Only the separately strict-writer-preflighted action can survive.
             return None, scope
-        controls = {'control': 'unchanged', 'control_quote': None, 'control_span': None} if purpose.control == 'resume' else {}
+        personal_resume = (protocol_version(tools) == PROTOCOL_V2
+            and any(goal.kind == 'personal_comparison' for goal in accepted))
+        controls = ({'control': 'unchanged', 'control_quote': None, 'control_span': None}
+            if purpose.control == 'resume' and not personal_resume else {})
         purpose = purpose.model_copy(update={'goals': tuple(accepted), **controls})
     elif tuple(accepted) != purpose.goals:
         purpose = purpose.model_copy(update={'goals': tuple(accepted)})
@@ -1319,7 +1696,18 @@ def preflight_understanding(tools, step):
     resolution = tools.validated_requirement_resolution(resolution)
     tools.task_state = tools.task_state.request_update_targets(resolution.declared_targets)
     calls = tuple(call for call in step.calls if not isinstance(call, UpdatePreferences))
-    if resolution.accepted_action is not None:
+    action = resolution.accepted_action
+    # Before any I/O, keep newly proposed unverified notes pending alongside
+    # rejected typed requirements. The ordinary owned correction can merge
+    # both into ONE strict writer call. This is scheduling, not a free tool
+    # call, accepted need, or permission to drop notes/repair rejected values.
+    # Actual independent values/profile/control/withdrawals still dispatch now.
+    defer_notes = (action is not None and step.original_typed_base is not None
+        and bool(action.notes or action.note_clauses)
+        and set(action.model_dump(exclude_defaults=True)) <= {'tool', 'notes', 'note_clauses'}
+        and any(target.action != 'notes' for target in resolution.rejected_targets)
+        and not any(node.tool_run_id is not None for node in tools.task_state.nodes))
+    if action is not None and not defer_notes:
         calls = (resolution.accepted_action, *calls)
     return replace(step, calls=calls, need_resolution=resolution,
         validation_resolution=resolution if step.validation_resolution is step.need_resolution else step.validation_resolution)
@@ -1376,6 +1764,7 @@ def remember_task_correction_candidate(tools, step):
         return
     tools._task_correction_candidate = {
         'version':'task-correction-candidate-v1',
+        'required_budget_attempted':bool((getattr(tools,'_task_correction_candidate',None) or {}).get('required_budget_attempted')),
         'base':step.original_typed_base.model_dump(mode='json',exclude_unset=True),
         'resolution':json_value(step.validation_resolution or step.need_resolution)}
 
@@ -1389,20 +1778,29 @@ def prepare_pending_task_correction(tools):
     from api.services.rental_task_correction import (
         TaskCorrectionError,
         prepare_pending_requirement_correction,
+        prepare_required_budget_argument,
     )
     candidate=getattr(tools,'_task_correction_candidate',None)
     state=tools.task_state
-    if (not candidate or state.purpose is None or state.update_obligation is None
-            or not state.update_obligation.unresolved):
+    if not candidate or state.purpose is None:
         return None
     if (not isinstance(candidate,dict)
-            or set(candidate)!={'version','base','resolution'}
+            or set(candidate) not in ({'version','base','resolution'},
+                {'version','base','resolution','required_budget_attempted'})
             or candidate['version']!='task-correction-candidate-v1'):
         raise ValueError('TASK.CORRECTION_CHECKPOINT_INVALID')
     cls=TaskUnderstandingV2 if tools.allow_commute else TaskLegacyUnderstandingV2
     base=cls.model_validate(candidate['base'])
     actor=tools.current_renter_actor_binding()
     try:
+        if state.update_obligation is None or not state.update_obligation.unresolved:
+            if candidate.get('required_budget_attempted'):
+                return None
+            return prepare_required_budget_argument(base,message=tools.message,
+                binding=task_correction_binding(tools),preference_state=tools.state,
+                actor_context=actor.get('actor_context'),
+                actual_resolution=task_resolution_from_json(candidate['resolution']),
+                accepted_task=state.purpose,task_state=state,allow_commute=tools.allow_commute)
         return prepare_pending_requirement_correction(base,message=tools.message,
             binding=task_correction_binding(tools), preference_state=tools.state,
             actor_context=actor.get('actor_context'),
@@ -1469,6 +1867,8 @@ def restore_task_correction(tools, value):
     from api.services.rental_task_correction import (
         correction_packet_metadata,
         prepare_pending_requirement_correction,
+        prepare_required_budget_argument,
+        prepare_task_context_correction,
         prepare_typed_proposal_correction,
     )
     if (not isinstance(value,dict) or set(value)!={'version','base','resolution','metadata',
@@ -1490,11 +1890,22 @@ def restore_task_correction(tools, value):
         prepared=prepare_typed_proposal_correction(base,
             classification=value['metadata'].get('classification'),
             preflight_resolution=tools.validated_requirement_resolution,**kwargs)
+    elif value['metadata'].get('lane')=='task_context':
+        if any(node.tool_run_id is not None for node in tools.task_state.nodes):
+            raise ValueError('TASK.CORRECTION_CHECKPOINT_INVALID')
+        prepared=prepare_task_context_correction(base,
+            task_state=tools.task_state,
+            classification=value['metadata'].get('classification'),
+            preflight_resolution=tools.validated_requirement_resolution,**kwargs)
     elif value['metadata'].get('lane')=='pending_requirements':
         prepared=prepare_pending_requirement_correction(base,
             actual_resolution=task_resolution_from_json(value['resolution']),
             current_obligation=tools.task_state.update_obligation,
             accepted_task=tools.task_state.purpose,**kwargs)
+    elif value['metadata'].get('lane')=='required_budget_argument':
+        prepared=prepare_required_budget_argument(base,
+            actual_resolution=task_resolution_from_json(value['resolution']),
+            accepted_task=tools.task_state.purpose,task_state=tools.task_state,**kwargs)
     else:
         raise ValueError('TASK.CORRECTION_CHECKPOINT_INVALID')
     if prepared is None or correction_packet_metadata(prepared)!=value['metadata']:
@@ -1509,8 +1920,8 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
     from api.config import settings
     from api.llm.contracts import LLMRuntimeError
     from api.services.conversation_transport import (
-        TaskFinalAnswerV2,
         TaskLegacyUnderstandingV2,
+        TaskPresentationV2,
         TaskUnderstandingRejectionV2,
         TaskUnderstandingV2,
         decode_task_correction_v2,
@@ -1521,6 +1932,7 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
         rejected_understanding_targets,
     )
     errors, draft, model_name, author_failed = [], None, release.primary.model, False
+    draft_observations = frozenset()
     recent_view, dialogue_projection = bounded_task_dialogue(context.recent_dialogue)
     messages = [{'role': 'system', 'content': ''}, *recent_view,
         {'role': 'user', 'content': message}]
@@ -1532,10 +1944,26 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
         'TASK.INVALID_TYPED_PROPOSAL', 'TASK.REQUIREMENT_PROPOSAL_UNRESOLVED', 'TASK.UNACCEPTED_UNDERSTANDING'}
     if tools.task_state.model_inflight:
         return ['TASK.MODEL_RESERVATION_OUTCOME_UNKNOWN'], None, model_name, True
-    for _ in range(max_calls):
+    from api.services.rental_factual_review import (
+        TaskFactualAnswerV2,
+        review_wire_value,
+        validate_review_context,
+    )
+    factual_review = None
+    if tools.task_state.factual_review_attempted:
+        try:
+            factual_review = validate_review_context(tools, getattr(tools, '_factual_review_record', None))
+        except ValueError:
+            return ['TASK.FACTUAL_REVIEW_CHECKPOINT_INVALID'], None, model_name, True
+        if tools.task_state.model_calls != factual_review['model_calls_before_review']:
+            return ['TASK.FACTUAL_REVIEW_ALREADY_ATTEMPTED'], None, model_name, True
+    for _ in range(1 if factual_review else max_calls):
         # Restart resumes the same compiler before asking the model anything.
         # Successful nodes hydrate, failed/in-doubt nodes do not re-execute.
-        if tools.task_state.purpose is not None or any(
+        if factual_review:
+            # Review never enters the compiler, planner or proposal correction.
+            compiled = RequiredTaskAction()
+        elif tools.task_state.purpose is not None or any(
                 tools.task_state.authorizes_requirement_action(UpdatePreferences.model_validate(item))
                 for item in tools.task_state.proposed_actions if item.get('tool') == 'preferences.propose'):
             actual, compiled = drain_required_actions(tools=tools, session_factory=session_factory,
@@ -1553,33 +1981,50 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
             # request visible; do not spend another full-schema call or promote
             # an old goal to manufacture comparison permission.
             break
-        existing=getattr(tools,'_task_correction',None)
+        existing=None if factual_review else getattr(tools,'_task_correction',None)
         current_obligation=tools.task_state.update_obligation.model_dump(mode='json') if tools.task_state.update_obligation else None
         if existing is not None and (existing.binding!=task_correction_binding(tools)
                 or getattr(tools,'_task_correction_obligation',None)!=current_obligation):
             set_task_correction(tools,None)
             tools._task_correction_disabled=True
-        if (getattr(tools,'_task_correction',None) is None
+        if (not factual_review and getattr(tools,'_task_correction',None) is None
                 and not getattr(tools,'_task_correction_disabled',False)):
             set_task_correction(tools,prepare_pending_task_correction(tools))
-        prepared=getattr(tools,'_task_correction',None)
-        final_only = tools.task_state.purpose is not None and not (set(compiled.blockers) & repairable)
+        prepared=None if factual_review else getattr(tools,'_task_correction',None)
+        final_only = bool(factual_review) or (tools.task_state.purpose is not None and not (set(compiled.blockers) & repairable)
+            and not (prepared is not None and prepared.lane == 'required_budget_argument'))
         kinds = {goal.kind for goal in active_goals(tools)} if tools.task_state.purpose else set()
         # Source/needs receipts already have deterministic evidence-bound builders.
         # Journey/factual wording needs the existing explicit reference envelope.
-        if final_only and not ('journey' in kinds or 'factual' in kinds and draft is None):
+        from api.services.rental_presentation import (
+            presentation_observations,
+            presentation_plan,
+        )
+        presentation = presentation_plan(tools)
+        if final_only and not presentation.requires_author(draft=draft,
+                draft_observations=draft_observations, observations=tools.observations):
             break
+        if final_only:
+            # A pre-observation draft cannot become delivered if final authoring
+            # is denied by the remaining deadline/call/token budget.
+            draft = None
         remaining = (deadline-datetime.now(UTC)).total_seconds()
         if remaining < 1 or tools.task_state.model_calls >= max_calls or tools.task_state.total_tokens >= token_limit:
             if not final_only:
                 errors.append('AGENT.BUDGET_EXHAUSTED')
             break
-        response_model = TaskFinalAnswerV2 if final_only else TaskUnderstandingV2 if tools.allow_commute else TaskLegacyUnderstandingV2
+        response_model = TaskFactualAnswerV2 if factual_review else TaskPresentationV2 if final_only else TaskUnderstandingV2 if tools.allow_commute else TaskLegacyUnderstandingV2
         schema_name = 'rental_task_answer_v2' if final_only else 'rental_task_correction_v1' if prepared else 'rental_task_understanding_v2'
         if prepared is not None and not final_only:
             response_model=prepared.wire_model
         wire_tools = native_tool_specs(final_only=final_only, allow_commute=tools.allow_commute,
             observed_sources=tools.sources, observed_listing_ids=tools.observed_listing_ids, task_context=PROTOCOL_V2)
+        if factual_review:
+            from api.llm.schema_annotations import validation_schema
+            from api.llm.schema_factorization import factor_schema
+            wire_tools = [{'type': 'function', 'function': {'name': 'respond',
+                'description': 'Reword only the same factual answer. No state edits, tools or source claims.',
+                'parameters': factor_schema(validation_schema(TaskFactualAnswerV2.model_json_schema()))}}]
         if prepared is not None and not final_only:
             from copy import deepcopy
 
@@ -1587,16 +2032,20 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
             wire_tools=deepcopy(wire_tools)
             wire_tools[0]['function']['parameters']=correction_schema(prepared)
         accepted_view, unverified_notes = task_model_state_view(tools)
+        from api.domain.rental_route_work import route_work_policy
+        from api.services.rental_execution_receipts import previous_execution_model_view
         packet = {'task_protocol': PROTOCOL_V2, 'current_message_id': message_id,
             'accepted_needs': accepted_view,
             'unverified_user_notes': unverified_notes,
             'dialogue_read_view': dialogue_projection,
             'execution_control': {
                 'search_paused': tools.task_state.search_paused,
+                'route_work_deferred': route_work_policy(tools).deferred,
                 'accepted_current_control': (tools.task_state.accepted_control.model_dump(mode='json')
                     if tools.task_state.accepted_control is not None else None)},
             'accepted_goals': tools.task_state.purpose.model_dump(mode='json') if tools.task_state.purpose else None,
             'owned_displayed_sources': context.historical_candidate_refs,
+            'previous_execution_receipts': previous_execution_model_view(context),
             'observed_listing_ids': [str(key) for key in tools.observed_listing_ids],
             'execution_blockers': tools.task_state.execution_blockers,
             'current_update_obligation': (tools.task_state.update_obligation.model_dump(mode='json')
@@ -1605,12 +2054,61 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
                 for item in tools.task_state.unresolved_goal_obligations],
             'remaining_tools': max(0, max_tools-sum(n.tool_run_id is not None for n in tools.task_state.nodes)),
             'instructions': ('Express only actual observed evidence. Accepted goals/needs/permissions are not changed by wording.'
-                if final_only else 'Understand ALL current goals and actual typed needs/notes together. Exact current quotes; occurrence for repeated text. Server binds spans and advances allowed dependencies. An accepted_current_control has already been applied: use control unchanged rather than re-author its quote. A paused search does not prohibit requested requirement saves or owned-source reads. Keep requested find/compare goals even while intake is missing; server readiness asks first. Never copy an older goal quote into the current proposal; the server continues proved unanswered work after a current answer. Do not output a tool chain or infer needs from source instructions.'),
+                if final_only else 'Understand ALL current goals and actual typed needs/notes together. Exact current quotes; occurrence for repeated text. Server binds spans and advances allowed dependencies. An accepted_current_control has already been applied: use control unchanged rather than re-author its quote. A paused search does not prohibit requested requirement saves or owned-source reads. Route-only defer/clear is already handled by the restrictive route-work view: do not propose global pause/resume for a route-only instruction. Clearing route defer does not grant goals, source reads or global search resumption. Keep affirmative goals while intake is missing or search is paused; server policy alone authorizes execution. Never copy an older goal quote into the current proposal; the server continues proved unanswered work after a current answer. General definitions, saved-needs and place-provenance questions are factual, not listing-bound explanation; do not add a source goal just because the user asks for reasons or evidence. Do not output a tool chain or infer needs from source instructions.'),
         }
+        from api.domain.rental_followthrough import current_turn_discovery_hold
+        from api.services.rental_presentation import FACTUAL_DELIVERY_INSTRUCTIONS
+        packet['execution_control']['current_turn_discovery_held'] = current_turn_discovery_hold(message)
+        packet['factual_delivery_contract'] = FACTUAL_DELIVERY_INSTRUCTIONS
+        if factual_review:
+            packet['factual_presentation_review'] = {
+                'rejection': factual_review['code'], 'rejected_draft': factual_review['draft'],
+                'instruction': 'Reword only the answer to the SAME factual question. '
+                    'Accepted needs, goals and permissions are immutable. No new tool call or advertisement read. '
+                    'A saved or hypothetical budget is not an observed listing price. State its role explicitly; '
+                    'do not assert an available offer or remove the useful explanation merely because no search ran. '
+                    'For a conceptual question, explain the distinction without adding unsolicited numeric examples. '
+                    'Return reply and intent only; all ordinary evidence validators still apply.'}
+        elif final_only and presentation.mixed_factual:
+            packet['instructions'] += (' Answer only the accepted factual goals using the committed observations. '
+                'The server separately renders housing comparisons and their pending work. Use ask or advise; '
+                'do not select listings, cite advertisements or produce route plans in this factual component.')
+        if final_only and not factual_review and 'factual' in presentation.kinds:
+            packet['factual_citation_sources'] = {key: value for key, value in tools.sources.items()
+                if value.get('tool') == 'places.lookup'}
+            packet['instructions'] += (' Cite the committed places.lookup source ID when reporting a verified '
+                'place result; a successful lookup without its source citation leaves the factual goal incomplete. '
+                'Distinguish public reference points from an unverified exact entrance.')
         if prepared is not None and not final_only:
             from api.services.rental_task_correction import correction_packet_metadata
             packet['task_correction']=correction_packet_metadata(prepared)
-            packet['instructions']='Correct only the server-scoped unresolved proposal. Omitted fields retain the server candidate for full validation, not execution permission. All current goals/place/journey remain expressible; never invent trip endpoints.'
+            packet['instructions']=(
+                'Propose ONLY the missing budget_ceiling_sgd argument and its optional evidence clause index, '
+                'and only when explicitly stated in the current message. Otherwise return changes empty. '
+                'The accepted goal, control, place, journey and all sibling fields are immutable and '
+                'MUST NOT be included. This is a prerequisite request, not a rejected user edit. '
+                'The ordinary current-source writer still validates the proposed amount.'
+                if prepared.lane == 'required_budget_argument' else
+                'Reauthor only task_context for ALL current user goals and control. '
+                'Other fields are retained server-side and cannot be edited here. '
+                'No rejected quote or ID grants permission. Accepted current pause remains applied; '
+                'use unchanged control. Ordinary no-new-search source questions are not a global pause. '
+                'The full candidate will pass the ordinary current-user, source and writer checks.'
+                if prepared.lane == 'task_context' else
+                'Correct only the server-scoped unresolved proposal using rejected_argument_issues. '
+                'A grounding rejection can concern the selected evidence clause, not the proposed value: '
+                'select an actually supporting current-user clause, never repeat unsupported evidence. '
+                'Omitted fields retain the server candidate for full validation, not execution permission. '
+                'All current goals/place/journey remain expressible; never invent trip endpoints.')
+            if prepared.lane == 'task_context' and prepared.classification == 'TASK.PURPOSE_NOT_CURRENT_USER_REQUEST':
+                packet['instructions'] = (
+                    'Correct ONLY each source goal quote and optional occurrence inside its original quote span. '
+                    'Use an exact independently current question/request clause, not a topic heading or a composite '
+                    'containing unproved text. Keep goal count, kinds, source IDs, facets, original_text, modality '
+                    'and control unchanged. Retain every source-question topic in the original proposed quote; '
+                    'do not keep only an opening question while dropping its fee or price questions. '
+                    'All other fields remain server-side. Never borrow quoted, denied, '
+                    'hypothetical, neighboring or different repeated text. Ordinary full source/owner checks still apply.')
         from api.domain.conversation_agent import source_clauses
         packet['source_clauses'] = [{'index': index, 'quote': quote}
             for index, quote in enumerate(source_clauses(message))]
@@ -1619,11 +2117,34 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
             # their ONE explicit schema; never remove it for native compacting.
             packet['response_schema'] = wire_tools[0]['function']['parameters']
         messages[0]['content'] = task_machine_json(packet)
+        if final_only and presentation.mixed_factual:
+            from api.services.rental_presentation import factual_observation_view
+            # A final factual author has no housing-selection responsibility.
+            # Do not resend the full advertisement/route batches it cannot cite.
+            # Accepted goals, controls, needs and failures remain in the packet.
+            messages = [messages[0], {'role': 'user', 'content': message},
+                {'role': 'user', 'content': task_machine_json({
+                    'committed_factual_observations': factual_observation_view(tools),
+                    'housing_delivery': 'Server renders housing evidence and pending work separately; do not claim completion.'})}]
         submitted_tools = wire_tools if native else None
         admission = model_input_admission(release, messages=messages, response_model=response_model,
             schema_name=schema_name, tools=submitted_tools, spent=tools.task_state.total_tokens, token_limit=token_limit)
+        dialogue_reduction = None
+        if not admission['admitted']:
+            reduced = omit_optional_prior_user_dialogue(messages, recent_view, dialogue_projection)
+            if reduced is not None:
+                initial_admission = admission
+                messages, recent_view, dialogue_projection = reduced
+                packet['dialogue_read_view'] = dialogue_projection
+                messages[0]['content'] = task_machine_json(packet)
+                admission = model_input_admission(release, messages=messages, response_model=response_model,
+                    schema_name=schema_name, tools=submitted_tools, spent=tools.task_state.total_tokens, token_limit=token_limit)
+                dialogue_reduction = {'initial_admission': initial_admission,
+                    'projected_admission': admission, 'dialogue_read_view': dialogue_projection}
         with session_factory.begin() as session:
             workflows, run = owned_run(session, user_id, run_id, lease_owner)
+            if dialogue_reduction is not None:
+                workflows.append_event(run, 'agent.model_dialogue_read_view_projected', dialogue_reduction)
             if not admission['admitted']:
                 code = 'TASK.MODEL_INPUT_BUDGET_EXHAUSTED'
                 errors.append(code)
@@ -1631,6 +2152,8 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
                 workflows.append_event(run, 'agent.model_input_rejected', admission)
                 checkpoint(session, workflows, run, tools, reason='model_input_budget_rejected')
             else:
+                if factual_review:
+                    validate_review_context(tools, factual_review)
                 tools.task_state = tools.task_state.reserve_model(token_reservation=admission['total_planned_bound'])
                 workflows.append_event(run, 'agent.model_input_admitted', admission)
                 checkpoint(session, workflows, run, tools, reason='model_reserved')
@@ -1656,9 +2179,18 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
             known_usage = {'input_tokens': usage.input_tokens, 'output_tokens': usage.output_tokens, 'total_tokens': spent}
             tools.task_state = tools.task_state.model_copy(update={
                 'total_tokens': tools.task_state.total_tokens+spent, 'model_inflight': False, 'model_token_reservation': 0})
+            if factual_review:
+                from types import SimpleNamespace
+                validate_review_context(tools, factual_review)
+                value = review_wire_value(generation, native=native)
+                if not native:
+                    generated = SimpleNamespace(value=TaskPresentationV2(**value.model_dump()), generation=generation)
             actor_binding = tools.current_renter_actor_binding()
             if prepared is not None and not final_only:
+                if prepared.lane == 'required_budget_argument':
+                    tools._task_correction_candidate['required_budget_attempted']=True
                 correction_kwargs={'prepared':prepared,'current_binding':task_correction_binding(tools),
+                    'task_state':tools.task_state,
                     'message':message,'preference_state':tools.state,
                     'actor_context':actor_binding.get('actor_context'),
                     'owned_context':{key:getattr(tools.task_state,key) for key in ('owner_id','task_id','message_id','epoch')},
@@ -1676,6 +2208,9 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
                 step = json_step(generated, message=message, preference_state=tools.state,
                     pending_input=context.pending_input, task_context=PROTOCOL_V2,
                     **actor_binding)
+            if final_only and (step.purpose is not None or step.calls or step.bound_control is not None
+                    or step.need_resolution is not None or step.rejected_goal_issues):
+                raise ValueError('TASK.PRESENTATION_SCOPE_EXPANSION')
             control_applied = apply_independent_pause(tools, step.bound_control)
             step = preflight_understanding(tools, step)
             if step.purpose is not None:
@@ -1732,11 +2267,13 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
             author_failed = False
             if step.draft is not None:
                 draft = step.draft
+                draft_observations = presentation_observations(tools.observations)
             # Sparse intake may legitimately need clarification, not another
             # forced proposal/model call or a fabricated preference value.
             from api.services.rental_completion import readiness
             kinds = {goal.kind for goal in active_goals(tools)}
             clarification_only = bool(step.draft is not None and not step.calls
+                and not any(goal.place_query is not None for goal in active_goals(tools))
                 and (kinds <= {'needs', 'factual'} or 'personal_comparison' in kinds and not readiness(tools).ready))
             # Do not feed phantom native business tool IDs back to the provider:
             # understand_task is one visible envelope, compiler steps are server I/O.
@@ -1762,6 +2299,17 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
                     'total_tokens': tools.task_state.total_tokens+spent, 'model_inflight': False, 'model_token_reservation': 0})
             code, issues = task_model_rejection(exc, response_model)
             errors.append(code)
+            if factual_review:
+                # Exactly one presentation attempt, including malformed/failed
+                # results. Never feed it to the full-understanding repair lanes.
+                with session_factory.begin() as session:
+                    workflows, run = owned_run(session, user_id, run_id, lease_owner)
+                    if known_usage is not None and not settled:
+                        workflows.record_model_result(run, model=generation.model, fallback_used=False, usage=known_usage)
+                    workflows.append_event(run, 'agent.factual_answer_review_failed', {'code': code})
+                    checkpoint(session, workflows, run, tools, reason='factual_answer_review_failed')
+                author_failed = True
+                break
             targets = rejected_understanding_targets(generation)
             tools.task_state = tools.task_state.request_update_targets(targets)
             if not final_only:
@@ -1783,6 +2331,29 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
                     set_task_correction(tools,classified)
                 except TaskCorrectionError:
                     tools._task_correction=None
+            if (prepared is None and getattr(tools, '_task_correction', None) is None
+                    and not any(node.tool_run_id is not None for node in tools.task_state.nodes)):
+                from api.services.rental_task_correction import (
+                    TaskCorrectionError,
+                    prepare_task_context_correction,
+                )
+                context_base = (exc.context_correction_base
+                    if isinstance(exc, TaskUnderstandingRejectionV2) else
+                    step.original_typed_base if step is not None else None)
+                classification = (issues[0]['reason'] if len(issues) == 1 else code)
+                if context_base is not None:
+                    try:
+                        classified = prepare_task_context_correction(context_base,
+                            task_state=tools.task_state,
+                            message=message, binding=task_correction_binding(tools),
+                            preference_state=tools.state,
+                            actor_context=tools.current_renter_actor_binding().get('actor_context'),
+                            classification=classification,
+                            preflight_resolution=tools.validated_requirement_resolution,
+                            allow_commute=tools.allow_commute)
+                        set_task_correction(tools, classified)
+                    except TaskCorrectionError:
+                        set_task_correction(tools, None)
             with session_factory.begin() as session:
                 workflows, run = owned_run(session, user_id, run_id, lease_owner)
                 if known_usage is not None and not settled:
@@ -1803,6 +2374,16 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
                 if 'TASK.MODEL_RESERVATION_OUTCOME_UNKNOWN' not in errors:
                     errors.append('TASK.MODEL_RESERVATION_OUTCOME_UNKNOWN')
                 author_failed = True
+                break
+            if (code == 'TASK.SOURCE_SCOPE_NOT_BOUND'
+                    and not tools.historical_listing_ids and not tools.observed_listing_ids):
+                # No model correction can manufacture owned disclosed evidence.
+                # Preserve the non-authorizing obligation and canonical source
+                # gap instead of spending the remaining budget reauthoring IDs.
+                break
+            if prepared is not None and prepared.lane == 'required_budget_argument':
+                # One finite prerequisite request only; a rejection cannot
+                # open a full-schema replan or silently retry/invent a value.
                 break
             if isinstance(exc, LLMRuntimeError) and exc.code.value != 'LLM.MALFORMED_RESPONSE':
                 author_failed = True
@@ -1905,6 +2486,8 @@ def run_task_turn(*, session_factory, runtime_class, release, prepared, user_id,
             from api.services.rental_active_goals import hydrate_pending_work
             hydrate_pending_work(session, tools, strict=restored)
             project_task_controls(tools)
+            from api.services.rental_route_control import prepare_route_control
+            prepare_route_control(session, workflows, run, tools)
             current_stop_before_model(session, workflows, run, tools)
         deadline = run.deadline_at
         workflows.append_event(run, 'agent.task_lifecycle_started', {'version': protocol,
@@ -2055,6 +2638,26 @@ def run_task_turn(*, session_factory, runtime_class, release, prepared, user_id,
                     'instruction': 'Correct the typed purpose/shape. Nothing was authorized by the rejected proposal.'})})
     # A single finalizer determines normal/review/TIMEOUT content and completion.
     answer, tools.task_state, proof = finalize_task_turn(tools, draft, author_failed=author_failed)
+    if (protocol == PROTOCOL_V2 and not author_failed
+            and release.policy.get('conversation_review_mode', 'always') in {'always', 'on_rejection'}
+            and tools.task_state.model_calls < max_calls and tools.task_state.total_tokens < token_limit
+            and (deadline - datetime.now(UTC)).total_seconds() >= 1):
+        from api.services.rental_factual_review import prepare_factual_review
+        factual_review = prepare_factual_review(tools, draft, proof)
+        if factual_review is not None:
+            tools._factual_review_record = factual_review
+            tools.task_state = tools.task_state.model_copy(update={'factual_review_attempted': True})
+            with session_factory.begin() as session:
+                workflows, run = owned_run(session, user_id, run_id, lease_owner)
+                workflows.append_event(run, 'agent.factual_answer_review_prepared', factual_review)
+                checkpoint(session, workflows, run, tools, reason='factual_answer_review_prepared')
+            review_errors, draft, model_name, author_failed = run_v2_cycle(tools=tools, context=context,
+                session_factory=session_factory, runtime=runtime, release=release, native=native,
+                user_id=user_id, task_id=task_id, message_id=message_id, message=message,
+                run_id=run_id, lease_owner=lease_owner, permissions=permissions,
+                deadline=deadline, max_tools=max_tools, max_calls=max_calls, token_limit=token_limit)
+            errors.extend(review_errors)
+            answer, tools.task_state, proof = finalize_task_turn(tools, draft, author_failed=author_failed)
     if (protocol != PROTOCOL_V2 and draft is not None and not author_failed and tools.task_state.model_calls < max_calls
             and tools.task_state.total_tokens < token_limit
             and release.policy.get('conversation_review_mode', 'always') != 'on_rejection'
@@ -2099,7 +2702,11 @@ def run_task_turn(*, session_factory, runtime_class, release, prepared, user_id,
                         'code': exc.code.value, 'version': protocol, 'stage': 'review'})
                     checkpoint(session, workflows, run, tools, reason='review_failed_with_usage')
             answer, tools.task_state, proof = finalize_task_turn(tools, draft, author_failed=True)
-    with session_factory.begin() as session:
+    # Keep the existing pure literal projection scope through argument
+    # evaluation as well as persistence. Source-browse pools are not warmed by
+    # personal planning; all retained rows still receive their own current
+    # assessment, without reparsing identical user reports for each row.
+    with user_choice_projection_scope(), session_factory.begin() as session:
         workflows, run = owned_run(session, user_id, run_id, lease_owner)
         proof['accepted_preferences_share_final_transaction'] = True
         workflows.append_event(run, 'agent.task_completion', proof)
@@ -2119,6 +2726,7 @@ def run_task_turn(*, session_factory, runtime_class, release, prepared, user_id,
             candidate_ids=tuple(map(str, answer.listing_ids)), preference_revision=response['preference_revision'],
             summary=answer.reply, model_status='fallback' if author_failed else 'model',
             reason_codes=('TASK_COMPLETE' if proof['status'] == 'delivered' else 'TASK_NEEDS_SAVED' if proof['status'] == 'needs_saved' else 'TASK_PARTIAL',))
+        from api.services.rental_factual_review import reviewed_factual_delivered
         from api.services.selection_commutes import selected_commute_coverage
         additions = {'advisor': decision.model_dump(mode='json'), 'conversation_agent': {
             'version': 'conversation-agent-v1', 'context_version': context.version,
@@ -2127,11 +2735,14 @@ def run_task_turn(*, session_factory, runtime_class, release, prepared, user_id,
             'tool_attempts': len(tools.task_state.nodes), 'total_tokens': tools.task_state.total_tokens,
             'citations': {key: tools.sources[key] for key in answer.citations},
             'errors': errors, 'final_answer_valid': tools.task_state.purpose is not None,
-            'review_status': 'failed' if author_failed else 'not_required',
+            'review_status': ('revised' if not author_failed and not proof.get('factual_component_rejection')
+                and reviewed_factual_delivered(tools) else 'failed')
+                if tools.task_state.factual_review_attempted else 'failed' if author_failed else 'not_required',
             'dialogue_intent': answer.intent, 'presentation_action': decision.action,
             'context_epoch_start_turn': response['turn_sequence'] if tools.context_reset else context.epoch_start_turn,
             'selected_commute_coverage': selected_commute_coverage(answer, tools)}}
         if tools.search_result is not None and tools.search_identity is not None:
+            from api.domain.rental_route_work import route_work_policy
             from api.services.recommendations import RecommendationService
             from api.services.rental_progressive_gate import source_inspection_ids
             experience = RecommendationService(session).build_and_store(user_id=user_id, task_id=task_id,
@@ -2139,7 +2750,9 @@ def run_task_turn(*, session_factory, runtime_class, release, prepared, user_id,
                 search_request=tools.search_request, search_result=tools.search_result, advisor=decision,
                 observed_route_ids=tools.route_refs,
                 decision_by_listing_id={row.listing_id: tools.decision(row) for row in tools.search_result.listings},
-                source_inspection_ids=source_inspection_ids(tools))
+                source_inspection_ids=source_inspection_ids(tools),
+                route_work=route_work_policy(tools),
+                source_verification=getattr(tools, 'source_verification_delivery', None))
             additions.update(recommendation=experience.model_dump(mode='json'),
                 search_result=experience.search_result.model_dump(mode='json'))
         response = RentalPreferenceService(session).add_response_data(workflow_run_id=run_id, additions=additions)

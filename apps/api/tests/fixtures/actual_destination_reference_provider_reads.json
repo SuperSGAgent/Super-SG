@@ -1,0 +1,294 @@
+{
+  "provenance": "Separate read-only OneMap diagnostic, not original workflow pass. Candidate4 firsts preserved.",
+  "cases": [
+    {
+      "label": "F1",
+      "raw": "Raffles Place MRT 附近",
+      "attempts": [
+        {
+          "query": "RAFFLES PLACE MRT STATION",
+          "result": {
+            "query_text": "RAFFLES PLACE MRT STATION",
+            "standardized_address": null,
+            "postal_code": null,
+            "latitude": null,
+            "longitude": null,
+            "precision": "area",
+            "confidence": null,
+            "ambiguous": true,
+            "candidates": [
+              {
+                "address": "5 RAFFLES PLACE RAFFLES PLACE MRT STATION",
+                "postal_code": null,
+                "latitude": 1.283933262345381,
+                "longitude": 103.8514630662122,
+                "block": "5",
+                "road": "RAFFLES PLACE",
+                "building": "RAFFLES PLACE MRT STATION"
+              },
+              {
+                "address": "5 RAFFLES PLACE RAFFLES PLACE MRT STATION (EW14 / NS26) SINGAPORE 048618",
+                "postal_code": "048618",
+                "latitude": 1.284125610436589,
+                "longitude": 103.8514617123419,
+                "block": "5",
+                "road": "RAFFLES PLACE",
+                "building": "RAFFLES PLACE MRT STATION (EW14 / NS26)"
+              },
+              {
+                "address": "RAFFLES PLACE MRT STATION EXIT A",
+                "postal_code": null,
+                "latitude": 1.284125147994392,
+                "longitude": 103.8514383539442,
+                "block": null,
+                "road": "NIL",
+                "building": "RAFFLES PLACE MRT STATION EXIT A"
+              },
+              {
+                "address": "RAFFLES PLACE MRT STATION EXIT B",
+                "postal_code": null,
+                "latitude": 1.284606874273651,
+                "longitude": 103.8514799779617,
+                "block": null,
+                "road": "NIL",
+                "building": "RAFFLES PLACE MRT STATION EXIT B"
+              },
+              {
+                "address": "RAFFLES PLACE MRT STATION EXIT C",
+                "postal_code": null,
+                "latitude": 1.283638216119003,
+                "longitude": 103.8515900244877,
+                "block": null,
+                "road": "NIL",
+                "building": "RAFFLES PLACE MRT STATION EXIT C"
+              }
+            ],
+            "provider": "onemap",
+            "provider_version": "common-elastic-v2"
+          }
+        },
+        {
+          "query": "5 RAFFLES PLACE RAFFLES PLACE MRT STATION (EW14 / NS26) SINGAPORE 048618",
+          "result": {
+            "query_text": "5 RAFFLES PLACE RAFFLES PLACE MRT STATION (EW14 / NS26) SINGAPORE 048618",
+            "standardized_address": "5 RAFFLES PLACE RAFFLES PLACE MRT STATION (EW14 / NS26) SINGAPORE 048618",
+            "postal_code": "048618",
+            "latitude": 1.284125610436589,
+            "longitude": 103.8514617123419,
+            "precision": "building",
+            "confidence": 0.9,
+            "ambiguous": false,
+            "candidates": [
+              {
+                "address": "5 RAFFLES PLACE RAFFLES PLACE MRT STATION (EW14 / NS26) SINGAPORE 048618",
+                "postal_code": "048618",
+                "latitude": 1.284125610436589,
+                "longitude": 103.8514617123419,
+                "block": "5",
+                "road": "RAFFLES PLACE",
+                "building": "RAFFLES PLACE MRT STATION (EW14 / NS26)"
+              }
+            ],
+            "provider": "onemap",
+            "provider_version": "common-elastic-v2"
+          }
+        }
+      ],
+      "expected": {
+        "query_text": "Raffles Place MRT 附近",
+        "standardized_address": "5 RAFFLES PLACE RAFFLES PLACE MRT STATION (EW14 / NS26) SINGAPORE 048618",
+        "postal_code": "048618",
+        "latitude": 1.284125610436589,
+        "longitude": 103.8514617123419,
+        "precision": "building",
+        "confidence": 0.9,
+        "ambiguous": false,
+        "candidates": [
+          {
+            "address": "5 RAFFLES PLACE RAFFLES PLACE MRT STATION (EW14 / NS26) SINGAPORE 048618",
+            "postal_code": "048618",
+            "latitude": 1.284125610436589,
+            "longitude": 103.8514617123419,
+            "block": "5",
+            "road": "RAFFLES PLACE",
+            "building": "RAFFLES PLACE MRT STATION (EW14 / NS26)"
+          }
+        ],
+        "provider": "onemap",
+        "provider_version": "common-elastic-v2"
+      }
+    },
+    {
+      "label": "F2",
+      "raw": "7 Jurong West Street 41，邮编649414",
+      "attempts": [
+        {
+          "query": "649414",
+          "result": {
+            "query_text": "649414",
+            "standardized_address": "7 JURONG WEST STREET 41 CANADIAN INTERNATIONAL SCHOOL (LAKESIDE CAMPUS) SINGAPORE 649414",
+            "postal_code": "649414",
+            "latitude": 1.345093005660852,
+            "longitude": 103.7274292543878,
+            "precision": "postal",
+            "confidence": 0.99,
+            "ambiguous": false,
+            "candidates": [
+              {
+                "address": "7 JURONG WEST STREET 41 CANADIAN INTERNATIONAL SCHOOL (LAKESIDE CAMPUS) SINGAPORE 649414",
+                "postal_code": "649414",
+                "latitude": 1.345093005660852,
+                "longitude": 103.7274292543878,
+                "block": "7",
+                "road": "JURONG WEST STREET 41",
+                "building": "CANADIAN INTERNATIONAL SCHOOL (LAKESIDE CAMPUS)"
+              }
+            ],
+            "provider": "onemap",
+            "provider_version": "common-elastic-v2"
+          }
+        }
+      ],
+      "expected": {
+        "query_text": "7 Jurong West Street 41，邮编649414",
+        "standardized_address": "7 JURONG WEST STREET 41 CANADIAN INTERNATIONAL SCHOOL (LAKESIDE CAMPUS) SINGAPORE 649414",
+        "postal_code": "649414",
+        "latitude": 1.345093005660852,
+        "longitude": 103.7274292543878,
+        "precision": "postal",
+        "confidence": 0.99,
+        "ambiguous": false,
+        "candidates": [
+          {
+            "address": "7 JURONG WEST STREET 41 CANADIAN INTERNATIONAL SCHOOL (LAKESIDE CAMPUS) SINGAPORE 649414",
+            "postal_code": "649414",
+            "latitude": 1.345093005660852,
+            "longitude": 103.7274292543878,
+            "block": "7",
+            "road": "JURONG WEST STREET 41",
+            "building": "CANADIAN INTERNATIONAL SCHOOL (LAKESIDE CAMPUS)"
+          }
+        ],
+        "provider": "onemap",
+        "provider_version": "common-elastic-v2"
+      }
+    },
+    {
+      "label": "F3",
+      "raw": "Jurong East MRT 附近",
+      "attempts": [
+        {
+          "query": "JURONG EAST MRT STATION",
+          "result": {
+            "query_text": "JURONG EAST MRT STATION",
+            "standardized_address": null,
+            "postal_code": null,
+            "latitude": null,
+            "longitude": null,
+            "precision": "area",
+            "confidence": null,
+            "ambiguous": true,
+            "candidates": [
+              {
+                "address": "10 JURONG EAST STREET 12 JURONG EAST MRT STATION (EW24 / NS1) SINGAPORE 609690",
+                "postal_code": "609690",
+                "latitude": 1.333027515439408,
+                "longitude": 103.7423704876066,
+                "block": "10",
+                "road": "JURONG EAST STREET 12",
+                "building": "JURONG EAST MRT STATION (EW24 / NS1)"
+              },
+              {
+                "address": "JURONG EAST STREET 12 JURONG EAST MRT STATION (JE5) SINGAPORE 609690",
+                "postal_code": "609690",
+                "latitude": 1.333752297480463,
+                "longitude": 103.7416389772453,
+                "block": null,
+                "road": "JURONG EAST STREET 12",
+                "building": "JURONG EAST MRT STATION (JE5)"
+              },
+              {
+                "address": "JURONG EAST MRT STATION EXIT A",
+                "postal_code": null,
+                "latitude": 1.33400861029636,
+                "longitude": 103.7417351187352,
+                "block": null,
+                "road": "NIL",
+                "building": "JURONG EAST MRT STATION EXIT A"
+              },
+              {
+                "address": "JURONG EAST MRT STATION EXIT B",
+                "postal_code": null,
+                "latitude": 1.332530159766772,
+                "longitude": 103.7426431106586,
+                "block": null,
+                "road": "NIL",
+                "building": "JURONG EAST MRT STATION EXIT B"
+              },
+              {
+                "address": "JURONG EAST MRT STATION EXIT C",
+                "postal_code": null,
+                "latitude": 1.332753416861304,
+                "longitude": 103.7427536025355,
+                "block": null,
+                "road": "NIL",
+                "building": "JURONG EAST MRT STATION EXIT C"
+              }
+            ],
+            "provider": "onemap",
+            "provider_version": "common-elastic-v2"
+          }
+        },
+        {
+          "query": "10 JURONG EAST STREET 12 JURONG EAST MRT STATION (EW24 / NS1) SINGAPORE 609690",
+          "result": {
+            "query_text": "10 JURONG EAST STREET 12 JURONG EAST MRT STATION (EW24 / NS1) SINGAPORE 609690",
+            "standardized_address": "10 JURONG EAST STREET 12 JURONG EAST MRT STATION (EW24 / NS1) SINGAPORE 609690",
+            "postal_code": "609690",
+            "latitude": 1.333027515439408,
+            "longitude": 103.7423704876066,
+            "precision": "building",
+            "confidence": 0.9,
+            "ambiguous": false,
+            "candidates": [
+              {
+                "address": "10 JURONG EAST STREET 12 JURONG EAST MRT STATION (EW24 / NS1) SINGAPORE 609690",
+                "postal_code": "609690",
+                "latitude": 1.333027515439408,
+                "longitude": 103.7423704876066,
+                "block": "10",
+                "road": "JURONG EAST STREET 12",
+                "building": "JURONG EAST MRT STATION (EW24 / NS1)"
+              }
+            ],
+            "provider": "onemap",
+            "provider_version": "common-elastic-v2"
+          }
+        }
+      ],
+      "expected": {
+        "query_text": "Jurong East MRT 附近",
+        "standardized_address": "10 JURONG EAST STREET 12 JURONG EAST MRT STATION (EW24 / NS1) SINGAPORE 609690",
+        "postal_code": "609690",
+        "latitude": 1.333027515439408,
+        "longitude": 103.7423704876066,
+        "precision": "building",
+        "confidence": 0.9,
+        "ambiguous": false,
+        "candidates": [
+          {
+            "address": "10 JURONG EAST STREET 12 JURONG EAST MRT STATION (EW24 / NS1) SINGAPORE 609690",
+            "postal_code": "609690",
+            "latitude": 1.333027515439408,
+            "longitude": 103.7423704876066,
+            "block": "10",
+            "road": "JURONG EAST STREET 12",
+            "building": "JURONG EAST MRT STATION (EW24 / NS1)"
+          }
+        ],
+        "provider": "onemap",
+        "provider_version": "common-elastic-v2"
+      }
+    }
+  ]
+}

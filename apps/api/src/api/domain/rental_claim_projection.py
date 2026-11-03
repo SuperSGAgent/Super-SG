@@ -12,9 +12,11 @@ from typing import Literal
 
 from api.domain.rental_constraint_presentation import constraint_presentations
 from api.domain.rental_decision import (
+    SOURCE_POLICY_RESTRICTIONS,
     RentalCondition,
     RentalDecision,
     _asserted_source_clause,
+    source_condition_matches,
 )
 
 FIELD_TOPICS = {
@@ -245,17 +247,56 @@ class RentalClaimProjection:
                     == (condition.reference, condition.field, condition.span, condition.quote)
                 for condition in self.decision.conditions))
 
-    def conflict_text(self, topic, *, chinese=True):
-        terms = tuple(t for t in self.source_terms if t.topic == topic)
+    def feature_publication_status(self, feature, status, *, evidence=()):
+        """Restrict a produced room fact for prose; never assess candidate fit.
+
+        Raw ledgers and exact source quotations remain intact. An independently
+        computed comfort summary cannot override this same source's existing
+        conflict or borrow another room's unresolved evidence.
+        """
+        topic = {'air_conditioning': 'aircon'}.get(feature, feature)
+        if topic in self.conflicted_topics:
+            return 'conflict'
+        if status not in {'present', 'absent'}:
+            return status
+        if any(item.topic == topic and item.reason in {
+                'unresolved_offer_scope', 'unverified_source_occurrence'}
+                for item in self.topic_material_states):
+            return 'unknown'
+        if evidence and not any(getattr(item, 'scope', 'selected_room') == 'selected_room'
+                                for item in evidence):
+            return 'unknown'
+        return status
+
+    def conflict_text(self, topic, *, chinese=True, seen_occurrences=None):
+        terms = tuple(dict.fromkeys((t.field, t.span, t.quote, t.scope)
+            for t in self.source_terms if t.topic == topic))
+        seen = seen_occurrences if seen_occurrences is not None else set()
+        fragments = []
+        for field, span, quote, scope in terms:
+            key = (field, span, quote, scope)
+            label = source_field_label(field) if chinese else (
+                'body' if field == 'description' else 'title' if field == 'title' else
+                'source tag' if field.startswith('tags.') or '.tags.' in field else 'source record')
+            if key in seen:
+                fragments.append(f'{source_field_label(field)}同一处原文已在上方引述' if chinese else
+                    f'The same {label} occurrence is quoted above')
+            else:
+                fragments.append(f'{source_field_label(field)}原文“{quote}”' if chinese else
+                    f'{label}: “{quote}”')
+                seen.add(key)
         if chinese:
             return (f"广告来源表述冲突（{TOPIC_LABELS.get(topic, topic)}）："
-                + '；'.join(f'{source_field_label(t.field)}原文“{t.quote}”' for t in terms)
+                + '；'.join(fragments)
                 + '。各来源/房间适用范围待核对，具体房间归属待核实，不据此确定政策。')
-        def fields(field):
-            return 'body' if field == 'description' else 'title' if field == 'title' else 'source tag'
-        return (f'Conflicting source reports ({topic}): '
-            + '; '.join(f'{fields(t.field)}: “{t.quote}”' for t in terms)
+        return (f'Conflicting source reports ({topic}): ' + '; '.join(fragments)
             + '. Verify the source reports and the applicable room; this establishes neither permission nor suitability. ')
+
+    def conflict_diagnostics(self, *, chinese=True):
+        """Topic labels retain shared complete source occurrences only once."""
+        seen = set()
+        topics = tuple(dict.fromkeys(t.topic for t in self.source_terms if t.topic in self.conflicted_topics))
+        return tuple(self.conflict_text(topic, chinese=chinese, seen_occurrences=seen) for topic in topics)
 
     def diagnostic_texts(self, *, chinese=True, historical=False, outcomes=None):
         """Complete validated clauses, with source uncertainty before fit claims."""
@@ -267,11 +308,14 @@ class RentalClaimProjection:
             'commute': ('通勤硬限制', 'hard commute limit'),
             'monthly_budget': ('预算上限', 'budget ceiling')}
         texts = []
+        conflicts_emitted = False
         for state in self.topic_material_states:
             if outcomes is not None and state.outcome not in outcomes:
                 continue
             if state.reason == 'contradictory_source_reports':
-                texts.append(self.conflict_text(state.topic, chinese=chinese))
+                if not conflicts_emitted:
+                    texts.extend(self.conflict_diagnostics(chinese=chinese))
+                    conflicts_emitted = True
                 continue
             name = labels.get(state.topic, (TOPIC_LABELS.get(state.topic, '广告适用条款'), state.topic))[0 if chinese else 1]
             if state.outcome == 'conflict':
@@ -296,11 +340,12 @@ class RentalClaimProjection:
     def for_purpose(self, purpose: Literal["source_inspection", "personal_comparison"]):
         """Select by typed authority, not wording, slot names or disclaimers."""
         claims = []
+        seen_conflicts = set()
         for topic in dict.fromkeys(term.topic for term in self.source_terms):
             terms = tuple(t for t in self.source_terms if t.topic == topic)
             if topic in self.conflicted_topics:
                 claims.append(PurposeClaim(
-                    "source_conflict_diagnostic", self.conflict_text(topic), terms,
+                    "source_conflict_diagnostic", self.conflict_text(topic, seen_occurrences=seen_conflicts), terms,
                 ))
             else:
                 claims.extend(PurposeClaim(
@@ -584,20 +629,49 @@ def _source_terms(sources, oid, scope):
         ),
         "aircon": (r"无空调|没有冷气|无冷气|no aircon", r"有空调|包空调|空调房|冷气\(|冷气（|includes aircon"),
     }
+    # Same admitted literal restriction patterns and original-source matcher as
+    # canonical conditions; permissions here are source facts, never fit rules.
+    permissions = {
+        'pets': r'(?:允许|可以|可|能)(?:养|带)宠物|pets? (?:are )?(?:allowed|welcome)|pet[- ]friendly',
+        'visitors': r'(?:允许|可以带|可带|可接待)(?:访客|朋友)|visitors (?:are )?(?:allowed|welcome)|guests (?:are )?allowed',
+        'smoking': r'(?:允许|可以|可|能)(?:吸烟|抽烟)|smoking (?:is )?allowed|smokers? welcome',
+        'overnight_visitors': r'(?:允许|可以|可)(?:访客|朋友|客人)?(?:过夜|留宿)|overnight (?:guests?|visitors?) (?:are )?(?:allowed|welcome)',
+    }
+    policies.update((topic, (negative, permissions[topic]))
+        for topic, negative in SOURCE_POLICY_RESTRICTIONS.items())
+    from api.domain.rental_followthrough import nonactual_request_scope
     terms = []
     for field, source in sources:
+        hits = {(topic, value): tuple(source_condition_matches(pattern, source))
+            for topic, patterns in policies.items()
+            for value, pattern in zip(('negative', 'positive'), patterns, strict=True)}
         for clause in source_clauses(source):
             quote = clause.group()
             if not _asserted_source_clause(source, clause.start(), clause.end()):
                 continue
             topics = []
             for topic, (negative, positive) in policies.items():
-                # Negative first prevents matching the positive substring in
-                # 不可以煮; body/tag disagreement stays explicitly attributed.
-                value = "negative" if re.search(negative, quote, re.IGNORECASE) else (
-                    "positive" if re.search(positive, quote, re.IGNORECASE) else None)
-                if value:
-                    topics.append((topic, value))
+                if topic not in SOURCE_POLICY_RESTRICTIONS:
+                    # Preserve existing clause-bounded cooking/gender/owner/
+                    # aircon reports; broad gender expressions must not span
+                    # an earlier independent occupancy clause.
+                    if re.search(negative, quote, re.IGNORECASE):
+                        topics.append((topic, 'negative'))
+                    elif re.search(positive, quote, re.IGNORECASE):
+                        topics.append((topic, 'positive'))
+                    continue
+                # New policy read-facts additionally retain the existing generic
+                # example/conditional provenance fence, without changing the
+                # canonical literal restriction matcher or personal admission.
+                if topic in SOURCE_POLICY_RESTRICTIONS and nonactual_request_scope(quote):
+                    continue
+                for value in ('negative', 'positive'):
+                    if any(clause.start() <= match.start() < match.end() <= clause.end()
+                            for match in hits[(topic, value)]):
+                        topics.append((topic, value))
+                # Both actual polarities in one original clause are retained.
+                # A negated inner permission is excluded by the shared matcher;
+                # unknown mention-only terms never count as an opposite proof.
             for topic, pattern in {
                 "报价及人数": r"\$|月租|一个月|每月|/月|\d.{0,5}(?:pax|入住|人住)|限.{0,4}人|single occupancy",
                 "lease": r"租期|租约|长住|lease|tenancy",
@@ -606,7 +680,8 @@ def _source_terms(sources, oid, scope):
                 "smoking": r"抽烟|吸烟|smok",
                 "入住及登记限制": r"入住|住入|报.{0,4}地址|制造业|合法人数|押金|预付|deposit|advance rental",
             }.items():
-                if re.search(pattern, quote, re.IGNORECASE):
+                if (not any(t == topic for t, _ in topics)
+                        and re.search(pattern, quote, re.IGNORECASE)):
                     topics.append((topic, None))
             for topic, pattern in {
                 "aircon": r"空调|冷气|aircon",

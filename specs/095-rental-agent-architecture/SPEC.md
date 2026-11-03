@@ -117,6 +117,65 @@ A new thin wrapper over all old interpretations is not completion. Evidence must
 
 ## Acceptance and evaluation
 
+### Actual-entry and destination closure follow-up (2026-11-01)
+
+The owner's Safari guest trials and subsequent named-account NUS journey are
+preserved first-submit failures, not passing core journeys. Configuration health,
+HTTP200, model reply validity and successful pause receipts do not admit end-to-end
+housing utility. Repair the existing modular monolith rather than add a framework.
+
+- Before a browser message changes chat/task state, query read-only admission for
+  the actual owner and selected task, using the serving release resolver and runtime
+  controls. Report missing configuration, guest sign-in and unavailable quota
+  explicitly; retain input, expose the existing sign-in dialog and raw listing
+  browser. Do not open personal model access to guests or silently change releases.
+  Configuration admission is not an upstream availability or result-quality claim.
+- Registered broad campus references reuse the existing provider-verified,
+  reversible and disclosed campus policy across lookup/search/route consumers.
+  Never choose an arbitrary provider candidate or overwrite the user's destination.
+  Exact addresses/child buildings retain priority; generic factual lookup must not
+  silently become a campus-default selection.
+- A genuinely ambiguous supplied destination needs an actionable, evidence-bound
+  question and owned continuation after a validated current refinement; provider
+  failure is not missing user input. Pending work survives without authorizing
+  pause violations, foreign reads, stale evidence or arbitrary source browsing.
+- Regress the original failures plus adjacent identity, destination, refinement,
+  interruption, pause/resume and replay paths. Freeze new real-browser journeys
+  before first submission and assess saved needs, useful questions/results and
+  executed tools separately. Preserve all failed attempts; no answer-only rewording
+  or silent relaxation qualifies the repair.
+- Restore and validate returned search observations inside the existing bounded
+  pure user-report projection scope. Cache immutable literal projections only,
+  never authority, actor identity, candidate eligibility, provider observations
+  or mutable accepted state. Full comparison preparation and result hydration
+  share the original absolute deadline. Pure terminal validation may use only
+  its already reserved settlement interval; actual provider work retains its
+  earlier work cutoff. Reject an unverified timed-out result atomically while
+  retaining independently validated current edits and truthful pending work.
+- Current actor-bound schooling predicates share the same profile grounding
+  producer as nominal student declarations and workplace predicates. Preserve
+  whole-report role, modality, attribution and negative evidence; studying at a
+  school is not proof that an unrelated helper or another occupant is a student.
+- An exact elliptical current resume predicate may bind only the complete
+  original two-clause sentence whose adjacent clause explicitly resumes housing
+  search. Neither a bare resume, a model goal, a copied occurrence, another
+  sentence nor past/future/conditional/denied/source content supplies consent.
+  Serving and restored canonical control use the same occurrence-bound proof.
+- Bind a complete two-clause resume envelope and its short predicate to the
+  same owned occurrence, including terminal punctuation. A closed informational
+  tell-object followed by an independent current polite request must not act as
+  a negated directive carrier; actual directive complements keep their fences.
+- Current coordinated nominal roles and explicit no-visitors/no-cooking choices
+  use the existing sole writer and original report scope. A helper's explicit
+  non-residence cannot erase a separately proved named couple's identity, nor
+  can arbitrary coordinated names or plural pronouns establish that identity.
+- Source-free term definitions, saved-needs and place-provenance questions are
+  factual, not listing-selection explanations. Clarify the model proposal schema
+  without relaxing source selectors or server-reclassifying rejected purposes.
+- If password authentication succeeds but guest-history transfer fails, reconcile
+  the actual owner, clear the unclaimed private workspace, and show a dismissible
+  error even while signed in; verify desktop/mobile without header clipping.
+
 ### Pause delivery follow-up (2026-11-01)
 
 - Finalization must acknowledge an independently accepted current pause without
@@ -468,3 +527,804 @@ must not assert a named/specific offer, price quotation, availability or transac
 This is answer-only classification, never a source proof, preference update or
 new authorization. Raw-source default parsing and actual offer grounding remain
 unchanged. Unaccepted/different amounts do not acquire this exemption.
+
+
+### Route-only restriction and provisional comparison
+
+The qualified v2 entrypoint derives one restriction-only route-work view from
+original same-owned-task/epoch requests, retained in the existing workflow event
+chain under the run transaction. Recomputed occurrence proofs and the actual
+stored task owner, request hash, run/message/revision and epoch are required.
+This includes an interrupted request before its final preference turn; recent
+bounded dialogue is not durable control authority. No new preference, goal,
+permission writer, table, provider budget or default route reduction is introduced.
+
+A current route-only instruction such as `通勤时间先不计算` or `暂停路线` restricts
+route work, not the separate global search control. This intentionally corrects
+the former tests that interpreted route-only STOP as global search STOP. Combined
+search-and-route STOP still preserves global STOP. A same-message competing clear
+cannot cancel a hold. Explicit turn-only restrictions expire after that response;
+a durable hold survives later generic search/resume requests. A later explicit
+route permission only removes the route restriction, never resumes global search
+or grants any tool/purpose authority. Source quotations, hypothetical, denied,
+historical and foreign requests do not provide route control.
+
+Planner, route admission/selection, coverage/completion and source comparison use
+that same view. While deferred, existing hard commute requirements remain intact
+and unverified. Existing source/offer/fit decisions still filter candidates; an
+excluded personal candidate cannot become pending through this restriction.
+Allowed source facts may use the existing route-less provisional renderer and
+preview DTO, with route/fit presentation claims disabled and an explicit warning
+that commute is uncomputed/unverified and the overall task is not complete.
+Canonical RentalDecision evidence is preserved, not rewritten to invent a second
+candidate-quality verdict. No route restriction means existing route behavior.
+
+
+### Source-verification closure of a personal comparison
+
+A completed current search with a canonical `verify_source` plan is not an empty
+market and is not automatically a failed commute comparison. Its controlled
+partial response names the actual missing source fields (for example lease term,
+permitted occupancy and party-specific monthly rent) without relaxing them.
+
+The existing accepted personal comparison permits checking its own discovered
+advertisements. Full current search-detail cards with exact observation/source
+binding already count as source reads; index-only hints do not. The compiler may
+use the existing ReadHome admission for an actually unread current pending source,
+within the same original tool/time/token budget. It does not require redundant
+reads, expand source-inspection consent, or create a new goal/decision writer.
+
+A narrow source-verification presentation may provisionally compare already-read
+source facts and qualified same-party monthly offers while fit remains withheld.
+It requires the current owned v2 personal goal, current catalog/preference/source
+identity, a canonical source-pending decision, no excluded/hard-conflict or
+needs-user condition, and the existing producer-issued comparable price proof.
+Unknown price periods/party scope cannot be upgraded. All outstanding source
+requirements remain unknown; no route evidence, overall fit, vacancy or whole-goal
+completion is implied. Its exact canonical answer and narrowly bound pending-ID
+projection are shared by validation and card persistence. Generic preview labels
+or arbitrary model prose do not gain this exception. Canonical RentalDecision
+remains unchanged; excluded candidates cannot be added to fill an option count.
+
+If uniquely necessary complete evidence exceeds the existing reply presentation
+limit, the specific presentation-limit outcome preserves needs and partial work
+with no listing claims/IDs. It must not silently clip evidence, raise the cap,
+pretend no inventory exists, or misreport a commute/provider failure.
+
+The existing advice renderer prints an identical original source occurrence
+(scope, field, span and quote) once even when it grounds several rule topics.
+If that exact occurrence is already quoted in a conflict diagnostic, it is not
+copied again as a fact. Distinct source fields, occurrences and scopes retain
+their separate complete clauses; this is occurrence deduplication, not clipping
+or dropping different evidence. The unchanged reply cap is derived from the
+AgentStep contract. AdvicePresentationLimit is caught specifically by finalization
+and produces the truthful zero-listing partial outcome above, not a blanket
+validation bypass. Development replay of original F3 reduced duplicate prose
+from 9355 to 2785 characters with the same three IDs and zero new I/O; that
+fixture result and its 160 pure checks do not constitute a browser/business pass.
+
+
+### Owned single-source partial and terminal route-failure facts
+
+The all-unavailable route fallback requires absence of any current usable owned
+reference measurement, using the existing state/catalog/observation/expiry proof.
+One failed child in a mixed batch must not erase successful siblings or replace
+their comparison with a claim that no route was obtained. Retain every failure,
+execution stop reason and budget; the normal complete-payload canonical composer
+and unchanged identity/quotation/route validators govern the measured comparison.
+Nearer leads with unknown party-specific monthly prices remain nonselectable
+alternatives and leave comparison completion partial. An unlinked normalized
+amount does not prove that a quote for a different party was actually read.
+
+A current typed owned-comparison request may bind the exact single source that
+was actually displayed. The existing displayed-source resolver remains the only
+selector: no hidden, foreign, missing ordinal or additional ID is supplied.
+Neutral current-display carriers (for example putting this round's read sources
+side by side) do not require new discovery consent. Legacy untyped consent and
+pair rules remain unchanged. One-source output explicitly says a second disclosed
+source is missing; owned-comparison completion still requires at least two actual
+sources. Quoted, hypothetical and denied requests retain their provenance fences.
+
+Default route planning/admission is unchanged. After a real spent current owned
+route-node/result reports failure (including provider authentication or terminal
+local route limits), the existing source-verification renderer may present
+canonical eligible, coherently priced, fully read source facts as a restricted
+partial preview. Matching tool-run/source IDs, task/epoch/preference/catalog and
+listing-observation failure proof are required. Unexecuted, reserved, foreign,
+stale or successful route records do not authorize this fallback. The view does
+not set route-deferred state, clear global pause or mark hard commute requirements
+met; route policy continues normally whenever original work budget permits.
+Authentication failure is stated accurately without exposing credentials.
+
+Explicit user-rejected candidates are excluded by the shared personal-publication
+feedback gate in planning and partial/advice presentation, independently of the
+canonical candidate-quality decision. DTO proof applies the same gate. Explicit
+owned source inspection remains possible without implicitly restoring a rejected
+personal recommendation. All-rejected scope is reported as the user's exclusion,
+not a hard-condition conflict or market-wide absence.
+
+
+### Current disclosed source identifiers are server-bound, not model echoes
+
+For current V2 source-inspection or owned-comparison goals, the existing exact
+current-quote disclosed-source resolver may supply omitted listing identifiers.
+The model's original visible arguments remain unchanged. This normalization
+never overwrites nonempty contradictory, foreign, hidden or unresolved ordinal
+identifiers; the existing source-inspection strict-subset completion remains a
+separate prior contract. A missing-ID explanation can bind only when its own
+existing resolver equals one uniquely resolved sibling source goal's scope.
+A standalone explanation cannot gain an implicit source set by omission.
+
+The shared V2 source resolver must retain original-message source-act provenance
+for both explicit and omitted IDs. A clipped positive quote from “不要请把…” or
+“不要比较…” must not authorize reads, even if it echoes a correct disclosed ID.
+Reuse existing source-comparison/consultation and genuine-response occurrence
+proof; do not add discovery permission, change global STOP, modify V1, or use
+new input-specific routing. A later prohibition on pretending unknown facts are
+confirmed does not negate the separate earlier affirmative source comparison.
+One actual disclosed source remains a truthful partial with the second source
+missing, never a completed two-source comparison or an invented new source.
+
+
+### Original source act compatibility and requested tenancy facts
+
+A typed current source-inspection goal owns its read semantics. Its original
+source clause, attribution/conditional scope, exact occurrence and denial guards
+remain shared, without an extra imperative-verb whitelist that rejects accepted
+source questions such as a request to explain the disclosed provenance/pricing.
+The prior nonempty source-inspection strict-subset completion contract remains;
+missing-ID inspection normalization is limited to one uniquely selected source,
+so an empty plural source set does not become new read authority.
+
+Owned comparisons consume source-validated terms, including passed occupancy
+source spans, not just conflict/pending diagnostics. Explicitly requested tenancy
+topics are presentation scope over accepted source-goal quotes, never new needs,
+permissions, eligibility rules or model-output fields. Known single occupancy
+and bed arrangement must remain attributed source facts; neither proves an
+exclusive bedroom. Existing gender-source conflicts remain conflicts. Nationality
+uncertainty is explicit: flags, language, user identity, employment and student
+qualification terms cannot establish an advertisement's nationality policy.
+
+The existing source presentation size limit applies before constructing an owned
+receipt. The specific presentation-limit exception yields the existing truthful
+zero-source partial outcome, preserves saved needs and original source bytes,
+and cannot become a canonical delivered quotation. No evidence truncation,
+length increase or extra provider work is permitted.
+
+### Source-content communication and bounded optional dialogue
+
+A current request to distinguish what a disclosed advertisement actually states
+from what remains unknown is communication, not adoption of a hypothetical fee
+or tenancy rule. A content-occurrence condition needs an explicit source-text
+subject or an immediately adjacent, independently owned source question. Its
+complete original attribution, denial and occurrence remain checked. Explanation
+may consume this communication proof, while canonical owner/task/epoch and
+disclosed-source selectors still independently gate every read. It grants no
+need write, personal comparison, new discovery, contact, route or resume consent.
+Rental-world and future-request conditions remain non-authorizing.
+
+Full note IDs, source-message locators, quotes, status and order remain in the
+v2 model view: note IDs are actionable withdrawal selectors, not expendable
+metadata. If the complete prepared model packet fails the existing admission
+bound, its declared read view may omit the optional previous-user dialogue
+entry. It retains the same assistant tail, current message, canonical needs,
+full notes, owned source references, schema and tool results. The actual updated
+messages and read-view metadata must be accounted again before reservation or
+model execution. Mandatory context still too large remains an explicit failure;
+this grants no larger quota, extra call or semantic rewrite. Full history, cold
+responses and replay remain unchanged.
+
+### Original source-selector scope and quote-shape invariance
+
+A later singular source question may inherit an explicit source selector only
+from an independently current, affirmative source-read frame in the same or
+immediately preceding original sentence. Every intervening clause must preserve
+that frame; a positive topic change, conflicting selector, foreign/quoted,
+denied, future or past frame remains unbound. Reuse the existing disclosed-source
+resolver rather than trusting model IDs or parsing the unfiltered whole message.
+An opaque anaphoric price question cannot become permission to read every
+displayed advertisement. Nonempty wrong IDs remain rejected, and explicit plural
+source requests retain their existing proper-subset completion contract.
+
+Grouping adjacent owned source questions and communication directives into one
+model quote must not change their authority. Every substantive original position
+must be covered by complete independently proved original communication atoms;
+a conditional premise counts only with its proved full response envelope, never
+by borrowing an unquoted consequent. Quotation, attribution, denial and repeated
+occurrence boundaries remain original. Source inspection may consume this
+communication proof, but canonical current owner/task/epoch/source selectors
+still gate every read. It grants no need adoption, personal comparison, global
+search/control, route or contact authority.
+
+Ordinary quantity questions such as asking how much a disclosed source states
+are communication, not numeric need adoption. Their wh-word does not make a
+foreign/past asking act, a denied question or a postposed hypothetical example
+current; existing full original-scope and source-selection fences still apply.
+# Rejected task-context correction (bounded same-turn extension)
+
+After a structurally valid understanding is rejected for
+`TASK.CONTROL_NOT_CURRENT_USER_REQUEST` or `TASK.SOURCE_SCOPE_NOT_BOUND`, a
+separate server-only candidate may
+retain the original full understanding. It is **not** a provenance-bound parent:
+the existing valid-parent correction lane and its source exclusions stay unchanged.
+Only `task_context` is expressible on this smaller wire schema. Its goal kinds
+cannot expand beyond the rejected proposal and it cannot introduce resume.
+Needs, place,
+journey and wording remain immutable candidates, not accepted facts. Unknown,
+goal-origin, foreign-owner, unobserved-source and global reset/recovery failures do not admit
+this lane. No already accepted task purpose or executed sibling is reauthored.
+
+Bind the correction to the same owner/task/run/message/epoch, current preference
+revision, actor and accepted-task hashes; persist/rebuild with existing checkpoint
+guards. Preparation, merge and restoration require the same server task state
+with no accepted purpose, no nodes/proposed actions, no accepted update sibling,
+and no inflight model or outstanding reservation. Hash the accepted control,
+pause and update-obligation view; a changed control/obligation cannot reuse the
+scope. Restore the full candidate and run ordinary control/goal provenance,
+strict need preflight, canonical source ownership/selection, task acceptance and
+compiler permission checks before any execution. An independently accepted pause
+cannot be revoked by correction. Exact wire accounting, original remaining
+model/tool/token/time budgets, reservation and replay rules remain mandatory.
+Retain first-submit failures; bounded correction is recovery, not a waiver or a
+claim that every model proposal or end-user journey succeeds.
+# Owned-source price/fee question delivery
+
+An accepted source-inspection question is not delivered merely by reading its
+owned source or quoting an arbitrary excerpt. Its current accepted quote may
+identify price-basis, deposit, cleaning-fee, electricity and water presentation
+topics. This read-only projection creates no needs, filters, read scope or tool
+permission and adds no model round. Pricing uses the existing literal monthly
+price proofs; a private-room, single-room-scope, same-party proof is required to
+explain room-total pricing. Multi-address/room, per-person/bed and missing-party
+associations stay explicitly unresolved. Advertised party prices do not establish
+couple eligibility, final all-in cost or vacancy.
+
+Fees have no new amount parser: present exact full source terms, identify items
+not explicit in the text actually read, and separately label general questions.
+Do not calculate deposits, convert usage history into fixed charges, infer free
+fees, or join different rooms. These questions share the complete title, description
+and source-tag fields once, without classifying or clipping intervening headings
+or refund clauses. Topic presence does not assign otherwise unbound conditions
+to any particular fee or room. Keep original offsets and trailing conditions.
+Price proofs deduplicate only by exact source occurrence, never just amount,
+party and room equality.
+Every quotation uses the existing same-source occurrence attestation. Final
+validation and completion require the full canonical asked-item answer, not an
+excerpt alone. Existing reply/model/tool/time limits remain unchanged. Oversized
+complete material yields a narrowly caught presentation-limit, zero-source partial
+receipt; canonical predicates return false for that specific limit, and the
+source-question obligation remains incomplete. No truncation or broad evidence
+validator bypass is permitted.
+
+# Returned-observation control-query deadline settlement
+
+Returned-result hydration uses the same original read cutoff and control/lease
+fence as execution. A native bounded control-connection query can raise a DBAPI
+error before the explicit checkpoint raises the structured deadline exception.
+Use the existing execution classification in hydration too: the same read
+deadline must have expired, or an existing statement/lock timeout must arrive
+within its established millisecond-rounding boundary. Restore the full prior
+request-local view and durably fail the already reserved tool through the
+unchanged owned-run settlement transaction. Do not publish late observations,
+replay tools, expand the deadline, or discard validated needs solely for this
+known read timeout. Unrelated database failures still propagate as persistence
+failures; genuine parent/lease termination is never reopened.
+
+The real-browser C19 campus-confirmation failure remains preserved and blocking:
+its closed-connection log alone did not identify the exact SQL or stack. The
+isolated real bounded-socket hydration reproduction proves this reachable gap,
+not retrospective certainty about that original failure. Requalify actual
+campus continuation under the repaired candidate before deployment.
+# Current controls, coordinated optional needs, and missing typed budget
+
+Current permission/aspect may qualify an explicit discovery verb (including
+`查房`). A detached restoration still requires its adjacent current search or
+explicit advertisement-browsing target in the same complete original envelope.
+Trailing source, hypothetical, retrospective, delayed-execution, and restrictive
+qualifiers cannot be discarded. Declarative checking is not execution consent.
+
+A fully covered negative-need operator may govern coordinated cooking/private-
+bathroom objects, retaining the complete original predicate/operator spans and
+the existing whole-report actual-renter/source proof. Positive disjunction does
+not establish both requirements. A literal friend as the object of a complete
+visitor predicate is not a reported-speech subject; mask only that object for
+attribution, never unknown siblings or provenance qualifiers. Shared assessment
+semantic revision advances to r6; old verdicts stay readable but not current.
+
+An optional finite `required_budget_argument` request may close a server-observed
+readiness gap after an accepted current personal-comparison request. It is not a
+rejected user update: there are no fabricated pending targets. Admission requires
+exactly budget missing, no paused search, unresolved requirement groups or
+non-preference work, and an immutable same-owner/task/run/message/epoch parent.
+The wire can propose only budget and its current evidence clause, or empty
+changes when unknown. No note extraction, default, sibling rewrite, new control,
+goal, source permission or budget expansion is authorized. Full decoding and the
+ordinary sole writer still run; this narrow lane additionally requires a matching
+actual current-renter literal amount, not a third party's unquoted budget.
+Execute only its new delta, never accepted siblings.
+Bind merge/checkpoint reconstruction to the exact canonical draft, parent,
+control, obligation and work nodes. Permit only one such request per run inside
+the original remaining 40-second/4-model/4-tool/40000-token/800-output limits.
+Failure or missing input remains partial and cannot trigger an unbounded replan.
+
+## Route-work aliases and final source-pool projection
+
+An owned restrictive route-work predicate accepts transport/transport-time as
+the same work target as commute/route, including current continuation modifiers.
+Explicit `这次` scope is turn-only; a plain hold persists until an independently
+authorized route clear. This never pauses housing search, edits requirements,
+creates a trip or turns a generic search resume into route permission. Original
+source, quotation, hypothetical and temporal guards remain mandatory.
+
+Source browsing can retain a full pool without warming personal-plan decisions.
+Its final response transaction must reuse the existing synchronous literal
+projection scope before evaluating the full per-row decision-map argument.
+All retained rows still receive current canonical assessments; neither source
+membership nor candidate/offer coverage is cut for speed. Only exact immutable
+literal projections are reused, not accepted state, actor identity, permissions
+or producer verdicts. Keep the existing bounded keys, non-serialized lifetime,
+exception cleanup, and per-candidate/current-owner/state/catalog validation.
+Qualify with the full recorded pool and equal canonical outputs, then actual
+browser-submit/readable-response and persisted settlement times. PostgreSQL
+transaction-default event timestamps do not identify individual function costs;
+an offline CPU profile does not itself measure live SQL waiting or an API SLA.
+
+### Saved-budget discussion is not an advertisement price
+
+A factual hypothetical-budget answer may restate the exact accepted budget and
+separately say it will not search/read advertisements. In the answer-only,
+accepted-budget-equality price check, a complete standalone no-discovery clause
+is not evidence that the budget amount is an advertised offer. Mask only that
+closed clause in the local exclusion view; retain every other clause, named
+source, room/offer assertion, original text and numeric offsets. Unknown suffixes,
+different or unsaved amounts and adjacent actual offers retain normal source
+validation. Raw advertisement parsing and all control/write permissions are
+unchanged. Qualify the original full draft through finalization, both structured
+transports, a cold SQL read and inert replay, then real multi-turn execution.
+
+### One bounded factual-presentation correction after final rejection
+
+A source-free factual answer rejected for monthly-price grounding may receive
+one answer-only correction through the existing V2 cycle. Preserve the original
+draft and first finalizer proof. The closed wire contains only reply and factual
+intent; server adaptation reuses the ordinary final-answer decoder and complete
+finalizer. Raw state/source/tool fields, even null or empty, and native calls
+other than one `respond` are rejected before any business decoder or control.
+
+Preparation requires current factual-only goals, no current tool nodes, action
+proposals or unresolved/accepted updates, and no in-flight model reservation.
+Historical incomplete work may remain but gains no activation. Fence the owned
+task/run/message/epoch/base, accepted state/actor/goals, controls and work refs.
+Persist the attempted-once marker, original draft, proof and binding before
+admission; review mode bypasses planning/compiler/proposal correction entirely.
+Use the unchanged cumulative input admission, reservation, usage, deadline,
+four-model-call and 800-output limits. Valid first answers need no extra call.
+
+An invalid, failed, malformed or unaffordable correction cannot open another
+understanding or presentation attempt. On restore, missing/stale proof fails
+closed; an uncertain reservation or already spent review is never retried. An
+owned pre-reservation, no-write checkpoint reconstructs the original accepted
+state rather than advancing an empty patch's final-commit revision early.
+All ordinary source/price validation still applies to the corrected answer.
+
+### Optional reference admission preserves primary route observations
+
+Keep the original primary candidate set, order and first-reference checks. An
+optional additional reference may start only if the same comparison deadline's
+remaining work allowance covers the caller's minimum address/route pair window.
+Derive that minimum from the original configured provider timeouts through the
+known transparent memo/cache/budget wrappers, not from a deadline-clipped HTTP
+timeout or a cache's fallback wait setting. Unknown caps withhold optional work;
+ample original time still permits refinement. The current conversational pair
+uses the actual 3-second address and 3-second route caps, not an assumed 0.8-second
+address cap from a different provider path.
+
+Record insufficient/unknown optional windows separately from primary failures.
+Retain each completed primary's original source/reference binding and disclose
+unexamined alternate reference points. No globally fastest/nearest, complete
+reference coverage or certified doorstep fit follows from this conservative
+admission. Cached extra references may be skipped too: this is not a claim of
+equal reference coverage or improved latency. The minimum pair is not an upper
+bound on resolver fallbacks, cache waits, SQL, fences or encoding; original
+absolute deadlines, cancellation and atomic late-result rejection still apply.
+Do not enlarge the managed deadline, call/token limits or terminal reserve.
+
+The private observation codec may return exact native JSON scalar types without
+per-leaf encode/decode work. Keep complete recursive model/dataclass fields,
+including excluded evidence, and the existing Enum/custom-scalar fallbacks.
+Whole-payload equivalence and controlled clock checks are not proof of the
+original exception's precise stack or a live service SLA; actual route delivery
+still requires independently checked browser and cold-source evidence.
+
+Reference coverage must reach the user-visible reply, not just an internal
+instruction or primary-candidate counter. From the same current, owned reference
+observation, publish that other advertised reference points remain unexamined
+and ranking covers measured references only. Keep this disclosure separate from
+property-access/doorstep uncertainty and from the departure-time numeric proof.
+All shared reference-summary renderers, including previews, diagnostic/retained
+answers and already-conveyed measurements, must carry the common annotations.
+Appending missing scope is idempotent and cannot repair a false numeric claim,
+relax expiry/ownership/source guards or trigger another route/provider request.
+
+### Rejected source-question quote recovery
+
+A rejected composite source-inspection or explanation quote may use the existing
+task-context correction wire only when an independently current request atom is
+entirely inside that same exact rejected occurrence. This expands recovery
+eligibility, not acceptance or source authority. Topic fragments, quoted or
+foreign speakers, hypothetical/denied/retracted text and neighboring or different
+repeated requests cannot supply eligibility. Keep changes, place and journey
+absent and control unchanged. The model, not the server, reauthors the quote.
+
+Preserve every goal and context field except quote/occurrence, including goal
+count/order, kinds, source IDs, facets, original-text flag and modality. Each new
+bound span must remain inside its corresponding original span. Rerun ordinary
+current-user binding and owned source-selection checks before any tool executes.
+Use the existing owned, zero-execution checkpoint/correction flow and unchanged
+cumulative input admission, actual usage, call/output limits and deadline. An
+unaffordable correction stops before another provider call or source read.
+
+Within this recovery only, each corrected goal must retain all existing finite
+source-question topics from its original proposed quote (price basis, deposit,
+cleaning, electricity and water). This is a conservative no-omission restriction,
+not acceptance of the rejected quote or a source of presentation authority.
+Compare corresponding goals separately; another goal cannot donate a missing
+topic. The model must supply a current, contained quote itself. If a foreign or
+denied topic cannot survive those existing origin checks, recovery remains
+blocked rather than inventing permission. Ordinary non-recovery requests and
+the presentation topic vocabulary are unchanged; this is not a general proof
+that all semantic omissions have been eliminated.
+
+
+### Current discovery resume with an unresolved source component (C29)
+
+Deliberate V2 policy change: the previous full-purpose-binding prerequisite for
+resume is narrowed only when the same current proposal retains a separately
+validated `personal_comparison` request. An unbound source-inspection, owned
+comparison or explanation component remains a non-authorizing unresolved
+obligation; it cannot donate IDs, source access, criteria or execution authority.
+Reconciliation may preserve the original resume quote/span unchanged, but must
+not itself unpause or use the independent STOP-only control path for resume.
+Normal owned purpose acceptance must revalidate current goal/control provenance
+and preserve accepted current STOP and prior paused-extension restrictions.
+
+Source-only, factual-only, needs-only, historical discovery, missing resume proof
+or rejected personal requests do not receive this exception. Clearing a route
+restriction still cannot resume global search. `owned_comparison` means comparing
+already disclosed advertisements; comparison during new discovery belongs to
+`personal_comparison`. Pending source failures neither authorize reads of bad IDs
+nor imply source comparison completion. Model/tool/token/deadline limits and
+readiness checks are unchanged.
+
+The transport description distinguishes bound disclosed-ad comparison from new
+discovery concisely. Descriptive wording is part of actual input accounting;
+equivalent clarification must not add redundant schema prose that prevents an
+otherwise unchanged request from entering the existing budget. Keep the full
+schema constraints, exact source context and current-user evidence, conservative
+byte/framing accounting, cumulative actual usage and output allowance unchanged.
+Controlled boundary fixtures are not reconstructed live packets or business
+acceptance; a new frozen real journey must still close any observed regression.
+
+
+### Composed current household and source-only control proofs (C29)
+
+An inclusive speaker apposition (for example, 我们母女) can prove current
+speaker membership but supplies neither a default quantity nor actor identity.
+The actual literal count, current ownership, selected predicate, whole-report
+modality and coupled budget guards remain mandatory. A closed negated rental
+object alternative (not renting a whole unit or separate beds) must not negate
+an independently asserted actual household count. Unknown tails, denials of
+actual occupancy, quoted/foreign/hypothetical statements remain rejected.
+
+A complete current composite source question may use its independently owned
+source-selector frame; the unchanged canonical selector must still bind the
+actual disclosed source. Model-supplied IDs alone grant no access.
+
+The same adjacent original frame constrains non-anaphoric questions as well as
+anaphoric ones. Resolve the proven frame's exact occurrences with the existing
+literal disclosed-source resolver; colon punctuation is not a new standalone
+speech act. Every frame selector must bind the same single source. An explicit
+question ordinal, known source name or source-reference scope must agree with
+that frame, including plural names and hidden/unmentioned references. Invalid
+reported, hypothetical or denied ordinal frames cannot be discarded to obtain
+broader quote-only scope. Never repair a wrong nonempty model ID. Existing
+literal plural selection completion is unchanged outside this singular frame.
+An ended prior sentence that is only a statement or ban does not contaminate a
+separately current explicit source request in the next sentence, whether its
+existing canonical selector is singular or plural. Require
+that request's own canonical selector and normal current-act proof; it cannot
+borrow the prior ordinal to resolve an ambiguous question or escape a denied or
+hypothetical same-sentence frame.
+
+These shared household ownership/report changes advance the assessment
+producer semantic revision to r7. Existing r5/r6 payloads remain readable and
+unchanged but cannot supply current verdict/snapshot authority; rebuild through
+the ordinary source/context-bound assessment path, never restamp old verdicts.
+
+Before any V2 tool dispatch, newly proposed unverified notes alone may remain
+pending with rejected typed requirement groups for the existing owned bounded
+correction. Preserve the complete original notes/base and unresolved targets;
+preflight is not a saved-note receipt. A valid merged correction writes the
+notes and corrected requirements once through the same strict writer. If
+correction is unavailable, retain unresolved work rather than claiming it was
+saved. Independently valid typed values, profile, acknowledgements, controls or
+withdrawals retain immediate dispatch. No existing tool call is exempted from
+the unchanged budget, and no rejected entity proof is accepted by this ordering.
+
+A current exclusive source-response act and an adjacent same-sentence ban on
+new search are turn-local: they neither persist a global pause nor resume a
+previously paused search. Explicit pause/stop and independent durable search
+bans retain their existing restrictive meaning. A quoted/foreign source act
+cannot neutralize an independently owned search ban. This does not authorize
+new search, routes, preference updates or external contact.
+
+### Adjacent owned source questions are presentation coverage only (C29)
+
+Source inspection distinguishes the latest saved reply from the latest proved
+source presentation. For an owned generic source ordinal/result reference, use
+one newest valid display-sequence group in its original order; a later factual
+or pause-only reply does not erase that presentation. Do not union older groups.
+Explicit literal latest-answer/presentation-role scopes keep their existing
+reply-sequence filtering, including an empty result after a source-free reply.
+Unknown, mixed or future sequence metadata cannot supply authority.
+
+An already proved V2 current source act/frame reuses the same canonical literal
+ordinal/name resolver without a second legacy topic classification that can
+discard its selector. A singular read carrier may be inside the complete goal
+quote before its colon, with exact original occurrence/provenance checks; its
+question's explicit names or ordinals must agree with that carrier. Known
+source names inside the carrier itself must also agree with its ordinal;
+ordinal priority cannot hide a contradictory or plural named selection. Reuse
+the existing exact/longest alias rules for rejection only, including owned
+older references without granting them current read authority. This shared V2
+literal-selector consistency floor applies equally to independent questions
+without a carrier; valid explicit plural scopes remain plural. Wrong
+nonempty model IDs, unshown IDs, noncurrent frames and conflicting selectors
+remain rejected. No discovery, resume, preference, budget, schema or assessment
+semantic-revision change follows from this source-reference repair.
+
+The P first-failure development contract retains original current source
+questions containing source-content listing verbs (另列 / 列出), disposal-object
+communication (把…分开说明), and an explicit unstated-content response directive.
+The disposal-object projection admits only a closed nominal-head/modifier and
+nominal-coordination grammar, including attributives ending in 的. It must not
+consume arbitrary text before the response verb: independent actions and their
+result or sequencing complements (including 找出来/查清楚/完成后) are not nominal
+objects. This bounded communication grammar grants no business facts or I/O.
+Each complete communication atom must pass its original occurrence proof. A
+first-atom suffix may drop only a carrier when that suffix independently passes
+the same full-message proof; an incomplete last condition cannot borrow its
+unquoted consequent. No source ID, need adoption or execution permission follows.
+
+A subject-copular actual renter declaration (X是实际入住人) has the existing
+predicate-copular role semantics, under the unchanged full-report provenance and
+competing-role fences. A singular third-person count can refer only to the
+already proved actual renter, never establish a role or lend the poster's
+attributes. These shared actor semantics advance assessment revision to r8;
+prior r5/r6/r7 payloads remain readable but stale, never restamped current.
+
+A single accepted current source-inspection goal with exactly one owned source
+may provide the referent for an immediately adjacent anaphoric communication
+question. Keep the accepted goal and exact current occurrence; reuse the current
+response and owned-presentation speech-act proofs. Only its own sentence suffix
+or immediately next sentence may contribute. Unknown intervening assertions,
+other source ordinals or known other-source names, quotations, reported/past,
+denied and hypothetical questions cannot donate topics. This read-only view
+neither selects another ID nor authorizes reads, search, routes, control or needs.
+
+Canonical source consultation and its completeness check consume the same
+bounded question view. Answer room-versus-bed, occupancy and price basis directly
+from existing same-source monthly/room proofs and exact canonical occupancy
+condition occurrences. Retain explicit occupancy rules, including counts beyond
+price-party support, as original wording rather than a new numeric classifier.
+A price tier is not a maximum-occupancy proof or confirmation that this household
+is accepted. Unresolved room scope and unwritten terms stay unknown. Full source
+quotations, occurrence attestations and the original 4000-character final-answer
+limit remain unchanged; do not truncate conditions to make the answer fit.
+Source-only price/occupancy renderers must refer neutrally to the intended
+occupants. An advertised two-person price never establishes that the requester
+or current renter is a two-person party, including single renters, unknown
+counts and nonresident helpers. Preserve the exact advertised price tiers and
+occupancy restrictions, unknown eligibility, original source occurrences and
+unchanged saved people count; do not manufacture a user identity from a price.
+
+### Factual budget receipts and denied source labels (C31)
+
+For an accepted V2 factual-only answer without listing IDs or citations, a
+complete nonnumeric clause denying that a number is an advertisement price is
+not a positive source antecedent. A closed no-read clause, including conjunctions
+and reference to the discussed hypothetical (为此 / 为这个假设 / 为这一假设), does not
+assert an available advertisement. Use an answer-only, offset-preserving view;
+unknown clause tails, affirmative offer claims and known source names remain
+visible to all ordinary monthly-price/source checks. A stated unchanged budget
+must not substitute a different monthly amount for the actually saved value.
+
+Do not rewrite the source producer, actual reply, original proposal or saved
+needs. Do not waive current factual ownership, mixed/source goals, selected IDs,
+citations, numeric source evidence, correction checks or cumulative budgets.
+All original first-result fixtures remain byte-identical. Safe original drafts
+must pass directly with one call, not be kept invalid to exercise a review. The
+existing bounded-review defenses use a separately marked genuinely unsupported
+offer: retain exactly one repair attempt, no third call, cumulative-budget,
+inflight/ownership and inert-replay negative assertions unchanged.
+A controlled explanation must reach HTTP and cold
+storage with inert replay before a newly frozen real journey is admitted.
+
+### Original C34 delivery recovery (C35)
+
+The source-only no-new-search control remains turn-local. Reject a proposed
+durable pause when that is all the original message says; do not resume an
+already paused task. Bounded correction must retain the legal source purposes
+and use unchanged control, not repair identifiers or weaken this restriction.
+
+A closed pair of informational relative nominals may request separating known
+and still-to-be-confirmed information. A shared nominal head such as “部分” is
+required on the latter; arbitrary objects, completed-action/result prefixes or
+trailing execution clauses are not response-only. “原文只写了…” is source-content
+occurrence, not adoption of a rental-world premise. This grants no contact,
+search, change of needs or source identifier authority.
+
+Split source explanations may resolve against their complete independently
+owned original question and its immediately adjacent singular read carrier,
+including a current explicit explanation of an advertisement ordinal. A
+source-content conditional response may use that immediately preceding question
+and the same carrier. Do not skip an intervening topic, infer a source from a
+model ID, union historical groups or override conflicting names/ordinals. Keep
+the canonical selected IDs, original source ownership and wrong-ID rejection;
+unrelated explanations retain their existing resolver.
+
+A source explanation is delivered only when the exact canonical owned-source
+answer covers the complete requested source questions/facets and cites the
+same canonically selected listing IDs. A successful detail read, plausible
+model prose, missing citations or a retained-fit response from another scope
+cannot substitute for this proof. Keep every explanation goal in the completion
+ledger, including the requested known/unknown separation.
+An unrendered question cannot earn completion through the no-question validator's
+vacuous success; the original framed question needs actual recognized coverage.
+For this new completion adapter, topic keywords are not whole-request coverage.
+Consume the entire original question through closed predicates for the existing
+two-person same-room acceptance and room-total/per-person/per-bed price-basis
+material. Every coordinated predicate and alternative must be supported; an
+unknown conjunct, restriction or embedded question keeps explanation pending.
+The explanation's own quote must independently consume a supported predicate
+or the closed known/unknown communication form. A supported preceding question
+cannot complete an unrelated conditional explanation. Other explanations keep
+the existing retained-response path; this adapter grants no execution authority.
+
+Before any current-run I/O, accepted unverified notes accompanying rejected typed
+requirements may stay pending for the existing bounded correction. Preserve the
+notes and rejected target obligations, then combine valid corrected requirements
+and original notes in one ordinary strict writer. No call is exempted from the
+budget and no note is advertised as saved before commit. Independently accepted
+typed values, profile/control changes, withdrawals or already dispatched work
+retain immediate ordinary processing.
+
+In the answer-only price view, an explicitly named rent ceiling matching the
+accepted budget is a saved requirement, not a listing offer. Keep the existing
+whole-sentence offer/source exclusions and wrong-amount guard. The raw monthly
+source parser remains unchanged.
+
+These shared response/provenance changes also feed source-passage ownership
+through `rental_user_choices`; advance the assessment semantic epoch to r9.
+Historical r8 and older verdicts/snapshots stay readable and byte-preserved but
+cannot regain current authority without an ordinary context-bound rebuild.
+
+### Original C35 literal destination evidence recovery (C36)
+
+The existing typed destination contract copies the whole contiguous supplied
+street/postal address. A lexical clause index may point at the beginning of this
+one atomic address assertion; it must not truncate that exact value at its postal
+comma. Reuse the existing explicit-address grammar and current ownership,
+uncertainty and postposed-attribution guards to retain only the original
+contiguous address evidence. The selected clause must start that assertion and
+contain the value's start. No preceding clause, alternate address, normalized or
+provider-derived value, residence field or unrelated statement may be borrowed.
+The strict entity writer, exact model value, field, strength, current purpose,
+source identity, budget and provider verification remain unchanged.
+An accepted raw address remains an unverified endpoint need, not proof of a
+campus/institution relationship. Keep the stronger accepted-current-campus
+relation binder and all its existing negative cases unchanged; a separately
+affirmative raw address does not itself confirm a denied/unconfirmed campus.
+
+An original now-safe literal proposal takes one ordinary writer directly; do not
+force it to fail to retain historical correction counts. Preserve original
+failures and fixtures, and use a separately labelled truly unsupported value to
+retain bounded correction, notes preservation, no free call, no-budget and
+checkpoint defenses. Actual spent15571 and a denied prospective30884 against
+remaining24429 are different measurements; never report actual40000 exhaustion.
+
+### Personal transport timeout diagnosis (C38)
+
+Preserve the existing full-stream acceptance and rejection contract. A completed
+frame is necessary but must not bypass duplicate-terminal, subsequent-failure,
+bounded-content or delta/terminal consistency checks. Distinguish timeout before
+and after a validated frame with bounded, non-sensitive phase/terminal-seen/
+remaining-time/kind diagnostics. This is observation only: unchanged error code,
+unknown reservation, no usable generation, no retry, model/budget/permission
+expansion or reinterpretation of historical failures. Pure simulated tail
+timeouts do not prove that an original failed remote call received a terminal.
+
+### Quoted source term and current outer question (C39)
+
+A current user may ask what a fully quoted advertisement term means, or whether
+it denotes a payment period. A source-statement carrier followed by a complete
+quoted literal and a visible outer copular question is communication only, not
+adoption of the literal's commands/negations or source facts. The earliest
+reporting operator still owns scope: third-party questions and historical
+self-questions are reports, not current requests. Keep denial, example,
+conditional, quoted-only, incomplete-literal and exact-occurrence boundaries.
+Do not modify ordinary current-act, source-ID/selector, need-writing, execution,
+resume, model or budget authority. A factual reply remains subject to ordinary
+delivery validation; source success/HTTP200 alone is not delivered completion.
+
+This shared ownership predicate feeds decision-source provenance, so fence new
+assessments/snapshot contexts with semantic revision r10. Preserve r9 and every
+older payload as readable but stale; never restamp stored evidence. Raw parser
+inputs/version are unchanged and require no raw-source backfill.
+
+### First-wire exact schema factoring cost (C40)
+
+Repeated small validation subtrees may be profitable even below a character
+threshold. Keep the existing `_wire_shared_` compiler namespace and original
+named definitions; rank trials using the actual UTF-8 encoded reference and
+definition-key costs, accepting only a strictly smaller complete schema with
+exact inverse equality. Preserve descriptions, literal data, discriminators,
+required/nullable constraints and full server models. Hoisting must not break
+deep JSON pointers: only canonical references to existing root definitions are
+eligible for this compiler; unknown, deep or nonlocal references conservatively
+leave the schema unchanged, as do existing unsafe scopes and reserved collisions.
+
+The original C39 N preflight failure remains historical. Where the original
+request body was not retained, distinguish recorded admission metrics and pinned
+schema from an explicitly reconstructed context with an unrecovered transient
+clock/hash. Exact schema inverse/byte delta, unchanged non-schema fields and
+actual prepared admission/transport bytes support controlled regression, not a
+claim of recovering the original wire or completing the real task. Keep all
+existing model/tool/time/output/cumulative bounds and unknown-reservation/replay
+guards; safe encoding savings are not a general capacity guarantee. Require the
+ordinary frozen-candidate USED and new unseen acceptance gates before delivery.
+
+### Same-source content contingency presentation and completion (C41)
+
+A model's short accepted source-inspection quote cannot erase the immediately
+adjacent, independently owned source-content explanation request in the original
+message. Reuse the existing content-contingency communication proof, exact
+original spans, unique accepted owned source, strong-sentence adjacency and
+selector/topic/attribution/denial fences. This changes presentation and completion
+only; no new source read, need, discovery, contact, route or control is admitted.
+
+Communication ownership alone is not renderer coverage. The fee renderer covers
+only a completely consumed list of supported fee objects and a closed request to
+separate stated material from unknown/ask-owner items. Word meanings, character
+counts, arithmetic, unknown conjuncts or extra predicates cannot borrow a fee
+word from the antecedent as proof of delivery. Renderer and completion consume
+one shared source-presentation coverage. An attached current request outside the
+renderer's proven coverage remains incomplete: retain the valid source read and
+an exact canonical partial receipt, while the active source goal records missing
+question coverage rather than falsely reporting delivered. Do not synthesize an
+explanation goal or demand another model call. Preserve original failure chains,
+ordinary current-act permissions, schema, semantic assessment revision r10 and
+all existing budgets. Historical replies/checkpoints are never rewritten.
+
+When the model already declares a separate valid explanation goal for that same
+whole content-contingency occurrence, retain it. Its completion may consume the
+same exact-span, same-source presentation and closed fee-predicate proof, with
+all canonical answer, facet, question, selected-ID and citation checks still
+required. A recognized antecedent topic alone cannot complete that explanation.
+Unsupported requests remain partial with their real missing completion proof.
+Fresh persisted completion/checkpoint, actual cold restore and full replay must
+preserve every single/dual-goal status without recomputation or fake delivery.
+
+An accepted explanation quote remains an original-occurrence request pointer:
+whole-envelope, full consequent, omitted polite prefix and legal clipped request
+pointers can map by exact original span and current-response proof to the same
+already proven consequent/envelope. Only the full envelope proves coverage;
+unknown conjuncts or extra predicates cannot disappear through a clipped quote.
+Nominal fragments gain no request authority. No text-only substring mapping.
+
+Every accepted base source-inspection occurrence must consume this same whole
+content coverage before any unique-source/adjacency early return. Full-envelope
+source quotes, adjacent narrow quotes, and multiple accepted source goals cannot
+route unsupported condition objects or extra predicates through legacy keyword
+projection and report completion. Keep canonical source IDs/read authority and
+all accepted goals; unsupported requests receive the same truthful partial proof.

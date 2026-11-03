@@ -1,0 +1,89 @@
+{
+  "origin": "First Q1 submission on 33aa539; failed acceptance, not independent blind evidence",
+  "message": "我是42岁的新加坡印度裔男上班族，只有我一人入住。我在 Tanjong Pagar MRT 附近工作，想合租一间独享卧室，月租上限2400新币，下个月入住并住一年。我不抽烟，没有宠物和访客，可以不做饭，接受房东同住，不要求独卫，地区可以灵活。请实际查房并按广告证据比较，不必计算通勤。同时解释一下，月租预算和入住时要准备的首笔费用是不是同一回事？",
+  "original_proposals": [
+    {
+      "reply": "不是同一回事。你的2400新币是每月租金上限，不是入住首笔费用上限，也不代表一定要花满。\n\n入住前通常需要准备首期租金、押金及租约印花税；若有租客承担的中介费、水电或网络押金，也要另计。押金不是租金，退还条件须看合同。举例说，若月租2400、合同要求一个月押金，仅首期租金加押金就是4800新币，其他费用另算；这只是说明，并非任何房源的实际报价。\n\n我会按你单人入住、合租但独享卧室、月租不超过2400的条件实际查找，并依据广告比较价格和限制；广告未写明的费用、下个月能否入住及一年租期会标为待确认，不计算通勤。目前还没有查房结果，不能据此推荐具体房源。",
+      "changes": {
+        "pets": "没有宠物",
+        "profile": "professional",
+        "occupants": 1,
+        "workplace": "Tanjong Pagar MRT 附近",
+        "lease_term": "一年",
+        "rental_mode": "shared",
+        "room_privacy": "private_room",
+        "visitors_policy": "not_required",
+        "cooking_required": false,
+        "evidence_clauses": {
+          "pets": 7,
+          "profile": 0,
+          "occupants": 1,
+          "workplace": 2,
+          "lease_term": 5,
+          "rental_mode": 3,
+          "room_privacy": 3,
+          "visitors_policy": 7,
+          "cooking_required": 8,
+          "budget_ceiling_sgd": 4,
+          "private_bathroom_required": 10,
+          "landlord_cohabitation_accepted": 9
+        },
+        "budget_ceiling_sgd": 2400,
+        "context_clause_indices": [
+          0,
+          5,
+          6,
+          11,
+          13
+        ],
+        "private_bathroom_required": false,
+        "landlord_cohabitation_accepted": true
+      },
+      "task_context": {
+        "goals": [
+          {
+            "kind": "personal_comparison",
+            "actor": "current_user",
+            "quote": "请实际查房并按广告证据比较",
+            "modality": "request"
+          },
+          {
+            "kind": "factual",
+            "actor": "current_user",
+            "quote": "月租预算和入住时要准备的首笔费用是不是同一回事",
+            "modality": "request"
+          }
+        ],
+        "control": "unchanged",
+        "version": "rental-task-context-v2"
+      }
+    },
+    {
+      "reply": "月租预算和入住首笔费用不是同一回事：2400新币是你的每月租金上限；入住时通常还须准备押金、首期租金和租约印花税，如有租客承担的中介费等，也要另计。具体金额须依据广告及合同确认。目前查房比较尚未完成，还没有可据以推荐的房源结果。",
+      "changes": {
+        "profile": "professional",
+        "evidence_clauses": {
+          "profile": 0
+        }
+      },
+      "task_context": {
+        "goals": [
+          {
+            "kind": "personal_comparison",
+            "actor": "current_user",
+            "quote": "请实际查房并按广告证据比较",
+            "modality": "request"
+          },
+          {
+            "kind": "factual",
+            "actor": "current_user",
+            "quote": "月租预算和入住时要准备的首笔费用是不是同一回事",
+            "modality": "request"
+          }
+        ],
+        "control": "unchanged",
+        "version": "rental-task-context-v2"
+      }
+    }
+  ]
+}

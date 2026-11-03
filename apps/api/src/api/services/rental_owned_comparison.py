@@ -10,14 +10,14 @@ from api.domain.rental_followthrough import existing_source_comparison_goal
 from api.services.rental_source_consultation import _read_sources
 
 
-def comparison_ids(tools):
+def comparison_ids(tools, *, typed_owned_scope=False):
     if getattr(tools, 'task_protocol', False):
         purpose = tools.task_state.purpose if tools.task_state else None
         allowed = {str(key): key for key in tools.historical_listing_ids}
         return tuple(dict.fromkeys(allowed[key] for goal in purpose.goals
             if goal.kind in {'owned_comparison', 'source_inspection'} for key in goal.listing_ids
             if key in allowed)) if purpose else ()
-    goal = existing_source_comparison_goal(tools.message)
+    goal = existing_source_comparison_goal(tools.message, typed_owned_scope=typed_owned_scope)
     if (goal is None or goal.unresolved_addition
             or getattr(tools, 'context_reset', False)):
         return ()
@@ -35,7 +35,8 @@ def comparison_ids(tools):
         latest = str(max(sequences))
         current_display = {ref['listing_id'] for ref in refs if ref.get('display_sequence') == latest}
         ids = tuple(key for key in ids if str(key) in current_display)
-    if not 2 <= len(ids) <= 3 or not set(ids) <= owned:
+    minimum = 1 if typed_owned_scope else 2
+    if not minimum <= len(ids) <= 3 or not set(ids) <= owned:
         return ()
     # Resolve selectors against the latest actually displayed group only.
     # An unrelated demonstrative ("这个软偏好") must not bind a housing ID.
@@ -45,7 +46,7 @@ def comparison_ids(tools):
     ordinals = re.findall(r'第([^\s，。；;：:\n]{1,12}?)(?:套|条|个)', goal.reference_text)
     if ordinals:
         indexes = tuple(dict.fromkeys(_ordinal_index(value) for value in ordinals))
-        if (len(indexes) < 2 or any(index is None or index >= len(ids) for index in indexes)):
+        if (len(indexes) < minimum or any(index is None or index >= len(ids) for index in indexes)):
             return ()
         ids = tuple(ids[index] for index in indexes)
     else:
@@ -56,13 +57,14 @@ def comparison_ids(tools):
             and any(name.casefold() in goal.reference_text.casefold()
                 for name in aliases(SimpleNamespace(title=ref.get('title', ''))))}
         if named:
-            if len(named) < 2:
+            if len(named) < minimum:
                 return ()
             ids = tuple(key for key in ids if key in named)
         else:
-            if goal.count_text is None and not re.fullmatch(
-                    r'(?:刚才|之前|已展示|已显示|已经看过|看过|的|这些|两套|二套|三套|[123]套|选择|房源|选项|广告|卧室|房间|\s)+',
-                    goal.reference_text):
+            generic_reference = r'(?:刚才|之前|已展示|已显示|已经看过|看过|的|这些|两套|二套|三套|[123]套|选择|房源|选项|广告|卧室|房间|\s)+'
+            if typed_owned_scope:
+                generic_reference = r'(?:' + generic_reference + r'|本轮实际查到的(?:房源|广告))'
+            if goal.count_text is None and not re.fullmatch(generic_reference, goal.reference_text):
                 return ()  # Unknown names/demonstratives cannot expand the group.
     if goal.count_text and _ordinal_index(goal.count_text) != len(ids)-1:
         return ()
@@ -93,6 +95,9 @@ def owned_source_comparison(tools, *, allow_partial=False):
     from api.services.rental_source_browse import _excerpt
     party = next((p.value for p in tools.state.values if p.field == F.HOUSEHOLD_OCCUPANTS), None)
     chinese = chinese_response(tools)
+    requests = requested_source_facets(tools.message,
+        task_state=getattr(tools, 'task_state', None), include_rules=True)
+    rule_topics = {request.feature for request in requests}
     lines, entries, quotations = [], [], []
     from dataclasses import replace
 
@@ -156,6 +161,56 @@ def owned_source_comparison(tools, *, allow_partial=False):
         local_quotes.extend(diagnostic_occurrences(diagnostic, row, handle,
             (*material.source_terms, *material.terms), len(heading) + len(priced)))
         priced += diagnostic
+        # Reuse the complete source-validated term ledger, including passes:
+        # a pass is an attributed source statement here, never personal fit.
+        for topic, name, english in (
+            ('occupants', '入住人数', 'occupancy'),
+            ('occupant_gender', '性别限制', 'gender restrictions'),
+            ('tenant_qualification', '入住资格条款', 'tenant eligibility terms'),
+        ):
+            if topic not in rule_topics or topic in material.conflicted_topics:
+                continue  # The existing complete conflict diagnostic owns it.
+            terms = tuple(dict.fromkeys(term for term in (*material.terms, *material.source_terms)
+                if term.topic == topic))
+            if terms:
+                # Distinct source clauses remain distinct; exact repeated words
+                # within this same topic need no second copy in the answer.
+                quotes = tuple(dict.fromkeys(term.quote for term in terms))
+                fragment = ((f'广告关于{name}的原文：' + '；'.join('“'+q+'”' for q in quotes) + '。')
+                    if chinese else f'Source {english}: ' + '; '.join('“'+q+'”' for q in quotes) + '. ')
+                if any(term.scope != 'selected_room' for term in terms):
+                    fragment += ('具体房间适用范围仍待核实。' if chinese else 'Applicability to the selected room remains unverified. ')
+                if topic == 'tenant_qualification':
+                    fragment += ('资格条款仅以上述原文明示的引用为准；未明确写出的国籍规定仍待核实，职业、学生或其他资格不能补全未明示的国籍条件，国旗、语言或姓名也不能证明国籍要求。' if chinese else
+                        'Explicit eligibility terms are only those quoted above; nationality rules not explicitly stated remain unverified. Employment, student or other qualifications, flags, language or names cannot fill unstated nationality conditions. ')
+                local_quotes.extend(diagnostic_occurrences(fragment, row, handle, terms, len(heading)+len(priced)))
+            elif topic == 'occupants':
+                from api.domain.rental_decision import assessment_input, source_snapshot
+                evidence = source_snapshot(assessment_input(row)).evidence['max_occupants']
+                if evidence.normalized_value is not None:
+                    fragment = (f'来源记录的入住人数上限为{evidence.normalized_value}人；这是广告记录，不是空房确认。' if chinese else
+                        f'The source record gives a maximum occupancy of {evidence.normalized_value}; this is not vacancy confirmation. ')
+                else:
+                    fragment = ('入住人数尚无已核实的适用来源依据；不能推定允许单人或多人入住。' if chinese else
+                        'Applicable occupancy evidence remains unverified; neither single nor multiple occupancy is assumed. ')
+            elif topic == 'tenant_qualification':
+                fragment = ('国籍限制尚无单独核实的明确来源条款；不能从国旗、语言、姓名或其他资格推断，未核实不等于没有限制。' if chinese else
+                    'Nationality restrictions have no separately verified explicit source terms; flags, language, names or other eligibility do not establish them. Unknown is not unrestricted. ')
+            else:
+                fragment = (f'{name}尚无已核实的明确来源条款；未核实不等于没有限制。' if chinese else
+                    f'Explicit source terms for {english} remain unverified; unknown does not mean unrestricted. ')
+            priced += fragment
+        if 'bedroom_arrangement' in rule_topics:
+            from api.domain.rental_room_facets import published_room_comparison_facets
+            bed = next(f for f in published_room_comparison_facets(row, decision=decision) if f.feature == 'bed_size')
+            if bed.evidence:
+                text = '；'.join('“'+q+'”' for q in dict.fromkeys(e.quote for e in bed.evidence))
+                fragment = ('卧室床位安排原文：'+text+'。' if chinese else 'Source bed arrangement: '+text+'. ')
+                local_quotes.extend(diagnostic_occurrences(fragment, row, handle, bed.evidence, len(heading)+len(priced)))
+            else:
+                fragment = ('卧室床位安排仍待核实。' if chinese else 'Bed arrangement remains unverified. ')
+            priced += fragment + ('床型或单人入住人数本身不能证明独享卧室，是否同房仍需对应房间的明确条款。' if chinese else
+                'Bed type or single occupancy alone does not prove an exclusively occupied bedroom; the room-specific sharing terms still matter. ')
         quotations.append(tuple(item for item in local_quotes if item is not None))
         lines.append(heading+priced)
         entries.append((row, decision, handle, None, None))
@@ -163,6 +218,9 @@ def owned_source_comparison(tools, *, allow_partial=False):
         'Let us compare the room features and advertised prices of these previously shown ads only:\n')
     ending = ('\n这次没查新房或重算路线，以上不是空房确认。' if chinese else
         '\nNo new homes were searched or routes recalculated; this is not a vacancy confirmation.')
+    if len(ids) < 2:
+        intro = ('目前只实际展示过这一条广告，先逐项核对它的报价和房间事实；还缺另一条已展示来源，不能假装完成两套房源对比：\n'
+            if chinese else 'Only one source has actually been displayed. I can verify its advertised price and room facts, but a second disclosed source is missing; a two-listing comparison is incomplete:\n')
     if not complete:
         missing = [str(index+1) for index, key in enumerate(ids)
             if key not in {row.listing_id for row, _ in sources}]
@@ -184,10 +242,18 @@ def owned_source_comparison(tools, *, allow_partial=False):
             ending += ('本轮部分广告原文读取失败，未读成的部分不能下结论。' if chinese else
                 ' Some advertisement reads failed this turn; unread source facts remain unconfirmed.')
     facet_quotations, facet_deliveries = [], []
-    answer = AgentStep(action='answer', intent='advise', reply=intro+'\n\n'.join(lines)+comparison_text(entries,chinese=chinese,state=tools.state,purpose='owned', quotation_occurrences=facet_quotations, facet_deliveries=facet_deliveries,
-            source_facet_requests=requested_source_facets(tools.message, task_state=getattr(tools, 'task_state', None)),
+    reply = intro+'\n\n'.join(lines)+comparison_text(entries,chinese=chinese,state=tools.state,purpose='owned', quotation_occurrences=facet_quotations, facet_deliveries=facet_deliveries,
+            source_facet_requests=tuple(request for request in requests if request.feature not in
+                {'occupants', 'occupant_gender', 'tenant_qualification', 'bedroom_arrangement'}),
             labels=tuple(f"第{ids.index(entry[0].listing_id)+1}项" if chinese else
-                f"Option {ids.index(entry[0].listing_id)+1}" for entry in entries))+ending,
+                f"Option {ids.index(entry[0].listing_id)+1}" for entry in entries))+ending
+    from api.services.rental_advice_delivery import (
+        _REPLY_LIMIT,
+        AdvicePresentationLimit,
+    )
+    if len(reply) > _REPLY_LIMIT:
+        raise AdvicePresentationLimit('ANSWER.SOURCE_PRESENTATION_LIMIT')
+    answer = AgentStep(action='answer', intent='advise', reply=reply,
         citations=tuple(handle for _, handle in sources))
     positioned, offset = [], len(intro)
     for line, local in zip(lines, quotations, strict=True):
@@ -219,7 +285,11 @@ def is_canonical_owned_comparison(answer, tools):
 
 def comparison_outcome(tools):
     """Only current typed receipts, or an explicit incomplete-work outcome."""
-    return owned_source_comparison(tools) or owned_source_comparison(tools, allow_partial=True)
+    from api.services.rental_advice_delivery import AdvicePresentationLimit
+    try:
+        return owned_source_comparison(tools) or owned_source_comparison(tools, allow_partial=True)
+    except AdvicePresentationLimit:
+        return None  # A size-blocked receipt is no canonical delivered claim.
 
 
 def comparison_calls(tools, *, attempted_ids=(), queued_calls=(), tools_remaining, seconds_remaining):

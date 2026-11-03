@@ -12,12 +12,24 @@ from api.domain.conversation_agent import AgentStep, FinalAnswer
 from api.domain.conversation_language import chinese_response
 from api.domain.preference_identity import state_identity
 from api.domain.preferences import PreferenceField as F
-from api.domain.room_quality import room_quality
+from api.domain.room_quality import published_room_quality, room_quality
 from api.services.rental_decision_rationale import (
     QuestionOccurrence,
     decision_rationale,
 )
-from api.services.rental_progressive_gate import decision_for, is_source_task
+from api.services.rental_progressive_gate import (
+    decision_for,
+    is_source_task,
+    personal_publication_allowed,
+)
+
+
+class AdvicePresentationLimit(ValueError):
+    """Complete source evidence cannot fit the existing answer contract."""
+
+
+_REPLY_LIMIT = next(item.max_length for item in AgentStep.model_fields['reply'].metadata
+    if getattr(item, 'max_length', None) is not None)
 
 
 def _price(row, decision, state, *, chinese=True):
@@ -131,11 +143,15 @@ def _comparison_alternatives(tools, selected):
         return ()
     measured = {item.row.listing_id: item for item in reference_summaries(
         tools, include_over_goal=True, factual_only=True)}
+    from api.domain.rental_route_work import route_work_policy
+    if route_work_policy(tools).deferred:
+        measured = {}
     from api.services.rental_ad_families import likely_advertisement_family
     selected_rows = [row for row in tools.search_result.listings if row.listing_id in selected]
     alternatives = []
     for row in tools.search_result.listings:
         if (row.listing_id in selected or row.listing_id not in tools.observed_listing_ids
+                or not personal_publication_allowed(row, tools.state)
                 or not row.is_active or not row.is_latest_observation):
             continue
         handle = _family_card_handle(row, tools)
@@ -162,6 +178,8 @@ def source_bound_advice(tools, *, listing_ids, search_paused=False):
 
 
 def source_advice_projection(tools, *, listing_ids, search_paused=False):
+    from api.domain.rental_route_work import route_work_policy
+    route_policy = route_work_policy(tools)
     from api.domain.rental_followthrough import has_unbound_conditional_scope
     from api.domain.rental_readiness import rental_readiness
     if (search_paused or getattr(tools, 'search_paused', False) or is_source_task(tools)
@@ -183,14 +201,18 @@ def source_advice_projection(tools, *, listing_ids, search_paused=False):
     rows = {row.listing_id: row for row in tools.search_result.listings}
     from api.services.rental_evidence_preview import reference_summaries
     measured = {item.row.listing_id: item for item in reference_summaries(tools, include_over_goal=True)}
-    destinations = any(p.field in {F.DESTINATION_SCHOOL, F.DESTINATION_WORKPLACE, F.DESTINATION_FREQUENT}
-                       for p in tools.state.values)
+    if route_policy.deferred:
+        measured = {}  # No deferred route presentation or guessed duration.
+    destinations = route_policy.delivery_needs_route and any(
+        p.field in {F.DESTINATION_SCHOOL, F.DESTINATION_WORKPLACE, F.DESTINATION_FREQUENT}
+        for p in tools.state.values)
     chinese = chinese_response(tools)
     portfolio = []
     source_pending = 0
     for row in rows.values():
         key = row.listing_id
         if (key not in tools.observed_listing_ids
+                or not personal_publication_allowed(row, tools.state)
                 or getattr(row, 'is_active', True) is False
                 or getattr(row, 'is_latest_observation', True) is False):
             continue
@@ -298,13 +320,18 @@ def source_advice_projection(tools, *, listing_ids, search_paused=False):
         source_pending=0 if continued or alternatives else source_pending,
         tools=tools, chinese=chinese)
     reply = rationale.text + ('\n\n房源信息：\n' if chinese else '\n\nListing details:\n')
+    if route_policy.deferred:
+        reply = ('按你的限制，本轮只暂定比较已取得的广告事实。通勤未计算、未核实，既有通勤要求没有放宽；'
+            '以下不是已确认匹配，也不表示找房任务整体完成。\n\n房源信息：\n' if chinese else
+            'As requested, this is a provisional comparison of retrieved advertisement facts. Commutes have not been calculated or verified; '
+            'existing commute requirements remain unchanged. These are not confirmed matches or overall housing completion.\n\nListing details:\n')
     requested = selection_request(tools)
     if requested and len(ids) < requested.count:
         reply += (f'你要求比较{requested.count}项；当前请求范围内仅{len(ids)}项可独立核实，比较尚未完成，不补入未请求的房源。\n' if chinese else
                   f'You requested {requested.count} options; only {len(ids)} in the requested scope are independently verified. This is partial; no unrequested alternatives were substituted.\n')
     citations, references, plans, assumptions = [], [], [], []
     displayed_sources = []
-    quotations = list(rationale.quotations)
+    quotations = [] if route_policy.deferred else list(rationale.quotations)
     from api.services.rental_source_quotation import (
         diagnostic_occurrences,
         issue_source_quotations,
@@ -318,7 +345,7 @@ def source_advice_projection(tools, *, listing_ids, search_paused=False):
         title = f'{row.address}｜{scope}' if row.address else (f'广告中的{scope}' if chinese else scope)
         reply += f'\n{index}. {title}\n{price}' + ('。' if chinese else '. ')
         citations.append(handle)
-        features = room_quality(row).features
+        features = published_room_quality(row, decision=decision).features
         qualities = []
         for feature in features:
             if feature.feature == 'window':
@@ -331,6 +358,13 @@ def source_advice_projection(tools, *, listing_ids, search_paused=False):
             reply += ('广告注明' + '、'.join(qualities) + '。' if chinese else 'The advertisement states: ' + ', '.join(qualities) + '. ')
         from api.domain.rental_claim_projection import project_rental_claims
         material = project_rental_claims(row, decision)
+        diagnostic = ''.join(material.diagnostic_texts(chinese=chinese))
+        diagnostic_terms = (*material.source_terms, *material.terms)
+        # A contradiction disclosure may already quote the complete paragraph
+        # which proves other rules. Keep that disclosure and its original source
+        # occurrence instead of printing the same paragraph again as a fact.
+        diagnostic_sources = {(item.field, (item.source_start, item.source_end), item.text)
+            for item in diagnostic_occurrences(diagnostic, row, handle, diagnostic_terms, 0)}
         facts = {}
         # Neutral disclosure is source authority, not a claim of preference
         # satisfaction. Clearance passes must not disappear, nor become fit
@@ -341,10 +375,16 @@ def source_advice_projection(tools, *, listing_ids, search_paused=False):
             for term in claim.evidence:
                 if (not term.quote or term.topic in rationale.covered_topics):
                     continue
+                if (term.field, term.span, term.quote) in diagnostic_sources:
+                    continue
                 if term.topic in {'occupant_gender', 'cooking', 'landlord_resident', 'visitors', 'overnight_visitors', 'pets', 'smoking'}:
-                    # Bare gender aliases repeat a single typed restriction.
-                    # Other distinct clauses keep their full original limits.
-                    key = (term.scope, term.topic) if term.topic == 'occupant_gender' else (term.scope, term.topic, term.field, term.span)
+                    # One original paragraph may prove several rule topics.
+                    # Repeat neither that paragraph nor its quotation proof per
+                    # topic. Different occurrences/fields/scopes remain distinct;
+                    # the complete original span is never clipped or summarised.
+                    # Bare gender aliases retain their existing collapse rule.
+                    key = ((term.scope, term.topic) if term.topic == 'occupant_gender'
+                        else (term.scope, term.field, term.span, term.quote))
                     facts.setdefault(key, term)
         if facts:
             for scope in dict.fromkeys(term.scope for term in facts.values()):
@@ -357,9 +397,8 @@ def source_advice_projection(tools, *, listing_ids, search_paused=False):
                     quotations.append(quote_occurrence(row, handle, term.field, *term.span, len(reply)))
                     reply += term.quote
                 reply += '”。' if chinese else '”. '
-        diagnostic = ''.join(material.diagnostic_texts(chinese=chinese))
         quotations.extend(diagnostic_occurrences(diagnostic, row, handle,
-            (*material.source_terms, *material.terms), len(reply)))
+            diagnostic_terms, len(reply)))
         reply += diagnostic
         if route:
             reply += '\n'
@@ -367,7 +406,7 @@ def source_advice_projection(tools, *, listing_ids, search_paused=False):
             reply += route.text
             citations.append(route.source)
             plans.append(RoutePlan(source=route.source, purpose='estimate'))
-            for item in (route.departure, route.observation.get('destination_assumption')):
+            for item in route.annotations:
                 if item and item not in assumptions:
                     assumptions.append(item)
         reply += '\n'
@@ -396,8 +435,8 @@ def source_advice_projection(tools, *, listing_ids, search_paused=False):
                 (*projection.source_terms, *projection.terms), len(reply)))
             reply += diagnostic
             if 'monthly_offer_not_linked_to_requested_party' in decision.price_issues:
-                reply += ('已读报价对应其他入住人数，不能套用给你当前人数，也不能认定符合月租预算。' if chinese else
-                    'The read quote is for a different party size; it is not your applicable price or proof of budget fit. ')
+                reply += ('当前人数适用的月租口径仍待核实；其他入住人数或未核实计价周期的数字不能套用，也不能认定符合月租预算。' if chinese else
+                    'An applicable monthly price for your party is unverified; a different party size or unverified billing period cannot be substituted or establish budget fit. ')
             if route:
                 reply += ('沿用当前有效的参考行程记录，并非新测房门到学校：\n' if chinese else
                     'Using the existing valid reference record, not a newly measured doorstep journey:\n')
@@ -405,7 +444,7 @@ def source_advice_projection(tools, *, listing_ids, search_paused=False):
                 reply += route.text
                 citations.append(route.source)
                 plans.append(RoutePlan(source=route.source, purpose='estimate'))
-                for item in (route.departure, route.observation.get('destination_assumption')):
+                for item in route.annotations:
                     if item and item not in assumptions:
                         assumptions.append(item)
                 soft_goal = next((p.value for p in tools.state.values
@@ -468,6 +507,10 @@ def source_advice_projection(tools, *, listing_ids, search_paused=False):
         reply += rationale.question.text
         occurrence = QuestionOccurrence(question=rationale.question, reply_start=start,
             reply_end=len(reply), final_reply_sha256=hashlib.sha256(reply.encode()).hexdigest())
+    if len(reply) > _REPLY_LIMIT:
+        # Never truncate a source quote, drop a restriction or raise the public
+        # response cap. The task finalizer owns truthful partial delivery.
+        raise AdvicePresentationLimit('ANSWER.SOURCE_PRESENTATION_LIMIT')
     answer = AgentStep(action='answer', intent='preview', reply=reply, listing_ids=ids,
         citations=tuple(dict.fromkeys(citations)), travel_references=tuple(references),
         route_plans=tuple(plans))

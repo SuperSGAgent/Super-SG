@@ -104,11 +104,11 @@ def test_native_final_projects_after_dynamic_grounding_and_preserves_v1_wire():
     from api.services.conversation_transport import (
         TASK_CONTEXT_VERSION,
         TASK_CONTEXT_VERSION_V2,
-        TaskFinalAnswerV2,
+        TaskPresentationV2,
         grounding_schema,
         native_tool_specs,
     )
-    full = grounding_schema(TaskFinalAnswerV2, sources=(), listing_ids=())
+    full = grounding_schema(TaskPresentationV2, sources=(), listing_ids=())
     assert native_tool_specs(final_only=True, task_context=TASK_CONTEXT_VERSION_V2)[0]['function']['parameters'] == factor_schema(project(full))
     v1 = native_tool_specs(task_context=TASK_CONTEXT_VERSION)
     # Projection is v2-only: old wire still carries full server annotations.

@@ -1,0 +1,216 @@
+{
+  "scope": "Original synthetic first-submit messages/proposals; runtime listing UUID replaced by disclosed-first only. Complete original evidence retained privately.",
+  "records": [
+    {
+      "case": "O1_single_source_interrupt_restrict_resume",
+      "index": 1,
+      "message": "这一轮先别找新广告，也别改条件。只看你刚才列出的第一条广告：它到底是独用的房间还是一个床位，广告有没有明确写最多住几个人？请分开说哪些是原文写的，哪些还不能确认。",
+      "proposals": [
+        {
+          "place": null,
+          "reply": "这一轮不找新广告，也不改条件；只核对第一条广告的原文，区分房间或床位、人数上限的明确表述与尚不能确认的部分。",
+          "changes": null,
+          "journey": null,
+          "task_context": {
+            "goals": [
+              {
+                "kind": "source_inspection",
+                "actor": "current_user",
+                "quote": "只看你刚才列出的第一条广告：它到底是独用的房间还是一个床位，广告有没有明确写最多住几个人？请分开说哪些是原文写的，哪些还不能确认。",
+                "modality": "request",
+                "listing_ids": [
+                  "disclosed-first"
+                ],
+                "original_text": true
+              }
+            ],
+            "control": "unchanged",
+            "version": "rental-task-context-v2"
+          }
+        },
+        {
+          "task_context": {
+            "goals": [
+              {
+                "kind": "source_inspection",
+                "actor": "current_user",
+                "quote": "它到底是独用的房间还是一个床位，广告有没有明确写最多住几个人？",
+                "modality": "request",
+                "listing_ids": [
+                  "disclosed-first"
+                ],
+                "original_text": true,
+                "requested_facets": []
+              }
+            ],
+            "control": "unchanged",
+            "version": "rental-task-context-v2"
+          }
+        },
+        {
+          "task_context": {
+            "goals": [
+              {
+                "kind": "source_inspection",
+                "actor": "current_user",
+                "quote": "它到底是独用的房间还是一个床位，广告有没有明确写最多住几个人？",
+                "modality": "request",
+                "listing_ids": [
+                  "disclosed-first"
+                ],
+                "original_text": true,
+                "requested_facets": []
+              }
+            ],
+            "control": "unchanged",
+            "version": "rental-task-context-v2"
+          }
+        }
+      ]
+    },
+    {
+      "case": "O1_single_source_interrupt_restrict_resume",
+      "index": 3,
+      "message": "现在恢复找房，按已经保存的1450新币上限继续。可以继续查新的广告，并比较不同房间的已写条件，交通路线仍然先不查；有冲突或没写清楚的地方请直说。",
+      "proposals": [
+        {
+          "place": null,
+          "reply": "会按已保存的每月1450新币上限及其他条件继续查新广告，并比较房间广告中明确写出的条件；有冲突、额外费用或未写清楚的地方会直接标明。交通路线仍暂不查询。",
+          "changes": null,
+          "journey": null,
+          "task_context": {
+            "goals": [
+              {
+                "kind": "personal_comparison",
+                "actor": "current_user",
+                "quote": "现在恢复找房",
+                "modality": "request"
+              },
+              {
+                "kind": "owned_comparison",
+                "actor": "current_user",
+                "quote": "并比较不同房间的已写条件",
+                "modality": "request"
+              }
+            ],
+            "control": "resume",
+            "version": "rental-task-context-v2",
+            "control_quote": "现在恢复找房"
+          }
+        }
+      ]
+    },
+    {
+      "case": "O2_adult_family_hypothetical_actual_refinement",
+      "index": 0,
+      "message": "我是50岁的新加坡华人女士，和24岁的女儿一起租房。实际就是我们母女两个人入住，同住合租住房里的一间卧室，不是租整套，也不是分别租床位。我在 Kallang MRT 附近工作，房间两人合计月租最多2700新币，下个月入住，计划住一年。我们都不吸烟，没有宠物，不招待访客；可以不做饭，不需要独卫，也能接受房东同住。请实际查房，比较不同广告的报价和限制；暂时不需要计算交通路线。",
+      "proposals": [
+        {
+          "reply": "我会按母女两人同住一间独立卧室、合计月租不超过2700新币的条件查找，并比较广告报价是否适用于两人，以及水电、冷气、入住和租期等限制；广告没写清楚的会标为待确认，不会当作符合。暂不计算交通路线。",
+          "changes": {
+            "pets": "没有宠物",
+            "occupants": 2,
+            "workplace": "Kallang MRT 附近",
+            "lease_term": "一年",
+            "rental_mode": "shared",
+            "room_privacy": "private_room",
+            "visitors_policy": "not_required",
+            "cooking_required": false,
+            "evidence_clauses": {
+              "pets": 11,
+              "occupants": 2,
+              "workplace": 6,
+              "lease_term": 9,
+              "rental_mode": 3,
+              "room_privacy": 3,
+              "visitors_policy": 12,
+              "cooking_required": 13,
+              "budget_ceiling_sgd": 7,
+              "lease_is_mandatory": 9,
+              "private_bathroom_required": 14,
+              "landlord_cohabitation_accepted": 15
+            },
+            "budget_ceiling_sgd": 2700,
+            "lease_is_mandatory": false,
+            "context_clause_indices": [
+              0,
+              1,
+              8,
+              10
+            ],
+            "private_bathroom_required": false,
+            "landlord_cohabitation_accepted": true
+          },
+          "task_context": {
+            "goals": [
+              {
+                "kind": "personal_comparison",
+                "actor": "current_user",
+                "quote": "请实际查房，比较不同广告的报价和限制",
+                "modality": "request",
+                "display_count": 3,
+                "comparison_count": 3
+              }
+            ],
+            "control": "unchanged",
+            "version": "rental-task-context-v2"
+          }
+        },
+        {
+          "reply": "筛选条件是母女两人合租同一间卧室，两人合计月租上限2700新币。目前尚未取得可比较的广告结果；接下来会核对广告是否接受两人入住、两人实际报价及附加费用和限制，暂不计算交通路线。",
+          "changes": {
+            "occupants": 2,
+            "evidence_clauses": {
+              "occupants": 2,
+              "budget_ceiling_sgd": 7
+            },
+            "budget_ceiling_sgd": 2700
+          },
+          "task_context": {
+            "goals": [
+              {
+                "kind": "personal_comparison",
+                "actor": "current_user",
+                "quote": "请实际查房，比较不同广告的报价和限制",
+                "modality": "request",
+                "display_count": 3,
+                "comparison_count": 3
+              }
+            ],
+            "control": "unchanged",
+            "version": "rental-task-context-v2"
+          }
+        }
+      ]
+    },
+    {
+      "case": "O2_adult_family_hypothetical_actual_refinement",
+      "index": 3,
+      "message": "先只解释刚才那份结果里的第一条广告，不要再搜索。它有没有明确接受两个人住同一间房，写出的月租是两个人合计还是单人价？如果原文只写了人数或只写了价格，请把已经知道的和仍需向房东确认的部分分开，不用替我们联系房东。",
+      "proposals": [
+        {
+          "place": null,
+          "reply": "我会只核对第一条广告的原文，分别说明是否明确接受两人同住一间，以及标价是否明确为两人合计月租；原文没说明的部分会列为待向房东确认，不以人数标注推断价格口径。不再搜索，也不会联系房东。",
+          "changes": null,
+          "journey": null,
+          "task_context": {
+            "goals": [
+              {
+                "kind": "source_inspection",
+                "actor": "current_user",
+                "quote": "先只解释刚才那份结果里的第一条广告",
+                "modality": "request",
+                "listing_ids": [
+                  "disclosed-first"
+                ],
+                "original_text": true
+              }
+            ],
+            "control": "unchanged",
+            "version": "rental-task-context-v2"
+          }
+        }
+      ]
+    }
+  ]
+}

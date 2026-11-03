@@ -73,6 +73,22 @@ def literal_number(text: str) -> float | None:
     return None
 
 
+# Structural current/focus operators, not an actor or residence assertion.
+# The full original clause must still prove source, modality and ownership.
+CURRENT_SPEAKER_FOCUS = r"(?:(?:实际(?:上)?|确实|的确|现在|目前|当前)\s*)*(?:(?:就|正)是\s*)?"
+
+
+def inclusive_plural_speaker_subject(text: str) -> bool:
+    """Inclusive self + kinship apposition, not an inferred actor or count.
+
+    A possessive relation such as our parents/friend/company is not this
+    construction. The ordinary full-report writer still proves the literal
+    people predicate, quantity, provenance and currentness independently.
+    """
+    apposition = r'(?:夫妻|情侣|两口子|(?:父|母)(?:子|女)|兄弟|姐妹|兄妹|姐弟)'
+    return bool(re.fullmatch(CURRENT_SPEAKER_FOCUS + r'我们(?:' + apposition + r')?', text.strip()))
+
+
 def singular_speaker_subject(text: str) -> bool:
     """A singular self subject, not standalone proof of an occupant count.
 
@@ -139,7 +155,7 @@ def household_counts(quote: str) -> set[int]:
     """Actual people-count evidence; pronouns, pets and bedroom counts are not it."""
     matches = re.finditer(
         rf"一家(?P<family>{NUMBER})口|family\s+of\s+(?P<en>{NUMBER})\b|"
-        rf"(?<![A-Za-z0-9])(?P<count>{NUMBER})\s*(?:个人|人(?!民)|persons?\b|people\b|occupants\b)",
+        rf"(?<![A-Za-z0-9])(?P<count>{NUMBER})\s*(?:(?:个人|人(?!民))(?!\s*价)|persons?\b|people\b|occupants\b)",
         quote, re.IGNORECASE,
     )
     counts = {int(n) for m in matches
@@ -148,6 +164,13 @@ def household_counts(quote: str) -> set[int]:
     if re.search(r"情侣|夫妻|两口子|我们俩|\b(?:couple|two of us)\b", quote, re.IGNORECASE) and not re.search(r"孩子|儿童|父母|室友|\b(?:children|child|kids?|parents?|roommates?)\b", quote, re.IGNORECASE):
         counts.add(2)
     if re.search(r"我独自|我自己住|\b(?:live alone|just myself)\b", quote, re.IGNORECASE):
+        counts.add(1)
+    # Exclusive singular residence is cardinality evidence, unlike a bare
+    # pronoun or exclusive ownership of a room. Consume the full predicate;
+    # conjunctions, other residents and denials cannot be clipped away here.
+    if re.fullmatch(r'\s*(?:(?:目前|现在|实际)\s*)*(?:只有|仅有|仅|只|就)'
+            r'(?:我(?:自己|本人)?|本人)(?:一(?:个)?人)?(?:入住|居住|住|搬入|搬进)'
+            r'(?:这里|这间房)?\s*[。.!！]?\s*', quote):
         counts.add(1)
     # An exclusive person object of residence/room use is explicit count,
     # unlike "my room" or a room-size adjective. Full source/actor/modality

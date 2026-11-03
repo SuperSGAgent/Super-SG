@@ -4,13 +4,15 @@ from dataclasses import dataclass
 from typing import Literal
 
 from api.commute.display import display_minutes
+from api.domain.rental_decision import RentalDecision
 from api.domain.rental_room_facets import (
+    published_room_comparison_facets,
     requested_condition_units,
     room_comparison_facets,
 )
 from api.domain.room_quality import (
+    published_room_quality,
     requested_comparison_features,
-    room_quality,
     room_source_claims,
 )
 
@@ -58,6 +60,59 @@ def _source_line(text, entry, evidence, fragments):
     return _SourceLine(text, quotations)
 
 
+def _paired_offer_lines(entries, labels, state, included, *, chinese):
+    """Compare existing source/party/month facts, never choose or assess rooms."""
+    from dataclasses import replace
+
+    from api.domain.rental_offer_comparison import offer_comparison_view
+    from api.services.rental_ad_families import likely_advertisement_family
+
+    views = [offer_comparison_view(entry[0], entry[1], state)
+        if index in included else None for index, entry in enumerate(entries)]
+    lines = []
+    for index in range(1, len(entries)):
+        first, other = views[0], views[index]
+        if (first is None or other is None or first.occupants != other.occupants
+                or first.listing_id == other.listing_id
+                or first.observation_id == other.observation_id
+                or likely_advertisement_family(entries[0][0], entries[index][0])):
+            continue
+        if first.monthly_amount != other.monthly_amount:
+            lines.append((f'按同为{first.occupants}人入住的广告基础月租比较，'
+                f'{labels[0]}为S${first.monthly_amount:g}/月，'
+                f'{labels[index]}为S${other.monthly_amount:g}/月；'
+                '这不是含所有费用的最终总价。') if chinese else (
+                f'For the same {first.occupants}-person advertised monthly base rent, '
+                f'{labels[0]} is S${first.monthly_amount:g}/month and '
+                f'{labels[index]} is S${other.monthly_amount:g}/month; '
+                'these are not final all-in costs. '))
+        if first.alternative_party_terms and other.single_only_terms:
+            flexible, limited = 0, index
+        elif other.alternative_party_terms and first.single_only_terms:
+            flexible, limited = index, 0
+        else:
+            continue
+        alternative = min(views[flexible].alternative_party_terms,
+            key=lambda term: (not bool(re.search(r'[\u4e00-\u9fff]', term.quote)) if chinese
+                else bool(re.search(r'[\u4e00-\u9fff]', term.quote)), len(term.quote)))
+        single = min(views[limited].single_only_terms, key=lambda term: len(term.quote))
+        beginning = '人数报价安排也不同：' if chinese else 'Advertised party arrangements also differ: '
+        a = (f'{labels[flexible]}对同一房型另列人数报价原文“{alternative.quote}”；' if chinese else
+            f'{labels[flexible]} also quotes another party size for the same room: “{alternative.quote}”; ')
+        b = (f'{labels[limited]}这条广告注明“{single.quote}”。' if chinese else
+            f'{labels[limited]} states “{single.quote}” in its advertisement. ')
+        first_line = _source_line(a, entries[flexible], (alternative,), (alternative.quote,))
+        second_line = _source_line(b, entries[limited], (single,), (single.quote,))
+        end = ('这只是广告安排的差别，其他入住资格、适用细节及当前可租状态仍需确认。' if chinese else
+            'This compares advertised arrangements only; eligibility, applicability and current vacancy remain unconfirmed. ')
+        quotations = [replace(q, reply_start=q.reply_start + len(beginning),
+            reply_end=q.reply_end + len(beginning)) for q in first_line.quotations]
+        quotations += [replace(q, reply_start=q.reply_start + len(beginning) + len(first_line),
+            reply_end=q.reply_end + len(beginning) + len(first_line)) for q in second_line.quotations]
+        lines.append(_SourceLine(beginning + first_line + second_line + end, quotations))
+    return lines
+
+
 def presentation_plan(entries, ledgers, requested, *, purpose='decision', source_requested=(), source_facets_only=False):
     """Select decision evidence; do not promote or rewrite any source fact.
 
@@ -96,11 +151,18 @@ def comparison_text(entries, *, chinese=True, state=None, labels=None,
     if len(entries) < 2 and not requested and not source_requested:
         return _coverage_text(delivery_status, chinese=chinese)
     labels = labels or [f'第{i+1}项' if chinese else f'Option {i+1}' for i in range(len(entries))]
-    ledgers = [room_comparison_facets(entry[0], offer_room=_offer_room(entry, state)) for entry in entries]
+    # This utility also compares literal unbound source-only records, without
+    # an AgentStep/selection identity. Keep that original raw ledger API apart
+    # from the stricter publication view required for actual typed room entries.
+    ledgers = [(room_comparison_facets(entry[0], offer_room=_offer_room(entry, state))
+        if not getattr(entry[0], 'listing_id', None) and not isinstance(entry[1], RentalDecision) else
+        published_room_comparison_facets(entry[0], decision=entry[1], offer_room=_offer_room(entry, state)))
+        for entry in entries]
     features = [{f.feature: f.value for f in ledger if f.status in {'present', 'absent'}} for ledger in ledgers]
     plan = presentation_plan(entries, ledgers, requested, purpose=purpose,
         source_requested=source_requested, source_facets_only=source_facets_only)
-    lines = []
+    lines = (_paired_offer_lines(entries, labels, state, plan.included_indices, chinese=chinese)
+        if not source_facets_only else [])
     names = {'window': ('窗户', 'window'), 'private_bathroom': ('独立卫生间', 'private bathroom')}
     for feature in requested:
         name, english_name = names[feature]
@@ -163,8 +225,8 @@ def comparison_text(entries, *, chinese=True, state=None, labels=None,
         # Bed categories are delivered once by the typed facet projection, not
         # repeated again from a second alias/wording path.
         bathroom = next((claim for claim in claims if claim.interpretation == 'bathroom_location_exclusivity_unknown'), None)
-        if bathroom and room_quality(row).features and any(
-                f.feature == 'private_bathroom' and f.value is True for f in room_quality(row).features):
+        if bathroom and published_room_quality(row, decision=entry[1]).features and any(
+                f.feature == 'private_bathroom' and f.value is True for f in published_room_quality(row, decision=entry[1]).features):
             bathroom = None
         if bathroom and 'private_bathroom' not in requested:
             text = (f'{label}原文写“{bathroom.quote}”；是否房内、是否仅供你独用仍需核实，不据此认定套内独卫。' if chinese else
@@ -203,6 +265,10 @@ def _coverage_text(status, *, chinese):
         return ''
     scope = (f'本批{status.requested_count}条线索只完成{status.checked_count}条路线核查；'
         if status.requested_count else '仍有相关线索未完成核查；')
+    if status.reason == 'priority_tradeoff_unresolved':
+        scope = ((f'本批{status.requested_count}条线索已完成{status.checked_count}条路线核查；'
+            if status.requested_count else '已有参考行程测量；') +
+            '较近线索的当前人数适用月租与取舍仍待核实；')
     reasons = {
         'tool_budget_reserved': ('本轮核查额度已用完。', 'The current checking allowance is exhausted. '),
         'time_budget_reserved_for_answer': ('剩余时间需用于交付已核实结果。', 'The remaining time is reserved for delivering the verified results. '),
@@ -213,6 +279,10 @@ def _coverage_text(status, *, chinese):
         return '\n比较尚未完成：'+scope+reason+'先保留上述已核实事实，不能把未查的线索视为更差，也不能认定当前选择最合适。'
     scope = (f'Only {status.checked_count}/{status.requested_count} sources in this batch had route checks; '
         if status.requested_count else 'Relevant sources remain unchecked; ')
+    if status.reason == 'priority_tradeoff_unresolved':
+        scope = ((f'{status.checked_count}/{status.requested_count} sources in this batch had route checks; '
+            if status.requested_count else 'Reference journeys were measured; ') +
+            'the applicable monthly price and tradeoff for nearer leads remain unverified; ')
     return '\nComparison remains partial: '+scope+reason+'Unchecked sources are not worse, and the current choices are not established as the best fit. '
 
 

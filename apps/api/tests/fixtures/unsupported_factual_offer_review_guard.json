@@ -1,0 +1,18 @@
+{
+  "scope": "INDEPENDENT_SYNTHETIC_UNSUPPORTED_OFFER_REVIEW_GUARD_NOT_ORIGINAL_USER_FAILURE",
+  "reply": "这间房月租2100新币，已经确认适合你。",
+  "task_context": {
+    "goals": [
+      {
+        "kind": "factual",
+        "actor": "current_user",
+        "quote": "如果以后把上限变成2400新币，通常会多出什么选择空间？",
+        "modality": "request"
+      }
+    ],
+    "control": "unchanged",
+    "version": "rental-task-context-v2"
+  },
+  "code": "ANSWER.MONTHLY_PRICE_NOT_SOURCE_GROUNDED",
+  "why_unsupported": "No observed listing, source ID or citation exists. Saved budget is not evidence of this available offer."
+}

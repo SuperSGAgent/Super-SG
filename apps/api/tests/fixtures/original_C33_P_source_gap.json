@@ -1,0 +1,221 @@
+{
+  "schema": "original-C33-P-source-gap-development-v1",
+  "scope": "Exact original synthetic USED P messages and first visible proposals only; runtime account/credential/owner IDs excluded; source IDs rebound only to controlled displayed fixture IDs, never repair a wrong original ID. Original complete failures remain private immutable.",
+  "cases": [
+    {
+      "id": "P1",
+      "source_ordinal": 0,
+      "turns": [
+        {
+          "message": "我是27岁的新加坡印度裔男生，在 Outram Park MRT 附近上班，实际只有我一个人入住。想租合租住房里独用的一间卧室，整间月租上限1850新币，下个月搬进去，计划住一年。我不吸烟，不养宠物，不带访客；不开伙也可以，不要求独卫，能接受屋主同住。地点可以灵活。请实际查房，比较不同广告的已写条件和取舍，不要把信息没写清楚当成符合。交通路线暂时不用查。",
+          "proposal": {
+            "reply": "我会按单人独用卧室、整间月租不超过1850新币来查找，并比较不同广告明确写出的条件及取舍；入住时间按你说的下个月、计划住一年核对。广告没写的入住限制、费用或设施条件会标为待确认，不当作符合。暂时不查交通路线。",
+            "changes": {
+              "pets": "不养宠物",
+              "occupants": 1,
+              "workplace": "Outram Park MRT 附近",
+              "lease_term": "一年",
+              "rental_mode": "shared",
+              "room_privacy": "private_room",
+              "visitors_policy": "not_required",
+              "cooking_required": false,
+              "evidence_clauses": {
+                "pets": 8,
+                "occupants": 2,
+                "workplace": 1,
+                "lease_term": 6,
+                "rental_mode": 3,
+                "room_privacy": 3,
+                "visitors_policy": 9,
+                "cooking_required": 10,
+                "budget_ceiling_sgd": 4,
+                "lease_is_mandatory": 6,
+                "private_bathroom_required": 11,
+                "landlord_cohabitation_accepted": 12
+              },
+              "budget_ceiling_sgd": 1850,
+              "lease_is_mandatory": false,
+              "context_clause_indices": [
+                0,
+                5,
+                7,
+                13,
+                16
+              ],
+              "private_bathroom_required": false,
+              "landlord_cohabitation_accepted": true
+            },
+            "task_context": {
+              "goals": [
+                {
+                  "kind": "personal_comparison",
+                  "actor": "current_user",
+                  "quote": "请实际查房，比较不同广告的已写条件和取舍",
+                  "modality": "request",
+                  "display_count": 3,
+                  "comparison_count": 3
+                }
+              ],
+              "control": "unchanged",
+              "version": "rental-task-context-v2"
+            }
+          }
+        },
+        {
+          "message": "我想先问个一般问题：如果以后和伴侣两人同住，广告里的单人月租能不能直接乘二当作两人总价？目前仍是我一个人入住，预算不改，也不要为这个假设找新广告。",
+          "proposal": {
+            "place": null,
+            "reply": "不能直接乘二。广告的单人月租通常只适用于一人入住；两人同住是否获准、整间房的双人总租金，以及水电、空调等费用是否增加，都需要发布方明确确认。有些房间只限单人，即使愿意付双倍也不一定能住两人。\n\n所以，单人价既不能直接当作双人总价，也不能乘二后当作已确认报价。你目前仍按一人入住、每月整间上限1850新币处理；我不会为这个假设查新广告。",
+            "changes": null,
+            "journey": null,
+            "task_context": {
+              "goals": [
+                {
+                  "kind": "factual",
+                  "actor": "current_user",
+                  "quote": "广告里的单人月租能不能直接乘二当作两人总价",
+                  "modality": "request"
+                }
+              ],
+              "control": "unchanged",
+              "version": "rental-task-context-v2"
+            }
+          }
+        },
+        {
+          "message": "只核对上一份结果里的第一条广告：它的月租对应哪种房间、几个人？如果原文另列两人报价，请把适用人数分开说明；没写的就说还不能确认。这一轮只解释已有广告，别继续搜。",
+          "proposal": {
+            "reply": "我会只核对第一条广告原文，分别说明房型、月租对应的人数，以及是否另列两人总价；原文未写明的会标为还不能确认。这一轮不搜新广告。",
+            "task_context": {
+              "goals": [
+                {
+                  "kind": "source_inspection",
+                  "actor": "current_user",
+                  "quote": "只核对上一份结果里的第一条广告：它的月租对应哪种房间、几个人？如果原文另列两人报价，请把适用人数分开说明；没写的就说还不能确认。",
+                  "modality": "request",
+                  "listing_ids": [
+                    "a42cdc30-44e1-452b-a603-e85700480af2"
+                  ],
+                  "original_text": true
+                }
+              ],
+              "control": "unchanged",
+              "version": "rental-task-context-v2"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "P2",
+      "source_ordinal": 1,
+      "turns": [
+        {
+          "message": "我在帮爸爸找房，我自己不会入住。爸爸是实际入住人，只有他一个人住。他63岁，是新加坡华人男士，在 Toa Payoh MRT 附近工作，想租合租住房里自己用的一间卧室，每月房租最多1950新币，下个月入住，准备租一年。他不吸烟，没有宠物，不接待访客，可以不做饭，不要求独卫，也接受房东同住。请按爸爸的条件实际查房，比较广告报价和规定，不用查询交通路线。",
+          "proposal": {
+            "reply": "我会以爸爸为唯一入住人，按每月租金不超过1950新币、独用卧室的条件实际查找，并比较广告报价、入住限制及其他收费；优先关注他工作地点附近的房源，不查询交通路线。广告没有写明的年龄限制、入住时间或费用，会标为待确认，不当作已符合。\n\n你说的“下个月”具体是几月、哪一年？",
+            "changes": {
+              "pets": "没有宠物",
+              "occupants": 1,
+              "workplace": "Toa Payoh MRT 附近",
+              "lease_term": "一年",
+              "rental_mode": "shared",
+              "room_privacy": "private_room",
+              "visitors_policy": "not_required",
+              "cooking_required": false,
+              "evidence_clauses": {
+                "pets": 12,
+                "occupants": 3,
+                "workplace": 6,
+                "lease_term": 10,
+                "rental_mode": 7,
+                "room_privacy": 7,
+                "visitors_policy": 13,
+                "cooking_required": 14,
+                "budget_ceiling_sgd": 8,
+                "lease_is_mandatory": 10,
+                "private_bathroom_required": 15,
+                "landlord_cohabitation_accepted": 16
+              },
+              "budget_ceiling_sgd": 1950,
+              "lease_is_mandatory": false,
+              "context_clause_indices": [
+                0,
+                1,
+                2,
+                4,
+                5,
+                9,
+                11
+              ],
+              "private_bathroom_required": false,
+              "landlord_cohabitation_accepted": true
+            },
+            "task_context": {
+              "goals": [
+                {
+                  "kind": "personal_comparison",
+                  "actor": "current_user",
+                  "quote": "请按爸爸的条件实际查房，比较广告报价和规定",
+                  "modality": "request"
+                }
+              ],
+              "control": "unchanged",
+              "version": "rental-task-context-v2"
+            }
+          }
+        },
+        {
+          "message": "先暂停新的找房。爸爸已经确定把每月房租上限改成1800新币，请替他保存，其他条件不变。保存后也继续保持暂停，不要自动查下去。",
+          "proposal": {
+            "reply": "会将爸爸的每月房租上限更新为1800新币，其他条件不变，并继续保持暂停，不自动查找新房源。",
+            "changes": {
+              "save_only_quote": "保存后也继续保持暂停，不要自动查下去",
+              "evidence_clauses": {
+                "budget_ceiling_sgd": 1
+              },
+              "budget_ceiling_sgd": 1800
+            },
+            "task_context": {
+              "goals": [
+                {
+                  "kind": "needs",
+                  "actor": "current_user",
+                  "quote": "请替他保存",
+                  "modality": "request"
+                }
+              ],
+              "control": "unchanged",
+              "version": "rental-task-context-v2"
+            }
+          }
+        },
+        {
+          "message": "继续保持暂停，只核对上一份结果里第二条广告：它写的是什么房型，价格按一间房还是按床位？允许住多少人有明确原文吗？别联系房东，也别继续找新广告。",
+          "proposal": {
+            "place": null,
+            "reply": "继续保持暂停，不联系房东，也不找新广告；只核对上一份结果的第二条广告原文，确认房型、租金按整间房还是床位计算，以及是否明确写了可入住人数。",
+            "changes": null,
+            "journey": null,
+            "task_context": {
+              "goals": [
+                {
+                  "kind": "source_inspection",
+                  "actor": "current_user",
+                  "quote": "只核对上一份结果里第二条广告：它写的是什么房型，价格按一间房还是按床位？允许住多少人有明确原文吗？",
+                  "modality": "request",
+                  "listing_ids": [
+                    "bc4902cb-142d-46dd-b864-e6d21ae35c14"
+                  ],
+                  "original_text": true
+                }
+              ],
+              "control": "unchanged",
+              "version": "rental-task-context-v2"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

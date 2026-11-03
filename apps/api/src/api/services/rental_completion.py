@@ -11,6 +11,65 @@ from api.services.rental_active_goals import active_goal_entries, active_goals
 DESTINATIONS = {F.DESTINATION_SCHOOL, F.DESTINATION_WORKPLACE, F.DESTINATION_FREQUENT}
 
 
+def destination_clarification(state, observations):
+    """Project only accepted needs and actual lookup results, never model text.
+
+    Provider failures are not missing user input. Broad campus names may already
+    have a verified reversible reference; those are not clarification questions.
+    """
+    from api.domain.rental_readiness import RentalDestinationClarification
+    destinations = tuple((value.field, str(value.value)) for value in state.values
+        if value.field in DESTINATIONS)
+    queries = tuple(dict.fromkeys(query for _, query in destinations))
+    if len(queries) > 1:
+        return RentalDestinationClarification(reason='multiple',
+            target_fields=tuple(field for field, _ in destinations), destinations=destinations)
+    if len(queries) != 1:
+        return None
+    results = [value for value in observations.values() if value.get('tool') == 'places.lookup'
+        and value.get('query') == queries[0]]
+    if any(value.get('resolution_status') == 'resolved_reference' for value in results):
+        return None
+    unresolved = [value for value in results if value.get('status') == 'succeeded'
+        and value.get('resolution_status') == 'unresolved' and isinstance(value.get('resolution'), dict)]
+    if not unresolved:
+        return None
+    resolution = unresolved[-1]['resolution']
+    addresses = tuple(dict.fromkeys(candidate['address'] for candidate in resolution.get('candidates', ())
+        if isinstance(candidate, dict) and isinstance(candidate.get('address'), str)))[:5]
+    return RentalDestinationClarification(reason='ambiguous' if resolution.get('ambiguous') else 'not_found',
+        target_fields=tuple(field for field, _ in destinations), destinations=destinations,
+        candidate_addresses=addresses)
+
+
+def destination_clarification_reply(requirement, *, chinese):
+    names = ' / '.join(dict.fromkeys(query for _, query in requirement.destinations))
+    if requirement.reason == 'multiple':
+        return (f'你已提供多个通勤目的地：{names}。目前本轮找房只能使用一个目的地，尚未搜索房源。'
+            '请明确本轮保留哪个地点、取消哪个地点；我不会替你静默选择。' if chinese else
+            f'You supplied multiple commute destinations: {names}. This comparison currently supports one destination and no homes have been searched. '
+            'Please explicitly say which destination to keep and which to remove; I will not choose silently.')
+    if requirement.reason == 'ambiguous':
+        candidates = ('\n' + '\n'.join(f'{index}. {address}' for index, address in
+            enumerate(requirement.candidate_addresses, 1))) if requirement.candidate_addresses else ''
+        return (f'你已提供目的地 {names}，但地点查询返回多个地址，尚未搜索房源。'
+            f'这些只是地点候选，不是房源：{candidates}\n请补充该地点的具体建筑地址或附近车站；若是学校，请说明校区或院系，以便区分；不需要具体房间号。'
+            if chinese else f'You supplied {names}, but the place lookup returned multiple addresses. No homes have been searched. '
+            f'These are place candidates, not housing listings:{candidates}\nWhich building address or nearby station should I use? For a school, specify its campus or faculty. An exact room is not needed.')
+    return (f'你已提供目的地 {names}，但这次地点查询未找到可用参考点，尚未搜索房源；这不代表没有房源。'
+        '请补充这个地点的英文全名、地址或附近车站，我会继续原来的找房任务。' if chinese else
+        f'You supplied {names}, but this lookup found no usable reference point. No homes have been searched; this does not mean no homes exist. '
+        'Please provide its full English name, address or nearby station so I can continue the original housing task.')
+
+
+def current_destination_clarification(tools):
+    state = getattr(tools, 'task_state', None)
+    if state is None or state.version != 'rental-task-checkpoint-v2' or not set(state.execution_blockers) & {
+            'TASK.DESTINATION_UNRESOLVED', 'TASK.DESTINATION_SCOPE_UNRESOLVED'}:
+        return None
+    return destination_clarification(tools.state, tools.observations)
+
+
 def readiness(tools):
     personal = False
     if getattr(tools, 'task_protocol', None) == 'rental-task-context-v2':
@@ -93,11 +152,17 @@ def completion_gap(answer, tools):
     from api.services.rental_progressive_gate import is_source_task
     if getattr(tools, 'task_protocol', None) == 'rental-task-context-v2' and is_source_task(tools):
         return None  # Typed unqualified browsing/inspection is not a personal match.
+    from api.services.rental_source_verification import is_source_verification_answer
+    if is_source_verification_answer(answer, tools):
+        return None  # Explicit incomplete source-verification preview, not fit.
     policy = readiness(tools)
     if policy.explicit_browsing:
         return None
     if not policy.ready:
         return "RENTAL.INTAKE_REQUIRED"
+    from api.domain.rental_route_work import route_work_policy
+    if not route_work_policy(tools).delivery_needs_route:
+        return None  # Provisional source facts; not commute/goal completion.
     if not any(v.field in DESTINATIONS for v in tools.state.values):
         return None
     locality = getattr(tools, "search_locality", None)
@@ -112,7 +177,7 @@ def completion_gap(answer, tools):
     return None
 
 
-def completion_failure_kind(tools):
+def completion_failure_kind(tools, *, observations=None):
     """Explain current observed work, not an inferred provider outage.
 
     Failed child calls have no route expiry; they are fenced by the current
@@ -129,7 +194,9 @@ def completion_failure_kind(tools):
     rows = {str(r.listing_id): r for r in result.listings} if result else {}
     catalog = getattr(getattr(result, "projection", None), "catalog_revision", None)
     reasons = set()
-    for observation in getattr(tools, "observations", {}).values():
+    current_observations = (getattr(tools, "observations", {}).values()
+                            if observations is None else observations)
+    for observation in current_observations:
         if observation.get("tool") not in {"commute.check", "commute.compare"}:
             continue
         if observation.get("binding", {}).get("task_id") not in {None, str(getattr(tools, "task_id", ""))}:
@@ -244,20 +311,76 @@ def controlled_route_failure(tools):
 def blocked_answer(tools, reason):
     """No unmeasured house push, invented route or claim that no stock exists."""
     from api.domain.conversation_agent import AgentStep
+    if reason == 'ANSWER.SOURCE_PRESENTATION_LIMIT':
+        return AgentStep(action='answer', intent='advise', reply=(
+            '已取得的广告证据较长，这次未能在回复长度限制内完整交付比较，因此不展示可能缺少依据的房源结论。已保存条件保留，比较仍未完成；这不是没有房源，也不是通勤查询失败。'
+            if chinese_response(tools) else
+            'The acquired advertisement evidence exceeds the reply presentation limit, so this round cannot deliver its complete comparison or show unsupported listing conclusions. Saved requirements are retained and the comparison is incomplete; this is not no inventory or a commute failure.'))
     if reason in {'RENTAL.SCOPED_COMPARISON_INCOMPLETE', 'RENTAL.SELECTED_COMMUTE_UNAVAILABLE'}:
         from api.services.rental_completion_delivery import completion_evidence_answer
         evidenced = completion_evidence_answer(tools)
         if evidenced is not None:
             return evidenced
+    if reason == 'RENTAL.SELECTED_COMMUTE_NOT_ATTEMPTED':
+        from api.services.rental_progressive_gate import (
+            current_plan,
+            progressive_answer,
+        )
+        plan = current_plan(tools)
+        if plan is not None and plan.action != 'compare_eligible':
+            from api.services.rental_advice_delivery import _source_handle
+            # An unfinished internal pool (including an empty one) cannot
+            # establish that a current batch was read or conflicted. Reuse the
+            # same completed source receipt required by the fallback below.
+            if any(_source_handle(row, tools) is not None
+                   for row in getattr(tools.search_result, 'listings', ())):
+                controlled = progressive_answer(tools, search_paused=getattr(tools, 'search_paused', False))
+                if controlled is not None:
+                    return controlled
     chinese = chinese_response(tools)
+    task = getattr(tools, 'task_state', None)
+    blockers = task.execution_blockers if task is not None and task.version == 'rental-task-checkpoint-v2' else ()
+    if reason == 'RENTAL.SELECTED_COMMUTE_NOT_ATTEMPTED':
+        if 'TASK.ROUTE_CAPABILITY_NOT_ADMITTED' in blockers:
+            return AgentStep(action='answer', intent='advise', reply=(
+                '当前运行配置没有开放租房通勤查询，所以本轮不能完成适合你的房源比较。'
+                '你的条件已保留；需要维护人员检查并按授权启用路线能力后才能继续。你也可以另外要求仅查看广告原文，但它们不能当作已核实适合的推荐。'
+                if chinese else 'The current runtime has not enabled rental commute queries, so this round cannot complete a suitable-home comparison. '
+                'Your requirements are retained. An operator must check and enable the authorized route capability before comparison can continue. '
+                'You may separately request source-ad browsing, but those ads are not verified suitable recommendations.'))
+        if 'TASK.ROUTE_SCENARIO_UNSUPPORTED' in blockers:
+            from api.commute.capabilities import route_capabilities
+            code = route_capabilities(tools.state)['unsupported_reason']
+            details = {
+                'ROUTE.MODE_UNSUPPORTED': ('当前路线接口仅支持公共交通或步行，不支持你要求的出行方式。', 'The current route adapter supports public transport or walking, not the requested travel mode. '),
+                'ROUTE.ARRIVAL_TIME_UNSUPPORTED': ('当前路线接口只支持按出发时间查询，不能核实你要求的到达时间。', 'The current route adapter supports departure-time queries, not the requested arrival-time calculation. '),
+                'ROUTE.TIME_RANGE_UNSUPPORTED': ('当前路线接口不能按你给出的完整时间范围完成通勤核验。', 'The current route adapter cannot verify the requested full time range. '),
+                'ROUTE.CONFLICTING_TIME_REPRESENTATIONS': ('本轮同时保存了单次和周期时间安排，尚未确定用哪一组时间作通勤比较。', 'Both one-off and recurring time representations are retained, and this round cannot establish which schedule to use. '),
+            }
+            status = details.get(code, ('当前路线接口不支持这次要求的时间或出行情景。', 'The current route adapter does not support the requested time or travel scenario. '))[0 if chinese else 1]
+            return AgentStep(action='answer', intent='advise', reply=status + (
+                '这不是没有房源，预算和通勤要求没有被放宽，也没有改成默认出发时间。你可以明确选择受支持的出行方式和单次出发时间后继续，或另外要求仅查看广告原文。'
+                if chinese else 'This is not evidence of no homes. Your budget and commute requirements have not been relaxed or changed to a default departure time. '
+                'You can explicitly choose a supported travel mode and one-off departure time, or separately request source-ad browsing.'))
     failure = completion_failure_kind(tools)
     if failure == "destination_unresolved":
         reason = "RENTAL.DESTINATION_UNRESOLVED"
     if reason == "RENTAL.INTAKE_REQUIRED":
         return intake_answer(tools)
     if reason == "RENTAL.DESTINATION_UNRESOLVED":
-        reply = ("这次还没定位到你上课或上班的地点，所以暂时不能判断哪些房源通勤方便，也不会先拿其他地区的广告当作合适推荐。这不代表没有房源。你可以补充地点的英文名称或附近车站，不需要具体楼栋。"
-            if chinese else "I could not resolve the destination, so I cannot yet compare convenient commutes or recommend suitable homes. This does not mean there are no listings. An English place name or nearby station is enough; an exact building is not required.")
+        clarification = current_destination_clarification(tools)
+        if clarification is not None:
+            reply = destination_clarification_reply(clarification, chinese=chinese)
+        elif (getattr(tools, 'task_protocol', None) == 'rental-task-context-v2'
+                and 'TASK.DESTINATION_UNRESOLVED' in tools.task_state.execution_blockers):
+            reply = ('你提供的目的地已保留，但地点查询本轮未能完成，因此尚未搜索房源。'
+                '这是地点解析的执行问题，不是缺少租房预算，也不代表没有房源；单纯提高预算不能解决它。'
+                if chinese else 'Your supplied destination is retained, but the place lookup could not complete, so homes have not been searched. '
+                'This is an endpoint-resolution execution problem, not a missing rental budget or evidence of no homes; raising the budget alone cannot resolve it.')
+            return AgentStep(action='answer', intent='advise', reply=reply)
+        else:
+            reply = ("这次还没定位到你上课或上班的地点，所以暂时不能判断哪些房源通勤方便，也不会先拿其他地区的广告当作合适推荐。这不代表没有房源。你可以补充地点的英文名称或附近车站，不需要具体楼栋。"
+                if chinese else "I could not resolve the destination, so I cannot yet compare convenient commutes or recommend suitable homes. This does not mean there are no listings. An English place name or nearby station is enough; an exact building is not required.")
     elif reason == "RENTAL.SCOPED_COMPARISON_INCOMPLETE":
         from api.services.rental_progressive_gate import scoped_evidence_gaps
         reply = scoped_evidence_gaps(tools, chinese=chinese) + (
@@ -376,9 +499,18 @@ def compose_task_auxiliaries(answer, tools):
         pieces.append('已暂停新的找房搜索和路线查询。' if chinese_response(tools) else
             'New housing searches and route queries are paused.')
     original = answer
+    component = getattr(tools, '_task_factual_component', None)
     for piece in pieces:
         if piece not in answer.reply:
             answer = answer.model_copy(update={'reply': answer.reply + '\n\n' + piece})
+    if component is not None and component.reply not in answer.reply:
+        from api.domain.conversation_agent import AgentStep
+        reply = answer.reply + '\n\n' + component.reply
+        citations = tuple(dict.fromkeys((*answer.citations, *component.citations)))
+        limit = next(item.max_length for item in AgentStep.model_fields['reply'].metadata
+            if getattr(item, 'max_length', None) is not None)
+        if len(reply) <= limit and len(citations) <= 8:
+            answer = answer.model_copy(update={'reply': reply, 'citations': citations})
     from api.services.rental_source_quotation import carry_source_quotations
     return carry_source_quotations(original, answer, tools)
 
@@ -396,6 +528,9 @@ def finalize_task_turn(tools, draft=None, *, author_failed=False):
     from api.services.rental_source_facet_delivery import source_facet_delivery_complete
     from api.services.rental_task_lifecycle import digest
     tools._canonical_intake_delivery = None
+    tools.source_verification_delivery = None
+    tools._task_factual_component = None
+    factual_component_rejection = None
     delivered_intake = None
     canonical_source_answer = False
     state, purpose = tools.task_state, tools.task_state.purpose
@@ -478,13 +613,53 @@ def finalize_task_turn(tools, draft=None, *, author_failed=False):
                 'execution_authorized': False} for item in pending_goals]}
     kinds = {goal.kind for goal in active_goals(tools)}
     answer = None
-    if 'owned_comparison' in kinds:
+    from api.services.rental_task_lifecycle import effect_policy
+    policy = effect_policy(tools) if v2 else None
+    independent_communication = bool(policy and policy.communication_only
+        and draft is not None and not author_failed)
+    from api.services.rental_presentation import presentation_plan
+    if (v2 and presentation_plan(tools).mixed_factual and not independent_communication
+            and draft is not None and not author_failed):
+        try:
+            validate_answer(draft, tools, factual_component=True)
+        except ValueError as exc:
+            from api.services.conversation_agent import delivery_rejection_diagnostic
+            factual_component_rejection = delivery_rejection_diagnostic(exc, stage='factual_component')
+        else:
+            tools._task_factual_component = draft
+    from api.services.rental_source_verification import terminal_route_failure
+    if independent_communication:
+        # Pending effects cannot overwrite a valid independent response. Its
+        # ordinary evidence/claim checks still run on the final composition.
+        answer = draft
+    elif policy and policy.suspended_goal_kinds and not (kinds - policy.suspended_goal_kinds - {'needs'}):
+        from api.services.requirement_receipts import requirement_receipt
+        answer = requirement_receipt(tools, incomplete=False)
+        answer = answer.model_copy(update={'reply': answer.reply + ('\n\n请求的查询仍待执行；当前执行限制尚未解除。'
+            if chinese_response(tools) else '\n\nThe requested queries remain pending under the current execution restrictions.')})
+    elif 'owned_comparison' in kinds:
+        from api.services.rental_advice_delivery import AdvicePresentationLimit
         from api.services.rental_owned_comparison import owned_source_comparison
         tools.owned_comparison_completion_attempted = True
-        answer = owned_source_comparison(tools, allow_partial=True)
+        try:
+            answer = owned_source_comparison(tools, allow_partial=True)
+        except AdvicePresentationLimit:
+            tools.task_state = tools.task_state.model_copy(update={'execution_blockers':
+                tuple(dict.fromkeys((*tools.task_state.execution_blockers, 'ANSWER.SOURCE_PRESENTATION_LIMIT')))})
+            state = tools.task_state
+            compiler_blockers = state.execution_blockers if v2 else ()
+            answer = blocked_answer(tools, 'ANSWER.SOURCE_PRESENTATION_LIMIT')
     elif 'source_inspection' in kinds:
+        from api.services.rental_advice_delivery import AdvicePresentationLimit
         from api.services.rental_source_consultation import source_consultation_quote
-        answer = source_consultation_quote(tools, search_paused=state.search_paused)
+        try:
+            answer = source_consultation_quote(tools, search_paused=state.search_paused)
+        except AdvicePresentationLimit:
+            tools.task_state = tools.task_state.model_copy(update={'execution_blockers':
+                tuple(dict.fromkeys((*tools.task_state.execution_blockers, 'ANSWER.SOURCE_PRESENTATION_LIMIT')))})
+            state = tools.task_state
+            compiler_blockers = state.execution_blockers if v2 else ()
+            answer = blocked_answer(tools, 'ANSWER.SOURCE_PRESENTATION_LIMIT')
     elif 'source_browse' in kinds:
         from api.services.rental_progressive_gate import source_browse_ids
         from api.services.rental_source_browse import source_browse
@@ -496,6 +671,33 @@ def finalize_task_turn(tools, draft=None, *, author_failed=False):
     elif 'personal_comparison' in kinds:
         if not readiness(tools).ready:
             answer = intake_answer(tools)
+        elif v2 and set(compiler_blockers) & {'TASK.DESTINATION_UNRESOLVED', 'TASK.DESTINATION_SCOPE_UNRESOLVED'}:
+            answer = blocked_answer(tools, 'RENTAL.DESTINATION_UNRESOLVED')
+            clarification = current_destination_clarification(tools)
+            if clarification is not None:
+                delivered_intake = (clarification, answer.reply, 0)
+        elif state.progressive and (state.progressive.action == 'verify_source'
+                or terminal_route_failure(tools)):
+            from api.services.rental_advice_delivery import AdvicePresentationLimit
+            from api.services.rental_source_verification import (
+                source_verification_projection,
+            )
+            try:
+                projection = source_verification_projection(tools)
+            except AdvicePresentationLimit:
+                projection = None
+                tools.task_state = tools.task_state.model_copy(update={'execution_blockers':
+                    tuple(dict.fromkeys((*tools.task_state.execution_blockers, 'ANSWER.SOURCE_PRESENTATION_LIMIT')))})
+                state = tools.task_state
+                compiler_blockers = state.execution_blockers if v2 else ()
+                answer = blocked_answer(tools, 'ANSWER.SOURCE_PRESENTATION_LIMIT')
+            else:
+                if projection is not None:
+                    answer = projection.answer
+                else:
+                    from api.services.rental_progressive_gate import progressive_answer
+                    answer = progressive_answer(tools, search_paused=state.search_paused)
+            tools.source_verification_delivery = projection
         elif state.progressive and state.progressive.action == 'ask_user' and state.progressive.question:
             tools.delivered_progressive_question = state.progressive.question
             answer = AgentStep(action='answer', intent='ask', reply=state.progressive.question.text)
@@ -504,15 +706,28 @@ def finalize_task_turn(tools, draft=None, *, author_failed=False):
             from api.services.rental_evidence_preview import reference_summaries
             from api.services.rental_progressive_gate import presentation_ids
             measured = {item.row.listing_id for item in reference_summaries(tools)}
-            candidates = tuple(key for key in presentation_ids(tools) if key in measured)
+            from api.domain.rental_route_work import route_work_policy
+            route_policy = route_work_policy(tools)
+            candidates = tuple(key for key in presentation_ids(tools)
+                if not route_policy.delivery_needs_route or key in measured)
             bound = min(goal.display_count for goal in active_goals(tools) if goal.kind == 'personal_comparison')
             # Ranking/eligibility are the existing single candidate producer;
             # this finalizer does not price or qualify normalized fields.
             rows = getattr(tools.search_result, 'listings', ())
             ids = tuple(row.listing_id for row in rows if row.listing_id in candidates)[:bound]
             if ids:
-                projection = source_advice_projection(tools, listing_ids=ids, search_paused=state.search_paused)
-                answer = projection.answer if projection else None
+                from api.services.rental_advice_delivery import AdvicePresentationLimit
+                try:
+                    projection = source_advice_projection(tools, listing_ids=ids, search_paused=state.search_paused)
+                except AdvicePresentationLimit:
+                    projection = None
+                    tools.task_state = tools.task_state.model_copy(update={'execution_blockers':
+                        tuple(dict.fromkeys((*tools.task_state.execution_blockers, 'ANSWER.SOURCE_PRESENTATION_LIMIT')))})
+                    state = tools.task_state
+                    compiler_blockers = state.execution_blockers if v2 else ()
+                    answer = blocked_answer(tools, 'ANSWER.SOURCE_PRESENTATION_LIMIT')
+                else:
+                    answer = projection.answer if projection else None
                 tools.task_delivery_projection = projection
     elif 'explanation' in kinds:
         from api.services.rental_response_delivery import retained_response_answer
@@ -579,6 +794,7 @@ def finalize_task_turn(tools, draft=None, *, author_failed=False):
         from api.services.conversation_agent import delivery_rejection_diagnostic
         rejection = delivery_rejection_diagnostic(exc, stage='task_finalizer')
         tools.task_delivery_projection = None
+        tools.source_verification_delivery = None
         answer = blocked_answer(tools, 'RENTAL.SELECTED_COMMUTE_NOT_ATTEMPTED')
         validate_answer(answer, tools)
     successful_sources = tuple(key for key, value in tools.observations.items() if value.get('status') == 'succeeded')
@@ -586,6 +802,8 @@ def finalize_task_turn(tools, draft=None, *, author_failed=False):
     for index, entry in enumerate(active_goal_entries(tools)):
         goal = entry.goal
         missing = []
+        if policy and goal.kind in policy.suspended_goal_kinds:
+            missing.append('execution_suspended')
         if goal.kind == 'personal_comparison':
             from api.services.candidate_pool import comparison_delivery_status
             delivery = comparison_delivery_status(tools)
@@ -613,11 +831,23 @@ def finalize_task_turn(tools, draft=None, *, author_failed=False):
             actual = {str(key) for source in answer.citations for key in tools.source_listing_ids.get(source, ())}
             if not goal.listing_ids or not set(goal.listing_ids) <= actual:
                 missing.append('requested_owned_source_delivery')
+            if goal.kind == 'owned_comparison' and len(goal.listing_ids) < 2:
+                missing.append('second_disclosed_source_for_comparison')
             if not source_facet_delivery_complete(answer, tools):
                 missing.append('complete_requested_source_facets')
+            if goal.kind == 'source_inspection':
+                from api.services.rental_source_consultation import (
+                    source_question_delivery_complete,
+                )
+                if not source_question_delivery_complete(answer, tools):
+                    missing.append('complete_requested_source_questions')
         elif goal.kind == 'explanation':
             from api.services.rental_response_delivery import is_retained_response
-            if not is_retained_response(answer, tools):
+            from api.services.rental_source_consultation import (
+                source_explanation_delivery_complete,
+            )
+            if not (is_retained_response(answer, tools)
+                    or source_explanation_delivery_complete(answer, tools, goal)):
                 missing.append('validated_retained_explanation')
         elif goal.kind == 'contact_preparation':
             if contact is None or contact.reply not in answer.reply:
@@ -644,8 +874,18 @@ def finalize_task_turn(tools, draft=None, *, author_failed=False):
             required_refs = answer.itinerary_references if goal.journey_detail == 'itinerary' else answer.travel_references
             if not sources & {ref.source for ref in required_refs}:
                 missing.append('validated_journey_' + goal.journey_detail)
-        elif draft is None or author_failed or kinds != {'factual'}:
+        elif draft is None or author_failed or (kinds != {'factual'} and not independent_communication
+                and (tools._task_factual_component is None
+                    or tools._task_factual_component.reply not in answer.reply
+                    or not set(tools._task_factual_component.citations) <= set(answer.citations))):
             missing.append('authored_factual_answer')
+        if goal.kind == 'factual' and goal.place_query is not None:
+            sources = {handle for handle, value in tools.observations.items()
+                if value.get('tool') == 'places.lookup' and value.get('query') == goal.place_query
+                and value.get('status') == 'succeeded'
+                and value.get('resolution_status') == 'resolved_reference'}
+            if not sources & set(answer.citations):
+                missing.append('validated_place_lookup_delivery')
         if rejection:
             missing.append('validated_final_delivery')
         completed.append(RentalGoalCompletion(goal_index=index, goal_id=entry.goal_id if v2 else None,
@@ -669,4 +909,5 @@ def finalize_task_turn(tools, draft=None, *, author_failed=False):
         'goals': [item.model_dump(mode='json') for item in completed],
         'reply_sha256': digest(answer.model_dump(mode='json')), 'new_execution': False,
         'delivery_rejection': rejection,
+        'factual_component_rejection': factual_component_rejection,
         'workflow_terminal_is_not_goal_completion': True}
