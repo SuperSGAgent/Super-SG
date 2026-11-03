@@ -10,6 +10,7 @@ from sqlalchemy import select
 
 from api.domain.preference_identity import state_identity
 from api.domain.preferences import PreferenceState
+from api.domain.rental_goal_policy import current_goal_occurrence
 from api.domain.rental_owned_goals import (
     CurrentAnswerActivation,
     OwnedGoalContinuationRef,
@@ -21,7 +22,6 @@ from api.domain.rental_readiness import (
     rental_input_assessment,
     requirement_answer_fields,
 )
-from api.domain.rental_selection import current_user_request_occurrence
 from api.persistence.models import (
     RentalPreferenceTurn,
     RentalWorkflowEvent,
@@ -152,8 +152,7 @@ def _origin(session, ref, *, owner_id, task_id, epoch):
     done = next((item for item in old.completion if item.goal_id == ref.goal_id), None)
     if (goal.kind not in CONTINUABLE or task_goal_id(old, goal) != ref.goal_id
             or done is None or done.status == 'delivered'
-            or not current_user_request_occurrence(turn.user_message, goal.quote, goal.span,
-                personal_execution=True)):
+            or not current_goal_occurrence(turn.user_message, goal, goal.span)):
         raise ValueError('TASK.CONTINUATION_NOT_OWNED')
     return goal
 

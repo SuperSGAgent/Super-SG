@@ -68,9 +68,8 @@ def proven_task_search_mode(session, *, user_id, task_id, epoch):
     """
     from uuid import UUID
 
-    from api.domain.rental_followthrough import valid_resume_quote
+    from api.domain.rental_goal_policy import current_resume_scope
     from api.domain.rental_progressive import RentalTaskState
-    from api.domain.rental_selection import current_user_request_occurrence
     from api.services.rental_preferences import request_hash
     from api.services.rental_task_lifecycle import CHECKPOINT_EVENT, digest
 
@@ -130,9 +129,8 @@ def proven_task_search_mode(session, *, user_id, task_id, epoch):
                 purpose = state.purpose
                 if (purpose is None or purpose.control != 'resume'
                         or purpose.control_span is None
-                        or not valid_resume_quote(purpose.control_quote, message)
-                        or not current_user_request_occurrence(message, purpose.control_quote,
-                            purpose.control_span, personal_execution=False)):
+                        or not current_resume_scope(message, purpose.control_quote, purpose.control_span,
+                            ((goal, goal.span) for goal in purpose.goals))):
                     continue
             return data['paused']
         except (ValueError, TypeError, KeyError):

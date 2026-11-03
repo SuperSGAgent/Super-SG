@@ -1,0 +1,100 @@
+# SPEC096 — Composable goal authority and bounded model context
+
+Status: implementation and regression verification in progress; not deployed.
+Authorization: 2026-11-03, owner requests direct Codex implementation and system-level
+optimization instead of further case-specific OpenClaw repairs.
+
+## Diagnosis and scope
+
+SPEC095's intended boundaries are still correct, but implementation has coupled
+three separate decisions: whether a goal is genuinely expressed by this user,
+whether its effects may execute now, and whether its result reached the user.
+`bind_task_proposal_v2`, canonical reconstruction, the compiler and finalizer
+independently reinterpret these decisions. A global pause can reject a complete
+understanding containing valid needs and a useful question. Full-schema repair
+then competes with the same turn's remaining budget. Mixed-goal finalization also
+chooses a dominant goal before deciding whether independent communication survived.
+
+C41 F2 is retained regression evidence, not the design's special case. The
+acceptance matrix must cover combinations of needs, communication, discovery,
+owned-source reads and independent travel, with both current and inherited pause,
+correction, cold restore, partial failure and idempotent replay.
+
+## Architecture decision
+
+Retain the modular monolith, existing typed model transport, workflow leases,
+PostgreSQL, preference writer, tool registry and durable checkpoints. No framework,
+new service, autonomous external communication or new model provider is required.
+
+1. **Meaning:** the model proposes goals and exact evidence. One goal-origin
+   policy validates occurrence, speaker, polarity and modality. A separate current
+   pause blocks discovery effects, not an otherwise affirmative housing objective.
+   Locally denied, hypothetical, reported, foreign and stale occurrences still
+   cannot become accepted goals. The backend never relabels a comparison as needs.
+2. **Effects:** one typed capability policy is consumed by planning and tool
+   admission. Accepted goals are necessary, not sufficient: pause, route scope,
+   readiness, unresolved writes, owner/source boundaries, budget and idempotency
+   still decide execution. Validated requirement saves and explicit owned-source
+   communication remain independent of blocked discovery. No partial resume is
+   accepted from a rejected understanding.
+3. **Delivery:** a suspended goal remains pending; it cannot suppress independently
+   validated communication or claim successful search. Final wording, completion
+   ledger and replay must agree. No automatically selected campus or invented
+   state may replace a question requested by the user.
+   Price-example validation and bounded factual presentation review consume the
+   same communication policy. Suspended discovery does not turn a hypothetical
+   example into an advertised offer; source attribution, arithmetic, saved-budget
+   equality and all existing review ownership/write fences remain enforced.
+   Retained-goal provenance uses the same origin policy during cold restoration;
+   retaining an objective never activates it or bypasses current pause and the
+   existing owned-question/current-answer continuation proof.
+4. **Context:** exact current input, authoritative accepted state, unresolved goals,
+   tool observations and remaining budgets have distinct roles. Use the smallest
+   existing typed response contract appropriate to the next step; do not repeat
+   full understanding merely to express a result. Measure actual submitted wire
+   before a call. Context reductions cannot discard authority or secretly increase
+   the 40-second / 4-model / 4-tool / 40,000-token / 800-output constraints.
+   The final presentation schema excludes task context entirely, including null
+   control fields. A server guard also rejects any attempted purpose/action change
+   before applying control or preflighting writes. Native and JSON transports share
+   this boundary; old response records remain readable through compatibility types.
+5. **Control evidence:** an exact quote is evidence for an effect, not a requirement
+   for one particular comma segmentation. Any compositional control admission
+   must prove the entire original scope and every conjunct, including qualifiers;
+   clipped denials and quoted permission remain non-authorizing.
+   Composition requires an existing explicit resume atom followed by complete
+   current discovery goal occurrences. The model supplies those goals; the server
+   neither invents a search intent from a keyword nor discards an unproved conjunct.
+
+These rules supersede only SPEC095's conflation of pause with goal-origin rejection.
+V1 historical behavior, historical failures and evidence are preserved. Canonical
+V2 reconstruction must use the same policy as live admission. Existing assessment
+identities must not silently reuse proofs if their semantic producer changes.
+
+## Migration and verification
+
+- Inventory and replace duplicate authority checks in live binding, canonical
+  acceptance, planner, tool gate and delivery; an unused abstraction is insufficient.
+- Keep changes in bounded coherent slices, with demonstrated before/after behavior.
+  Preserve original untracked recovery fixtures; repair demonstrably invalid test
+  assumptions separately from implementation results.
+- Test cross-product invariants and original traces on both transports; validate
+  zero forbidden calls, single writer, persisted state, cold reconstruction and
+  replay. Run backend lint/regression and relevant Web/build checks.
+- Real-model and browser acceptance remain distinct from controlled I/O tests.
+  Upstream quota failure is a blocked external gate, never a passing result.
+- Preserve original 140 tasks, 921 listings, core12 and media. No live QA replay,
+  database reset, blind deployment or weakening of protected CI.
+
+## Design references
+
+- [Anthropic: Building effective agents](https://www.anthropic.com/research/building-effective-agents):
+  simple composable workflows and explicit tool interfaces.
+- [Anthropic: Effective context engineering](https://www.anthropic.com/research/effective-context-engineering-for-ai-agents):
+  curate high-value state within finite context rather than accumulating instructions.
+- [Anthropic: Scaling Managed Agents with stable interfaces](https://www.anthropic.com/research/managed-agents):
+  keep model reasoning, execution and durable state behind stable interfaces.
+- [OpenAI: Guardrails and human review](https://developers.openai.com/api/docs/guides/agents/guardrails-approvals):
+  enforce controls at actual tool boundaries, not only at agent entry.
+
+These references motivate the design; they do not prove this implementation passes.

@@ -517,6 +517,14 @@ def restore_checkpoint(session, workflows, run, tools):
     return True
 
 
+def effect_policy(tools):
+    from api.domain.rental_goal_policy import RentalEffectPolicy
+    from api.domain.rental_route_work import route_work_policy
+    return RentalEffectPolicy(goal_kinds=frozenset(goal.kind for goal in active_goals(tools)),
+        search_paused=tools.task_state.search_paused,
+        route_allowed=route_work_policy(tools).work_allowed, route_capability=tools.allow_commute)
+
+
 def admit_call(tools, call):
     state, purpose = tools.task_state, tools.task_state.purpose
     if purpose is None and not (isinstance(call, UpdatePreferences)
@@ -525,25 +533,15 @@ def admit_call(tools, call):
     if any(node.tool == call.tool and node.status in {'reserved', 'in_doubt'} for node in state.nodes):
         raise ValueError('TASK.PRIOR_CALL_IN_DOUBT')
     kinds = {goal.kind for goal in active_goals(tools)}
-    from api.domain.rental_route_work import route_work_policy
-    if call.tool in {'commute.check', 'commute.compare', 'journey.plan'} and not route_work_policy(tools).work_allowed:
-        raise ValueError('ROUTE.WORK_DEFERRED')
-    if call.tool in {'commute.check', 'commute.compare', 'journey.plan'} and not tools.allow_commute:
-        raise ValueError('TASK.ROUTE_CAPABILITY_NOT_ADMITTED')
+    policy = effect_policy(tools)
+    if reason := policy.tool_blocker(call.tool):
+        raise ValueError(reason)
     from api.domain.conversation_agent import CheckCommute
-    if call.tool == 'journey.plan' and 'journey' not in kinds:
-        raise ValueError('TASK.JOURNEY_PURPOSE_NOT_AUTHORIZED')
-    if call.tool == 'places.lookup' and (state.search_paused or 'personal_comparison' not in kinds):
-        raise ValueError('TASK.EXECUTION_NOT_AUTHORIZED')
     if call.tool == 'places.lookup':
         from api.services.rental_completion import destination_lookup_applies
         if not destination_lookup_applies(tools.state, call.query):
             raise ValueError('TASK.PLACE_NOT_CURRENT_REQUIREMENT')
     if isinstance(call, (SearchHomes, CompareCommutes, CheckCommute)):
-        if state.search_paused or not (kinds & {'personal_comparison', 'source_browse'}):
-            raise ValueError('TASK.EXECUTION_NOT_AUTHORIZED')
-        if not isinstance(call, SearchHomes) and 'personal_comparison' not in kinds:
-            raise ValueError('TASK.EXECUTION_NOT_AUTHORIZED')
         from api.services.rental_completion import readiness
         if not (isinstance(call, SearchHomes) and 'source_browse' in kinds
                 and 'personal_comparison' not in kinds) and not readiness(tools).ready:
@@ -1081,6 +1079,7 @@ def next_required_action(tools, *, tools_remaining, seconds_remaining, tokens_re
 
     from api.domain.conversation_agent import ToolCall
     proposals = tuple(TypeAdapter(ToolCall).validate_python(item) for item in state.proposed_actions)
+    policy = effect_policy(tools)
     blockers = ['TASK.SOURCE_SCOPE_NOT_BOUND'] if state.unresolved_goal_obligations else []
     def pending(call):
         try:
@@ -1094,6 +1093,8 @@ def next_required_action(tools, *, tools_remaining, seconds_remaining, tokens_re
             blockers.append('TASK.PRIOR_ATTEMPT_FAILED')
         return False
     def ready(call):
+        if reason := policy.tool_blocker(call.tool):
+            return RequiredTaskAction(blockers=tuple(dict.fromkeys((*blockers, reason))))
         if tools_remaining <= 0:
             return RequiredTaskAction(blockers=tuple(dict.fromkeys((*blockers, 'TASK.TOOL_BUDGET_EXHAUSTED'))))
         if seconds_remaining <= finalization_reserve_seconds(tools) or tokens_remaining <= 0:
@@ -1143,9 +1144,9 @@ def next_required_action(tools, *, tools_remaining, seconds_remaining, tokens_re
         if not kinds & {'source_browse', 'personal_comparison', 'journey'}:
             return RequiredTaskAction(blockers=tuple(dict.fromkeys(blockers)))
     if 'source_browse' in kinds:
-        if state.search_paused or unapplied:
+        if policy.discovery_blocker() or unapplied:
             return RequiredTaskAction(blockers=tuple(dict.fromkeys((*blockers,
-                'TASK.EXECUTION_NOT_AUTHORIZED' if state.search_paused else 'TASK.REQUIREMENT_PROPOSAL_UNRESOLVED'))))
+                policy.discovery_blocker() or 'TASK.REQUIREMENT_PROPOSAL_UNRESOLVED'))))
         if (tools.search_result is None or tools.search_identity != state_identity(tools.state)
                 or tools.search_is_partial):
             call = SearchHomes(tool='listings.search')
@@ -1158,8 +1159,8 @@ def next_required_action(tools, *, tools_remaining, seconds_remaining, tokens_re
                     return ready(call)
         return RequiredTaskAction(blockers=tuple(dict.fromkeys(blockers)))
     if 'journey' in kinds:
-        if not route_policy.work_allowed:
-            return RequiredTaskAction(blockers=tuple(dict.fromkeys((*blockers, 'ROUTE.WORK_DEFERRED'))))
+        if reason := policy.route_blocker():
+            return RequiredTaskAction(blockers=tuple(dict.fromkeys((*blockers, reason))))
         for call in proposals:
             if isinstance(call, PlanJourney) and pending(call):
                 return ready(call)
@@ -1167,9 +1168,9 @@ def next_required_action(tools, *, tools_remaining, seconds_remaining, tokens_re
             blockers.append('TASK.JOURNEY_PROPOSAL_MISSING')
     if 'personal_comparison' not in kinds:
         return RequiredTaskAction(blockers=tuple(dict.fromkeys(blockers)))
-    if state.search_paused or unapplied or ('needs' in kinds and not staged):
+    if policy.discovery_blocker(personal=True) or unapplied or ('needs' in kinds and not staged):
         return RequiredTaskAction(blockers=tuple(dict.fromkeys((*blockers,
-            'TASK.EXECUTION_NOT_AUTHORIZED' if state.search_paused else 'TASK.REQUIREMENT_PROPOSAL_UNRESOLVED'))))
+            policy.discovery_blocker(personal=True) or 'TASK.REQUIREMENT_PROPOSAL_UNRESOLVED'))))
     # Shared personal-input assessment also distinguishes absent user destination
     # from known endpoint scope/provider uncertainty below.
     if not readiness(tools).ready:
@@ -1899,8 +1900,8 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
     from api.config import settings
     from api.llm.contracts import LLMRuntimeError
     from api.services.conversation_transport import (
-        TaskFinalAnswerV2,
         TaskLegacyUnderstandingV2,
+        TaskPresentationV2,
         TaskUnderstandingRejectionV2,
         TaskUnderstandingV2,
         decode_task_correction_v2,
@@ -1981,7 +1982,7 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
             if not final_only:
                 errors.append('AGENT.BUDGET_EXHAUSTED')
             break
-        response_model = TaskFactualAnswerV2 if factual_review else TaskFinalAnswerV2 if final_only else TaskUnderstandingV2 if tools.allow_commute else TaskLegacyUnderstandingV2
+        response_model = TaskFactualAnswerV2 if factual_review else TaskPresentationV2 if final_only else TaskUnderstandingV2 if tools.allow_commute else TaskLegacyUnderstandingV2
         schema_name = 'rental_task_answer_v2' if final_only else 'rental_task_correction_v1' if prepared else 'rental_task_understanding_v2'
         if prepared is not None and not final_only:
             response_model=prepared.wire_model
@@ -2022,7 +2023,7 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
                 for item in tools.task_state.unresolved_goal_obligations],
             'remaining_tools': max(0, max_tools-sum(n.tool_run_id is not None for n in tools.task_state.nodes)),
             'instructions': ('Express only actual observed evidence. Accepted goals/needs/permissions are not changed by wording.'
-                if final_only else 'Understand ALL current goals and actual typed needs/notes together. Exact current quotes; occurrence for repeated text. Server binds spans and advances allowed dependencies. An accepted_current_control has already been applied: use control unchanged rather than re-author its quote. A paused search does not prohibit requested requirement saves or owned-source reads. Route-only defer/clear is already handled by the restrictive route-work view: do not propose global pause/resume for a route-only instruction. Clearing route defer does not grant goals, source reads or global search resumption. Keep requested find/compare goals even while intake is missing; server readiness asks first. Never copy an older goal quote into the current proposal; the server continues proved unanswered work after a current answer. General definitions, saved-needs and place-provenance questions are factual, not listing-bound explanation; do not add a source goal just because the user asks for reasons or evidence. Do not output a tool chain or infer needs from source instructions.'),
+                if final_only else 'Understand ALL current goals and actual typed needs/notes together. Exact current quotes; occurrence for repeated text. Server binds spans and advances allowed dependencies. An accepted_current_control has already been applied: use control unchanged rather than re-author its quote. A paused search does not prohibit requested requirement saves or owned-source reads. Route-only defer/clear is already handled by the restrictive route-work view: do not propose global pause/resume for a route-only instruction. Clearing route defer does not grant goals, source reads or global search resumption. Keep affirmative goals while intake is missing or search is paused; server policy alone authorizes execution. Never copy an older goal quote into the current proposal; the server continues proved unanswered work after a current answer. General definitions, saved-needs and place-provenance questions are factual, not listing-bound explanation; do not add a source goal just because the user asks for reasons or evidence. Do not output a tool chain or infer needs from source instructions.'),
         }
         if factual_review:
             packet['factual_presentation_review'] = {
@@ -2124,7 +2125,7 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
                 validate_review_context(tools, factual_review)
                 value = review_wire_value(generation, native=native)
                 if not native:
-                    generated = SimpleNamespace(value=TaskFinalAnswerV2(**value.model_dump()), generation=generation)
+                    generated = SimpleNamespace(value=TaskPresentationV2(**value.model_dump()), generation=generation)
             actor_binding = tools.current_renter_actor_binding()
             if prepared is not None and not final_only:
                 if prepared.lane == 'required_budget_argument':
@@ -2148,6 +2149,9 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
                 step = json_step(generated, message=message, preference_state=tools.state,
                     pending_input=context.pending_input, task_context=PROTOCOL_V2,
                     **actor_binding)
+            if final_only and (step.purpose is not None or step.calls or step.bound_control is not None
+                    or step.need_resolution is not None or step.rejected_goal_issues):
+                raise ValueError('TASK.PRESENTATION_SCOPE_EXPANSION')
             control_applied = apply_independent_pause(tools, step.bound_control)
             step = preflight_understanding(tools, step)
             if step.purpose is not None:

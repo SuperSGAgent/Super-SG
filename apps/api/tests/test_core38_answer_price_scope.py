@@ -92,8 +92,10 @@ def test_factual_label_does_not_waive_actual_or_unbounded_offer_claims(reply):
 
 @pytest.mark.parametrize('kinds', [(), ('needs',), ('factual', 'source_browse'), ('factual', 'personal_comparison')])
 def test_nonfactual_or_mixed_turn_cannot_waive_a_price(kinds):
+    tools = factual_tools(kinds)
+    tools.task_state = tools.task_state.model_copy(update={'search_paused': False})
     with pytest.raises(ValueError, match='MONTHLY_PRICE_NOT_SOURCE_GROUNDED'):
-        validate_advertised_monthly_prices(AgentStep(action='answer', reply='例如月租700新元，起租时这两项合计1400新元。'), factual_tools(kinds))
+        validate_advertised_monthly_prices(AgentStep(action='answer', reply='例如月租700新元，起租时这两项合计1400新元。'), tools)
 
 
 @pytest.mark.parametrize('selection', ['listing_ids', 'citations', 'legacy', 'boolean', 'unknown_protocol'])

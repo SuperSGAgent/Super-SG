@@ -67,10 +67,9 @@ def validate_advertised_monthly_prices(answer, tools):
         return  # Exact backend raw quotation only; never arbitrary quoted prose.
     result = getattr(tools, 'search_result', None)
     source_names = tuple(name for row in getattr(result, 'listings', ()) for name in aliases(row))
-    purpose = getattr(getattr(tools, 'task_state', None), 'purpose', None)
-    goals = getattr(purpose, 'goals', ())
-    factual_examples = (getattr(tools, 'task_protocol', None) == 'rental-task-context-v2' and bool(goals)
-        and all(goal.kind == 'factual' for goal in goals)
+    from api.services.rental_task_lifecycle import effect_policy
+    factual_examples = (getattr(tools, 'task_protocol', None) == 'rental-task-context-v2'
+        and effect_policy(tools).communication_only
         and not answer.listing_ids and not answer.citations)
     accepted_budget = next((item.value for item in tools.state.values
         if item.field == PreferenceField.BUDGET_MAX_MONTHLY_SGD), None)

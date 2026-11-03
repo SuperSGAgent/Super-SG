@@ -602,8 +602,21 @@ def finalize_task_turn(tools, draft=None, *, author_failed=False):
                 'execution_authorized': False} for item in pending_goals]}
     kinds = {goal.kind for goal in active_goals(tools)}
     answer = None
+    from api.services.rental_task_lifecycle import effect_policy
+    policy = effect_policy(tools) if v2 else None
+    independent_communication = bool(policy and policy.communication_only
+        and draft is not None and not author_failed)
     from api.services.rental_source_verification import terminal_route_failure
-    if 'owned_comparison' in kinds:
+    if independent_communication:
+        # Pending effects cannot overwrite a valid independent response. Its
+        # ordinary evidence/claim checks still run on the final composition.
+        answer = draft
+    elif policy and policy.suspended_goal_kinds and not (kinds - policy.suspended_goal_kinds - {'needs'}):
+        from api.services.requirement_receipts import requirement_receipt
+        answer = requirement_receipt(tools, incomplete=False)
+        answer = answer.model_copy(update={'reply': answer.reply + ('\n\n请求的查询仍待执行；当前执行限制尚未解除。'
+            if chinese_response(tools) else '\n\nThe requested queries remain pending under the current execution restrictions.')})
+    elif 'owned_comparison' in kinds:
         from api.services.rental_advice_delivery import AdvicePresentationLimit
         from api.services.rental_owned_comparison import owned_source_comparison
         tools.owned_comparison_completion_attempted = True
@@ -768,6 +781,8 @@ def finalize_task_turn(tools, draft=None, *, author_failed=False):
     for index, entry in enumerate(active_goal_entries(tools)):
         goal = entry.goal
         missing = []
+        if policy and goal.kind in policy.suspended_goal_kinds:
+            missing.append('execution_suspended')
         if goal.kind == 'personal_comparison':
             from api.services.candidate_pool import comparison_delivery_status
             delivery = comparison_delivery_status(tools)
@@ -838,7 +853,7 @@ def finalize_task_turn(tools, draft=None, *, author_failed=False):
             required_refs = answer.itinerary_references if goal.journey_detail == 'itinerary' else answer.travel_references
             if not sources & {ref.source for ref in required_refs}:
                 missing.append('validated_journey_' + goal.journey_detail)
-        elif draft is None or author_failed or kinds != {'factual'}:
+        elif draft is None or author_failed or (kinds != {'factual'} and not independent_communication):
             missing.append('authored_factual_answer')
         if rejection:
             missing.append('validated_final_delivery')

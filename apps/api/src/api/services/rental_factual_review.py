@@ -24,12 +24,13 @@ def _source_free(answer):
 
 
 def _current_factual(tools):
+    from api.services.rental_task_lifecycle import effect_policy
     state = tools.task_state
     obligation = state.update_obligation
     return (getattr(tools, 'task_protocol', None) == 'rental-task-context-v2'
         and state.version == 'rental-task-checkpoint-v2'
         and state.purpose is not None and bool(state.purpose.goals)
-        and all(goal.kind == 'factual' for goal in state.purpose.goals)
+        and effect_policy(tools).communication_only
         and not state.nodes and not state.proposed_actions
         and not state.unresolved_goal_obligations
         and not (obligation and (obligation.unresolved or obligation.accepted)))

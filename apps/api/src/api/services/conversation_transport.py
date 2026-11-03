@@ -86,6 +86,14 @@ class TaskFinalAnswerV2(FinalAnswer):
     task_context: RentalTaskProposalV2 | None = Field(default=None, exclude=True)
 
 
+class TaskPresentationV2(FinalAnswer):
+    """Presentation contract: no purpose, control or requirement mutation.
+
+    Historical TaskFinalAnswerV2 remains readable by compatibility consumers;
+    live presentation uses this smaller schema and rejects extra fields.
+    """
+
+
 @dataclass(frozen=True)
 class TaskUnderstandingStepV2:
     purpose: RentalTaskContextV2 | None
@@ -120,9 +128,9 @@ def decode_understanding_v2(value, *, message, preference_state=None, pending_in
     """One same-call business decoder; does not compile tools or infer needs."""
     if isinstance(value, dict):
         value = TaskUnderstandingV2.model_validate(value)
-    if not isinstance(value, (TaskLegacyUnderstandingV2, TaskFinalAnswerV2)):
+    if not isinstance(value, (TaskLegacyUnderstandingV2, TaskFinalAnswerV2, TaskPresentationV2)):
         raise TypeError('TASK.V2_COMPACT_RESPONSE_REQUIRED')
-    proposal = value.task_context
+    proposal = getattr(value, 'task_context', None)
     from api.domain.rental_progressive import bind_task_control_v2
     try:
         bound_control = bind_task_control_v2(proposal, message=message) if proposal is not None else None
@@ -195,8 +203,8 @@ def decode_understanding_v2(value, *, message, preference_state=None, pending_in
 
 def _v2_tool_specs(*, final_only, allow_commute, observed_sources, observed_listing_ids):
     if final_only:
-        schema = grounding_schema(TaskFinalAnswerV2, sources=observed_sources, listing_ids=observed_listing_ids)
-        name, description = 'respond', 'Deliver only actual observed evidence; goals/permissions/needs remain server-validated.'
+        schema = grounding_schema(TaskPresentationV2, sources=observed_sources, listing_ids=observed_listing_ids)
+        name, description = 'respond', 'Present actual observed evidence only. Goals, permissions and needs are immutable in this phase.'
     else:
         schema = (TaskUnderstandingV2 if allow_commute else TaskLegacyUnderstandingV2).model_json_schema()
         name, description = 'understand_task', 'Propose current user goals with exact quotes (occurrence only for repeats), actual typed changes/notes and optional wording. Server binds provenance and advances permitted dependencies; do not propose spans or executable tool chains.'
@@ -215,7 +223,7 @@ def _native_step_v2(generation, *, message, preference_state, pending_input,
         if not isinstance(call.get('id'), str) or not call['id']:
             raise ValueError('TASK.V2_CALL_ID_REQUIRED')
         function = call['function']
-        model = TaskUnderstandingV2 if function['name'] == 'understand_task' else TaskFinalAnswerV2 if function['name'] == 'respond' else None
+        model = TaskUnderstandingV2 if function['name'] == 'understand_task' else TaskPresentationV2 if function['name'] == 'respond' else None
         if model is None:
             raise ValueError('TASK.V2_COMPACT_RESPONSE_REQUIRED')
         value = model.model_validate_json(function['arguments'])

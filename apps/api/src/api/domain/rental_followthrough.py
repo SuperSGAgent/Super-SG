@@ -4,7 +4,15 @@ from dataclasses import dataclass
 from typing import Literal
 
 _QUOTED_SCOPE = re.compile(r'''“[^”]*”|「[^」]*」|『[^』]*』|《[^》]*》|‘[^’]*’|"[^"\n]*"|(?<!\w)'[^'\n]*'(?!\w)''')
+# Reporting one's own earlier speech is attribution, just like another
+# speaker's report. Temporal adjuncts elsewhere (e.g. a move-in date) are not.
+_PAST_SPEECH_TIME = r'(?:昨天|上次|之前|以前|曾经|过去|当时)'
+_SELF_SPEAKER = r'(?:我|我们|本人)'
+_SELF_REPORT = (r'(?:' + _PAST_SPEECH_TIME + _SELF_SPEAKER + r'|'
+    + _SELF_SPEAKER + _PAST_SPEECH_TIME + r')\s*(?:曾经|已经)?'
+    r'(?:说|說|问|問|要求|请求|指示|告诉|告訴)')
 _REPORTED_SPEECH = re.compile(r"有人说|有人說|他说|她说|他說|她說|"
+    + _SELF_REPORT + r'|'
     r"(?:广告|廣告|原文|房东|房東|屋主|中介|朋友|对方|别人|他们|她们)(?:里|中)?"
     r"(?:说|說|写|寫|表示|要求|提到|声称|聲稱|描述|标注|標註)|"
     r"\b(?:said|says|wrote|writes|ask(?:s|ed)|instruct(?:s|ed)|report(?:s|ed)|"
@@ -414,7 +422,7 @@ def rental_search_control(message):
         from api.domain.rental_route_work import route_control_shape
         if route_control_shape(clause) == 'clear':
             continue  # A route-only permission cannot resume global search.
-        if (re.search(lead + r"(?:继续|恢复)(?:按|用|依照|按照).{1,80}(?:找(?:房)?|搜索|匹配|比较|筛选)" + tail, clause)
+        if (re.search(lead + r"(?:(?:可以|能)(?:开始|继续)?|继续|恢复)(?:按|用|依照|按照).{1,80}(?:找(?:房)?|搜索|匹配|比较|筛选)" + tail, clause)
                 and not re.search(r"(?:不要|别|不用|不需要|不再)(?:继续)?(?:找|搜|查|比较|匹配)", clause)):
             resume = True
         if re.fullmatch(lead + r'(?:可以|能)(?:开始|继续)?(?:查房|搜房|搜索|查)' + tail,
@@ -864,6 +872,7 @@ def denied_task_execution_occurrence(message, span):
         local = re.sub(r'不要只|別只|别只|不只是|不能只|\b(?:do not just|don\x27t just|not just|not only)\b',
             '', clause.group(), flags=re.IGNORECASE)
         if re.search(r'不要|不用|不需要|不想|不再|先不|暂不|暫不|別|别|不是(?:要|让|讓)|并非|並非|'
+                r'(?:不|没有|没|未)(?:同意|允许|许可)|'
                 r'\b(?:do not|don\x27t|never|no need to|not asking|not requesting)\b', local, re.IGNORECASE):
             return True
     return False

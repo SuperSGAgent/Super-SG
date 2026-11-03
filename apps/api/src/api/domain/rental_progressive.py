@@ -286,7 +286,7 @@ class BoundTaskControlV2(BaseModel):
 
 def bind_task_control_v2(proposal: RentalTaskProposalV2, *, message):
     """Validate the control effect independently of source selectors/goals."""
-    from api.domain.rental_followthrough import valid_resume_quote
+    from api.domain.rental_goal_policy import current_resume_scope
     from api.domain.rental_selection import current_user_request_occurrence
     proposal = RentalTaskProposalV2.model_validate(proposal)
     if proposal.control == 'unchanged':
@@ -298,9 +298,18 @@ def bind_task_control_v2(proposal: RentalTaskProposalV2, *, message):
     span = _bind_exact_occurrence(message, proposal.control_quote, proposal.control_occurrence,
         path='task_context.control_quote')
     from api.domain.rental_followthrough import pause_control_occurrence
+    occurrences = []
+    if proposal.control == 'resume':
+        for index, goal in enumerate(proposal.goals):
+            try:
+                location = _bind_exact_occurrence(message, goal.quote, goal.occurrence,
+                    path=f'task_context.goals.{index}.quote')
+            except TaskProposalBindingError:
+                continue  # Invalid goals cannot supply a control conjunct.
+            occurrences.append((goal, location))
     valid = (pause_control_occurrence(message, proposal.control_quote, span) if proposal.control == 'pause'
         else current_user_request_occurrence(message, proposal.control_quote, span, personal_execution=False)
-            and valid_resume_quote(proposal.control_quote, message))
+            and current_resume_scope(message, proposal.control_quote, span, occurrences))
     if not valid:
         raise TaskProposalBindingError('TASK.CONTROL_NOT_CURRENT_USER_REQUEST', path='task_context.control_quote')
     return BoundTaskControlV2(action=proposal.control, quote=proposal.control_quote, span=span)
@@ -309,16 +318,12 @@ def bind_task_control_v2(proposal: RentalTaskProposalV2, *, message):
 def bind_task_proposal_v2(proposal, *, message):
     """Exact current-message binding, not lexical intent or preference repair."""
     proposal = RentalTaskProposalV2.model_validate(proposal)
-    from api.domain.rental_selection import current_user_request_occurrence
+    from api.domain.rental_goal_policy import current_goal_occurrence
     goals = []
     for index, goal in enumerate(proposal.goals):
         path = f'task_context.goals.{index}.quote'
         span = _bind_exact_occurrence(message, goal.quote, goal.occurrence, path=path)
-        from api.domain.rental_followthrough import current_response_occurrence
-        current = (current_response_occurrence(message, goal.quote, span) is not None
-            if goal.kind in {'factual', 'explanation', 'source_inspection'} else current_user_request_occurrence(message, goal.quote, span,
-                personal_execution=goal.kind in {'personal_comparison', 'source_browse'}))
-        if goal.modality not in {'request', 'statement'} or not current:
+        if not current_goal_occurrence(message, goal, span):
             raise TaskProposalBindingError('TASK.PURPOSE_NOT_CURRENT_USER_REQUEST', path=path)
         goals.append(RentalTaskGoal(**goal.model_dump(exclude={'occurrence'}), span=span))
     control = bind_task_control_v2(proposal, message=message)
@@ -373,6 +378,41 @@ def task_goal_id(state, goal):
     return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
+def _validate_purpose_structure(proposal, *, message, owned_ids):
+    """Shared canonical shape checks, independent of goal execution policy."""
+    if not 1 <= len(proposal.goals) <= 8:
+        raise ValueError('TASK.INVALID_GOAL_COUNT')
+
+    def exact(quote, span):
+        return (isinstance(quote, str) and bool(quote.strip()) and span is not None
+            and 0 <= span[0] < span[1] <= len(message) and message[slice(*span)] == quote)
+
+    if proposal.control != 'unchanged' and not exact(proposal.control_quote, proposal.control_span):
+        raise ValueError('TASK.CONTROL_NOT_GROUNDED')
+    if proposal.control == 'resume':
+        from api.domain.rental_followthrough import valid_resume_quote
+        from api.domain.rental_goal_policy import current_resume_scope
+        valid = (current_resume_scope(message, proposal.control_quote, proposal.control_span,
+            ((goal, goal.span) for goal in proposal.goals)) if proposal.version == 'rental-task-context-v2'
+            else valid_resume_quote(proposal.control_quote, message))
+        if not valid:
+            raise ValueError('TASK.CONTROL_NOT_CURRENT_USER_REQUEST')
+    for goal in proposal.goals:
+        if (goal.kind == 'journey') != (goal.journey_detail is not None):
+            raise ValueError('TASK.JOURNEY_DETAIL_NOT_EXPLICIT')
+        if (not exact(goal.quote, goal.span) or goal.modality not in {'request', 'statement'}
+                or not 1 <= goal.display_count <= 3 or not 1 <= goal.comparison_count <= 4
+                or goal.requested_count is not None and not 1 <= goal.requested_count <= 100):
+            raise ValueError('TASK.UNACCEPTED_PURPOSE')
+        if goal.kind in {'source_inspection', 'owned_comparison', 'explanation'}:
+            if not set(goal.listing_ids) <= set(map(str, owned_ids)):
+                raise ValueError('TASK.SOURCE_SCOPE_NOT_OWNED')
+            if len(goal.listing_ids) > 3:
+                raise ValueError('TASK.SOURCE_SCOPE_TOO_LARGE')
+        elif goal.listing_ids and not set(goal.listing_ids) <= set(map(str, owned_ids)):
+            raise ValueError('TASK.SOURCE_SCOPE_NOT_OBSERVED')
+
+
 def _accept_purpose_v2(state, proposal, *, message, owned_ids, owned_context, source_scope_ids):
     if state.version != 'rental-task-checkpoint-v2':
         raise ValueError('TASK.PROTOCOL_CONTEXT_MISMATCH')
@@ -385,25 +425,15 @@ def _accept_purpose_v2(state, proposal, *, message, owned_ids, owned_context, so
     if (proposal.control == 'pause' and not state.search_paused
             and pause_requires_existing_state(proposal.control_quote or '')):
         raise ValueError('TASK.PAUSE_MAINTENANCE_REQUIRES_EXISTING_STATE')
-    # Reuse canonical v1 structural/span/legacy provenance checks on a fresh
-    # adapter state; never invoke the v1 equality guard as an upgrade path.
-    legacy_data = proposal.model_dump()
-    legacy_data['goals'] = [{**goal, 'kind': 'factual' if goal['kind'] in {'contact_preparation', 'source_browse'} else goal['kind']} for goal in legacy_data['goals']]
-    legacy = RentalTaskContext(**{**legacy_data, 'version': 'rental-task-context-v1'})
-    RentalTaskState(owner_id=state.owner_id, task_id=state.task_id, run_id=state.run_id,
-        message_id=state.message_id, epoch=state.epoch, base_revision=state.base_revision).accept_purpose(
-            legacy, message=message, owned_ids=owned_ids)
+    _validate_purpose_structure(proposal, message=message, owned_ids=owned_ids)
     from api.domain.rental_selection import current_user_request_occurrence
     if proposal.control != 'unchanged' and not current_user_request_occurrence(
             message, proposal.control_quote, proposal.control_span, personal_execution=False):
         raise ValueError('TASK.CONTROL_NOT_CURRENT_USER_REQUEST')
     source_kinds = {'source_inspection', 'owned_comparison', 'explanation'}
+    from api.domain.rental_goal_policy import current_goal_occurrence
     for goal in proposal.goals:
-        from api.domain.rental_followthrough import current_response_occurrence
-        current = (current_response_occurrence(message, goal.quote, goal.span) is not None
-            if goal.kind in {'factual', 'explanation', 'source_inspection'} else current_user_request_occurrence(message, goal.quote, goal.span,
-                personal_execution=goal.kind in {'personal_comparison', 'source_browse'}))
-        if not current:
+        if not current_goal_occurrence(message, goal, goal.span):
             raise ValueError('TASK.PURPOSE_NOT_CURRENT_USER_REQUEST')
         if (goal.kind in source_kinds and (source_scope_ids is None or not goal.listing_ids
                 or not set(goal.listing_ids) <= set(map(str, source_scope_ids)))):
@@ -535,38 +565,15 @@ class RentalTaskState(BaseModel):
         if self.version != 'rental-task-checkpoint-v1':
             raise ValueError('TASK.PROTOCOL_CONTEXT_MISMATCH')
         proposal = RentalTaskContext.model_validate(proposal)
-        if not 1 <= len(proposal.goals) <= 8:
-            raise ValueError('TASK.INVALID_GOAL_COUNT')
-        def exact(quote, span):
-            return (isinstance(quote, str) and bool(quote.strip()) and span is not None
-                and 0 <= span[0] < span[1] <= len(message) and message[slice(*span)] == quote)
-        if proposal.control != 'unchanged' and not exact(proposal.control_quote, proposal.control_span):
-            raise ValueError('TASK.CONTROL_NOT_GROUNDED')
-        if proposal.control == 'resume':
-            from api.domain.rental_followthrough import valid_resume_quote
-            if not valid_resume_quote(proposal.control_quote, message):
-                raise ValueError('TASK.CONTROL_NOT_CURRENT_USER_REQUEST')
+        _validate_purpose_structure(proposal, message=message, owned_ids=owned_ids)
         for goal in proposal.goals:
             if goal.kind in {'contact_preparation', 'source_browse'}:
-                raise ValueError('TASK.UNACCEPTED_PURPOSE')
-            if (goal.kind == 'journey') != (goal.journey_detail is not None):
-                raise ValueError('TASK.JOURNEY_DETAIL_NOT_EXPLICIT')
-            if (not exact(goal.quote, goal.span) or goal.modality not in {'request', 'statement'}
-                    or not 1 <= goal.display_count <= 3 or not 1 <= goal.comparison_count <= 4
-                    or goal.requested_count is not None and not 1 <= goal.requested_count <= 100):
                 raise ValueError('TASK.UNACCEPTED_PURPOSE')
             if goal.kind in {'personal_comparison', 'needs', 'journey'}:
                 from api.domain.rental_selection import current_user_request_occurrence
                 if not current_user_request_occurrence(message, goal.quote, goal.span,
                         personal_execution=goal.kind == 'personal_comparison'):
                     raise ValueError('TASK.PURPOSE_NOT_CURRENT_USER_REQUEST')
-            if goal.kind in {'source_inspection', 'owned_comparison', 'explanation'}:
-                if not set(goal.listing_ids) <= set(map(str, owned_ids)):
-                    raise ValueError('TASK.SOURCE_SCOPE_NOT_OWNED')
-                if len(goal.listing_ids) > 3:
-                    raise ValueError('TASK.SOURCE_SCOPE_TOO_LARGE')
-            elif goal.listing_ids and not set(goal.listing_ids) <= set(map(str, owned_ids)):
-                raise ValueError('TASK.SOURCE_SCOPE_NOT_OBSERVED')
         if self.purpose is not None and self.purpose != proposal:
             raise ValueError('TASK.CONTRADICTORY_PURPOSE')
         return self.model_copy(update={'purpose': proposal,
