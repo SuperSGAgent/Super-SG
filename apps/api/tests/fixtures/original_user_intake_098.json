@@ -1,0 +1,121 @@
+[
+  {
+    "message": "我是上班族，在 Paya Lebar 工作",
+    "proposal": {
+      "reply": "了解，你在 Paya Lebar 工作。你每月租金预算上限是多少新元？",
+      "changes": {
+        "profile": "professional",
+        "workplace": "Paya Lebar",
+        "evidence_clauses": {
+          "profile": 0,
+          "workplace": 1
+        }
+      },
+      "task_context": {
+        "goals": [
+          {
+            "kind": "needs",
+            "actor": "current_user",
+            "quote": "我是上班族，在 Paya Lebar 工作",
+            "modality": "statement"
+          }
+        ],
+        "version": "rental-task-context-v2"
+      }
+    }
+  },
+  {
+    "message": "我想在靠近市区的地方找房，预算1390左右",
+    "proposal": {
+      "reply": "明白，月租预算约1390新元，希望靠近市区。你想租整套，还是合租房里的独立房间？",
+      "changes": {
+        "soft_fields": [
+          "residence_area"
+        ],
+        "residence_area": "靠近市区",
+        "evidence_clauses": {
+          "residence_area": 0,
+          "ideal_budget_sgd": 1
+        },
+        "ideal_budget_sgd": 1390
+      },
+      "task_context": {
+        "goals": [
+          {
+            "kind": "personal_comparison",
+            "actor": "current_user",
+            "quote": "我想在靠近市区的地方找房",
+            "modality": "request"
+          }
+        ],
+        "version": "rental-task-context-v2"
+      }
+    }
+  },
+  {
+    "message": "1",
+    "proposal": {
+      "reply": "你想整租一套，还是租合租房里的独立房间？",
+      "changes": {
+        "occupants": 1,
+        "evidence_clauses": {
+          "occupants": 0
+        }
+      },
+      "task_context": {
+        "goals": [
+          {
+            "kind": "needs",
+            "actor": "current_user",
+            "quote": "1",
+            "modality": "statement"
+          }
+        ],
+        "version": "rental-task-context-v2"
+      }
+    }
+  },
+  {
+    "message": "可以租一套吗",
+    "proposal": {
+      "reply": "可以考虑整租。不过按你之前约1390新元的月预算，想在靠近市区、方便去Paya Lebar的地方租一整套，选择通常很有限。整租的话，你每月总预算最多能提高到多少？",
+      "changes": null,
+      "task_context": {
+        "goals": [
+          {
+            "kind": "factual",
+            "actor": "current_user",
+            "quote": "可以租一套吗",
+            "modality": "request"
+          }
+        ],
+        "version": "rental-task-context-v2"
+      }
+    }
+  },
+  {
+    "message": "租一个单间就好，不需要整套",
+    "proposal": {
+      "reply": "明白，只租独立单间，不整租。你预计什么时候入住？",
+      "changes": {
+        "rental_mode": "shared",
+        "room_privacy": "private_room",
+        "evidence_clauses": {
+          "rental_mode": 0,
+          "room_privacy": 0
+        }
+      },
+      "task_context": {
+        "goals": [
+          {
+            "kind": "needs",
+            "actor": "current_user",
+            "quote": "租一个单间就好",
+            "modality": "statement"
+          }
+        ],
+        "version": "rental-task-context-v2"
+      }
+    }
+  }
+]

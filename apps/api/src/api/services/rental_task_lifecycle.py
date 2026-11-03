@@ -2732,6 +2732,21 @@ def run_task_turn(*, session_factory, runtime_class, release, prepared, user_id,
             candidate_ids=tuple(map(str, answer.listing_ids)), preference_revision=response['preference_revision'],
             summary=answer.reply, model_status='fallback' if author_failed else 'model',
             reason_codes=('TASK_COMPLETE' if proof['status'] == 'delivered' else 'TASK_NEEDS_SAVED' if proof['status'] == 'needs_saved' else 'TASK_PARTIAL',))
+        # The canonical delivered question and the reducer must share the same
+        # durable consultation state. Free-form draft questions grant no field
+        # authority; the finalizer binds this occurrence to the actual reply.
+        intake_delivery = getattr(tools, '_canonical_intake_delivery', None)
+        if intake_delivery is not None:
+            from api.domain.rental_advisor import AdvisorQuestion
+            requirement, question_text, start = intake_delivery
+            if answer.reply[start:start + len(question_text)] == question_text:
+                decision = decision.model_copy(update={
+                    'questions': tuple(AdvisorQuestion(field=field, question=question_text,
+                        reason='Required input for the accepted rental task.')
+                        for field in requirement.target_fields),
+                    'question_context_signature': digest((requirement.model_dump(mode='json'),
+                        question_text, start, response['preference_revision'])),
+                })
         from api.services.rental_factual_review import reviewed_factual_delivered
         from api.services.selection_commutes import selected_commute_coverage
         additions = {'advisor': decision.model_dump(mode='json'), 'conversation_agent': {
