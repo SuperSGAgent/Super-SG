@@ -13,6 +13,7 @@ from test_rental_task_lifecycle_v2_postgres import events_for, qualified_runtime
 from test_source_purpose_claim_boundary_v8_postgres import agent  # noqa: F401
 from test_task_purpose_v2_binding import proposal
 
+from api.domain.normalization import FieldStatus
 from api.domain.rental_decision import assess_candidate, assessment_input
 from api.domain.search import SearchScreening
 from api.persistence.models import RentalWorkflowToolRun
@@ -36,11 +37,12 @@ def qualified_responses_runtime(client, monkeypatch):
     monkeypatch.setattr(rental_chat, 'resolve_agent_release_plan', serving_envelope)
 
 
+@pytest.mark.parametrize('clarification', [False, True])
 @pytest.mark.parametrize('single_owned,omit_ids,denied', [
     (False, False, ''), (True, False, ''), (True, True, ''),
     (True, False, 'odd'), (True, True, 'odd'),
     (True, False, 'grammatical'), (True, True, 'grammatical')])
-def test_pending_cards_are_stored_and_cold_source_selector_reads_without_new_search(agent, monkeypatch, single_owned, omit_ids, denied):  # noqa: F811
+def test_pending_cards_are_stored_and_cold_source_selector_reads_without_new_search(agent, monkeypatch, single_owned, omit_ids, denied, clarification):  # noqa: F811
     qualified_responses_runtime(agent, monkeypatch)
     _, first, _ = fixture(quote='独享普通房，单人900新币/月；只限一人入住；提供单人床及床架，有冷气和窗户。',
         offer_quote='单人900新币/月', amount=900)
@@ -48,6 +50,9 @@ def test_pending_cards_are_stored_and_cold_source_selector_reads_without_new_sea
     second = first.model_copy(update={'listing_id': uuid4(), 'observation_id': uuid4(),
         'title': 'Source B', 'address': 'Jurong East B', 'monthly_rent_sgd': Decimal(1100),
         'description': '独享普通房，单人1100新币/月，有冷气和独立卫生间。'})
+    if clarification:
+        first = first.model_copy(update={'description': first.description + '不允许宠物。', 'max_occupants': 1, 'field_statuses': {'max_occupants': FieldStatus.PRESENT}})
+        second = second.model_copy(update={'description': second.description + '只限一人入住。不允许宠物。', 'max_occupants': 1, 'field_statuses': {'max_occupants': FieldStatus.PRESENT}})
     rows, searches, routes, source_reads = ((first,) if single_owned else (first, second)), [], [], []
     monkeypatch.setattr(conversation_tools, 'address_provider', lambda: object())
     monkeypatch.setattr(dynamic_places.OwnedPlaceLookup, 'resolve', lambda self, query:
@@ -79,7 +84,8 @@ def test_pending_cards_are_stored_and_cold_source_selector_reads_without_new_sea
         current = tuple(current)
         if context.scope == 'personal':
             assert all(row.candidate_assessment.eligibility == 'needs_clarification' for row in current)
-            assert all(any(c.field == 'lease.term' and c.outcome == 'needs_source'
+            assert all(any((c.topic == 'pets' and c.outcome == 'needs_user') if clarification
+                           else (c.field == 'lease.term' and c.outcome == 'needs_source')
                            for c in row.candidate_assessment.conditions) for row in current)
         return inventory(*current).model_copy(update={'projection': projection})
     monkeypatch.setattr(conversation_tools, 'search_listings', search)
@@ -92,13 +98,22 @@ def test_pending_cards_are_stored_and_cold_source_selector_reads_without_new_sea
         'occupants': 1, 'rental_mode': 'shared', 'room_privacy': 'private_room',
         'budget_ceiling_sgd': 2000, 'workplace': 'Jurong East MRT',
         'lease_term': '一年', 'lease_is_mandatory': True}, 'reply': ''})
+    if clarification:
+        message = message.replace('租期必须一年。', '').replace('但独享卧室', '')
+        agent.actions[-1]['changes'].pop('room_privacy')
+        agent.actions[-1]['changes'].pop('lease_term')
+        agent.actions[-1]['changes'].pop('lease_is_mandatory')
     mid = uuid4().hex
     response = post(agent, message, message_id=mid)
     assert response.status_code == 200, response.text
     body = response.json()
     events = events_for(agent, body)
     assert len(searches) == 1 and not routes
-    assert '租期' in body['reply'] and '不是适合你的推荐' in body['reply'], body
+    if clarification:
+        assert '会带宠物吗' in body['reply'] and '不代表适合你' in body['reply'], body
+        assert any(e.event_type == 'agent.rental_progressive_question' for e in events), [e.event_type for e in events]
+    else:
+        assert '租期' in body['reply'] and '不是适合你的推荐' in body['reply'], body
     assert set(body['advisor']['candidate_ids']) == {str(row.listing_id) for row in rows}, body
     recommendation = body['recommendation']
     assert not recommendation['confirmed_matches'] and len(recommendation['preview']) == len(rows)

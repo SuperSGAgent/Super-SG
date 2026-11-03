@@ -1025,7 +1025,8 @@ def _literal_disclosed_source_scope(tools, goal):
                 for ref, value in zip(refs, sequences, strict=True)):
             raise ValueError('TASK.SOURCE_SCOPE_NOT_BOUND')
         display_sequence = max(sequences)
-        refs = tuple(ref for ref in refs if int(ref['display_sequence']) == display_sequence)
+        if not scope.history:
+            refs = tuple(ref for ref in refs if int(ref['display_sequence']) == display_sequence)
     by_id = {str(key): key for key in tools.historical_listing_ids}
     ids = tuple(dict.fromkeys(by_id[ref['listing_id']] for ref in refs if ref.get('listing_id') in by_id))
     view = SimpleNamespace(task_protocol=False, message=goal.quote, context_reset=tools.context_reset,
@@ -1151,7 +1152,7 @@ def next_required_action(tools, *, tools_remaining, seconds_remaining, tokens_re
             return RequiredTaskAction(blockers=tuple(dict.fromkeys(blockers)))
         from api.services.rental_owned_comparison import comparison_calls
         from api.services.rental_source_consultation import consultation_calls
-        attempted = {key for key in goal_scope(tools, source_kinds)
+        attempted = {UUID(key) for key in goal_scope(tools, source_kinds)
             if (prior := _prior_node(tools, ReadHome(tool='listings.detail', listing_id=UUID(key)), permissions))
             and prior.status in {'succeeded', 'failed'}}
         calls = (comparison_calls(tools, tools_remaining=tools_remaining, seconds_remaining=seconds_remaining,
@@ -2399,7 +2400,12 @@ def project_task_controls(tools):
     tools.search_paused = state.search_paused
     kinds = {goal.kind for goal in active_goals(tools)} if state.purpose else set()
     tools.comparison_continuation = 'personal_comparison' in kinds
-    tools.discovery_advance = False
+    from api.domain.rental_followthrough import explicit_more_options
+    # Only the accepted current discovery goal supplies the coverage request.
+    # Inherited goals, raw text and sibling quotations cannot advance the pool.
+    tools.discovery_advance = bool(state.purpose and any(
+        goal.kind in {'personal_comparison', 'source_browse'}
+        and explicit_more_options(goal.quote) for goal in state.purpose.goals))
     tools.comparison_worklist = state.coverage
     tools.response_goal = None
     if state.purpose:
@@ -2768,7 +2774,12 @@ def run_task_turn(*, session_factory, runtime_class, release, prepared, user_id,
         from api.services.rental_active_goals import persist_pending_work
         persist_pending_work(session, workflows, run, tools, answer, response, final_checkpoint)
         question = getattr(tools, 'delivered_progressive_question', None)
-        if question is not None and answer.reply == question.text:
+        from api.services.rental_response_delivery import rationale_question_occurrence
+        occurrence = rationale_question_occurrence(answer, tools)
+        if occurrence is not None and occurrence.delivered_in(answer.reply):
+            question = occurrence.question
+        if question is not None and (answer.reply == question.text
+                or occurrence is not None and occurrence.delivered_in(answer.reply)):
             workflows.append_event(run, 'agent.rental_progressive_question', {
                 'topic': question.topic, 'signature': question.signature,
                 'epoch': response['turn_sequence'] if tools.context_reset else context.epoch_start_turn,

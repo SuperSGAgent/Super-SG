@@ -484,6 +484,12 @@ def rationale_question_occurrence(answer, tools):
 
     from api.services.rental_advice_delivery import source_advice_question_occurrence
     from api.services.rental_decision_rationale import QuestionOccurrence
+    from api.services.rental_source_verification import (
+        source_verification_question_occurrence,
+    )
+    current = source_verification_question_occurrence(answer, tools)
+    if current is not None:
+        return current
     current = source_advice_question_occurrence(answer, tools)
     if current is not None:
         return current

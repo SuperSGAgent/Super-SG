@@ -27,11 +27,15 @@ def pending_comparable(row, decision, *, mode='source_verification'):
     """A display restriction over the existing decision, not a new assessment."""
     allowed = (decision.eligibility == 'needs_clarification'
         and any(c.outcome == 'needs_source' for c in decision.conditions))
+    if mode == 'user_clarification':
+        allowed = decision.eligibility == 'needs_clarification' and any(
+            c.outcome == 'needs_user' for c in decision.conditions)
     if mode == 'route_incomplete':
         allowed = decision.eligibility == 'eligible'
-    return (allowed and mode in {'source_verification', 'route_incomplete'}
+    return (allowed and mode in {'source_verification', 'route_incomplete', 'user_clarification'}
         and decision.automatic_route != 'excluded_known_conflict'
-        and all(c.outcome in {'pass', 'needs_source'} for c in decision.conditions)
+        and all(c.outcome in ({'pass', 'needs_source', 'needs_user'} if mode == 'user_clarification'
+            else {'pass', 'needs_source'}) for c in decision.conditions)
         and decision.price_status == 'comparable'
         and qualified_price_for(row, decision=decision) is not None)
 
@@ -102,12 +106,17 @@ def source_verification_projection(tools):
         return None
     failure = terminal_route_failure(tools) if plan.action == 'compare_eligible' else None
     mode = 'route_incomplete' if failure else 'source_verification'
-    if plan.action != 'verify_source' and not failure:
+    if plan.action == 'ask_user' and plan.question:
+        mode = 'user_clarification'
+    if plan.action not in {'verify_source', 'ask_user'} and not failure:
         return None
     entries = []
     chinese = chinese_response(tools)
     from api.services.rental_ad_families import likely_advertisement_family
+    fresh = getattr(tools, 'fresh_discovery_ids', None)
     for row in result.listings:
+        if fresh is not None and row.listing_id not in fresh:
+            continue
         if (not personal_publication_allowed(row, tools.state)
                 or row.listing_id not in tools.observed_listing_ids or not row.is_active
                 or not row.is_latest_observation):
@@ -126,6 +135,9 @@ def source_verification_projection(tools):
         return None
     reply = ('以下只暂定比较已读取广告的报价和房间事实，不是适合你的推荐。关键硬条件仍缺来源依据，通勤未核实，找房任务尚未完成；预算、人数和其他硬条件都没有放宽。\n'
         if chinese else 'This provisional comparison covers read advertisement prices and room facts, not suitable recommendations. Material hard conditions and commute remain unverified; the task is incomplete and no requirement is relaxed.\n')
+    if mode == 'user_clarification':
+        reply = ('先展示已读取的广告线索，供你决定是否继续了解；租客条件尚未确认，不代表适合你，通勤与当前空房仍待核实。\n'
+            if chinese else 'These read advertisement leads let you decide what to inspect next. Tenant eligibility is unresolved; these are not suitable recommendations. Commute and current availability remain unverified.\n')
     if mode == 'route_incomplete':
         statuses = {
             'authentication_failed': ('路线服务认证失败，本轮已尝试但未取得通勤结果。', 'Route authentication failed after an actual attempt; no commute result was obtained. '),
@@ -154,6 +166,8 @@ def source_verification_projection(tools):
     reply += comparison_text(entries, chinese=chinese, state=tools.state,
         quotation_occurrences=quotes)
     reply += '\n' + scoped_evidence_gaps(tools, chinese=chinese)
+    if mode == 'user_clarification':
+        reply += '\n' + plan.question.text
     # Preserve this finite renderer's budget rather than truncating source proof.
     if len(reply) > _REPLY_LIMIT:
         raise AdvicePresentationLimit('ANSWER.SOURCE_PRESENTATION_LIMIT')
@@ -179,3 +193,22 @@ def is_source_verification_answer(answer, tools):
     except AdvicePresentationLimit:
         return False
     return projection is not None and answer.model_dump(exclude={'action', 'calls'}) == projection.answer.model_dump(exclude={'action', 'calls'})
+
+
+def source_verification_question_occurrence(answer, tools):
+    """Persist only the exact question delivered in a validated pending preview."""
+    import hashlib
+
+    from api.services.rental_decision_rationale import QuestionOccurrence
+    from api.services.rental_progressive_gate import current_plan
+    if not is_source_verification_answer(answer, tools):
+        return None
+    plan = current_plan(tools)
+    if plan is None or plan.action != 'ask_user' or plan.question is None:
+        return None
+    text = plan.question.text
+    start = answer.reply.find(text)
+    if start < 0:
+        return None
+    return QuestionOccurrence(question=plan.question, reply_start=start,
+        reply_end=start+len(text), final_reply_sha256=hashlib.sha256(answer.reply.encode()).hexdigest())

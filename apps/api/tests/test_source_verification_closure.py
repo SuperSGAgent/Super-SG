@@ -192,3 +192,29 @@ def test_explicit_rejection_never_leaks_into_source_preview_and_restore_is_rever
     tools.state = original
     tools.search_identity = state_identity(original)
     assert set(source_verification_projection(tools).answer.listing_ids) == {first.listing_id, second.listing_id}
+
+
+def test_user_question_discloses_pending_sources_without_granting_fit():
+    from api.services.rental_completion import finalize_task_turn
+    from api.services.rental_response_delivery import rationale_question_occurrence
+    tools, decisions = source_tools()
+    for key, decision in decisions.items():
+        decisions[key] = decision.model_copy(update={'conditions': (*(c for c in decision.conditions if c.outcome != 'needs_source'),
+            RentalCondition(topic='pets', outcome='needs_user', quote='No pets',
+                field='description', reference='source'))})
+    tools.task_state = tools.task_state.model_copy(update={'progressive': current_plan(tools)})
+    assert tools.task_state.progressive.action == 'ask_user'
+    before = deepcopy(decisions)
+    answer, _, completion = finalize_task_turn(tools)
+    assert len(answer.listing_ids) == 2 and answer.citations == ('ads',)
+    assert 'S$980' in answer.reply and 'S$1180' in answer.reply
+    assert '不代表适合你' in answer.reply
+    assert completion['status'] == 'partial'
+    assert tools.source_verification_delivery.mode == 'user_clarification'
+    question = rationale_question_occurrence(answer, tools)
+    assert question is not None and question.delivered_in(answer.reply)
+    assert decisions == before
+    validate_answer(answer, tools)
+    tools.fresh_discovery_ids = (answer.listing_ids[1],)
+    preview = source_verification_projection(tools)
+    assert preview.answer.listing_ids == tools.fresh_discovery_ids

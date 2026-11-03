@@ -43,7 +43,7 @@ ASSESSMENT_POLICY_VERSION = "rental-candidate-assessment-v4"
 # current proof after its semantic guards change. Commit this producer epoch
 # into both per-candidate and persisted recommendation identities. Never
 # re-stamp historical objects or silently upgrade them on display.
-ASSESSMENT_SEMANTIC_REVISION = "owned-conversation-provenance-20261103-r15"
+ASSESSMENT_SEMANTIC_REVISION = "owned-conversation-provenance-20261103-r16"
 
 # Closed nominal modifiers of a literally stated person attribute. Consuming
 # one never establishes nationality, ethnicity, gender or any other attribute

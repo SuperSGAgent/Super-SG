@@ -9,6 +9,7 @@ class SourceSetScope:
     role: str | None = None
     hidden: bool = False
     ambiguous: bool = False
+    history: bool = False
 
 
 def recommendation_role(message: str) -> tuple[str | None, bool]:
@@ -67,7 +68,12 @@ def source_set_scope(message: str) -> SourceSetScope:
     latest = bool(re.search(r'(?:上一|前一)(?:条|轮|则)|前一个(?:回答|回复)|刚才(?:的|那条)?(?:回答|回复)|\b(?:last|previous)\s+(?:answer|reply|response)\b', message, re.IGNORECASE))
     role, ambiguous = recommendation_role(message)
     hidden = bool(re.search(r'没有提(?:到|及)的|未提(?:到|及)的|\b(?:not mentioned|undisclosed|unshown)\b', message, re.IGNORECASE))
-    return SourceSetScope(latest, role, hidden, ambiguous)
+    # Cumulative referents range over disclosed history only, never the search
+    # frontier. A literal last-answer or role predicate still takes precedence.
+    history = bool(re.search(r'(?:当前|目前|迄今|截至目前)(?:已经|已)?(?:找到|查到|展示|列出)(?:的)?(?:房源|广告|线索)|'
+        r'\b(?:ads|listings|homes|leads)\s+(?:(?:we|you)\s+)?(?:have\s+)?(?:found|shown|listed)\s+so far\b',
+        message, re.IGNORECASE))
+    return SourceSetScope(latest, role, hidden, ambiguous, history and not (latest or role))
 
 
 def scoped_source_refs(message, refs):

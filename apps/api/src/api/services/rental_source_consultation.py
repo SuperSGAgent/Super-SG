@@ -323,7 +323,7 @@ def literal_source_ids(message, ordered, source_refs):
         return tuple(key for key in ordered if key in named)[:3]
     if re.search(r'[这那](?:一)?(?:套|条|个)|\b(?:this|that) one\b', message, re.IGNORECASE):
         return ordered if scope.role and len(ordered) == 1 else ()  # Only the explicitly qualified unique role binds.
-    if scope.latest or scope.role:
+    if scope.latest or scope.role or scope.history:
         return ordered[:3]
     narrowed = re.search(r'(?:只看|只核对|只读|核对|查看)(?:一下)?\s*([^，。；;：:\n]{1,80})(?:广告|房源)', message)
     disclosed_scope = (r'(?:已展示|已显示|已列出|上面|前面|之前|刚才|旧|所有|全部|这些|的|\s)+'

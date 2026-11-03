@@ -1,0 +1,96 @@
+[
+  {
+    "message": "我是 NUS 学生，想找合租",
+    "proposal": {
+      "reply": "可以，先按合租方向考虑。你每月租金预算上限是多少新元（含水电网）？",
+      "changes": {
+        "school": "NUS",
+        "profile": "student",
+        "rental_mode": "shared",
+        "evidence_clauses": {
+          "school": 0,
+          "profile": 0,
+          "rental_mode": 1
+        }
+      },
+      "task_context": {
+        "goals": [
+          {
+            "kind": "personal_comparison",
+            "actor": "current_user",
+            "quote": "想找合租",
+            "modality": "request"
+          }
+        ],
+        "version": "rental-task-context-v2"
+      }
+    }
+  },
+  {
+    "message": "1500 左右吧",
+    "proposal": {
+      "reply": "明白，月租预算大约 1500 新币。你打算什么时候入住？",
+      "changes": {
+        "evidence_clauses": {
+          "ideal_budget_sgd": 0
+        },
+        "ideal_budget_sgd": 1500
+      },
+      "task_context": {
+        "goals": [
+          {
+            "kind": "needs",
+            "actor": "current_user",
+            "quote": "1500 左右吧",
+            "modality": "statement"
+          }
+        ],
+        "version": "rental-task-context-v2"
+      }
+    }
+  },
+  {
+    "message": "1个人入住",
+    "proposal": {
+      "reply": "好的，一个人入住。你预计什么时候入住？",
+      "changes": {
+        "occupants": 1,
+        "evidence_clauses": {
+          "occupants": 0
+        }
+      },
+      "task_context": {
+        "goals": [
+          {
+            "kind": "needs",
+            "actor": "current_user",
+            "quote": "1个人入住",
+            "modality": "statement"
+          }
+        ],
+        "version": "rental-task-context-v2"
+      }
+    }
+  },
+  {
+    "message": "不合适，还有别的选择吗",
+    "proposal": {
+      "place": null,
+      "reply": "可以，我会继续找其他选择，优先查看没有注明性别限制的房源；仍按你一个人入住、合租、月租理想约1500新元及就读NUS的需求比较。",
+      "changes": null,
+      "journey": null,
+      "task_context": {
+        "goals": [
+          {
+            "kind": "personal_comparison",
+            "actor": "current_user",
+            "quote": "还有别的选择吗",
+            "modality": "request"
+          }
+        ],
+        "control": "unchanged",
+        "version": "rental-task-context-v2"
+      }
+    }
+  }
+]

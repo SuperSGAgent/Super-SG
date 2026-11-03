@@ -136,6 +136,7 @@ class RecommendationService:
                 row, decisions[str(row.listing_id)],
                 source_only=str(row.listing_id) in inspection_ids,
                 allow_source_pending=allow_source_pending or str(row.listing_id) in pending_ids,
+                allow_user_pending=str(row.listing_id) in pending_ids,
             )
             for row in search_result.listings
             if row.listing_id not in feedback.rejected_listing_ids
@@ -417,7 +418,7 @@ class RecommendationService:
         return decisions
 
     @staticmethod
-    def _project_listing(row, decision, *, source_only, allow_source_pending):
+    def _project_listing(row, decision, *, source_only, allow_source_pending, allow_user_pending=False):
         from api.domain.search import CandidateEligibility
 
         conditions = decision.conditions
@@ -427,8 +428,9 @@ class RecommendationService:
         needs_user = any(item.outcome == "needs_user" for item in conditions)
         needs_source = any(item.outcome == "needs_source" for item in conditions)
         unresolved = decision.eligibility == "needs_clarification"
-        if not source_only and (blocked or needs_user
-                                or (unresolved and not (needs_source and allow_source_pending))):
+        if not source_only and (blocked or needs_user and not allow_user_pending
+                or (unresolved and not (needs_source and allow_source_pending
+                    or needs_user and allow_user_pending))):
             return None
         if source_only:
             from api.domain.rental_claim_projection import (
@@ -437,7 +439,7 @@ class RecommendationService:
             )
 
             return source_inspection_listing(row, project_rental_claims(row, decision))
-        if needs_source:
+        if needs_source or needs_user:
             return row.model_copy(update={
                 "eligibility": CandidateEligibility.NEEDS_CONFIRMATION,
                 "advisor_group": "pending",

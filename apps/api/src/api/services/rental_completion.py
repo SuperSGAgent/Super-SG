@@ -676,7 +676,7 @@ def finalize_task_turn(tools, draft=None, *, author_failed=False):
             clarification = current_destination_clarification(tools)
             if clarification is not None:
                 delivered_intake = (clarification, answer.reply, 0)
-        elif state.progressive and (state.progressive.action == 'verify_source'
+        elif state.progressive and (state.progressive.action in {'verify_source', 'ask_user'}
                 or terminal_route_failure(tools)):
             from api.services.rental_advice_delivery import AdvicePresentationLimit
             from api.services.rental_source_verification import (
