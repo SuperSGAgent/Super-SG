@@ -1,7 +1,27 @@
 # SPEC096 implementation evidence
 
-Status: controlled regression passed; final full regression and real-model/browser
-acceptance remain pending. Not merged or deployed to the formal service.
+Status: full backend regression passed on 4bdb3ad (8,918 tests); subsequent
+catalog optimization has targeted verification only. Real-model/browser
+acceptance remains open. Not merged or deployed to the formal service.
+
+## Follow-up measurements
+
+- The first fresh browser cohort completed 10 HTTP turns with valid final answers,
+  matching persisted responses and owned traces, all within 40 seconds. This is
+  **not** business acceptance: the mixed location-verification/comparison turn
+  omitted its independent factual delivery and timed out in route execution.
+- Its final-author reserve was 12 seconds even though the existing initial draft
+  suppressed final authoring. This scheduling/delivery inconsistency is still open.
+- Original-data verification after the cohort preserved every baseline row across
+  all 12 core tables, including 140 tasks and 921 listings.
+- Identical whole-inventory locality regression under cProfile: total measured
+  execution 49.035 → 5.464 seconds; `place_key` calls 21,421,812 → 18,019 and
+  cumulative time 32.415 → 0.029 seconds. Both runs passed the same search/paging
+  assertions. These are local profile measurements, not live provider latency.
+- Catalog equivalence, station, registry and locality checks: 33 passed. Static
+  indexes retain first-match precedence and normalize only the incoming query.
+  The changed parser fingerprint requires derived-projection refresh before
+  the next real-browser candidate; no original source data or schema changed.
 
 ## Replaced authority paths
 

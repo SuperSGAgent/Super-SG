@@ -86,6 +86,23 @@ identities must not silently reuse proofs if their semantic producer changes.
 - Preserve original 140 tasks, 921 listings, core12 and media. No live QA replay,
   database reset, blind deployment or weakening of protected CI.
 
+## Measured execution follow-up
+
+The first real-browser cohort exposed a mixed-goal delivery gap: factual
+finalization reserves time although an initial draft can suppress the final
+authoring step. Final-author admission, reservation and delivery accounting must
+agree about outstanding observations and goals, within the existing deadline.
+This remains an open acceptance item, not a successful delivery.
+
+Profiling the whole-inventory locality regression found over 21 million
+`place_key` calls, primarily repeated normalization of static station aliases.
+Compile immutable exact-match catalog indexes once per process. Preserve catalog
+first-match ordering, bare-area assumptions, explicit-station semantics and the
+provider fallback. Never cache user text, infer coordinates or use substring
+matching. Because this catalog participates in the raw-parser fingerprint,
+refresh derived projections before evaluating a new live candidate; original
+source records remain unchanged. Verify output equivalence and measured runtime.
+
 ## Design references
 
 - [Anthropic: Building effective agents](https://www.anthropic.com/research/building-effective-agents):
