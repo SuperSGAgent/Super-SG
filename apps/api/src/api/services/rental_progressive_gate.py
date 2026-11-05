@@ -77,11 +77,18 @@ def current_plan(tools):
     prefer_near = prioritize_proximity(tools.state)
     preferred = tuple(str(row.listing_id) for row in rows
         if proximity_tier(row) < 2) if prefer_near else ()
-    plan = progressive_plan(tuple(decision_for(row, tools) for row in rows),
+    decisions = tuple(decision_for(row, tools) for row in rows)
+    plan = progressive_plan(decisions,
         tools.state, message=tools.message,
         preferred_ids=preferred,
         eligibility_answers=getattr(tools, "eligibility_answers", ()),
         previously_asked=() if getattr(tools, "context_reset", False) else getattr(tools, "progressive_question_history", ()))
+    if plan.action == 'compare_eligible':
+        from api.services.rental_refinement import refinement_question
+        question = refinement_question(tools, rows, decisions)
+        if question is not None:
+            return plan.model_copy(update={'action': 'ask_user', 'question': question,
+                'instruction': 'Known compatibility is not sufficient preference resolution. Ask this evidenced optional question, retain the owned goal, and continue after its validated answer. Unknown property facts remain unverified.'})
     # More options is not consent to replace a near-school baseline with
     # distant/unknown-location rooms just because their quotes are complete.
     # This uses source-linked locality priority, not a fabricated minute cutoff.

@@ -1221,6 +1221,8 @@ def next_required_action(tools, *, tools_remaining, seconds_remaining, tokens_re
         return RequiredTaskAction(blockers=tuple(dict.fromkeys((*blockers, 'TASK.SEARCH_NOT_CURRENT'))))
     from api.services.rental_progressive_gate import current_plan, decision_for
     plan = current_plan(tools)
+    if plan is not None and plan.action == 'ask_user' and plan.question and plan.question.target_fields:
+        return RequiredTaskAction(blockers=tuple(dict.fromkeys((*blockers, 'TASK.PREFERENCE_REFINEMENT_REQUIRED'))))
     if plan is not None and plan.action == 'verify_source':
         from api.services.rental_advice_delivery import _family_card_handle
         from api.services.rental_source_verification import pending_comparable
@@ -1234,6 +1236,16 @@ def next_required_action(tools, *, tools_remaining, seconds_remaining, tokens_re
             if pending(call):
                 return ready(call)
         return RequiredTaskAction(blockers=tuple(dict.fromkeys((*blockers, 'TASK.SOURCE_VERIFICATION_REQUIRED'))))
+    if plan is not None and plan.action == 'compare_eligible':
+        # Read compatible alternatives before spending the last call on routes.
+        # Index facts can select a read, but cannot author a preference question.
+        from api.services.rental_advice_delivery import _family_card_handle
+        for row in tools.search_result.listings:
+            if str(row.listing_id) not in plan.eligible_ids or _family_card_handle(row, tools):
+                continue
+            call = ReadHome(tool='listings.detail', listing_id=row.listing_id)
+            if pending(call):
+                return ready(call)
     if route_policy.deferred:
         return RequiredTaskAction(blockers=tuple(dict.fromkeys((*blockers, 'ROUTE.WORK_DEFERRED'))))
     if not tools.allow_commute:

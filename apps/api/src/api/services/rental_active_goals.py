@@ -31,6 +31,7 @@ from api.persistence.models import (
 
 CONTINUABLE = {'source_browse', 'personal_comparison'}
 QUESTION_SCHEMA = 'rental-delivered-intake-question-v1'
+REFINEMENT_SCHEMA = 'rental-delivered-refinement-question-v1'
 DESTINATION_QUESTION_SCHEMA = 'rental-delivered-input-question-v2'
 DESTINATION_REFINEMENT_SCHEMA = 'rental-delivered-destination-question-v3'
 
@@ -183,7 +184,7 @@ def _question(session, ref, *, task_id, epoch, latest_run_id=None, original_kind
             and data.get('schema') != DESTINATION_REFINEMENT_SCHEMA):
         return None
     if (digest(data) != pointer.payload_sha256
-            or data.get('schema') not in {QUESTION_SCHEMA, DESTINATION_QUESTION_SCHEMA, DESTINATION_REFINEMENT_SCHEMA} or data.get('epoch') != epoch
+            or data.get('schema') not in {QUESTION_SCHEMA, DESTINATION_QUESTION_SCHEMA, DESTINATION_REFINEMENT_SCHEMA, REFINEMENT_SCHEMA} or data.get('epoch') != epoch
             or data.get('owner_id') != ref.owner_id or data.get('task_id') != ref.task_id
             or data.get('source_message_id') != turn.client_message_id
             or data.get('run_id') != str(run_id) or ref.goal_id not in data.get('goal_ids', ())
@@ -192,7 +193,26 @@ def _question(session, ref, *, task_id, epoch, latest_run_id=None, original_kind
         return None
     policy = rental_input_assessment(PreferenceState.model_validate(turn.preference_state),
         personal_comparison=original_kind == 'personal_comparison')
-    if data.get('schema') == DESTINATION_REFINEMENT_SCHEMA:
+    if data.get('schema') == REFINEMENT_SCHEMA:
+        from api.services.rental_refinement import refinement_requirement
+        from api.services.rental_task_lifecycle import CHECKPOINT_EVENT
+        checkpoint = session.scalar(select(RentalWorkflowEvent).where(
+            RentalWorkflowEvent.run_id == run_id,
+            RentalWorkflowEvent.event_type == CHECKPOINT_EVENT,
+            RentalWorkflowEvent.sequence < event.sequence)
+            .order_by(RentalWorkflowEvent.sequence.desc()).limit(1))
+        if checkpoint is None or digest(checkpoint.payload) != data.get('question_checkpoint_sha256'):
+            return None
+        state = RentalTaskState.model_validate(checkpoint.payload['state'])
+        if ((state.owner_id, state.task_id, state.run_id, state.message_id, state.epoch) !=
+                (ref.owner_id, ref.task_id, str(run_id), turn.client_message_id, epoch)
+                or original_kind != 'personal_comparison'):
+            return None
+        requirement = refinement_requirement(state.progressive)
+        if requirement is None or data.get('requirement') != requirement.model_dump(mode='json'):
+            return None
+        expected_texts = (state.progressive.question.text,)
+    elif data.get('schema') == DESTINATION_REFINEMENT_SCHEMA:
         from api.services.rental_completion import destination_clarification_reply
         requirement = _observed_destination_question(session, run, turn, event.sequence,
             owner_id=ref.owner_id, epoch=epoch)
@@ -417,12 +437,15 @@ def persist_pending_work(session, workflows, run, tools, answer, response, origi
     from api.services.rental_completion import current_destination_clarification
     expected_requirement = (current_destination_clarification(tools)
         if candidate is not None and candidate[0].kind == 'destination_refinement' else policy.next_requirement)
+    from api.services.rental_refinement import refinement_requirement
+    if candidate is not None and candidate[0].kind == 'refinement':
+        expected_requirement = refinement_requirement(state.progressive)
     if (candidate is not None and expected_requirement is not None and candidate[0] == expected_requirement
             and question_ids and response['reply'] == answer.reply
             and answer.reply[candidate[2]:candidate[2] + len(candidate[1])] == candidate[1]):
         text = candidate[1]; start = candidate[2]
         destination_question = candidate[0].kind in {'destination', 'destination_refinement'}
-        payload = {'schema': (DESTINATION_REFINEMENT_SCHEMA if candidate[0].kind == 'destination_refinement'
+        payload = {'schema': (REFINEMENT_SCHEMA if candidate[0].kind == 'refinement' else DESTINATION_REFINEMENT_SCHEMA if candidate[0].kind == 'destination_refinement'
             else DESTINATION_QUESTION_SCHEMA if destination_question else QUESTION_SCHEMA), 'owner_id': state.owner_id, 'task_id': state.task_id,
             'run_id': state.run_id, 'source_message_id': state.message_id, 'epoch': state.epoch,
             'topic': 'required_intake:' + (candidate[0].kind if destination_question else candidate[0].target_fields[0].value),
@@ -432,7 +455,9 @@ def persist_pending_work(session, workflows, run, tools, answer, response, origi
             'span': [start, start + len(text)], 'reply_sha256': digest(answer.reply),
             'preference_revision': response['preference_revision'], 'execution_authorized': False,
             'candidate_count': 0, 'source_references': [], 'matching_completed': False}
-        if destination_question:
+        if candidate[0].kind == 'refinement':
+            payload['question_checkpoint_sha256'] = digest(origin_checkpoint.payload)
+        if destination_question or candidate[0].kind == 'refinement':
             payload['requirement'] = candidate[0].model_dump(mode='json')
         event = workflows.append_event(run, 'agent.rental_progressive_question', payload)
         pointer = OwnedQuestionRef(run_id=state.run_id, turn_sequence=response['turn_sequence'],

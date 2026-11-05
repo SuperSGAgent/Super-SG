@@ -1,0 +1,116 @@
+"""Actual writer, search assessment, question persistence and cold continuation."""
+from uuid import uuid4
+
+import pytest
+from test_advisor_ranking import inventory
+from test_conversation_agent_postgres import post, postgres_engine  # noqa: F401
+from test_dynamic_places import point
+from test_rental_advice_delivery import fixture
+from test_rental_task_lifecycle_v2_postgres import events_for, qualified_runtime
+from test_source_purpose_claim_boundary_v8_postgres import agent  # noqa: F401
+from test_task_purpose_v2_binding import proposal
+
+from api.domain.normalization import FieldStatus
+from api.domain.rental_decision import assess_candidate, assessment_input
+from api.domain.search import SearchScreening
+from api.services import conversation_commutes, conversation_tools, dynamic_places
+from api.services.search import _projection_metadata
+from api.services.search_locality import SearchLocality
+
+
+def install_rows(client, monkeypatch):
+    rows = []
+    for i, (bath, utilities) in enumerate(((True, True), (True, False), (False, True), (False, False))):
+        _, row, _ = fixture(quote='独享普通房，单人900新币/月。',
+            offer_quote='单人900新币/月', amount=900)
+        rows.append(row.model_copy(update={'title': f'Independent Home {i}',
+            'address': f'Block {100+i} Clementi Avenue',
+            'private_bathroom': bath, 'utilities_included': utilities, 'max_occupants': 1,
+            'field_statuses': {'max_occupants': FieldStatus.PRESENT, 'private_bathroom': FieldStatus.PRESENT,
+                'utilities_included': FieldStatus.PRESENT, 'monthly_rent_sgd': FieldStatus.PRESENT}}))
+    searches, routes = [], []
+    monkeypatch.setattr(conversation_tools, 'address_provider', lambda: object())
+    monkeypatch.setattr(dynamic_places.OwnedPlaceLookup, 'resolve', lambda self, query:
+        point('JURONG EAST MRT').model_copy(update={'query_text': query}))
+    monkeypatch.setattr(conversation_tools, 'resolve_owned_locality', lambda *a, **k:
+        SearchLocality(anchor='Jurong East MRT', terms=(), reference_address='Jurong East MRT'))
+    def search(session, request, **kwargs):
+        searches.append(request)
+        projection = _projection_metadata(session)
+        context = kwargs['assessment_context'].model_copy(update={'criteria': request.criteria,
+            'requested_rental_mode': request.rental_mode, 'catalog_revision': projection.catalog_revision})
+        current = []
+        for row in rows:
+            d = assess_candidate(assessment_input(row), context)
+            s = d.screening_result
+            current.append(row.model_copy(update={'candidate_assessment': d,
+                'screening': SearchScreening(listing_id=s.listing_id, observation_id=s.observation_id,
+                    rule_set_version=s.rule_set_version, decisions=s.decisions,
+                    overall_hard_outcome=s.overall_hard_outcome, soft_summary=s.soft_summary.model_dump(),
+                    comparison_scope=s.comparison_scope)}))
+        return inventory(*current).model_copy(update={'projection': projection})
+    monkeypatch.setattr(conversation_tools, 'search_listings', search)
+    def route(*args, **kwargs):
+        routes.append(True)
+        raise AssertionError('Do not spend routes before preference refinement')
+    monkeypatch.setattr(conversation_commutes, 'check_candidate_commute', route)
+    return searches, routes
+
+
+@pytest.mark.parametrize('native', [False, True])
+@pytest.mark.parametrize('blocking', ['none', 'question', 'pause'])
+def test_eligible_candidates_refine_then_continue_cold_and_replay(agent, monkeypatch, native, blocking):  # noqa: F811
+    qualified_runtime(agent, monkeypatch, native=native)
+    searches, routes = install_rows(agent, monkeypatch)
+    message = '一个人入住，月租最多1500新币，在 Jurong East MRT 工作，请查房比较。'
+    agent.actions.append({'task_context': proposal('请查房比较'),
+        'changes': {'occupants': 1, 'budget_ceiling_sgd': 1500, 'workplace': 'Jurong East MRT'}, 'reply': ''})
+    first = post(agent, message)
+    assert first.status_code == 200, first.text
+    first = first.json()
+    assert '独立卫生间' in first['reply'] and '2套' in first['reply'], first
+    assert not first['advisor']['candidate_ids'] and not routes
+    assert first['preference_state']['consultation']['last_question_fields'] == ['private_bathroom.required']
+    assert any(e.event_type == 'agent.task_completion' and e.payload['status'] == 'partial'
+        for e in events_for(agent, first))
+    if blocking == 'question':
+        from sqlalchemy import select
+
+        from api.persistence.models import RentalWorkflowEvent
+        with agent.factory.begin() as session:
+            for event in session.scalars(select(RentalWorkflowEvent).where(
+                    RentalWorkflowEvent.run_id == first['workflow_run_id'],
+                    RentalWorkflowEvent.event_type == 'agent.rental_progressive_question')):
+                if event.payload.get('schema') == 'rental-delivered-refinement-question-v1':
+                    event.payload = {**event.payload, 'reply_sha256': 'damaged'}
+    message = '必须有独立卫生间'
+    agent.actions.append({'task_context': proposal(message, 'needs'),
+        'changes': {'private_bathroom_required': True}, 'reply': ''})
+    if blocking == 'pause':
+        message += '，先不要找房'
+        agent.actions[-1]['task_context'].update(control='pause', control_quote='先不要找房')
+    mid = uuid4().hex
+    response = post(agent, message, revision=first['preference_revision'], message_id=mid)
+    assert response.status_code == 200, response.text
+    second = response.json()
+    if blocking != 'none':
+        assert len(searches) == 1 and not routes
+        return
+    assert '水电' in second['reply'] and '独立卫生间' not in second['reply'], second
+    assert len(searches) == 2 and not routes
+    assert next(v['value'] for v in second['preference_state']['values']
+        if v['field'] == 'private_bathroom.required') is True
+    before = len(agent.calls), len(searches)
+    replay = post(agent, message, revision=first['preference_revision'], message_id=mid).json()
+    assert replay['replayed'] and replay['reply'] == second['reply']
+    assert before == (len(agent.calls), len(searches))
+
+    message = '必须包含水电，先不要查路线'
+    agent.actions.append({'task_context': proposal('必须包含水电', 'needs'),
+        'changes': {'utilities_included_required': True}, 'reply': ''})
+    third = post(agent, message, revision=second['preference_revision'])
+    assert third.status_code == 200, third.text
+    third = third.json()
+    assert len(searches) == 3 and not routes
+    assert len(third['advisor']['candidate_ids']) == 1, third
+    assert third['preference_state']['consultation']['last_question_fields'] == []

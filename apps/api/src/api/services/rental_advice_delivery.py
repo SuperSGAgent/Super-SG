@@ -66,7 +66,7 @@ def _price(row, decision, state, *, chinese=True):
     return wording, scope_label
 
 
-def _source_handle(row, tools):
+def _source_handle(row, tools, *, require_detail=False):
     catalog = getattr(getattr(tools.search_result, 'projection', None), 'catalog_revision', None)
     for handle, ids in tools.source_listing_ids.items():
         observation = tools.observations.get(handle, {})
@@ -78,29 +78,21 @@ def _source_handle(row, tools):
                 or binding.get('task_id') is not None and binding['task_id'] != str(getattr(tools, 'task_id', ''))):
             continue
         exposed = ([observation['listing']] if isinstance(observation.get('listing'), dict) else [])
-        exposed += [item for field in ('listings', 'exploration_candidates', 'candidate_index')
+        exposed += [item for field in (('listings', 'exploration_candidates') if require_detail
+                        else ('listings', 'exploration_candidates', 'candidate_index'))
                     for item in observation.get(field, ()) if isinstance(item, dict)]
         if any(str(item.get('listing_id')) == str(row.listing_id)
-               and str(item.get('observation_id')) == str(row.observation_id) for item in exposed):
+               and str(item.get('observation_id')) == str(row.observation_id)
+               and (not require_detail or any(key in item for key in
+                    ('source_excerpt', 'description', 'rental_decision', 'offer_price_basis')))
+               for item in exposed):
             return handle
     return None
 
 
 def _family_card_handle(row, tools):
     """Family disclosure needs actual current source cards, not index-only IDs."""
-    handle = _source_handle(row, tools)
-    if handle is None:
-        return None
-    source = tools.observations[handle]
-    exposed = [source['listing']] if isinstance(source.get('listing'), dict) else []
-    exposed += [item for field in ('listings', 'exploration_candidates')
-                for item in source.get(field, ()) if isinstance(item, dict)]
-    if any(str(item.get('listing_id')) == str(row.listing_id)
-           and str(item.get('observation_id')) == str(row.observation_id)
-           and any(key in item for key in ('source_excerpt', 'description', 'rental_decision', 'offer_price_basis'))
-           for item in exposed):
-        return handle
-    return None
+    return _source_handle(row, tools, require_detail=True)
 
 
 @dataclass(frozen=True)

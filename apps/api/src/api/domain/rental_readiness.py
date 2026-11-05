@@ -25,7 +25,7 @@ DESTINATION_FIELDS = (F.DESTINATION_SCHOOL, F.DESTINATION_WORKPLACE, F.DESTINATI
 class RentalInputRequirement(BaseModel):
     """Server-derived missing personal input, never a preference or permission."""
     model_config = ConfigDict(frozen=True, extra="forbid")
-    kind: Literal["budget", "party", "destination"]
+    kind: Literal["budget", "party", "destination", "refinement"]
     target_fields: tuple[F, ...]
     answer_mode: Literal["singleton", "any_of"]
 

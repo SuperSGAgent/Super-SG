@@ -891,6 +891,10 @@ def finalize_task_turn(tools, draft=None, *, author_failed=False):
         completed.append(RentalGoalCompletion(goal_index=index, goal_id=entry.goal_id if v2 else None,
             status='partial' if missing else 'delivered', missing=tuple(missing),
             evidence_sources=successful_sources))
+    from api.services.rental_refinement import refinement_requirement
+    refinement = refinement_requirement(state.progressive)
+    if refinement is not None and answer.reply == state.progressive.question.text:
+        delivered_intake = (refinement, answer.reply, 0)
     tools._canonical_intake_delivery = (delivered_intake if delivered_intake is not None
         and answer.reply[delivered_intake[2]:delivered_intake[2] + len(delivered_intake[1])] == delivered_intake[1]
         else None)

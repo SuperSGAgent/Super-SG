@@ -11,6 +11,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
+from api.domain.preferences import PreferenceField
 from api.domain.rental_decision import RentalDecision
 from api.domain.rental_owned_goals import OwnedGoalContinuationRef
 from api.domain.rental_update_obligation import CurrentUpdateObligation
@@ -24,6 +25,7 @@ class MaterialQuestion(BaseModel):
     candidate_ids: tuple[str, ...]
     source_references: tuple[str, ...]
     optional: bool = True
+    target_fields: tuple[PreferenceField, ...] = ()
 
 
 class ProgressiveRentalPlan(BaseModel):

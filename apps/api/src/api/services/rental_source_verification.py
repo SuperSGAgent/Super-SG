@@ -104,6 +104,11 @@ def source_verification_projection(tools):
     plan = current_plan(tools)
     if plan is None:
         return None
+    # Preference refinement concerns its evidenced candidate set. Generic
+    # pending-source previews may show unrelated restricted advertisements and
+    # cannot replace this question or sever its continuation proof.
+    if plan.action == 'ask_user' and plan.question and plan.question.target_fields:
+        return None
     failure = terminal_route_failure(tools) if plan.action == 'compare_eligible' else None
     mode = 'route_incomplete' if failure else 'source_verification'
     if plan.action == 'ask_user' and plan.question:
