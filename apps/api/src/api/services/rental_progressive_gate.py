@@ -83,6 +83,12 @@ def current_plan(tools):
         preferred_ids=preferred,
         eligibility_answers=getattr(tools, "eligibility_answers", ()),
         previously_asked=() if getattr(tools, "context_reset", False) else getattr(tools, "progressive_question_history", ()))
+    if plan.action == 'ask_user' and plan.question and not plan.question.target_fields:
+        from api.services.rental_refinement import proximity_question
+        question = proximity_question(tools, rows, decisions)
+        if question is not None:
+            return plan.model_copy(update={'question': question,
+                'instruction': 'Clarify the user travel travel preference before tenant restrictions. Locality hints are not measured routes; retain the original goal and unknown source conditions.'})
     if plan.action == 'compare_eligible':
         from api.services.rental_refinement import refinement_question
         question = refinement_question(tools, rows, decisions)

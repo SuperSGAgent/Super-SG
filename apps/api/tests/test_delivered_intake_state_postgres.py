@@ -85,3 +85,24 @@ def test_unbound_or_interrupted_number_cannot_save_household(agent, monkeypatch,
     body = response.json()
     assert not any(v['field'] == 'household.occupants' for v in body['preference_state']['values'])
     assert body['conversation_agent']['tool_calls'] == 0
+
+
+@pytest.mark.parametrize('native', [False, True])
+def test_budget_paraphrase_cannot_erase_next_owned_question(agent, monkeypatch, native):  # noqa: F811
+    from test_task_purpose_v2_binding import proposal
+    qualified_runtime(agent, monkeypatch, native=native)
+    install_inventory_io(agent, monkeypatch)
+    agent.actions.append({'task_context': proposal('想在附近租房'),
+        'changes': {'school': 'SMU'}, 'reply': ''})
+    first = post(agent, '我在SMU上学，想在附近租房').json()
+    agent.actions.append({'task_context': proposal('1400左右的预算', 'needs'),
+        'changes': {'ideal_budget_sgd': 1400}, 'reply': '按每月约1400新币考虑。你是一个人入住吗？'})
+    second = post(agent, '1400左右的预算', revision=first['preference_revision']).json()
+    assert second['preference_state']['consultation']['last_question_fields'] == ['household.occupants'], second
+    assert second['reply'].count('几个人') == 1 and '1400新币' not in second['reply']
+    completion = next(e.payload for e in events_for(agent, second) if e.event_type == 'agent.task_completion')
+    assert completion['delivery_rejection'] is None
+    agent.actions.append({'task_context': proposal('1', 'needs'),
+        'changes': {'occupants': 1, 'evidence_clauses': {'occupants': 0}}, 'reply': ''})
+    third = post(agent, '1', revision=second['preference_revision']).json()
+    assert any(v['field'] == 'household.occupants' and v['value'] == 1 for v in third['preference_state']['values']), third

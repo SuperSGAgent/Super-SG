@@ -189,7 +189,8 @@ class NeedsGoalProposalV2(TaskGoalProposalV2):
 
 
 class PersonalGoalProposalV2(TaskGoalProposalV2):
-    kind: Literal['personal_comparison']
+    kind: Literal['personal_comparison'] = Field(description=
+        'Current request for housing help, including a sparse opening wanting to rent near a school/workplace. Register this goal before intake is complete; the server gates execution. Preference-only follow-up answers are needs; quoted/hypothetical/denied wishes do not authorize search.')
     display_count: int = Field(default=3, strict=True, ge=1, le=3)
     requested_count: int | None = Field(default=None, strict=True, ge=1, le=100)
     comparison_count: int = Field(default=4, strict=True, ge=1, le=4)

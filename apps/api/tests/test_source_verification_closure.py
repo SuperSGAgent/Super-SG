@@ -194,9 +194,8 @@ def test_explicit_rejection_never_leaks_into_source_preview_and_restore_is_rever
     assert set(source_verification_projection(tools).answer.listing_ids) == {first.listing_id, second.listing_id}
 
 
-def test_user_question_discloses_pending_sources_without_granting_fit():
+def test_user_question_defers_pending_cards_without_granting_fit():
     from api.services.rental_completion import finalize_task_turn
-    from api.services.rental_response_delivery import rationale_question_occurrence
     tools, decisions = source_tools()
     for key, decision in decisions.items():
         decisions[key] = decision.model_copy(update={'conditions': (*(c for c in decision.conditions if c.outcome != 'needs_source'),
@@ -206,15 +205,28 @@ def test_user_question_discloses_pending_sources_without_granting_fit():
     assert tools.task_state.progressive.action == 'ask_user'
     before = deepcopy(decisions)
     answer, _, completion = finalize_task_turn(tools)
-    assert len(answer.listing_ids) == 2 and answer.citations == ('ads',)
-    assert 'S$980' in answer.reply and 'S$1180' in answer.reply
-    assert '不代表适合你' in answer.reply
+    assert not answer.listing_ids and not answer.citations
+    assert '宠物' in answer.reply and 'S$980' not in answer.reply
     assert completion['status'] == 'partial'
-    assert tools.source_verification_delivery.mode == 'user_clarification'
-    question = rationale_question_occurrence(answer, tools)
-    assert question is not None and question.delivered_in(answer.reply)
+    assert tools.source_verification_delivery is None
+    assert tools.delivered_progressive_question is not None
+    assert answer.reply == tools.delivered_progressive_question.text
     assert decisions == before
     validate_answer(answer, tools)
-    tools.fresh_discovery_ids = (answer.listing_ids[1],)
-    preview = source_verification_projection(tools)
-    assert preview.answer.listing_ids == tools.fresh_discovery_ids
+    tools.fresh_discovery_ids = (tools.search_result.listings[1].listing_id,)
+    assert source_verification_projection(tools) is None
+
+
+def test_tenant_question_does_not_attach_unrelated_pending_ads():
+    tools, decisions = source_tools()
+    rows = tools.search_result.listings
+    for index, row in enumerate(rows):
+        decision = decisions[row.listing_id]
+        decisions[row.listing_id] = decision.model_copy(update={'conditions': (
+            RentalCondition(topic='pets' if index else 'visitors', outcome='needs_user',
+                quote='No pets' if index else 'No visitors', field='description', reference='source'),)})
+    plan = current_plan(tools)
+    assert plan.question.topic == 'pets'
+    projection = source_verification_projection(tools)
+    assert projection is None
+    assert str(rows[0].listing_id) not in plan.question.candidate_ids

@@ -107,12 +107,57 @@ def refinement_question(tools, rows, decisions):
     return max(choices, key=lambda item: item[:3])[3] if choices else None
 
 
+
+def proximity_question(tools, rows, decisions):
+    """Resolve the user's meaning of nearby before unrelated tenant filters."""
+    from api.domain.advisor_ranking import prioritize_proximity, proximity_tier
+    from api.services.rental_ad_families import likely_advertisement_family
+    from api.services.rental_advice_delivery import _family_card_handle
+    if not prioritize_proximity(tools.state):
+        return None
+    known = {v.field for v in tools.state.values}
+    known.update(a.field for a in tools.state.consultation.acknowledgements
+                 if a.status in {'flexible', 'declined'})
+    by_id = {d.listing_id: d for d in decisions}
+    candidates = []
+    references = []
+    for row in rows:
+        if (by_id[str(row.listing_id)].eligibility == 'excluded' or proximity_tier(row) >= 2
+                or row.listing_id not in tools.observed_listing_ids
+                or not getattr(row, 'is_active', False) or not getattr(row, 'is_latest_observation', False)
+                or any(likely_advertisement_family(row, other) for other in candidates)):
+            continue
+        handle = _family_card_handle(row, tools)
+        if handle:
+            candidates.append(row)
+            references.append(handle)
+    if len(candidates) < 2:
+        return None
+    for field in (F.COMMUTE_MODE, F.COMMUTE_MAX_MINUTES):
+        signature = sha256(json.dumps(['proximity-refinement-v1', field.value]).encode()).hexdigest()
+        if field in known or signature in getattr(tools, 'progressive_question_history', ()):
+            continue
+        chinese = chinese_response(tools)
+        prefix = (f'已读到{len(candidates)}条有目的地周边区域线索的房源，但区域线索不等于实际通勤合适。'
+            if chinese else f'{len(candidates)} read advertisements have destination-area leads, but these do not establish a suitable commute. ')
+        question = (('你希望步行到达，还是可以接受公交或地铁通勤？也可以说交通方式不限。'
+            if chinese else 'Would you like to walk, or accept bus or MRT travel? You may also leave the travel mode flexible.')
+            if field == F.COMMUTE_MODE else
+            ('按你接受的交通方式，单程最多愿意花多少分钟？如果没有硬性上限，也可以说时间不限。'
+            if chinese else 'For your accepted travel mode, how many minutes would you allow each way? You may also say there is no time limit.'))
+        suffix = ('我会按你的答案继续筛选，再核实路线；目前不会把这些广告当作已匹配推荐。'
+            if chinese else 'I will use your answer to refine the search and verify routes; these advertisements are not confirmed matches.')
+        return MaterialQuestion(topic='refinement:' + field.value, text=prefix + question + suffix,
+            signature=signature, candidate_ids=tuple(str(r.listing_id) for r in candidates),
+            source_references=tuple(dict.fromkeys(references)), target_fields=(field,))
+    return None
+
 def refinement_requirement(plan):
     from api.domain.rental_readiness import RentalInputRequirement
     question = plan.question if plan is not None and plan.action == 'ask_user' else None
     if question is None or not question.topic.startswith('refinement:') or not question.target_fields:
         return None
-    allowed = {field for _, field, *_ in DIMENSIONS}
+    allowed = {field for _, field, *_ in DIMENSIONS} | {F.COMMUTE_MODE, F.COMMUTE_MAX_MINUTES}
     if len(question.target_fields) != 1 or question.target_fields[0] not in allowed:
         return None
     if question.topic != 'refinement:' + question.target_fields[0].value:

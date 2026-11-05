@@ -1221,7 +1221,7 @@ def next_required_action(tools, *, tools_remaining, seconds_remaining, tokens_re
         return RequiredTaskAction(blockers=tuple(dict.fromkeys((*blockers, 'TASK.SEARCH_NOT_CURRENT'))))
     from api.services.rental_progressive_gate import current_plan, decision_for
     plan = current_plan(tools)
-    if plan is not None and plan.action == 'ask_user' and plan.question and plan.question.target_fields:
+    if plan is not None and plan.action == 'ask_user' and plan.question:
         return RequiredTaskAction(blockers=tuple(dict.fromkeys((*blockers, 'TASK.PREFERENCE_REFINEMENT_REQUIRED'))))
     if plan is not None and plan.action == 'verify_source':
         from api.services.rental_advice_delivery import _family_card_handle

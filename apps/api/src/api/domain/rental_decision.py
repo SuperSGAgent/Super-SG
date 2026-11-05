@@ -43,7 +43,7 @@ ASSESSMENT_POLICY_VERSION = "rental-candidate-assessment-v4"
 # current proof after its semantic guards change. Commit this producer epoch
 # into both per-candidate and persisted recommendation identities. Never
 # re-stamp historical objects or silently upgrade them on display.
-ASSESSMENT_SEMANTIC_REVISION = "owned-conversation-provenance-20261103-r16"
+ASSESSMENT_SEMANTIC_REVISION = "route-admission-separation-20261106-r17"
 
 # Closed nominal modifiers of a literally stated person attribute. Consuming
 # one never establishes nationality, ethnicity, gender or any other attribute
@@ -395,6 +395,12 @@ def assess_candidate(raw: CandidateAssessmentInput, context: CandidateAssessment
         if item.kind != CriterionKind.HARD or item.status in {D.HARD_PASS, D.SOFT_MATCH}:
             continue
         field = item.evidence.field
+        # Route measurements are downstream of advertisement admission. Keep
+        # their UNKNOWN/UNSUPPORTED screening and ranking evidence intact, but
+        # do not demand that the advertisement provide the user's commute.
+        # A measured HARD_FAIL still excludes the candidate below.
+        if (item.type == "commute.max_minutes" and item.status in {D.UNKNOWN, D.UNSUPPORTED}):
+            continue
         if any(c.field == field and c.outcome in {"conflict", "needs_source", "needs_user"} for c in conditions):
             continue
         if field in {"monthly_rent_sgd", "two_occupant_rent_sgd"} and any(c.topic == "party_monthly_price" for c in conditions):

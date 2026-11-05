@@ -111,8 +111,12 @@ def test_pending_cards_are_stored_and_cold_source_selector_reads_without_new_sea
     events = events_for(agent, body)
     assert len(searches) == 1 and not routes
     if clarification:
-        assert '会带宠物吗' in body['reply'] and '不代表适合你' in body['reply'], body
+        assert '会带宠物吗' in body['reply'] and not body['advisor']['candidate_ids'], body
         assert any(e.event_type == 'agent.rental_progressive_question' for e in events), [e.event_type for e in events]
+        assert next(e.payload['status'] for e in events if e.event_type == 'agent.task_completion') == 'partial'
+        assert post(agent, message, message_id=mid).json()['replayed']
+        assert len(searches) == 1 and not routes
+        return  # No disclosed cards: source-selector scenarios below need source-pending previews.
     else:
         assert '租期' in body['reply'] and '不是适合你的推荐' in body['reply'], body
     assert set(body['advisor']['candidate_ids']) == {str(row.listing_id) for row in rows}, body

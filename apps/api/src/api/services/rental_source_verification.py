@@ -104,16 +104,14 @@ def source_verification_projection(tools):
     plan = current_plan(tools)
     if plan is None:
         return None
-    # Preference refinement concerns its evidenced candidate set. Generic
-    # pending-source previews may show unrelated restricted advertisements and
-    # cannot replace this question or sever its continuation proof.
-    if plan.action == 'ask_user' and plan.question and plan.question.target_fields:
+    # A material unanswered question is the next decision, not a property
+    # recommendation. Keep personal clarification free of provisional cards;
+    # explicit source browsing has its own separately authorized renderer.
+    if plan.action == 'ask_user' and plan.question:
         return None
     failure = terminal_route_failure(tools) if plan.action == 'compare_eligible' else None
     mode = 'route_incomplete' if failure else 'source_verification'
-    if plan.action == 'ask_user' and plan.question:
-        mode = 'user_clarification'
-    if plan.action not in {'verify_source', 'ask_user'} and not failure:
+    if plan.action != 'verify_source' and not failure:
         return None
     entries = []
     chinese = chinese_response(tools)
@@ -140,9 +138,6 @@ def source_verification_projection(tools):
         return None
     reply = ('以下只暂定比较已读取广告的报价和房间事实，不是适合你的推荐。关键硬条件仍缺来源依据，通勤未核实，找房任务尚未完成；预算、人数和其他硬条件都没有放宽。\n'
         if chinese else 'This provisional comparison covers read advertisement prices and room facts, not suitable recommendations. Material hard conditions and commute remain unverified; the task is incomplete and no requirement is relaxed.\n')
-    if mode == 'user_clarification':
-        reply = ('先展示已读取的广告线索，供你决定是否继续了解；租客条件尚未确认，不代表适合你，通勤与当前空房仍待核实。\n'
-            if chinese else 'These read advertisement leads let you decide what to inspect next. Tenant eligibility is unresolved; these are not suitable recommendations. Commute and current availability remain unverified.\n')
     if mode == 'route_incomplete':
         statuses = {
             'authentication_failed': ('路线服务认证失败，本轮已尝试但未取得通勤结果。', 'Route authentication failed after an actual attempt; no commute result was obtained. '),
@@ -171,8 +166,6 @@ def source_verification_projection(tools):
     reply += comparison_text(entries, chinese=chinese, state=tools.state,
         quotation_occurrences=quotes)
     reply += '\n' + scoped_evidence_gaps(tools, chinese=chinese)
-    if mode == 'user_clarification':
-        reply += '\n' + plan.question.text
     # Preserve this finite renderer's budget rather than truncating source proof.
     if len(reply) > _REPLY_LIMIT:
         raise AdvicePresentationLimit('ANSWER.SOURCE_PRESENTATION_LIMIT')

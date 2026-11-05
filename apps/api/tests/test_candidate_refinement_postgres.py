@@ -18,16 +18,20 @@ from api.services.search import _projection_metadata
 from api.services.search_locality import SearchLocality
 
 
-def install_rows(client, monkeypatch):
+def install_rows(client, monkeypatch, *, nearby_restricted=False):
     rows = []
     for i, (bath, utilities) in enumerate(((True, True), (True, False), (False, True), (False, False))):
-        _, row, _ = fixture(quote='独享普通房，单人900新币/月。',
+        _, row, _ = fixture(quote='独享普通房，单人900新币/月。' + ('No pets.' if nearby_restricted else ''),
             offer_quote='单人900新币/月', amount=900)
         rows.append(row.model_copy(update={'title': f'Independent Home {i}',
             'address': f'Block {100+i} Clementi Avenue',
             'private_bathroom': bath, 'utilities_included': utilities, 'max_occupants': 1,
             'field_statuses': {'max_occupants': FieldStatus.PRESENT, 'private_bathroom': FieldStatus.PRESENT,
                 'utilities_included': FieldStatus.PRESENT, 'monthly_rent_sgd': FieldStatus.PRESENT}}))
+    if nearby_restricted:
+        from api.domain.search import SearchReason
+        rows = [r.model_copy(update={'match_reasons': (SearchReason(
+            code='DESTINATION_REFERENCE_NEARBY', explanation='Source area reference only'),)}) for r in rows]
     searches, routes = [], []
     monkeypatch.setattr(conversation_tools, 'address_provider', lambda: object())
     monkeypatch.setattr(dynamic_places.OwnedPlaceLookup, 'resolve', lambda self, query:
@@ -114,3 +118,28 @@ def test_eligible_candidates_refine_then_continue_cold_and_replay(agent, monkeyp
     assert len(searches) == 3 and not routes
     assert len(third['advisor']['candidate_ids']) == 1, third
     assert third['preference_state']['consultation']['last_question_fields'] == []
+
+
+@pytest.mark.parametrize('native', [False, True])
+def test_nearby_pending_sources_clarify_commute_before_tenant_rules(agent, monkeypatch, native):  # noqa: F811
+    qualified_runtime(agent, monkeypatch, native=native)
+    searches, routes = install_rows(agent, monkeypatch, nearby_restricted=True)
+    agent.actions.append({'task_context': proposal('请查房比较'),
+        'changes': {'occupants': 1, 'budget_ceiling_sgd': 1500, 'school': 'SMU'}, 'reply': ''})
+    first = post(agent, '一个人住，预算最多1500新币，我在SMU上学，请查房比较。').json()
+    assert first['preference_state']['consultation']['last_question_fields'] == ['commute.mode'], first
+    assert not first['advisor']['candidate_ids'] and not routes
+    assert '宠物' not in first['reply'] and '步行' in first['reply']
+    agent.actions.append({'task_context': proposal('接受公交或地铁', 'needs'),
+        'changes': {'commute_mode': 'public_transport'}, 'reply': ''})
+    second = post(agent, '接受公交或地铁', revision=first['preference_revision']).json()
+    assert second['preference_state']['consultation']['last_question_fields'] == ['commute.max_minutes'], second
+    assert len(searches) == 2 and not routes and not second['advisor']['candidate_ids']
+    agent.actions.append({'task_context': proposal('通勤最多30分钟', 'needs'),
+        'changes': {'commute_limit_minutes': 30.0, 'commute_is_mandatory': True}, 'reply': ''})
+    third = post(agent, '通勤最多30分钟', revision=second['preference_revision']).json()
+    assert len(searches) == 3
+    assert '最多愿意花多少分钟' not in third['reply'], third
+    assert '宠物' in third['reply'], third
+    assert any(v['field'] == 'commute.max_minutes' and v['value'] == 30
+        for v in third['preference_state']['values'])

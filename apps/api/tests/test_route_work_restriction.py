@@ -93,6 +93,8 @@ def original_f3_two_source_tools():
     source = {**left.observations['ads'], 'binding': {'task_id': str(tools.task_id)},
         'preference_identity': tools.search_identity,
         'listings': [*left.observations['ads']['listings'], *right.observations['ads']['listings']]}
+    for item, full_row in zip(source['listings'], (row, other), strict=True):
+        item['source_excerpt'] = full_row.description
     destination = next(v.value for v in tools.state.values if v.field.value == 'destination.workplace')
     tools.observations = {'ads': source, 'place': {'tool': 'places.lookup', 'query': destination,
         'status': 'succeeded', 'resolution_status': 'resolved_reference'}}

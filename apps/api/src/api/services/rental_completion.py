@@ -766,7 +766,13 @@ def finalize_task_turn(tools, draft=None, *, author_failed=False):
     if (v2 and (kinds & {'personal_comparison', 'source_browse'} or pending_intake_question_ids(tools)) and not state.search_paused
             and not readiness(tools).ready):
         question = intake_answer(tools)
-        if answer.reply == question.reply:
+        if kinds <= {'needs'}:
+            # A validated intake answer owns the next missing-field question.
+            # Do not concatenate an optional draft budget paraphrase: it can
+            # be mistaken for an ad price and erase the continuation on reject.
+            answer = question
+            start = 0
+        elif answer.reply == question.reply:
             start = 0
         elif canonical_source_answer:
             from api.services.rental_source_browse import is_canonical_source_browse
