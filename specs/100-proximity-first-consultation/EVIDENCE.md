@@ -55,3 +55,10 @@ recommendation acceptance. Tenant answers, source applicability and measured
 routes still matter. The configured OneMap token is expired; no full commute
 success or current vacancy is claimed. Earlier candidate failures are retained.
 Deployment and repeat acceptance evidence live beside the candidate folders.
+
+Follow-up scope expansion: eligible nearby candidates now trigger the same
+commute consultation, and tenant questions state the affected advertisement
+count. Added a four-eligible-candidate regression. Final follow-up suite:
+806 passed, 70.36 seconds, exit 0; Ruff and diff checks passed.
+Evidence: `feedback-100-v9.log` alongside the preceding runner outputs;
+SHA256 `d8f1000d780645e5845467950891f3966962d34612b4c658de9794ff49ac6fcd`.

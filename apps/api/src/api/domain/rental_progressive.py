@@ -118,7 +118,8 @@ def progressive_plan(decisions: tuple[RentalDecision, ...] | list[RentalDecision
         priority = {"occupant_gender": 100, "occupants": 95, "tenant_qualification": 90,
                     "cooking": 80, "landlord_resident": 70, "visitors": 60, "overnight_visitors": 55, "pets": 85, "smoking": 82}
         _, topic, signature, members = max(candidates, key=lambda item: (priority[item[1]], item[0], item[1]))
-        text = _QUESTIONS[topic]
+        count = len({d.listing_id for d, _ in members})
+        text = f'当前候选中有{count}条广告包含这项入住限制；这不代表所有房源都有同样限制。' + _QUESTIONS[topic]
         if topic in {"occupant_gender", "tenant_qualification"}:
             source_rules = tuple(dict.fromkeys(c.quote for _, c in members if c.quote))[:2]
             if source_rules:

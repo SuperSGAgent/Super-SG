@@ -47,3 +47,9 @@ before budget/occupants are known. The server still gates all execution. Typed
 preference-only follow-ups remain needs; no keyword fallback or implicit
 permission is derived from quoted/hypothetical/denied wishes. Verify repeated
 real-model original openings, not just scripted understanding proposals.
+
+Follow-up clarification (2026-11-06): apply the same source-driven commute
+consultation before ordinary eligible comparison, not only when tenant questions
+already block it. State the affected advertisement count when asking about a
+restriction; never imply the entire inventory shares it. Existing exclusions,
+unknown source status, answer binding and no-repeat semantics remain unchanged.

@@ -154,3 +154,20 @@ def test_commute_measurement_is_not_an_advertisement_prerequisite(route_case):
         criterion = next(r for r in decision.candidate_evaluation.criteria if r.criterion == F.COMMUTE_MAX_MINUTES)
         assert criterion.result == 'unknown'
         assert decision.automatic_route == 'eligible_for_measurement'
+
+
+def test_eligible_nearby_candidates_still_need_commute_preference(monkeypatch):
+    from api.domain.preference_identity import state_identity
+    from api.domain.search import SearchReason
+    from api.services.rental_progressive_gate import current_plan
+    tools, rows, decisions = setup(monkeypatch)
+    tools.state = PreferenceState(values=(preference(F.DESTINATION_SCHOOL, 'SMU'),))
+    rows = [r.model_copy(update={'match_reasons': (SearchReason(
+        code='DESTINATION_REFERENCE_NEARBY', explanation='Area reference only'),)}) for r in rows]
+    tools.search_result = tools.search_result.model_copy(update={'listings': tuple(rows)})
+    tools.search_identity = state_identity(tools.state)
+    by_id = {d.listing_id: d for d in decisions}
+    tools.decision = lambda row: by_id[str(row.listing_id)]
+    plan = current_plan(tools)
+    assert plan.action == 'ask_user' and plan.question.target_fields == (F.COMMUTE_MODE,)
+    assert len(plan.eligible_ids) == 4
