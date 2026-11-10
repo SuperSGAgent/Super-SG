@@ -101,6 +101,18 @@ def test_ordinary_comparison_keeps_prior_rows_available():
     assert tools.fresh_discovery_ids is None
 
 
+def test_continued_refinement_reexposes_current_rows_after_all_sources_read():
+    tools, rows, _ = fixture(all_seen=True, advance=False)
+    tools.comparison_continuation = True
+    page = tools.search_page(SearchHomes(tool='listings.search'))
+    assert page['model_page_offset'] == 0
+    assert tuple(UUID(row['listing_id']) for row in page['listings']) == tuple(
+        row.listing_id for row in rows[:12])
+    assert {row.listing_id for row in rows[:12]} <= tools.observed_listing_ids
+    assert tools.fresh_discovery_ids is None
+    assert not tools.route_refs  # Source re-reading cannot reuse old commute proof.
+
+
 def test_old_qualified_baselines_cannot_waive_actual_new_pool_source_gap():
     tools, rows, old = fixture(change="soft")
     pending = tuple(row.model_copy(update={"monthly_rent_sgd": None,

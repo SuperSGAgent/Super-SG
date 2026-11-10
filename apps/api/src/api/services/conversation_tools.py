@@ -811,8 +811,12 @@ class ConversationTools:
         # a request to discard the old baseline. Unlike explicit-more, it does
         # not restrict the current eligibility plan to fresh IDs.
         if self.comparison_continuation and not self.discovery_advance and not self.context_reset and not offset:
+            # A refinement answer changes eligibility, even when all source
+            # rows were read before. Re-expose current rows once the unread
+            # frontier is exhausted; historical reading is not current proof.
+            # Explicit "other options" below still requires fresh IDs.
             offset = next((i for i, row in enumerate(result.listings)
-                if row.listing_id not in read_before), len(result.listings))
+                if row.listing_id not in read_before), 0)
         prior = set()
         self.fresh_discovery_ids = None
         if self.discovery_advance and not self.context_reset and same_scope_history:

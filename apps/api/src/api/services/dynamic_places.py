@@ -235,7 +235,19 @@ class DynamicPlaceLookup:
         self.rejected_alternatives = []
 
     def resolve(self, raw):
+        from api.domain.bilingual_places import bilingual_place
         from api.domain.campus_references import EXPLICIT_CAMPUS_QUERIES, campus_query
+        bilingual = bilingual_place(raw)
+        if bilingual is not None:
+            # Exact independently sourced identity outranks a model spelling.
+            # Reuse the same bounded resolver, but never trust a different
+            # building merely because the provider returned one coordinate.
+            self.rejected_alternatives = [q for q in self.alternatives
+                if bilingual_place(q) != bilingual]
+            lookup = DynamicPlaceLookup(self.provider)
+            result = lookup._resolve_named_building(bilingual.name)
+            self.attempts.extend(lookup.attempts)
+            return result.model_copy(update={'query_text': raw})
         # Personal commute endpoints share the existing reversible campus
         # reference policy used by search_locality. Generic place-information
         # queries still cannot substitute a main campus for the user's place.
@@ -368,6 +380,28 @@ class DynamicPlaceLookup:
         if last and not StationReferenceLookup._trusted(last):
             return last.model_copy(update={"query_text": raw})
         return AddressResolution(query_text=raw, precision="unresolved", ambiguous=False)
+
+    def _resolve_named_building(self, name):
+        """Require exact named-building proof and an exact address roundtrip."""
+        self.attempts.append(name)
+        result = self.provider.resolve(name)
+        candidates = result.candidates
+        if candidates and all(place_key(c.building or '') == place_key(name) for c in candidates):
+            from api.domain.geo_math import distance_m
+            if all(distance_m((c.latitude, c.longitude),
+                    (candidates[0].latitude, candidates[0].longitude)) <= 600 for c in candidates):
+                candidate = min(candidates, key=lambda c: c.address)
+                self.attempts.append(candidate.address)
+                precise = self.provider.resolve(candidate.address)
+                if (StationReferenceLookup._trusted(precise)
+                        and place_key(precise.standardized_address or '') == place_key(candidate.address)
+                        and len(precise.candidates) == 1
+                        and place_key(precise.candidates[0].building or '') == place_key(name)
+                        and (precise.latitude, precise.longitude) == (candidate.latitude, candidate.longitude)):
+                    return precise
+        return AddressResolution(query_text=name, precision='unresolved',
+            ambiguous=bool(candidates), candidates=candidates,
+            provider=result.provider, provider_version=result.provider_version)
 
     def context_matches(self, result, child_query, parent_query):
         if parent_query is None:
