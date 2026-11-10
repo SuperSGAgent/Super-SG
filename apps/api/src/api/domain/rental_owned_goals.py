@@ -17,7 +17,8 @@ class CurrentAnswerActivation(BaseModel):
     epoch: int = Field(ge=0)
     base_revision: int = Field(ge=0)
     current_message_sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
-    need_tool_run_id: str
+    need_tool_run_id: str = ''
+    eligibility_question_signature: str | None = None
     preference_identity: str
     answered_fields: tuple[str, ...]
 

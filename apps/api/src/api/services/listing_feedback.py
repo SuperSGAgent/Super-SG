@@ -104,7 +104,7 @@ class ListingFeedbackService:
             ),
         )
 
-    def apply(self, owner: str, task_id: UUID, request: ListingFeedbackRequest):
+    def apply(self, owner: str, task_id: UUID, request: ListingFeedbackRequest, *, historical_rejection=False):
         task = self._task(owner, task_id, lock=True)
         digest = hashlib.sha256(
             json.dumps(
@@ -140,21 +140,36 @@ class ListingFeedbackService:
             from api.services.rental_preferences import RentalPreferenceNotFoundError
 
             try:
-                current = RecommendationService(self.session).current(
+                if historical_rejection:
+                    from api.domain.recommendations import RecommendationExperience
+                    from api.persistence.models import RentalRecommendationSnapshot
+                    from api.services.conversation_context import (
+                        displayed_historical_rows,
+                    )
+                    stored = self.session.scalar(select(RentalRecommendationSnapshot).where(
+                        RentalRecommendationSnapshot.id == request.source_snapshot_id,
+                        RentalRecommendationSnapshot.task_id == task_id))
+                    if (request.action != 'reject' or stored is None
+                            or str(request.listing_id) not in {r['listing_id'] for r in
+                                displayed_historical_rows({'recommendation': stored.response_payload})}):
+                        raise FeedbackNotFoundError
+                    current = RecommendationExperience.model_validate(stored.response_payload)
+                else:
+                    current = RecommendationService(self.session).current(
                     user_id=owner, task_id=task_id
                 )
             except RentalPreferenceNotFoundError:
                 raise FeedbackConflictError from None
             if (
                 current.binding.task_id != task_id
-                or current.binding.preference_revision != task.preference_revision
-                or current.binding.feedback_revision != context.revision
+                or not historical_rejection and (current.binding.preference_revision != task.preference_revision
+                    or current.binding.feedback_revision != context.revision)
                 or current.binding.owner_scope != owner
             ):
                 raise FeedbackConflictError
             if current.binding.snapshot_id != request.source_snapshot_id:
                 raise FeedbackNotFoundError
-            if (
+            if not historical_rejection and (
                 current.binding.context_current is False
                 or current.binding.expires_at is None
                 or current.binding.expires_at <= datetime.now(UTC)

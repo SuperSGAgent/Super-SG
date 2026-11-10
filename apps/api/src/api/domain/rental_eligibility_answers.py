@@ -38,7 +38,7 @@ _CHOICES = {
 }
 _ACCEPT = {"可以", "可以接受", "接受", "没关系", "不介意", "yes", "okay", "ok", "i accept", "that's fine"}
 _REFUSE = {"不可以", "不接受", "不能接受", "介意", "no", "i don't accept", "not acceptable"}
-_DECLINE = {"不回答", "不方便回答", "不想回答", "不愿透露", "先不回答", "prefer not to say", "prefer not to answer", "decline"}
+_DECLINE = {"我不想透露性别", "不想透露性别", "我不愿透露性别", "我不想回答", "不回答", "不方便回答", "不想回答", "不愿透露", "先不回答", "prefer not to say", "prefer not to answer", "decline"}
 
 
 def bind_eligibility_answer(message: str, *, topic: str, question_signature: str,

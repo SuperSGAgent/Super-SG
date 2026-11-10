@@ -25,7 +25,7 @@ from api.persistence.models import (
 
 _DOMAIN = Path(__file__).parents[1] / "domain"
 _PARSER_INPUTS = ("rental_candidate_evidence.py", "reference_points.py", "location_catalog.py",
-    "room_offer.py", "advertised_offers.py", "listing_scope.py", "data/rail_names.json")
+    "room_offer.py", "rental_offer_object.py", "advertised_offers.py", "listing_scope.py", "data/rail_names.json")
 PARSER_VERSION = "candidate-v1:" + hashlib.sha256(Path(__file__).read_bytes() + b"".join((_DOMAIN / f).read_bytes() for f in _PARSER_INPUTS)).hexdigest()
 # Source cache is deliberately context-free. Current-party qualification is a
 # separate versioned RentalDecision bound to accepted state/catalog/owner, never
@@ -68,6 +68,7 @@ def parse(value, *, include_origin=True):
     # These diagnostic fields are intentionally excluded from public DTOs, but
     # the private projection must preserve them or screening meaning changes.
     payload = facts.model_dump(mode="json") | {"privacy_conflict": facts.privacy_conflict,
+        "offer_object": facts.offer_object.model_dump(mode="json"),
         "multiple_addresses": facts.multiple_addresses,
         "source_tags": [tag.model_dump(mode="json") for tag in facts.source_tags],
         "source_scope": facts.source_scope.model_dump(mode="json"),

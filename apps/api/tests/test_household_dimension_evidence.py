@@ -69,3 +69,22 @@ def test_whole_report_with_competing_actual_counts_does_not_choose_one(message):
     with pytest.raises(ValueError):
         tools.execute(RentalNeedChanges(occupants=2).to_action(message))
     assert not tools.state.values
+
+
+@pytest.mark.parametrize('prefix,accepted', [
+    ('我们一家三口，', True), ('如果我们一家三口，', False),
+    ('房东说我们一家三口，', False), ('我们一家四口，', False),
+    ('我们一家三口。朋友是', False),
+])
+def test_adjacent_family_composition_binds_owned_explicit_total(prefix, accepted):
+    message = prefix + '两名成人一个孩子，要整租。'
+    tools = ConversationTools(ConversationContext(preferences=PreferenceState()), message=message, message_id='family')
+    call = UpdatePreferences(tool='preferences.propose', operations=[
+        {'f': 'household.occupants', 'v': 3, 's': 'hard', 'q': '两名成人一个孩子'}])
+    if accepted:
+        tools.execute(call)
+        value = tools.state.values[0]
+        assert value.value == 3 and value.evidence_text == '我们一家三口，两名成人一个孩子'
+    else:
+        with pytest.raises(ValueError):
+            tools.execute(call)

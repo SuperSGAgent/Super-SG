@@ -690,3 +690,72 @@ def test_reject_clears_interest_and_feedback_context_tracks_latest_reason(case):
         assert not view.liked and view.rejected[0].listing_id == request.listing_id
         state = PreferenceState.model_validate(s.get(UserTask, case.task_id).preference_state)
         assert state.consultation.listing_feedback.notes[0].disposition == 'rejected'
+
+
+def test_chat_rejection_uses_existing_writer_and_same_turn_search(case):
+    from types import SimpleNamespace
+
+    from api.services.rental_chat_feedback import (
+        ChatListingFeedback,
+        apply_chat_feedback,
+    )
+    with Session(case.engine) as session, session.begin():
+        current = snapshot(case, session)
+        listing_id = current.search_result.listings[0].listing_id
+        original = PreferenceState.model_validate(session.get(UserTask, case.task_id).preference_state)
+        message = '这套不考虑了，房间太小，不是排斥整个区域。'
+        tools = SimpleNamespace(user_id=case.owner, task_id=case.task_id, state=original,
+            original=original, historical_listing_ids={listing_id}, message=message, message_id=uuid4().hex)
+        result = apply_chat_feedback(session, tools, ChatListingFeedback(listing_id=listing_id, quote=message))
+        assert result['feedback_revision'] == 1
+        assert apply_chat_feedback(session, tools, ChatListingFeedback(listing_id=listing_id, quote=message))['replayed']
+        assert listing_id in tools.state.consultation.listing_feedback.rejected_listing_ids
+        assert tools.original.consultation.listing_feedback == tools.state.consultation.listing_feedback
+        assert tools.state.values == original.values
+    with Session(case.engine) as session, session.begin():
+        view = ListingFeedbackService(session).view(case.owner, case.task_id)
+        assert view.rejected[0].reason == message
+        state = PreferenceState.model_validate(session.get(UserTask, case.task_id).preference_state)
+        found = search_listings(session, search_request_for_preferences(state),
+            excluded_listing_ids=state.consultation.listing_feedback.rejected_listing_ids)
+        assert listing_id not in {r.listing_id for r in found.listings}
+
+
+@pytest.mark.parametrize('message,quote,owned', [
+    ('如果这套不考虑了怎么办？', '这套不考虑了', True),
+    ('他说“这套不考虑了”', '这套不考虑了', True),
+    ('这套不考虑了', '这套不考虑了', False),
+    ('这套可以', '这套不考虑了', True),
+    ('我刚才为什么排除那条房源', '排除那条房源', True),
+])
+def test_chat_feedback_rejects_unowned_or_nonassertive_proposal(case, message, quote, owned):
+    from types import SimpleNamespace
+
+    from api.services.rental_chat_feedback import (
+        ChatListingFeedback,
+        apply_chat_feedback,
+    )
+    listing_id = uuid4()
+    tools = SimpleNamespace(message=message, historical_listing_ids={listing_id} if owned else set())
+    with Session(case.engine) as session, session.begin(), pytest.raises(ValueError, match='CURRENT_OWNED'):
+        apply_chat_feedback(session, tools, ChatListingFeedback(listing_id=listing_id, quote=quote))
+
+
+def test_historical_rejection_survives_new_turn_without_authorizing_stale_likes(case):
+    with Session(case.engine) as session, session.begin():
+        shown = snapshot(case, session)
+        request = rejection(shown)
+        task = session.get(UserTask, case.task_id)
+        state = PreferenceState.model_validate(task.preference_state)
+        task.preference_revision += 1
+        task.preference_state = state.model_copy(update={'revision': task.preference_revision}).model_dump(mode='json')
+        request = request.model_copy(update={'expected_preference_revision': task.preference_revision})
+        service = ListingFeedbackService(session)
+        with pytest.raises(FeedbackConflictError):
+            service.apply(case.owner, case.task_id, request)
+        result = service.apply(case.owner, case.task_id, request, historical_rejection=True)
+        assert result.feedback_revision == 1
+        assert service.apply(case.owner, case.task_id, request, historical_rejection=True).replayed
+        like = request.model_copy(update={'client_request_id': uuid4(), 'action': 'like', 'expected_feedback_revision': 1})
+        with pytest.raises(FeedbackNotFoundError):
+            service.apply(case.owner, case.task_id, like, historical_rejection=True)

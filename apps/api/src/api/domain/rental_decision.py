@@ -43,7 +43,7 @@ ASSESSMENT_POLICY_VERSION = "rental-candidate-assessment-v4"
 # current proof after its semantic guards change. Commit this producer epoch
 # into both per-candidate and persisted recommendation identities. Never
 # re-stamp historical objects or silently upgrade them on display.
-ASSESSMENT_SEMANTIC_REVISION = "route-admission-separation-20261106-r17"
+ASSESSMENT_SEMANTIC_REVISION = "source-offer-object-20261110-r18"
 
 # Closed nominal modifiers of a literally stated person attribute. Consuming
 # one never establishes nationality, ethnicity, gender or any other attribute
@@ -220,6 +220,7 @@ class CandidateAssessmentInput(BaseModel):
         facts = self.advisor_evidence
         if facts is not None:
             value["private_source_evidence"] = {
+                "offer_object": facts.offer_object.model_dump(mode="json"),
                 "privacy_conflict": facts.privacy_conflict, "multiple_addresses": facts.multiple_addresses,
                 "source_tags": [t.model_dump(mode="json") for t in facts.source_tags],
                 "source_scope": facts.source_scope.model_dump(mode="json"),
@@ -846,7 +847,7 @@ def _decision_from_input(row, state, *, reports=(), context_quotes=(), eligibili
     from api.domain.rental_price_evidence import compatible_monthly_price_proofs
     # Local source proofs, not normalization or a whole-paragraph offer parser,
     # determine whether this amount belongs to the actual party and room.
-    whole_unit = row.listing_type == "whole_unit" or getattr(facts, "privacy", None) == "whole_unit"
+    whole_unit = getattr(facts, "privacy", None) == "whole_unit" if facts is not None else row.listing_type == "whole_unit"
     matching_price_proofs = (compatible_monthly_price_proofs(row, occupants=party, amount=comparable)
         if personal and (party is not None or whole_unit) and comparable is not None else ())
     canonical = getattr(row, "canonical_owner_monthly_source", None)
@@ -858,6 +859,9 @@ def _decision_from_input(row, state, *, reports=(), context_quotes=(), eligibili
             and not offers and (facts is None or facts.monthly_status != "conflict")
             and not re.search(r"租金面议|房租面议|rent negotiable|price on (?:request|application)", text, re.IGNORECASE)):
         matching_price_proofs = (canonical,)
+    object_conflict = facts is not None and facts.offer_object.kind == "commercial"
+    if object_conflict:
+        matching_price_proofs = ()
     if comparable is not None and (multiple or not matching_price_proofs):
         comparable = None
         issues.append("monthly_offer_not_linked_to_requested_party")
@@ -888,6 +892,15 @@ def _decision_from_input(row, state, *, reports=(), context_quotes=(), eligibili
 
     conditions = _eligibility_conditions(row, state, result, roommate=roommate,
         multiple=multiple, reports=reports, context_quotes=context_quotes, eligibility_answers=eligibility_answers)
+    if facts is not None and personal:
+        requested_mode = prefs.get(F.RENTAL_MODE)
+        incompatible = (requested_mode is not None and requested_mode.value == 'whole_unit'
+            and facts.privacy in {'bedspace', 'shared_room', 'private_room'})
+        if object_conflict or incompatible:
+            obj = facts.offer_object
+            conditions = (*conditions, RentalCondition(topic='offered_object', outcome='conflict',
+                field=obj.field, quote=obj.quote or facts.privacy,
+                reference=f'observation:{oid}:{obj.field}'))
     eligibility = ("excluded" if any(c.outcome == "conflict" for c in conditions) else
         "needs_clarification" if any(c.outcome in {"needs_user", "needs_source"} for c in conditions) else "eligible")
     return result.model_copy(update={"conditions": conditions, "eligibility": eligibility,

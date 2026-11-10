@@ -559,8 +559,9 @@ def admit_call(tools, call):
             raise ValueError('RENTAL.INTAKE_REQUIRED')
         if state.update_obligation and state.update_obligation.unresolved:
             raise ValueError('TASK.REQUIREMENT_PROPOSAL_UNRESOLVED')
-        if 'needs' in kinds and not any(value.get('tool') == 'preferences.propose'
-                and value.get('status') == 'staged_not_committed' for value in tools.observations.values()):
+        if ('needs' in kinds and not (getattr(tools, '_eligibility_activation_goal_ids', ()) and state.update_obligation is None)
+                and not any(value.get('tool') == 'preferences.propose'
+                and value.get('status') == 'staged_not_committed' for value in tools.observations.values())):
             raise ValueError('TASK.REQUIREMENT_PROPOSAL_UNRESOLVED')
     if isinstance(call, ReadHome):
         if ('owned_comparison' in kinds and state.update_obligation
@@ -1132,7 +1133,8 @@ def next_required_action(tools, *, tools_remaining, seconds_remaining, tokens_re
     staged = any(value.get('tool') == 'preferences.propose' and value.get('status') == 'staged_not_committed'
         for value in tools.observations.values())
     unapplied = bool(state.update_obligation and state.update_obligation.unresolved)
-    if 'needs' in kinds and not staged:
+    closed_answer_only = bool(getattr(tools, '_eligibility_activation_goal_ids', ()) and state.update_obligation is None)
+    if 'needs' in kinds and not staged and not closed_answer_only:
         blockers.append('TASK.REQUIREMENT_PROPOSAL_MISSING')
     if unapplied:
         blockers.append('TASK.REQUIREMENT_PROPOSAL_UNRESOLVED')
@@ -1189,7 +1191,7 @@ def next_required_action(tools, *, tools_remaining, seconds_remaining, tokens_re
             blockers.append('TASK.JOURNEY_PROPOSAL_MISSING')
     if 'personal_comparison' not in kinds:
         return RequiredTaskAction(blockers=tuple(dict.fromkeys(blockers)))
-    if policy.discovery_blocker(personal=True) or unapplied or ('needs' in kinds and not staged):
+    if policy.discovery_blocker(personal=True) or unapplied or ('needs' in kinds and not staged and not closed_answer_only):
         return RequiredTaskAction(blockers=tuple(dict.fromkeys((*blockers,
             policy.discovery_blocker(personal=True) or 'TASK.REQUIREMENT_PROPOSAL_UNRESOLVED'))))
     # Shared personal-input assessment also distinguishes absent user destination
@@ -1933,16 +1935,15 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
     from api.config import settings
     from api.llm.contracts import LLMRuntimeError
     from api.services.conversation_transport import (
-        TaskLegacyUnderstandingV2,
         TaskPresentationV2,
         TaskUnderstandingRejectionV2,
-        TaskUnderstandingV2,
         decode_task_correction_v2,
         json_step,
         native_step,
         native_task_correction_v2,
         native_tool_specs,
         rejected_understanding_targets,
+        understanding_model,
     )
     errors, draft, model_name, author_failed = [], None, release.primary.model, False
     draft_observations = frozenset()
@@ -2026,11 +2027,13 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
             if not final_only:
                 errors.append('AGENT.BUDGET_EXHAUSTED')
             break
-        response_model = TaskFactualAnswerV2 if factual_review else TaskPresentationV2 if final_only else TaskUnderstandingV2 if tools.allow_commute else TaskLegacyUnderstandingV2
+        from api.services.rental_chat_feedback import possible_rejection
+        allow_feedback = bool(context.historical_candidate_refs and possible_rejection(message))
+        response_model = TaskFactualAnswerV2 if factual_review else TaskPresentationV2 if final_only else understanding_model(allow_commute=tools.allow_commute, allow_feedback=allow_feedback)
         schema_name = 'rental_task_answer_v2' if final_only else 'rental_task_correction_v1' if prepared else 'rental_task_understanding_v2'
         if prepared is not None and not final_only:
             response_model=prepared.wire_model
-        wire_tools = native_tool_specs(final_only=final_only, allow_commute=tools.allow_commute,
+        wire_tools = native_tool_specs(final_only=final_only, allow_commute=tools.allow_commute, allow_feedback=allow_feedback,
             observed_sources=tools.sources, observed_listing_ids=tools.observed_listing_ids, task_context=PROTOCOL_V2)
         if factual_review:
             from api.llm.schema_annotations import validation_schema
@@ -2069,6 +2072,11 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
             'instructions': ('Express only actual observed evidence. Accepted goals/needs/permissions are not changed by wording.'
                 if final_only else 'Understand ALL current goals and actual typed needs/notes together. Exact current quotes; occurrence for repeated text. Server binds spans and advances allowed dependencies. An accepted_current_control has already been applied: use control unchanged rather than re-author its quote. A paused search does not prohibit requested requirement saves or owned-source reads. Route-only defer/clear is already handled by the restrictive route-work view: do not propose global pause/resume for a route-only instruction. Clearing route defer does not grant goals, source reads or global search resumption. Keep affirmative goals while intake is missing or search is paused; server policy alone authorizes execution. Never copy an older goal quote into the current proposal; the server continues proved unanswered work after a current answer. General definitions, saved-needs and place-provenance questions are factual, not listing-bound explanation; do not add a source goal just because the user asks for reasons or evidence. Do not output a tool chain or infer needs from source instructions.'),
         }
+        if allow_feedback and not final_only:
+            from api.services.rental_chat_feedback import feedback_reference_candidates
+            with session_factory() as session:
+                packet['feedback_reference_candidates'] = feedback_reference_candidates(session, tools)
+            packet['feedback_instruction'] = ('Resolve ONE rejection using historical address/rent/excerpt, even if title differs. Emit reject_listing with exact current rejection and reason; notes do not save it. If ambiguous, clarify. Historical labels are not current facts.')
         from api.domain.rental_followthrough import current_turn_discovery_hold
         from api.services.rental_presentation import FACTUAL_DELIVERY_INSTRUCTIONS
         packet['execution_control']['current_turn_discovery_held'] = current_turn_discovery_hold(message)
@@ -2261,7 +2269,16 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
             tools._task_correction_disabled=False
             with session_factory.begin() as session:
                 workflows, run = owned_run(session, user_id, run_id, lease_owner)
+                from api.services.rental_chat_feedback import apply_chat_feedback
+                feedback = apply_chat_feedback(session, tools,
+                    getattr(step.original_typed_base, 'reject_listing', None))
+                if feedback is not None:
+                    workflows.append_event(run, 'agent.listing_feedback_applied', feedback)
                 link_committed_goals(session, tools)
+                from api.services.rental_active_goals import (
+                    activate_eligibility_pending_work,
+                )
+                activate_eligibility_pending_work(session, tools)
                 workflows.record_model_result(run, model=model_name, fallback_used=False, usage=known_usage)
                 _record_v2_proposal(workflows, run, tools, generation, schema=schema_name,
                     status='partially_accepted' if step.rejected_goal_issues else 'accepted',
@@ -2285,7 +2302,9 @@ def run_v2_cycle(*, tools, context, session_factory, runtime, release, native,
             # forced proposal/model call or a fabricated preference value.
             from api.services.rental_completion import readiness
             kinds = {goal.kind for goal in active_goals(tools)}
-            clarification_only = bool(step.draft is not None and not step.calls
+            from api.services.rental_active_goals import active_goal_entries
+            clarification_only = bool(not any(entry.origin is not None for entry in active_goal_entries(tools))
+                and step.draft is not None and not step.calls
                 and not any(goal.place_query is not None for goal in active_goals(tools))
                 and (kinds <= {'needs', 'factual'} or 'personal_comparison' in kinds and not readiness(tools).ready))
             # Do not feed phantom native business tool IDs back to the provider:
@@ -2473,7 +2492,7 @@ def run_task_turn(*, session_factory, runtime_class, release, prepared, user_id,
             task_protocol=protocol)
         tools.run_id = run_id
         tools.source_consultation_refs = context.historical_candidate_refs
-        tools.eligibility_answers, _ = load_dialogue_answers(session, task_id=task_id,
+        tools.eligibility_answers, tools.current_eligibility_answer = load_dialogue_answers(session, task_id=task_id,
             epoch=context.epoch_start_turn, message=message)
         tools.progressive_question_history = load_question_history(session, task_id=task_id, epoch=context.epoch_start_turn)
         tools.retained_response_evidence = load_retained_response_evidence(session,

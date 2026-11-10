@@ -865,8 +865,9 @@ def finalize_task_turn(tools, draft=None, *, author_failed=False):
                 missing.append('unresolved_requirement_changes')
             if state.update_obligation and state.update_obligation.unresolved:
                 missing.append('unapplied_current_requirement_targets')
-            if not any(value.get('tool') == 'preferences.propose' and value.get('status') == 'staged_not_committed'
-                    for value in tools.observations.values()):
+            if (not (getattr(tools, '_eligibility_activation_goal_ids', ()) and state.update_obligation is None)
+                    and not any(value.get('tool') == 'preferences.propose' and value.get('status') == 'staged_not_committed'
+                    for value in tools.observations.values())):
                 missing.append('validated_requirement_proposal')
         elif goal.kind == 'journey':
             sources = {handle for handle, value in tools.observations.items()

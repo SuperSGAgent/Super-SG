@@ -169,3 +169,31 @@ def test_source_restriction_answer_resumes_owned_goal_cold(agent, monkeypatch, n
     replay = post(agent, message, revision=first['preference_revision'], message_id=mid).json()
     assert replay['replayed'] and replay['reply'] == second['reply']
     assert len(searches) == (1 if pause else 2)
+
+
+@pytest.mark.parametrize('native', [False, True])
+@pytest.mark.parametrize('pause', [False, True])
+def test_declined_sensitive_question_continues_only_owned_unpaused_work(agent, monkeypatch, native, pause):  # noqa: F811
+    qualified_runtime(agent, monkeypatch, native=native)
+    searches, routes = install_rows(agent, monkeypatch, restriction='Female tenants only.')
+    agent.actions.append({'task_context': proposal('请查房比较'),
+        'changes': {'occupants': 1, 'budget_ceiling_sgd': 1500, 'workplace': 'Jurong East MRT'}, 'reply': ''})
+    first = post(agent, '一个人入住，月租最多1500新币，在 Jurong East MRT 工作，请查房比较。').json()
+    assert '性别' in first['reply'], first
+    message = '我不想透露性别'
+    action = {'task_context': proposal(message, 'needs'), 'reply': '理解，你可以不回答。'}
+    if pause:
+        message = '先不要找房'
+        action = {'task_context': {'goals': [], 'control': 'pause', 'control_quote': message}, 'reply': '已暂停。'}
+    agent.actions.append(action)
+    mid = uuid4().hex
+    second = post(agent, message, revision=first['preference_revision'], message_id=mid).json()
+    assert len(searches) == (1 if pause else 2), second
+    assert not routes
+    if not pause:
+        assert '性别条款吗' not in second['reply']
+        assert any(e.event_type == 'agent.rental_eligibility_answers' and
+            e.payload['answers'][0]['status'] == 'declined' for e in events_for(agent, second))
+        before = len(searches)
+        replay = post(agent, message, revision=first['preference_revision'], message_id=mid).json()
+        assert replay['replayed'] and replay['reply'] == second['reply'] and len(searches) == before

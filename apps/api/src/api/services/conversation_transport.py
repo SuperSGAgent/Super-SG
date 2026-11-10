@@ -1,6 +1,7 @@
 """Native functions <-> provider-independent consultation actions."""
 import json
 from dataclasses import dataclass
+from typing import ClassVar
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -36,6 +37,7 @@ from api.llm.contracts import LLMErrorCode, LLMRuntimeError
 from api.llm.diagnostics import validation_issues
 from api.llm.schema_annotations import validation_schema
 from api.llm.schema_factorization import factor_schema
+from api.services.rental_chat_feedback import ChatListingFeedback
 
 TASK_CONTEXT_VERSION = 'rental-task-context-v1'
 TASK_CONTEXT_VERSION_V2 = 'rental-task-context-v2'
@@ -61,12 +63,16 @@ class TaskLegacyUnderstandingV2(BaseModel):
     The first accepted context is required by the server, not invented here.
     """
     model_config = ConfigDict(extra='forbid')
+    feedback_enabled: ClassVar[bool] = False
 
     @classmethod
     def model_json_schema(cls, *args, **kwargs):
         # Reuse the serving projection without dropping descriptions or any
         # validation constraint. Runtime defaults and V1 exports are unchanged.
         schema = super().model_json_schema(*args, **kwargs)
+        if not cls.feedback_enabled:
+            schema.get('properties', {}).pop('reject_listing', None)
+            schema.get('$defs', {}).pop('ChatListingFeedback', None)
         # V2 has one owner for goals and execution control: task_context.
         # Keep the compatibility reader for old persisted proposals, but do not
         # ask a new model to emit V1 controls inside its independent need delta.
@@ -77,6 +83,9 @@ class TaskLegacyUnderstandingV2(BaseModel):
         if 'required' in changes:
             changes['required'] = [name for name in changes['required'] if name not in legacy]
         return validation_schema(schema)
+
+    reject_listing: ChatListingFeedback | None = Field(default=None,
+        description='Explicit current rejection of one owned_displayed_sources listing; persist before finding alternatives. Omit for questions, quotations, hypothetical examples, and ambiguous references.')
 
     task_context: RentalTaskProposalV2 | None = Field(default=None,
         description="personal_comparison includes listing-origin commute references. journey is a separate point-to-point trip requiring its own arguments; never invent an origin.")
@@ -90,6 +99,20 @@ class TaskLegacyUnderstandingV2(BaseModel):
 class TaskUnderstandingV2(TaskLegacyUnderstandingV2):
     journey: PlanJourney | None = Field(default=None,
         description="Separate trip arguments, not listing commute fields. Omitted endpoints reuse only owned temporary trip context; otherwise ask, never invent.")
+
+
+class TaskFeedbackUnderstandingV2(TaskUnderstandingV2):
+    feedback_enabled: ClassVar[bool] = True
+
+
+class TaskLegacyFeedbackUnderstandingV2(TaskLegacyUnderstandingV2):
+    feedback_enabled: ClassVar[bool] = True
+
+
+def understanding_model(*, allow_commute, allow_feedback=False):
+    if allow_feedback:
+        return TaskFeedbackUnderstandingV2 if allow_commute else TaskLegacyFeedbackUnderstandingV2
+    return TaskUnderstandingV2 if allow_commute else TaskLegacyUnderstandingV2
 
 
 class TaskFinalAnswerV2(FinalAnswer):
@@ -226,12 +249,12 @@ def decode_understanding_v2(value, *, message, preference_state=None, pending_in
         validation_resolution=resolution, rejected_goal_issues=rejected_goal_issues)
 
 
-def _v2_tool_specs(*, final_only, allow_commute, observed_sources, observed_listing_ids):
+def _v2_tool_specs(*, final_only, allow_commute, observed_sources, observed_listing_ids, allow_feedback=False):
     if final_only:
         schema = grounding_schema(TaskPresentationV2, sources=observed_sources, listing_ids=observed_listing_ids)
         name, description = 'respond', 'Present actual observed evidence only. Goals, permissions and needs are immutable in this phase.'
     else:
-        schema = (TaskUnderstandingV2 if allow_commute else TaskLegacyUnderstandingV2).model_json_schema()
+        schema = understanding_model(allow_commute=allow_commute, allow_feedback=allow_feedback).model_json_schema()
         name, description = 'understand_task', 'Propose current user goals with exact quotes (occurrence only for repeats), actual typed changes/notes and optional wording. Server binds provenance and advances permitted dependencies; do not propose spans or executable tool chains.'
     return [{'type': 'function', 'function': {'name': name, 'description': description,
         'parameters': factor_schema(validation_schema(schema))}}]
@@ -383,9 +406,9 @@ def grounding_schema(model, *, sources=(), listing_ids=()):
     return schema
 
 
-def native_tool_specs(*, final_only=False, allow_commute=False, observed_sources=(), observed_listing_ids=(), task_context=False):
+def native_tool_specs(*, final_only=False, allow_commute=False, observed_sources=(), observed_listing_ids=(), task_context=False, allow_feedback=False):
     if task_context == TASK_CONTEXT_VERSION_V2:
-        return _v2_tool_specs(final_only=final_only, allow_commute=allow_commute,
+        return _v2_tool_specs(final_only=final_only, allow_commute=allow_commute, allow_feedback=allow_feedback,
             observed_sources=observed_sources, observed_listing_ids=observed_listing_ids)
     specs = []
     for name, (_, model, description) in NATIVE_TOOLS.items():

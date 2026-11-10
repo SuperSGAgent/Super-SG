@@ -13,6 +13,7 @@ from api.domain.advertised_offers import (
     short_rate_evidence,
 )
 from api.domain.listing_scope import SourceScope, source_scope
+from api.domain.rental_offer_object import OfferObject, offered_object
 from api.domain.room_offer import multiple_source_addresses, privacy_evidence
 
 
@@ -24,6 +25,7 @@ class SourceTagEvidence(BaseModel):
 
 class CandidateEvidence(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    offer_object: OfferObject = Field(default_factory=OfferObject, exclude=True)
     source_tags: tuple[SourceTagEvidence, ...] = Field(default=(), exclude=True)
     monthly_status: Literal["verified", "unknown", "conflict"] = "unknown"
     privacy: Literal[
@@ -114,6 +116,10 @@ def inspect_candidate(
     scope = source_scope(metadata)
     effective_type = scope.value if scope.value in {"room", "whole_unit"} else listing_type
     privacy, privacy_conflict = privacy_evidence(positive, metadata, effective_type)
+    offer_object = offered_object(title, description)
+    if offer_object.kind in {'bedspace', 'shared_room'}:
+        privacy = offer_object.kind
+        privacy_conflict = False
     flexible = bool(
         re.search(
             r"长短租均可|长短租都可|不限长短租|long.{0,8}short.{0,8}(?:welcome|available)|flexible lease",
@@ -156,6 +162,7 @@ def inspect_candidate(
         "observation.normalization_metadata.source_details",
     )
     return CandidateEvidence(
+        offer_object=offer_object,
         source_tags=tuple(SourceTagEvidence(quote=tag,
             field=f"normalization_metadata.source_details.tags.{index}")
             for index, tag in enumerate(source.get("tags") or ())

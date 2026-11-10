@@ -103,8 +103,9 @@ def active_goal_entries(tools):
                         state.run_id, state.message_id, state.epoch, state.base_revision)
                     or proof.current_message_sha256 != digest(tools.message)
                     or proof.preference_identity != state_identity(tools.state)
-                    or not any(node.tool_run_id == proof.need_tool_run_id
-                        and node.tool == 'preferences.propose' and node.status == 'succeeded' for node in state.nodes)):
+                    or not (ref.goal_id in getattr(tools, '_eligibility_activation_goal_ids', ())
+                        if proof.eligibility_question_signature else any(node.tool_run_id == proof.need_tool_run_id
+                        and node.tool == 'preferences.propose' and node.status == 'succeeded' for node in state.nodes))):
                 continue
             result.append(ActiveGoalEntry(resolved[ref.goal_id], ref.goal_id, ref))
     return tuple(result)
@@ -277,7 +278,11 @@ def hydrate_pending_work(session, tools, *, strict=False):
         try:
             original_goal = _origin(session, ref, owner_id=tools.user_id,
                 task_id=tools.task_id, epoch=tools.task_state.epoch)
-            if ref.activation is not None:
+            if ref.activation is not None and ref.activation.eligibility_question_signature:
+                if not _eligibility_continuation_owned(session, tools, ref, original_goal):
+                    raise ValueError('TASK.CONTINUATION_NOT_OWNED')
+                tools._eligibility_activation_goal_ids = (*getattr(tools, '_eligibility_activation_goal_ids', ()), ref.goal_id)
+            elif ref.activation is not None:
                 from api.services.conversation_tools import model_state_view
                 from api.services.rental_task_lifecycle import (
                     digest,
@@ -466,3 +471,62 @@ def persist_pending_work(session, workflows, run, tools, answer, response, origi
             refs[key] = refs[key].model_copy(update={'question': pointer})
     tools.task_state = state.model_copy(update={'continued_work': tuple(refs.values())[:8]})
     checkpoint(session, workflows, run, tools, reason='retained_work_after_delivery')
+
+
+def _eligibility_continuation_owned(session, tools, ref, origin):
+    """Actual delivered question + retained original goal, never a model claim."""
+    from api.services.rental_task_lifecycle import CHECKPOINT_EVENT, digest
+    answer = getattr(tools, 'current_eligibility_answer', None)
+    state = tools.task_state
+    if answer is None or origin.kind != 'personal_comparison' or state.search_paused or tools.context_reset:
+        return False
+    latest = session.scalar(select(RentalPreferenceTurn).where(RentalPreferenceTurn.task_id == tools.task_id)
+        .order_by(RentalPreferenceTurn.sequence.desc()).limit(1))
+    if latest is None:
+        return False
+    run = session.get(RentalWorkflowRun, latest.workflow_run_id)
+    cp = session.scalar(select(RentalWorkflowEvent).where(
+        RentalWorkflowEvent.run_id == latest.workflow_run_id,
+        RentalWorkflowEvent.event_type == CHECKPOINT_EVENT)
+        .order_by(RentalWorkflowEvent.sequence.desc()).limit(1))
+    if run is None or run.status != 'completed' or run.task_id != tools.task_id or cp is None:
+        return False
+    previous = RentalTaskState.model_validate(cp.payload['state'])
+    question = previous.progressive.question if previous.progressive else None
+    if ((previous.owner_id, previous.task_id, previous.epoch, previous.message_id) !=
+            (state.owner_id, state.task_id, state.epoch, latest.client_message_id)
+            or question is None or question.signature != answer.question_signature
+            or question.topic != answer.topic or question.text not in latest.assistant_reply
+            or not question.candidate_ids or not question.source_references
+            or not any(item.goal_id == ref.goal_id for item in previous.continued_work)):
+        return False
+    proof = ref.activation
+    return proof is None or (
+        (proof.run_id, proof.message_id, proof.epoch, proof.base_revision) ==
+        (state.run_id, state.message_id, state.epoch, state.base_revision)
+        and proof.current_message_sha256 == digest(tools.message)
+        and proof.preference_identity == state_identity(tools.state)
+        and proof.eligibility_question_signature == answer.question_signature
+        and proof.answered_fields == (answer.topic,))
+
+
+def activate_eligibility_pending_work(session, tools):
+    from api.services.rental_task_lifecycle import digest
+    state = tools.task_state
+    answer = getattr(tools, 'current_eligibility_answer', None)
+    if (answer is None or state.version != 'rental-task-checkpoint-v2' or state.purpose is None
+            or state.search_paused or tools.context_reset):
+        return
+    refs, activated = [], []
+    for ref in state.continued_work:
+        origin = getattr(tools, '_continued_goal_origins', {}).get(ref.goal_id)
+        if origin is not None and _eligibility_continuation_owned(session, tools, ref, origin):
+            ref = ref.model_copy(update={'activation': CurrentAnswerActivation(
+                run_id=state.run_id, message_id=state.message_id, epoch=state.epoch,
+                base_revision=state.base_revision, current_message_sha256=digest(tools.message),
+                preference_identity=state_identity(tools.state), answered_fields=(answer.topic,),
+                eligibility_question_signature=answer.question_signature)})
+            activated.append(ref.goal_id)
+        refs.append(ref)
+    tools._eligibility_activation_goal_ids = tuple(activated)
+    tools.task_state = state.model_copy(update={'continued_work': tuple(refs)})

@@ -462,7 +462,7 @@ class RentalClaimProjection:
             if state.reason == "contradictory_source_reports":
                 items.append(("needs_source", self.conflict_text(topic)))
                 continue
-            label = TOPIC_LABELS.get(topic, topic)
+            label = TOPIC_LABELS.get(topic, "硬条件对应的广告依据" if topic.startswith("required_source_evidence") else "房源适用条件")
             quote = state.quote()
             if state.reason in {"unverified_source_occurrence", "unresolved_offer_scope"}:
                 items.append(("needs_source",

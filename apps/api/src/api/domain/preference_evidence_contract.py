@@ -289,10 +289,24 @@ def household_evidence_text(op, source, *, pending_question_fields=(), actor_con
              and owned_assertion_scope(source, *current_role.span)
              and owned_assertion_scope(source, *scope.span))
         for scope in proof)
+    # An immediately adjacent demographic apposition may point back to the
+    # explicit owned total, e.g. 我们一家三口，两名成人一个孩子. Preserve
+    # both verbatim spans; never sum unrelated people elsewhere in the report.
+    composition_link = None
+    components = re.fullmatch(r'\s*([一二两三四五六七八九十0-9]+)(?:名|个|位)?成人\s*'
+        r'(?:和|与|及)?\s*([一二两三四五六七八九十0-9]+)(?:名|个|位)?(?:孩子|儿童|小孩)\s*', op.evidence_text)
+    if components:
+        from api.domain.rental_language import literal_number
+        total = sum(literal_number(value) or 0 for value in components.groups())
+        if total == op.value:
+            composition_link = next((scope for scope in proof
+                if scope.span[1] <= start
+                and re.fullmatch(r'[\s，,]*', source[scope.span[1]:start])
+                and renter_assertion(source, *scope.span, actor_context=actor_context) is not None), None)
     # A current role can leave identity ambiguous while an independent actual
     # people-count clause is exact. This proves only the quantity dependency,
     # never an actor identity or permission to inherit that actor's attributes.
-    if not current_role_dependency and not selected_count_proof:
+    if not current_role_dependency and not selected_count_proof and composition_link is None:
         raise PreferencePatchError('selected household evidence is not an owned current assertion',
             path='patch.operations.evidence_text', reason='nonactual_requirement_evidence', field=op.field)
     if any(scope.actual and any(_actual_value_in_mixed_scope(
@@ -306,6 +320,8 @@ def household_evidence_text(op, source, *, pending_question_fields=(), actor_con
             for scope in selected):
         raise PreferencePatchError('selected household evidence contains competing people counts',
             path='patch.operations.evidence_text', reason='ungrounded_household_count', field=op.field)
+    if composition_link is not None:
+        return source[composition_link.span[0]:end]
     if (_actual_value_in_mixed_scope(op, op.evidence_text)
             or any(start <= scope.span[0] and scope.span[1] <= end for scope in proof)):
         return op.evidence_text
