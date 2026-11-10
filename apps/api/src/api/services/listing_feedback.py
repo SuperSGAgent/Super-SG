@@ -13,7 +13,11 @@ from api.domain.listing_feedback import (
     RejectedCandidate,
     TaskFeedbackView,
 )
-from api.domain.preferences import ListingFeedbackContext, PreferenceState
+from api.domain.preferences import (
+    ListingFeedbackContext,
+    ListingFeedbackNote,
+    PreferenceState,
+)
 from api.persistence.models import ListingFeedbackEvent, UserTask
 
 
@@ -69,7 +73,7 @@ class ListingFeedbackService:
                 select(ListingFeedbackEvent)
                 .where(
                     ListingFeedbackEvent.task_id == task_id,
-                    ListingFeedbackEvent.listing_id.in_(context.rejected_listing_ids),
+                    ListingFeedbackEvent.listing_id.in_((*context.rejected_listing_ids, *context.liked_listing_ids)),
                 )
                 .distinct(ListingFeedbackEvent.listing_id)
                 .order_by(
@@ -77,7 +81,7 @@ class ListingFeedbackService:
                     ListingFeedbackEvent.feedback_revision.desc(),
                 )
             ).all()
-            if context.rejected_listing_ids
+            if context.rejected_listing_ids or context.liked_listing_ids
             else ()
         )
         return TaskFeedbackView(
@@ -91,7 +95,12 @@ class ListingFeedbackService:
                     reason=row.reason,
                     updated_at=row.created_at,
                 )
-                for row in rows
+                for row in rows if row.listing_id in context.rejected_listing_ids
+            ),
+            liked=tuple(
+                RejectedCandidate(listing_id=row.listing_id, source_title=row.source_title,
+                    reason=row.reason, updated_at=row.created_at)
+                for row in rows if row.listing_id in context.liked_listing_ids
             ),
         )
 
@@ -122,10 +131,11 @@ class ListingFeedbackService:
         ):
             raise FeedbackConflictError
         rejected = set(context.rejected_listing_ids)
+        liked = set(context.liked_listing_ids)
         previous = (
             self._latest(task_id, request.listing_id) if context.revision else None
         )
-        if request.action == "reject":
+        if request.action in {"reject", "like"}:
             from api.services.recommendations import RecommendationService
             from api.services.rental_preferences import RentalPreferenceNotFoundError
 
@@ -161,25 +171,35 @@ class ListingFeedbackService:
             )
             if listing is None:
                 raise FeedbackNotFoundError
-            if len(rejected) >= 200:
+            target = rejected if request.action == "reject" else liked
+            if request.listing_id not in target and len(target) >= 200:
                 raise FeedbackLimitError
-            rejected.add(request.listing_id)
+            target.add(request.listing_id)
+            (liked if request.action == "reject" else rejected).discard(request.listing_id)
             title = (listing.title or "Historical listing")[:400]
             snapshot_id = current.binding.snapshot_id
         else:
-            if (
-                request.listing_id not in rejected
-                or previous is None
-                or not previous.is_rejected
-            ):
+            target = liked if request.action == "unlike" else rejected
+            if request.action == "explain":
+                target = rejected | liked
+            if request.listing_id not in target or previous is None:
                 raise FeedbackNotFoundError
             title = previous.source_title
             snapshot_id = previous.source_snapshot_id
             if request.action == "restore":
                 rejected.remove(request.listing_id)
+            elif request.action == "unlike":
+                liked.remove(request.listing_id)
+        notes = [n for n in context.notes if n.listing_id != request.listing_id]
+        if request.listing_id in rejected | liked:
+            notes.append(ListingFeedbackNote(listing_id=request.listing_id,
+                disposition="rejected" if request.listing_id in rejected else "liked",
+                source_title=title, reason=request.reason))
         next_context = ListingFeedbackContext(
             revision=context.revision + 1,
             rejected_listing_ids=tuple(sorted(rejected, key=str)),
+            liked_listing_ids=tuple(sorted(liked, key=str)),
+            notes=tuple(notes[-200:]),
         )
         # Consultation context is distinct from PreferenceState.values and its
         # accepted-turn revision. Keep all fact evidence and turn fences intact.

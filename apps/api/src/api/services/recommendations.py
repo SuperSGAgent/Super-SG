@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
-from decimal import ROUND_CEILING, Decimal
+from decimal import Decimal
 from uuid import UUID, uuid4
 
 from sqlalchemy import func, select
@@ -18,7 +18,7 @@ from api.domain.recommendations import (
     RecommendationStatus,
     RelaxationProposal,
 )
-from api.domain.screening import CriterionType, DecisionStatus
+from api.domain.screening import DecisionStatus
 from api.domain.search import (
     SEARCH_SCORE_VERSION,
     ListingSearchRequest,
@@ -825,51 +825,10 @@ class RecommendationService:
     def _relaxations(
         state: PreferenceState, result: ListingSearchResult
     ) -> tuple[RelaxationProposal, ...]:
-        values = {item.field: item for item in state.values}
-        proposals: list[RelaxationProposal] = []
-        for failure in sorted(
-            result.hard_failure_summary, key=lambda item: item.count, reverse=True
-        ):
-            if failure.criterion_type == CriterionType.MAX_MONTHLY_RENT_SGD:
-                current = values.get(PreferenceField.BUDGET_MAX_MONTHLY_SGD)
-                if current:
-                    proposed = (
-                        int(
-                            (
-                                Decimal(str(current.value)) * Decimal("1.10") / 50
-                            ).to_integral_value(rounding=ROUND_CEILING)
-                        )
-                        * 50
-                    )
-                    proposals.append(
-                        RelaxationProposal(
-                            proposal_id="raise-budget-10pct",
-                            field=PreferenceField.BUDGET_MAX_MONTHLY_SGD.value,
-                            label=f"把预算提高到 S${proposed}",
-                            current_value=str(current.value),
-                            proposed_value=str(proposed),
-                            explanation=f"这项硬条件排除了 {failure.count} 条库存记录。",
-                            acceptance_message=f"我接受把最高月租调整为 S${proposed}",
-                        )
-                    )
-            elif failure.criterion_type == CriterionType.MIN_BEDROOMS:
-                current = values.get(PreferenceField.BEDROOMS_MINIMUM)
-                if current and int(current.value) > 1:
-                    proposed = int(current.value) - 1
-                    proposals.append(
-                        RelaxationProposal(
-                            proposal_id="lower-bedroom-minimum",
-                            field=PreferenceField.BEDROOMS_MINIMUM.value,
-                            label=f"把最少卧室改为 {proposed}",
-                            current_value=str(current.value),
-                            proposed_value=str(proposed),
-                            explanation=f"这项硬条件排除了 {failure.count} 条库存记录。",
-                            acceptance_message=f"我接受把最少卧室调整为 {proposed} 间",
-                        )
-                    )
-            if len(proposals) >= 3:
-                break
-        return tuple(proposals)
+        # SPEC101: absence of matches is not evidence for an arbitrary new
+        # hard limit. Soft alternatives retain their original criteria and are
+        # explained by the existing candidate evaluation / advice projection.
+        return ()
 
     @staticmethod
     def _summary(

@@ -18,10 +18,10 @@ from api.services.search import _projection_metadata
 from api.services.search_locality import SearchLocality
 
 
-def install_rows(client, monkeypatch, *, nearby_restricted=False):
+def install_rows(client, monkeypatch, *, nearby_restricted=False, restriction=""):
     rows = []
     for i, (bath, utilities) in enumerate(((True, True), (True, False), (False, True), (False, False))):
-        _, row, _ = fixture(quote='独享普通房，单人900新币/月。' + ('No pets.' if nearby_restricted else ''),
+        _, row, _ = fixture(quote='独享普通房，单人900新币/月。' + restriction + ('No pets.' if nearby_restricted else ''),
             offer_quote='单人900新币/月', amount=900)
         rows.append(row.model_copy(update={'title': f'Independent Home {i}',
             'address': f'Block {100+i} Clementi Avenue',
@@ -143,3 +143,29 @@ def test_nearby_pending_sources_clarify_commute_before_tenant_rules(agent, monke
     assert '宠物' in third['reply'], third
     assert any(v['field'] == 'commute.max_minutes' and v['value'] == 30
         for v in third['preference_state']['values'])
+
+
+@pytest.mark.parametrize('native', [False, True])
+@pytest.mark.parametrize('pause', [False, True])
+def test_source_restriction_answer_resumes_owned_goal_cold(agent, monkeypatch, native, pause):  # noqa: F811
+    qualified_runtime(agent, monkeypatch, native=native)
+    searches, routes = install_rows(agent, monkeypatch, restriction='No cooking.')
+    agent.actions.append({'task_context': proposal('请查房比较'),
+        'changes': {'occupants': 1, 'budget_ceiling_sgd': 1500, 'workplace': 'Jurong East MRT'}, 'reply': ''})
+    first = post(agent, '一个人入住，月租最多1500新币，在 Jurong East MRT 工作，请查房比较。').json()
+    assert '做饭' in first['reply'] and not first['advisor']['candidate_ids']
+    message = '我不需要做饭'
+    action = {'task_context': proposal(message, 'needs'), 'changes': {'cooking_required': False}, 'reply': ''}
+    if pause:
+        message += '，先不要找房'
+        action['task_context'].update(control='pause', control_quote='先不要找房')
+    agent.actions.append(action)
+    mid = uuid4().hex
+    second = post(agent, message, revision=first['preference_revision'], message_id=mid).json()
+    assert len(searches) == (1 if pause else 2) and not routes
+    if not pause:
+        assert '独立卫生间' in second['reply']
+        assert second['preference_state']['consultation']['last_question_fields'] == ['private_bathroom.required']
+    replay = post(agent, message, revision=first['preference_revision'], message_id=mid).json()
+    assert replay['replayed'] and replay['reply'] == second['reply']
+    assert len(searches) == (1 if pause else 2)

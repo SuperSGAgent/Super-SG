@@ -22,6 +22,8 @@ class PortfolioOption:
     comparison_family: str | None = None
     family_representative: bool = True
     stable_order: int = 0
+    soft_compromise: tuple[int, int, int] = (0, 0, 0)
+    liked: bool = False
 
 
 @dataclass(frozen=True)
@@ -45,7 +47,7 @@ class PortfolioSelection:
     mode: Literal['automatic', 'factual_comparison'] = 'automatic'
 
     def audit(self):
-        return {'policy': 'current-evidence-portfolio-v1', 'mode': self.mode,
+        return {'policy': 'current-evidence-portfolio-v2', 'mode': self.mode,
             'objective': self.objective.priority, 'explicit_priority': self.objective.explicit_priority,
             'considered_ids': list(self.considered_ids), 'selected_ids': list(self.selected_ids),
             'omissions': [{'listing_id': key, 'reason': reason} for key, reason in self.omissions],
@@ -116,10 +118,10 @@ def select_portfolio(options, objective, *, explicit_user_ids=None):
         quality = -len(option.positive_features)
         measured = (option.reference_minutes is None, option.reference_minutes or 0)
         if objective.priority == 'commute':
-            return (*measured, quality, not option.family_representative, option.stable_order, option.key)
+            return (option.soft_compromise, *measured, not option.liked, quality, not option.family_representative, option.stable_order, option.key)
         if objective.priority == 'price':
-            return (option.monthly_household_sgd, quality, *measured, not option.family_representative, option.stable_order, option.key)
-        return (quality, *measured, not option.family_representative, option.stable_order, option.key)
+            return (option.soft_compromise, option.monthly_household_sgd, not option.liked, quality, *measured, not option.family_representative, option.stable_order, option.key)
+        return (option.soft_compromise, quality, *measured, not option.liked, not option.family_representative, option.stable_order, option.key)
     ordered = []
     seen_families = set()
     for option in sorted(admitted, key=key):

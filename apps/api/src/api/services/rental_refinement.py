@@ -155,7 +155,19 @@ def proximity_question(tools, rows, decisions):
 def refinement_requirement(plan):
     from api.domain.rental_readiness import RentalInputRequirement
     question = plan.question if plan is not None and plan.action == 'ask_user' else None
-    if question is None or not question.topic.startswith('refinement:') or not question.target_fields:
+    if question is None:
+        return None
+    # The same committed question/checkpoint proof also owns ordinary source
+    # restrictions. Answering those must continue the accepted search goal.
+    restriction_fields = {
+        'cooking': F.COOKING_REQUIRED, 'landlord_resident': F.LANDLORD_RESIDENT_ACCEPTED,
+        'pets': F.HOUSEHOLD_PETS, 'occupants': F.HOUSEHOLD_OCCUPANTS,
+        'visitors': F.POLICY_VISITORS,
+    }
+    field = restriction_fields.get(question.topic)
+    if field is not None and question.candidate_ids and question.source_references:
+        return RentalInputRequirement(kind='refinement', target_fields=(field,), answer_mode='singleton')
+    if not question.topic.startswith('refinement:') or not question.target_fields:
         return None
     allowed = {field for _, field, *_ in DIMENSIONS} | {F.COMMUTE_MODE, F.COMMUTE_MAX_MINUTES}
     if len(question.target_fields) != 1 or question.target_fields[0] not in allowed:

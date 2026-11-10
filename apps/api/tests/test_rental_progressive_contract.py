@@ -216,9 +216,9 @@ def test_expanded_cooking_prohibition_also_conflicts_with_accepted_need():
     assert decision("禁止烹饪", prefs).eligibility == "excluded"
 
 
-def test_gender_eligibility_precedes_less_material_visitor_choice():
+def test_equal_impact_restrictions_prefer_lifestyle_before_sensitive_identity():
     plan = progressive_plan([decision("限女生，不带人，禁止烹饪，与女屋主1对1同住")], PreferenceState())
-    assert plan.question.topic == "occupant_gender"
+    assert plan.question.topic == "cooking"
 
 
 @pytest.mark.parametrize("report", ['朋友说“我是女生”', 'Someone said "I am female"', '他说我是女生'])

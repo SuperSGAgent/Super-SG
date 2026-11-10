@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from api.domain.search import ListingSearchResult, SearchListing
 
 
-RANKING_VERSION = "advisor-ranking-v3"
+RANKING_VERSION = "advisor-ranking-v4"
 SCORE_VERSION = "advisor-ordinal-v1"
 WEIGHTS = {"primary": 3, "important": 2, "nice_to_have": 1}
 ALIASES = {
@@ -266,6 +266,20 @@ def _project_assessment_evaluation(
     )
 
 
+def soft_compromise_key(evaluation: CandidateEvaluation) -> tuple[int, int, int]:
+    """Lexicographic losses: sacrifice nice-to-have before important/primary.
+
+    Unknowns never count as misses and hard failures never enter this tier.
+    Count a canonical field once even when several derived rules describe it.
+    """
+    if evaluation is None:
+        return (0, 0, 0)
+    misses = {c.criterion: c.importance.value for c in evaluation.criteria
+        if c.severity == "soft" and c.result == "fail"}
+    return tuple(sum(v == importance for v in misses.values())
+        for importance in ("primary", "important", "nice_to_have"))
+
+
 def ordinal_utility(evaluation: CandidateEvaluation) -> int:
     # One reward per canonical preference, not per duplicate/derived rule.
     by_field = {}
@@ -422,14 +436,16 @@ def rank_search_result(
     def demand_key(row):
         check()
         listing = row[-1]
+        compromise = soft_compromise_key(listing.advisor_evaluation)
+        interest = listing.listing_id not in state.consultation.listing_feedback.liked_listing_ids
         if prioritize_proximity(state):
             # No hard conflict survives evaluation. This is exploration among
             # compatible/pending leads, not promotion of unknown prices/facts.
             period_conflict = bool(listing.advisor_evidence and listing.advisor_evidence.monthly_status == "conflict")
-            return (period_conflict, proximity_tier(listing), *row[:-1])
+            return (row[0], period_conflict, compromise, proximity_tier(listing), row[2], interest, *row[3:-1])
         # Explicit economy/comfort priority wins over a default locality hint;
         # accepted hard evidence groups and utility are still preserved.
-        return (row[0], row[2], row[3], row[1], *row[4:-1])
+        return (row[0], compromise, row[2], row[1], interest, row[3], *row[4:-1])
     ordered = tuple(item[-1] for item in sorted(priced, key=demand_key))
     check()
     return result.model_copy(

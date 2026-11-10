@@ -13,7 +13,7 @@ class ListingFeedbackRequest(PreferenceModel):
     source_snapshot_id: UUID | None = None
     expected_preference_revision: int = Field(ge=0)
     expected_feedback_revision: int = Field(ge=0)
-    action: Literal["reject", "restore", "explain"]
+    action: Literal["reject", "restore", "explain", "like", "unlike"]
     reason: str | None = Field(default=None, max_length=280)
 
     @field_validator("reason")
@@ -23,9 +23,9 @@ class ListingFeedbackRequest(PreferenceModel):
 
     @model_validator(mode="after")
     def shape(self):
-        if self.action == "reject" and self.source_snapshot_id is None:
-            raise ValueError("Rejection needs a specific source recommendation")
-        if self.action != "reject" and self.source_snapshot_id is not None:
+        if self.action in {"reject", "like"} and self.source_snapshot_id is None:
+            raise ValueError("Feedback needs a specific source recommendation")
+        if self.action not in {"reject", "like"} and self.source_snapshot_id is not None:
             raise ValueError("Existing feedback controls do not accept a new source")
         if self.action == "explain" and self.reason is None:
             raise ValueError("Explanation needs a reason")
@@ -44,5 +44,6 @@ class TaskFeedbackView(PreferenceModel):
     preference_revision: int
     feedback_revision: int
     rejected: tuple[RejectedCandidate, ...] = ()
+    liked: tuple[RejectedCandidate, ...] = ()
     replayed: bool = False
     applied_revision: int | None = None

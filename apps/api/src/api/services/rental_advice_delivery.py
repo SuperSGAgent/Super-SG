@@ -256,7 +256,10 @@ def source_advice_projection(tools, *, listing_ids, search_paused=False):
                     scenario = hashlib.sha256(json.dumps({'mode': raw_route['mode'],
                         'travel_at': raw_route['travel_at'], 'destination': destination,
                         'scope': observation.get('measurement_scope')}, sort_keys=True, default=str).encode()).hexdigest()
+            from api.domain.advisor_ranking import soft_compromise_key
             options.append(PortfolioOption(key=str(row.listing_id),
+                soft_compromise=soft_compromise_key(decision.candidate_evaluation),
+                liked=row.listing_id in tools.state.consultation.listing_feedback.liked_listing_ids,
                 monthly_household_sgd=decision.comparable_monthly_total,
                 reference_minutes=route.minutes if route else None,
                 positive_features=frozenset(feature.feature for feature in features if feature.value is True),
@@ -337,6 +340,8 @@ def source_advice_projection(tools, *, listing_ids, search_paused=False):
         title = f'{row.address}｜{scope}' if row.address else (f'广告中的{scope}' if chinese else scope)
         reply += f'\n{index}. {title}\n{price}' + ('。' if chinese else '. ')
         citations.append(handle)
+        from api.services.rental_soft_compromises import compromise_text
+        reply += compromise_text(decision, chinese=chinese)
         features = published_room_quality(row, decision=decision).features
         qualities = []
         for feature in features:

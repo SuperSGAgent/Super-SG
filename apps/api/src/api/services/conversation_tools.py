@@ -41,8 +41,10 @@ from api.services.search_locality import resolve_owned_locality
 def model_state_view(state):
     """Compact semantic read view; original provenance remains in PostgreSQL."""
     from api.domain.cooking_need import effective_cooking_minimum
+    from api.domain.feedback_context import feedback_context
     return {"revision": state.revision, "profile": state.profile.value,
         "effective_cooking_minimum": effective_cooking_minimum(state),
+        **({"task_feedback": feedback_context(state)} if state.consultation.listing_feedback.revision else {}),
         "values": [{"field": v.field.value, "value": v.value, "strength": v.strength.value,
                     "importance": v.importance.value, "quote": v.evidence_text}
                    for v in state.values],

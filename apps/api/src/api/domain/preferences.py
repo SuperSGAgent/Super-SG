@@ -384,14 +384,29 @@ class AskedQuestion(PreferenceModel):
     context_signature: str = Field(min_length=64, max_length=64)
 
 
+class ListingFeedbackNote(PreferenceModel):
+    listing_id: UUID
+    disposition: Literal["liked", "rejected"]
+    source_title: str = Field(max_length=400)
+    reason: str | None = Field(default=None, max_length=280)
+
+
 class ListingFeedbackContext(PreferenceModel):
     revision: int = Field(default=0, ge=0)
     rejected_listing_ids: tuple[UUID, ...] = Field(default=(), max_length=200)
+    liked_listing_ids: tuple[UUID, ...] = Field(default=(), max_length=200)
+    notes: tuple[ListingFeedbackNote, ...] = Field(default=(), max_length=200)
 
     @model_validator(mode="after")
     def unique_ids(self):
         if len(set(self.rejected_listing_ids)) != len(self.rejected_listing_ids):
             raise ValueError("duplicate rejected listing")
+        if len(set(self.liked_listing_ids)) != len(self.liked_listing_ids):
+            raise ValueError("duplicate liked listing")
+        if set(self.liked_listing_ids) & set(self.rejected_listing_ids):
+            raise ValueError("a listing cannot be both liked and rejected")
+        if len({n.listing_id for n in self.notes}) != len(self.notes):
+            raise ValueError("duplicate feedback note")
         return self
 
 

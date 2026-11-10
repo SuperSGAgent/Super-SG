@@ -34,7 +34,10 @@ CONTEXT_TOPIC_PATTERNS = (
 def model_preference_context(state):
     """Read-side preferences without server-internal rejected candidate IDs."""
     packet = state.model_dump(mode="json")
+    from api.domain.feedback_context import feedback_context
     packet["consultation"].pop("listing_feedback", None)
+    if state.consultation.listing_feedback.revision:
+        packet["task_feedback"] = feedback_context(state)
     return packet
 
 

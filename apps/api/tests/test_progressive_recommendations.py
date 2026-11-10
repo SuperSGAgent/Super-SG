@@ -195,11 +195,10 @@ def test_no_results_never_applies_a_relaxation_implicitly() -> None:
     proposals = RecommendationService._relaxations(state, result)
 
     assert state.values[0].value == 1000
-    assert proposals[0].proposed_value == "1100"
-    assert "接受" in proposals[0].acceptance_message
+    assert proposals == ()  # No arbitrary hard-budget upsell.
 
 
-def test_budget_relaxation_always_increases_small_values() -> None:
+def test_small_budget_also_remains_a_hard_limit() -> None:
     state = PreferenceState(
         revision=3,
         values=(
@@ -228,4 +227,5 @@ def test_budget_relaxation_always_increases_small_values() -> None:
 
     proposals = RecommendationService._relaxations(state, result)
 
-    assert proposals[0].proposed_value == "150"
+    assert proposals == ()
+    assert state.values[0].value == 100

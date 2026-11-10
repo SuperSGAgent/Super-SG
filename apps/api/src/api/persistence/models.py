@@ -1353,7 +1353,7 @@ class ListingFeedbackEvent(Base):
     __table_args__ = (
         UniqueConstraint("task_id", "client_request_id", name="uq_listing_feedback_request"),
         UniqueConstraint("task_id", "feedback_revision", name="uq_listing_feedback_revision"),
-        CheckConstraint("action IN ('reject','restore','explain')", name="ck_listing_feedback_action"),
+        CheckConstraint("action IN ('reject','restore','explain','like','unlike')", name="ck_listing_feedback_action"),
         CheckConstraint("feedback_revision >= 1", name="ck_listing_feedback_revision"),
         Index("ix_listing_feedback_task_listing", "task_id", "listing_id", text("feedback_revision DESC")),
     )

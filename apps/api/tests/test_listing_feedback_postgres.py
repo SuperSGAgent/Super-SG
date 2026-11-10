@@ -63,6 +63,7 @@ def engine():
                 "20261020_0041",
                 "20261020_0042",
                 "20261020_0043",
+                "20261110_0055",
             ):
                 script.get_revision(rev).module.upgrade()
         yield db
@@ -642,3 +643,50 @@ def test_normal_chat_rematch_preserves_feedback_and_queries_filtered_pool(
             )
         )
         assert event.payload["policy"].startswith("conversation-agent-")
+
+
+def test_positive_feedback_cold_replay_reason_and_reversal(case):
+    from api.domain.feedback_context import feedback_context
+    with Session(case.engine) as s, s.begin():
+        experience = snapshot(case, s)
+        service = ListingFeedbackService(s)
+        before = PreferenceState.model_validate(s.get(UserTask, case.task_id).preference_state)
+        request = rejection(experience, action="like", reason="喜欢这套的独卫，但还没有决定其他房源是否必须独卫")
+        result = service.apply(case.owner, case.task_id, request)
+        assert result.liked[0].listing_id == request.listing_id
+        assert result.rejected == ()
+        assert service.apply(case.owner, case.task_id, request).replayed
+        after = PreferenceState.model_validate(s.get(UserTask, case.task_id).preference_state)
+        assert after.values == before.values and after.revision == before.revision
+        assert after.consultation.listing_feedback.liked_listing_ids == (request.listing_id,)
+        assert feedback_context(after)['recent'][0]['reason'] == request.reason
+        assert 'listing_id' not in feedback_context(after)['recent'][0]
+    with Session(case.engine) as s, s.begin():
+        service = ListingFeedbackService(s)
+        assert service.view(case.owner, case.task_id).liked[0].reason == request.reason
+        state = PreferenceState.model_validate(s.get(UserTask, case.task_id).preference_state)
+        assert state.consultation.listing_feedback.notes[0].disposition == 'liked'
+        with pytest.raises(FeedbackConflictError):
+            service.apply(case.owner, case.task_id, rejection(experience, action='like'))
+        undone = service.apply(case.owner, case.task_id, ListingFeedbackRequest(
+            client_request_id=uuid4(), listing_id=request.listing_id, action='unlike',
+            expected_preference_revision=before.revision, expected_feedback_revision=1))
+        assert undone.liked == () and undone.feedback_revision == 2
+        assert s.get(RenterPreferenceMemory, case.owner) is None
+        state = PreferenceState.model_validate(s.get(UserTask, case.task_id).preference_state)
+        assert not state.consultation.listing_feedback.notes
+
+
+def test_reject_clears_interest_and_feedback_context_tracks_latest_reason(case):
+    with Session(case.engine) as s, s.begin():
+        service = ListingFeedbackService(s)
+        experience = snapshot(case, s)
+        request = rejection(experience, action='like')
+        service.apply(case.owner, case.task_id, request)
+        current = snapshot(case, s)
+        service.apply(case.owner, case.task_id, rejection(current,
+            listing_id=request.listing_id, reason='刚发现这套不合适，并非不喜欢整个地区'))
+        view = service.view(case.owner, case.task_id)
+        assert not view.liked and view.rejected[0].listing_id == request.listing_id
+        state = PreferenceState.model_validate(s.get(UserTask, case.task_id).preference_state)
+        assert state.consultation.listing_feedback.notes[0].disposition == 'rejected'

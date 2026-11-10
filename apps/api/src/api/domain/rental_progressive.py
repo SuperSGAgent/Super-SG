@@ -117,7 +117,13 @@ def progressive_plan(decisions: tuple[RentalDecision, ...] | list[RentalDecision
         # Stable materiality: actual affected candidates, then a fixed topic tie.
         priority = {"occupant_gender": 100, "occupants": 95, "tenant_qualification": 90,
                     "cooking": 80, "landlord_resident": 70, "visitors": 60, "overnight_visitors": 55, "pets": 85, "smoking": 82}
-        _, topic, signature, members = max(candidates, key=lambda item: (priority[item[1]], item[0], item[1]))
+        def impact(item):
+            count, topic, _, members = item
+            resolved = sum(all(c.outcome != "needs_user" or c.topic == topic
+                for c in d.conditions) for d in {d.listing_id: d for d, _ in members}.values())
+            nonsensitive = topic not in {"occupant_gender", "tenant_qualification"}
+            return resolved, count, nonsensitive, priority[topic], topic
+        _, topic, signature, members = max(candidates, key=impact)
         count = len({d.listing_id for d, _ in members})
         text = f'当前候选中有{count}条广告包含这项入住限制；这不代表所有房源都有同样限制。' + _QUESTIONS[topic]
         if topic in {"occupant_gender", "tenant_qualification"}:
