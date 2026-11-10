@@ -104,3 +104,14 @@ def test_additional_pre_quantity_fee_is_not_lost_as_a_bilingual_duplicate():
     first = entry('普通房冷气(晚上睡觉开8小时)。Aircon extra $5 for night time 8hrs。')
     reply = comparison_text([first, entry('普通房无冷气。')])
     assert 'extra $5 for night time 8hrs' in reply
+
+
+def test_completed_route_batch_does_not_claim_four_of_four_are_unfinished():
+    from api.services.candidate_pool import ComparisonDeliveryStatus
+    from api.services.rental_advice_comparison import _coverage_text
+    status = ComparisonDeliveryStatus(status='partial', requested_count=4, checked_count=4,
+        reason='comparison_evidence_incomplete')
+    chinese = _coverage_text(status, chinese=True)
+    english = _coverage_text(status, chinese=False)
+    assert '只完成4' not in chinese and '报价证据仍不完整' in chinese
+    assert 'Only 4/4' not in english and 'price evidence remains incomplete' in english

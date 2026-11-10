@@ -265,6 +265,8 @@ def _coverage_text(status, *, chinese):
         return ''
     scope = (f'本批{status.requested_count}条线索只完成{status.checked_count}条路线核查；'
         if status.requested_count else '仍有相关线索未完成核查；')
+    if status.requested_count and status.checked_count >= status.requested_count:
+        scope = f'本批{status.requested_count}条线索均已进行路线核查，但可比较房源的资格或报价证据仍不完整；'
     if status.reason == 'priority_tradeoff_unresolved':
         scope = ((f'本批{status.requested_count}条线索已完成{status.checked_count}条路线核查；'
             if status.requested_count else '已有参考行程测量；') +
@@ -279,6 +281,8 @@ def _coverage_text(status, *, chinese):
         return '\n比较尚未完成：'+scope+reason+'先保留上述已核实事实，不能把未查的线索视为更差，也不能认定当前选择最合适。'
     scope = (f'Only {status.checked_count}/{status.requested_count} sources in this batch had route checks; '
         if status.requested_count else 'Relevant sources remain unchecked; ')
+    if status.requested_count and status.checked_count >= status.requested_count:
+        scope = f'All {status.requested_count} sources in this batch had route checks, but comparable eligibility or price evidence remains incomplete; '
     if status.reason == 'priority_tradeoff_unresolved':
         scope = ((f'{status.checked_count}/{status.requested_count} sources in this batch had route checks; '
             if status.requested_count else 'Reference journeys were measured; ') +

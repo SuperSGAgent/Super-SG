@@ -26,8 +26,8 @@ def affirmative_cooking_minimum(clause):
             or re.fullmatch(prefix + modality + r"(?:做饭|煮饭|做晚饭)", clause.strip(), re.IGNORECASE)
             or re.fullmatch(r"不是只煮面|非仅小煮|not just light cooking|(?:(?:I|we) )?(?:needs?|requires?) (?:normal cooking|to cook)", clause.strip(), re.IGNORECASE)):
         return CookingMinimum.NORMAL
-    light = r"(?:小煮|简单煮)"
-    sufficient = r"(?:即可|就行|就够|够用|足够|就可以|可以)"
+    light = r"(?:小煮|简单(?:小)?煮)"
+    sufficient = r"(?:即可|就行|就够|够用|足够|就可以|可以)(?:了)?"
     bonus = r"(?:更好|最好|会加分|是加分项)"
     obligation = r"(?:得|必须|需要)(?:能|可以)?允许"
     if re.fullmatch(prefix + r"(?:" + modality + light + r"(?:" + sufficient + r"|" + bonus + r")?|" + light + r"(?:" + sufficient + r"|" + obligation + r"|" + bonus + r"))", clause.strip(), re.IGNORECASE):
@@ -43,6 +43,7 @@ class CookingRequirementEvidence:
     minimum: CookingMinimum | None
     span: tuple[int, int]
     actor: str
+    preference: bool = False
 
 
 def negative_cooking_pattern():
@@ -57,6 +58,14 @@ def negative_cooking_pattern():
                 + r"|cooking (?:is )?(?:optional|not required)|no longer (?:need to cook|require cooking))")
 
 
+def cooking_preference_predicate(predicate):
+    """Positive importance/bonus syntax; never proof of actor or capability."""
+    return bool(re.fullmatch(
+        r"(?:(?:现在|目前|平时|入住时)\s*)*(?:做饭|煮饭|开火|cooking)"
+        r"(?:比较重要|很重要|更重要|是加分项|只是加分项|会加分|有更好| is important| is a bonus)",
+        predicate.strip(), re.IGNORECASE))
+
+
 def cooking_requirement_predicate(predicate):
     """Signed cooking choice syntax; actor authority is a separate proof."""
     text = predicate.strip()
@@ -69,6 +78,8 @@ def cooking_requirement_predicate(predicate):
     from api.domain.room_requirement_proof import optional_requirement_operands
     if any(part.field == 'cooking.required' for part in optional_requirement_operands(text)):
         return False, None
+    if cooking_preference_predicate(text):
+        return True, None
     minimum = affirmative_cooking_minimum(text)
     if minimum is not None:
         return True, minimum
@@ -127,7 +138,8 @@ def _cooking_requirement_proofs(quote, *, report, report_start=0, actor_context=
         choice = cooking_requirement_predicate(predicate)
         if choice is not None:
             required, minimum = choice
-            proofs.append(CookingRequirementEvidence(required, minimum, actor.evidence_span, actor_identity))
+            proofs.append(CookingRequirementEvidence(required, minimum, actor.evidence_span, actor_identity,
+                cooking_preference_predicate(predicate)))
         else:
             from api.domain.rental_user_choices import composed_assertion_parts
             # The complete original compound already passed renter_assertion.

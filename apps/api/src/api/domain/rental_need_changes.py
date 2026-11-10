@@ -236,6 +236,7 @@ class RentalNeedChanges(AgentModel):
             raise RentalNeedArgumentError("LEASE_STRENGTH_REQUIRES_A_VALUE", "lease_is_mandatory")
         operations = []
         cooking_quote = None
+        cooking_is_preference = False
         if self.cooking_minimum is not None or self.cooking_required is not None:
             from api.domain.cooking_need import cooking_requirement_evidence
             if self.cooking_minimum is not None and (self.cooking_required is False or {"cooking_required", "cooking_minimum", "cooking.required"} & set(self.clear_fields)):
@@ -253,6 +254,7 @@ class RentalNeedChanges(AgentModel):
                 key = "cooking_minimum" if self.cooking_minimum is not None else "cooking_required"
                 code = "COOKING_MINIMUM_REQUIRES_CURRENT_LITERAL" if self.cooking_minimum is not None else "COOKING_REQUIRED_REQUIRES_CURRENT_LITERAL"
                 raise RentalNeedArgumentError(code, key)
+            cooking_is_preference = all(p.preference for p in proofs)
             if self.cooking_minimum is not None and {p.minimum for p in proofs} != {self.cooking_minimum}:
                 raise RentalNeedArgumentError("COOKING_MINIMUM_REQUIRES_CURRENT_LITERAL", "cooking_minimum")
             # Both Boolean-only and minimum proposals retain the original
@@ -341,6 +343,11 @@ class RentalNeedChanges(AgentModel):
             strength = "soft" if key in {"ideal_budget_sgd", "ranking_priority", "preferred_bedrooms"} or key in self.soft_fields else "hard"
             if key == "cooking_minimum" and "cooking_required" in self.soft_fields:
                 strength = "soft"
+            if key == "cooking_required" and value is True and cooking_is_preference:
+                # This syntax only affects strength after owned literal proof.
+                # An importance remark does not cancel an existing hard need.
+                saved = next((v for v in prior_state.values if v.field == PreferenceField.COOKING_REQUIRED), None) if prior_state and not self.reset_search else None
+                strength = saved.strength if saved else "soft"
             if key == "lease_term":
                 import re
                 # Only the lease clause determines strength, not e.g. a hard

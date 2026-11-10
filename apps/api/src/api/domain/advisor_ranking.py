@@ -440,11 +440,13 @@ def rank_search_result(
         interest = listing.listing_id not in state.consultation.listing_feedback.liked_listing_ids
         from api.domain.budget_value import listing_value_loss, target_budget
         if target_budget(state) is not None:
+            from api.domain.rental_decision import qualified_price_for
             loss = listing_value_loss(listing, state)
+            price = qualified_price_for(listing, state=state) if economy else None
             # Soft price misses remain disclosed, but do not force an inferior
             # room ahead of a supported upgrade. Unverified evidence stays last.
             return (row[0] == 2, loss is None,
-                value_key(listing, economy=True) if economy else (),
+                price.amount if price is not None else Decimal(0),
                 loss if loss is not None else Decimal(0),
                 proximity_tier(listing) if prioritize_proximity(state) else 0,
                 interest, *row[3:-1])
