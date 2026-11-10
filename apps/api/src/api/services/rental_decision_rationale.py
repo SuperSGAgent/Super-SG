@@ -65,6 +65,10 @@ def decision_rationale(entries, *, portfolio, source_pending, tools, chinese=Tru
     prefix = ('先保留这几套：' if len(entries) > 1 else '先保留这一套：') if chinese else 'I would retain these options for now: '
     text = ('租金符合你目前的人数和预算。' if chinese else
         'The advertised rent fits your occupancy and budget. ')
+    if objective.budget_target is not None:
+        text = ('按你的目标预算比较价格与已核实的房间条件；超过目标的选择会单独说明价差，未替你提高预算。'
+            if chinese else 'Compare the target budget with evidenced room conditions; '
+            'premiums are disclosed separately and your budget has not been increased. ')
     covered_topics, quotations = [], []
     from api.services.rental_source_quotation import diagnostic_occurrences
     if len(entries) == 1:
@@ -169,6 +173,10 @@ def objective_explanation(state, *, chinese=True):
     """Explain the exact automatic objective without inventing user priority."""
     objective = objective_for_state(state, count=1)
     values = {value.field: value.value for value in state.values}
+    if objective.budget_target is not None and not objective.explicit_priority:
+        return ('目标预算不是最高价；综合比较价格差和有依据的房间优势，预算内选项保留作参考。'
+            if chinese else 'The target is not a ceiling: weigh the premium against evidenced room benefits '
+            'and retain a within-target reference. ')
     if objective.priority == 'commute':
         if objective.explicit_priority and values.get(F.PRIORITY) == 'commute':
             focus = '近校' if F.DESTINATION_SCHOOL in values else '通勤便利'

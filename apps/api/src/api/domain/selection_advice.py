@@ -77,6 +77,13 @@ def selection_advice(*, action, result, displayed_ids) -> SelectionAdvice:
             "NOT_A_RECOMMENDATION",
             "目前不指定首选；初步浏览、需求待确认或待核实候选不等于正式推荐。",
         )
+    # A current value tradeoff may deliberately precede a fully within-target
+    # reference. The legacy all-pass badge must not silently nominate that
+    # cheaper reference against the actual portfolio order.
+    displayed = [r for r in rows if r.listing_id in displayed_ids]
+    if displayed and displayed[0].advisor_group == 'alternative':
+        return withheld('INSUFFICIENT_EVIDENCE',
+            '当前先比较有明确取舍的选项；请结合价差和房间条件决定，不把预算内参考自动指定为首选。')
     primary = [
         r
         for r in rows

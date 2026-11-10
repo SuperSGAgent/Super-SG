@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from api.domain.search import ListingSearchResult, SearchListing
 
 
-RANKING_VERSION = "advisor-ranking-v4"
+RANKING_VERSION = "advisor-ranking-v5"
 SCORE_VERSION = "advisor-ordinal-v1"
 WEIGHTS = {"primary": 3, "important": 2, "nice_to_have": 1}
 ALIASES = {
@@ -438,6 +438,16 @@ def rank_search_result(
         listing = row[-1]
         compromise = soft_compromise_key(listing.advisor_evaluation)
         interest = listing.listing_id not in state.consultation.listing_feedback.liked_listing_ids
+        from api.domain.budget_value import listing_value_loss, target_budget
+        if target_budget(state) is not None:
+            loss = listing_value_loss(listing, state)
+            # Soft price misses remain disclosed, but do not force an inferior
+            # room ahead of a supported upgrade. Unverified evidence stays last.
+            return (row[0] == 2, loss is None,
+                value_key(listing, economy=True) if economy else (),
+                loss if loss is not None else Decimal(0),
+                proximity_tier(listing) if prioritize_proximity(state) else 0,
+                interest, *row[3:-1])
         if prioritize_proximity(state):
             # No hard conflict survives evaluation. This is exploration among
             # compatible/pending leads, not promotion of unknown prices/facts.

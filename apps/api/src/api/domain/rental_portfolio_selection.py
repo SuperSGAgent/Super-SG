@@ -35,6 +35,8 @@ class SelectionObjective:
     hard_private_bathroom: bool = False
     require_measured: bool = False
     explicit_priority: bool = False
+    budget_target: Decimal | None = None
+    budget_weight: int = 2
 
 
 @dataclass(frozen=True)
@@ -47,11 +49,12 @@ class PortfolioSelection:
     mode: Literal['automatic', 'factual_comparison'] = 'automatic'
 
     def audit(self):
-        return {'policy': 'current-evidence-portfolio-v2', 'mode': self.mode,
+        return {'policy': 'current-evidence-portfolio-v3', 'mode': self.mode,
             'objective': self.objective.priority, 'explicit_priority': self.objective.explicit_priority,
             'considered_ids': list(self.considered_ids), 'selected_ids': list(self.selected_ids),
             'omissions': [{'listing_id': key, 'reason': reason} for key, reason in self.omissions],
             'quality_tradeoff_ids': list(self.quality_tradeoff_ids),
+            'budget_target': str(self.objective.budget_target) if self.objective.budget_target else None,
             'claim_scope': 'current_owned_read_comparable_portfolio_not_global_optimum'}
 
 
@@ -69,13 +72,18 @@ def objective_for_state(state, *, count):
     else:
         mode = 'balanced'
     party = values.get(F.HOUSEHOLD_OCCUPANTS)
-    cap = values.get(F.TWO_OCCUPANT_BUDGET) if party and party.value == 2 else None
-    cap = cap or values.get(F.BUDGET_MAX_MONTHLY_SGD)
+    caps = [v for field in (F.BUDGET_MAX_MONTHLY_SGD, F.TWO_OCCUPANT_BUDGET)
+        if (v := values.get(field)) is not None and v.strength == 'hard'
+        and (field != F.TWO_OCCUPANT_BUDGET or party and party.value == 2)]
+    from api.domain.budget_value import WEIGHTS, target_budget
+    target = target_budget(state)
     limit = values.get(F.COMMUTE_MAX_MINUTES)
     bath = values.get(F.PRIVATE_BATHROOM_REQUIRED)
     destinations = {F.DESTINATION_SCHOOL, F.DESTINATION_WORKPLACE, F.DESTINATION_FREQUENT}
     return SelectionObjective(priority=mode, count=count,
-        budget=Decimal(str(cap.value)) if cap else None,
+        budget=min(Decimal(str(v.value)) for v in caps) if caps else None,
+        budget_target=Decimal(str(target.value)) if target else None,
+        budget_weight=WEIGHTS[target.importance.value] if target else 2,
         hard_reference_minutes=float(limit.value) if limit and limit.strength == 'hard' else None,
         hard_private_bathroom=bool(bath and bath.value is True and bath.strength == 'hard'),
         require_measured=bool(destinations & values.keys()), explicit_priority=bool(priority))
@@ -117,6 +125,18 @@ def select_portfolio(options, objective, *, explicit_user_ids=None):
     def key(option):
         quality = -len(option.positive_features)
         measured = (option.reference_minutes is None, option.reference_minutes or 0)
+        if objective.budget_target is not None:
+            from api.domain.budget_value import value_loss
+            loss = value_loss(amount=option.monthly_household_sgd, target=objective.budget_target,
+                weight=objective.budget_weight, soft_losses=option.soft_compromise,
+                positive_features=option.positive_features)
+            # Explicit priorities still determine how the user trades cost or
+            # travel against comfort; default destination context is not consent
+            # to pay any premium for a marginally shorter trip.
+            priority = ((option.monthly_household_sgd,) if objective.priority == 'price'
+                else measured if objective.priority == 'commute' and objective.explicit_priority else ())
+            return (*priority, loss, *measured, not option.liked,
+                option.monthly_household_sgd, not option.family_representative, option.stable_order, option.key)
         if objective.priority == 'commute':
             return (option.soft_compromise, *measured, not option.liked, quality, not option.family_representative, option.stable_order, option.key)
         if objective.priority == 'price':
@@ -132,7 +152,13 @@ def select_portfolio(options, objective, *, explicit_user_ids=None):
         seen_families.add(family)
         ordered.append(option)
     selected = ordered[:max(0, objective.count)]
-    excluded = ordered[len(selected):]
+    if (objective.budget_target is not None and len(selected) >= 2
+            and selected[0].monthly_household_sgd > objective.budget_target
+            and not any(o.monthly_household_sgd <= objective.budget_target for o in selected)):
+        reference = next((o for o in ordered if o.monthly_household_sgd <= objective.budget_target), None)
+        if reference is not None:
+            selected[-1] = reference
+    excluded = [option for option in ordered if option not in selected]
     supported_features = frozenset().union(*(chosen.positive_features for chosen in selected))
     tradeoffs = tuple(option.key for option in excluded if objective.priority == 'commute'
         and option.positive_features - supported_features

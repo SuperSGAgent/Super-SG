@@ -337,6 +337,15 @@ class RecommendationService:
             "listings": tuple(row for key, row in allowed.items()
                               if key not in inspection_ids),
         })
+        from api.domain.budget_value import target_budget
+        if target_budget(state) is not None:
+            # Preserve the selected tradeoff/reference order for the legacy
+            # first-choice badge too, without changing any evidence category.
+            current = {r.listing_id: r for r in advice_pool.listings}
+            chosen = [current[r.listing_id] for r in selected if r.listing_id in current]
+            shown = {r.listing_id for r in chosen}
+            advice_pool = advice_pool.model_copy(update={'listings': tuple(chosen) + tuple(
+                r for r in advice_pool.listings if r.listing_id not in shown)})
         advice = (
             selection_advice(action=advisor.action, result=advice_pool,
                              displayed_ids={r.listing_id for r in selected})

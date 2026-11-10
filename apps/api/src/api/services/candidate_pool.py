@@ -334,6 +334,15 @@ def shortlist_rows(tools, *, limit=4):
     from api.services.comparison_deadline import work_checkpoint
     def rank_key(r):
         work_checkpoint()
+        from api.domain.budget_value import listing_value_loss, target_budget
+        if target_budget(tools.state) is not None:
+            decision = admission(r, tools)
+            loss = listing_value_loss(r, tools.state,
+                evaluation=decision.candidate_evaluation, amount=current_price(r, tools))
+            return (decision.eligibility != 'eligible', loss is None,
+                current_price(r, tools) if economy and comparable(r, tools) else 0,
+                loss if loss is not None else 0, proximity_tier(r) if near else 0,
+                str(r.listing_id) in read_before, order[r.listing_id])
         return (
             proximity_tier(r) if near else 0,
             str(r.listing_id) in read_before,

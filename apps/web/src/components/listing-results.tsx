@@ -124,7 +124,7 @@ function ListingCard({
               <CardTitle id={`listing-title-${listing.id}`} className="text-base">{listing.title}</CardTitle>
               {!historical && firstChoice && <Badge variant="outline">建议优先核对 · 由你决定</Badge>}
               <Badge variant={historical ? "outline" : statusBadgeVariant(evaluation.status)}>
-                {historical ? "历史推荐 · 请重新匹配" : listing.advisorGroup === "alternative" ? "有取舍的备选" : listing.advisorGroup === "pending" ? "初步候选 · 待核实" : listing.advisorGroup === "primary" ? "主要推荐" : evaluation.status === "viable" ? "Viable" : evaluation.status === "rejected" ? "Rejected" : "Incomplete"}
+                {historical ? "历史推荐 · 请重新匹配" : listing.advisorGroup === "alternative" ? "有取舍的候选" : listing.advisorGroup === "pending" ? "初步候选 · 待核实" : listing.advisorGroup === "primary" ? "主要推荐" : evaluation.status === "viable" ? "Viable" : evaluation.status === "rejected" ? "Rejected" : "Incomplete"}
               </Badge>
               {!historical && listing.recommendationScore != null && evaluation.status !== "rejected" && <Badge variant="outline">Match {listing.recommendationScore}/100</Badge>}
               {duplicateGroup && duplicateGroup.listingIds.length > 1 && (

@@ -26,7 +26,7 @@ class RoomQuality(BaseModel):
     features: tuple[RoomFeature, ...] = ()
     scope: str = "advertised_single_room_not_current_confirmation"
     instruction: str = (
-        "Budget is a ceiling, not cheapest-first or a spending target. Compare evidenced "
+        "An explicit hard budget is a ceiling; an approximate target permits evidenced tradeoffs. Compare "
         "comfort upgrades and economical alternatives. Unknown is not absent; do not "
         "infer room area from unit area, en-suite from master-room labels, or quality "
         "from higher price. Existing user priorities and hard conditions win."

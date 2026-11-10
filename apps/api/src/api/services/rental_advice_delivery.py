@@ -12,7 +12,7 @@ from api.domain.conversation_agent import AgentStep, FinalAnswer
 from api.domain.conversation_language import chinese_response
 from api.domain.preference_identity import state_identity
 from api.domain.preferences import PreferenceField as F
-from api.domain.room_quality import published_room_quality, room_quality
+from api.domain.room_quality import published_room_quality
 from api.services.rental_decision_rationale import (
     QuestionOccurrence,
     decision_rationale,
@@ -245,7 +245,7 @@ def source_advice_projection(tools, *, listing_ids, search_paused=False):
         family_representatives = {row.listing_id for row in diverse_rows(tied_source_order)}
         options = []
         for stable_order, (row, decision, _, _, route) in enumerate(portfolio):
-            features = room_quality(row).features
+            features = published_room_quality(row, decision=decision).features
             scenario = None
             if route is not None:
                 observation = route.observation
@@ -257,8 +257,10 @@ def source_advice_projection(tools, *, listing_ids, search_paused=False):
                         'travel_at': raw_route['travel_at'], 'destination': destination,
                         'scope': observation.get('measurement_scope')}, sort_keys=True, default=str).encode()).hexdigest()
             from api.domain.advisor_ranking import soft_compromise_key
+            from api.domain.budget_value import nonbudget_losses, target_budget
             options.append(PortfolioOption(key=str(row.listing_id),
-                soft_compromise=soft_compromise_key(decision.candidate_evaluation),
+                soft_compromise=(nonbudget_losses(decision.candidate_evaluation)
+                    if target_budget(tools.state) else soft_compromise_key(decision.candidate_evaluation)),
                 liked=row.listing_id in tools.state.consultation.listing_feedback.liked_listing_ids,
                 monthly_household_sgd=decision.comparable_monthly_total,
                 reference_minutes=route.minutes if route else None,
@@ -339,9 +341,16 @@ def source_advice_projection(tools, *, listing_ids, search_paused=False):
         # Source title may itself contain an unmeasured advertised duration.
         title = f'{row.address}｜{scope}' if row.address else (f'广告中的{scope}' if chinese else scope)
         reply += f'\n{index}. {title}\n{price}' + ('。' if chinese else '. ')
+        from api.domain.budget_value import target_budget
+        target = target_budget(tools.state)
+        if target and decision.comparable_monthly_total is not None:
+            from decimal import Decimal
+            within = decision.comparable_monthly_total <= Decimal(str(target.value))
+            reply += (('目标预算内参考。' if within else '高于目标预算的取舍选择。') if chinese else
+                ('Within-target reference. ' if within else 'Above-target tradeoff. '))
         citations.append(handle)
         from api.services.rental_soft_compromises import compromise_text
-        reply += compromise_text(decision, chinese=chinese)
+        reply += compromise_text(decision, chinese=chinese, state=tools.state)
         features = published_room_quality(row, decision=decision).features
         qualities = []
         for feature in features:

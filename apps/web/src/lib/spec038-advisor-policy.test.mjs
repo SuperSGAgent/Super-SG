@@ -47,6 +47,14 @@ test('alternatives preserve backend order and identity independently of price',(
  assert.equal(api.isHistoricalSearchSession(session),false);
  assert.equal(api.recommendationCandidates(payload).length,2);
 });
+test('above-target lead preserves backend order without becoming a confirmed match',()=>{
+ const api=load(); const payload=snapshot('recommend',[row('upgrade','alternative',1500),row('reference','primary',1300)]);
+ const before=JSON.stringify(payload);
+ const cards=api.recommendationCandidates(payload);
+ assert.deepEqual(Array.from(cards,c=>c.listing.listing_id),['upgrade','reference']);
+ assert.equal(cards[0].listing.advisor_group,'alternative');
+ assert.equal(JSON.stringify(payload),before);
+});
 test('ask snapshot has no invented cards and older v3 snapshots stay historical',()=>{
  const api=load(); const payload=snapshot('ask',[]);
  assert.equal(api.searchSessionFromRecommendation(payload,[],'general').listings.length,0);

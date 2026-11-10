@@ -62,7 +62,12 @@ export type RecommendationExperience = {
 };
 
 export function recommendationCandidates(value: RecommendationExperience): RecommendationCandidate[] {
-  return [...value.confirmed_matches, ...(value.alternatives ?? []), ...(value.preview ?? []), ...value.needs_confirmation];
+  const cards = [...value.confirmed_matches, ...(value.alternatives ?? []), ...(value.preview ?? []), ...value.needs_confirmation];
+  // The backend supplies presentation order across evidence categories. A soft
+  // price tradeoff can lead without acquiring a confirmed-match badge.
+  const order = new Map(value.search_result.listings.map((listing, index) => [listing.listing_id, index]));
+  return cards.sort((a, b) => (order.get(a.listing.listing_id) ?? Number.MAX_SAFE_INTEGER)
+    - (order.get(b.listing.listing_id) ?? Number.MAX_SAFE_INTEGER));
 }
 
 export function hasCommuteRequirement(session: { constraints: RentalConstraint[] }): boolean {
@@ -102,7 +107,7 @@ export function isHistoricalSearchSession(session: SearchSession | null): boolea
   if (session.recommendation) {
     const { binding, advisor } = session.recommendation;
     if (binding.context_current === false || (Object.keys(binding.route_evidence_revisions ?? {}).length > 0 && (!hasCurrentObservedRoutes(session.recommendation) && (!binding.route_context_id || binding.route_policy_version !== "advisor-route-v1")))) return true;
-    if (advisor) return binding.score_version !== "advisor-ordinal-v1" || !["advisor-policy-v12", "conversation-agent-v1"].includes(advisor.policy_version) || binding.ranking_policy_version !== "advisor-ranking-v3" || (!binding.expires_at || !Number.isFinite(Date.parse(binding.expires_at)) || Date.parse(binding.expires_at) <= Date.now());
+    if (advisor) return binding.score_version !== "advisor-ordinal-v1" || !["advisor-policy-v12", "conversation-agent-v1"].includes(advisor.policy_version) || !["advisor-ranking-v3", "advisor-ranking-v4", "advisor-ranking-v5"].includes(binding.ranking_policy_version ?? "") || (!binding.expires_at || !Number.isFinite(Date.parse(binding.expires_at)) || Date.parse(binding.expires_at) <= Date.now());
     return true; // legacy snapshots lack the current advisor policy/evidence binding
   }
   return session.normalizedListings.some((listing) => listing.score_version !== "m05-score-v4");
