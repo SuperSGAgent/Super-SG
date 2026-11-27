@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from api.domain.search import ListingSearchResult, SearchListing
 
 
-RANKING_VERSION = "advisor-ranking-v5"
+RANKING_VERSION = "advisor-ranking-v6"
 SCORE_VERSION = "advisor-ordinal-v1"
 WEIGHTS = {"primary": 3, "important": 2, "nice_to_have": 1}
 ALIASES = {
@@ -431,7 +431,7 @@ def rank_search_result(
             item = (item[0], item[1], -utility, *item[3:-1], listing)
         # Preserve eligibility/locality and user utility before default comfort.
         # Proximity to the budget ceiling is never a quality reward.
-        item = (*item[:3], value_key(listing, economy=economy), *item[3:])
+        item = (*item[:3], value_key(listing, economy=economy, state=state), *item[3:])
         priced.append(item)
     def demand_key(row):
         check()

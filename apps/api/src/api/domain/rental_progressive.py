@@ -73,12 +73,11 @@ def progressive_plan(decisions: tuple[RentalDecision, ...] | list[RentalDecision
                    and any(c.outcome == "needs_source" for c in d.conditions))
     common = {"eligible_ids": eligible, "needs_clarification_ids": pending,
               "excluded_ids": excluded, "source_pending_ids": source}
-    preferred = {str(i) for i in preferred_ids}
-    preferred_pending = {d.listing_id for d in decisions if d.listing_id in preferred
-        and d.eligibility == "needs_clarification" and any(c.outcome == "needs_user" for c in d.conditions)}
-    # Source-linked proximity priority may justify ONE material question before
-    # returning only distant compatible ads. Hints are not verified commutes.
-    if eligible and (not preferred_pending or any(i in preferred for i in eligible)):
+    # A coarse location hint is not evidence that a restricted lead is better
+    # than an already compatible option. Measure/compare those options first;
+    # if their hard commute checks fail, the next plan can ask about remaining
+    # restrictions. Unknown tenant attributes never become satisfied here.
+    if eligible:
         return ProgressiveRentalPlan(**common, action="compare_eligible")
     acknowledged = {a.field.value for a in state.consultation.acknowledgements
                     if a.status in {"flexible", "declined"}}
@@ -88,7 +87,7 @@ def progressive_plan(decisions: tuple[RentalDecision, ...] | list[RentalDecision
     decline = bool(re.search(r"不(?:想|愿意|方便)(?:回答|透露|说明)|不回答|不透露|不说(?:性别|国籍)|prefer not to (?:say|answer|disclose)", message, re.IGNORECASE))
     topics = {}
     for d in decisions:
-        if d.eligibility == "excluded" or (eligible and preferred_pending and d.listing_id not in preferred_pending):
+        if d.eligibility == "excluded":
             continue
         # A user cannot repair contradictory or unparsed advertisement rules
         # by revealing more personal attributes. Resolve source prerequisites

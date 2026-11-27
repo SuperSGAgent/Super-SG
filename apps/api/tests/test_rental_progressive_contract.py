@@ -262,14 +262,14 @@ def test_negated_co_residence_does_not_force_acceptance_question(source):
     assert decision(source).eligibility == "eligible"
 
 
-def test_near_restricted_frontier_may_justify_one_question_before_only_remote_choices():
+def test_coarse_nearby_hint_does_not_block_comparing_compatible_choices():
     near, far = decision("限女生"), decision("无屋主同住")
     plan = progressive_plan([near, far], PreferenceState(), preferred_ids=(near.listing_id,))
-    assert plan.action == "ask_user" and plan.question.topic == "occupant_gender"
+    assert plan.action == "compare_eligible" and plan.question is None
     assert plan.eligible_ids == (far.listing_id,)
-    # Declining does not loop, erase a compatible alternative or infer gender.
-    assert progressive_plan([near, far], PreferenceState(), preferred_ids=(near.listing_id,),
-        previously_asked=(plan.question.signature,)).action == "compare_eligible"
+    # The restricted source remains pending, with no inferred gender.
+    assert near.listing_id in plan.needs_clarification_ids
+    assert near.listing_id not in plan.eligible_ids
 
 
 def test_near_compatible_alternative_avoids_unnecessary_eligibility_question():

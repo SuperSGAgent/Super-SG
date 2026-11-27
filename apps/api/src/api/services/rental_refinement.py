@@ -10,13 +10,13 @@ from api.domain.rental_progressive import MaterialQuestion
 
 # Source dimension, existing preference target, and exact non-sensitive choice.
 DIMENSIONS = (
-    ('cooking_allowed', F.COOKING_REQUIRED, '做饭', '需要正常做饭，还是不需要做饭',
-     'cooking', 'Do you need normal cooking, or is cooking unnecessary?'),
+    ('cooking_allowed', F.COOKING_REQUIRED, '做饭', '需要正常做饭、只需小煮，还是做饭不限',
+     'cooking', 'Do you need normal cooking, only light cooking, or have no cooking requirement?'),
     ('landlord_resident', F.LANDLORD_RESIDENT_ACCEPTED, '屋主同住', '可以接受屋主同住，还是不能接受',
      'living with the owner', 'Would you accept living with the owner, or not?'),
-    ('private_bathroom', F.PRIVATE_BATHROOM_REQUIRED, '独立卫生间', '必须有独立卫生间，还是可以共用',
-     'a private bathroom', 'Do you require a private bathroom, or is a shared bathroom acceptable?'),
-    ('utilities_included', F.UTILITIES_INCLUDED_REQUIRED, '水电包含', '必须包含水电，还是可以另付并核对总费用',
+    ('private_bathroom', F.PRIVATE_BATHROOM_REQUIRED, '独立卫生间', '更倾向独立卫生间，还是共用也可以；如果独卫是必须的，请说明',
+     'a private bathroom', 'Would you prefer a private bathroom, or is sharing fine? Please say if a private bathroom is essential.'),
+    ('utilities_included', F.UTILITIES_INCLUDED_REQUIRED, '水电包含', '更倾向包水电，还是可以另付并比较总费用',
      'included utilities', 'Must utilities be included, or can they be charged separately and checked in the total cost?'),
 )
 
@@ -41,9 +41,7 @@ def refinement_question(tools, rows, decisions):
         distinct.append(row)
     if len(distinct) < 2:
         return None
-    from api.domain.rental_claim_projection import project_rental_claims
     snapshots = [(row, source_snapshot(assessment_input(row))) for row in distinct]
-    claims = {str(row.listing_id): project_rental_claims(row, by_id[str(row.listing_id)]) for row in distinct}
     choices = []
     for index, (attribute, field, label, prompt, english, en_prompt) in enumerate(DIMENSIONS):
         if field in known:
@@ -63,42 +61,19 @@ def refinement_question(tools, rows, decisions):
         yes, no = groups[True], groups[False]
         n = len(yes) + len(no)
         unknown = len(distinct) - n
-        # Unknown stays a separate verification branch. An answer can make a
-        # proven amenity decisive or require checking the other sources; it
-        # never turns their absent fact into a negative property assertion.
-        information = len(yes) * len(no) + n * unknown
+        # Only an evidenced disagreement can change a choice now. Missing
+        # source facts are verification work, not votes for another preference
+        # question. Hard restriction questions remain in progressive_plan.
+        information = len(yes) * len(no)
         if not information:
-            # Portal fields may be empty although the bound source text names
-            # the condition. Preserve unresolved room scope: ask about the
-            # user's need to direct verification, never call the source a fit.
-            topic = {'cooking_allowed': 'cooking'}.get(attribute, attribute)
-            mentions = [(row, term) for row in distinct
-                for term in claims[str(row.listing_id)].source_terms
-                if term.topic == topic and term.reference and term.quote]
-            if not mentions:
-                continue
-            affected = tuple(dict.fromkeys(str(row.listing_id) for row, _ in mentions))
-            text = (f'已读候选中有{len(affected)}套广告提到了“{label}”，但具体房间的适用情况或来源一致性还需核实。'
-                f'为避免只按价格随便推荐，先确认：你{prompt}？'
-                '这会决定优先核实和筛选哪些房源；也可以明确说这项不限。未核实的广告不会因此变成符合条件。'
-                if chinese_response(tools) else
-                f'{len(affected)} read advertisements mention {english}, but room applicability or source consistency remains unverified. '
-                f'{en_prompt} This guides which sources to verify and retain; you may say this preference is flexible. '
-                'Your answer cannot confirm a property fact.')
-            choices.append((0, len(affected), -index, MaterialQuestion(
-                topic='refinement:' + field.value, text=text, signature=signature,
-                candidate_ids=affected, source_references=tuple(dict.fromkeys(term.reference for _, term in mentions)),
-                target_fields=(field,))))
             continue
-        text = (f'目前有{len(distinct)}套已读候选符合已知条件，还需要按你的生活习惯缩小范围。'
-            f'其中{len(yes)}套广告明确有“{label}”，{len(no)}套明确没有；'
-            f'其余{len(distinct)-n}套这一项未核实，不算任何一边。'
-            f'你{prompt}？答案会决定保留哪些候选；也可以说“这项不限”，不会强迫你选定。'
+        text = (f'已读房源中，{len(yes)}套明确有“{label}”，{len(no)}套明确没有。'
+            + (f'另有{unknown}套这项还不清楚。' if unknown else '')
+            + f'你{prompt}？也可以说这项不限，我会继续比较。'
             if chinese_response(tools) else
-            f'{len(distinct)} read candidates meet the known constraints. For {english}, '
-            f'{len(yes)} advertisements explicitly say yes and {len(no)} say no; '
-            f'{len(distinct)-n} remain unknown. {en_prompt} '
-            'Your answer will narrow the candidates; you may also say this preference is flexible.')
+            f'Among the read listings, {len(yes)} explicitly have {english} and {len(no)} do not. '
+            + (f'This remains unknown for {unknown} other listings. ' if unknown else '')
+            + f'{en_prompt} You can also leave this flexible; I will continue the comparison.')
         question = MaterialQuestion(topic='refinement:' + field.value, text=text,
             signature=signature, candidate_ids=tuple(str(row.listing_id) for row, _ in yes + no),
             source_references=tuple(e.normalization_provenance_reference for _, e in yes + no),

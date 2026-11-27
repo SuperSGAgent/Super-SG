@@ -175,6 +175,7 @@ def install_inventory_io(agent, monkeypatch):  # noqa: F811
         key = kwargs['listing_id']; measured_ids.append(key)
         candidate = next(item for item in rows if item.listing_id == key)
         value = deepcopy(prior.observations['route']); value.pop('tool')
+        value['destination_reference']['address'] = 'NUS University Hall'
         value['listing'] = {'listing_id': str(key), 'observation_id': str(candidate.observation_id)}
         value['preference_identity'] = state_identity(kwargs['validated_state'])
         value['binding'].update(task_id=str(agent.task), catalog_revision=kwargs['catalog_fence'],
@@ -188,6 +189,14 @@ def install_inventory_io(agent, monkeypatch):  # noqa: F811
 def test_single_understanding_drains_four_dependencies_without_personal_final_author(agent, monkeypatch, native):  # noqa: F811
     qualified_runtime(agent, monkeypatch, native=native)
     rows, calls, measured = install_inventory_io(agent, monkeypatch)
+    from api.domain import rental_portfolio_selection
+    selections = []
+    original_select = rental_portfolio_selection.select_portfolio
+    def track_selection(*args, **kwargs):
+        result = original_select(*args, **kwargs)
+        selections.append(result)
+        return result
+    monkeypatch.setattr(rental_portfolio_selection, 'select_portfolio', track_selection)
     message = '一个人住，预算最多1500，去NUS，请帮我找两个房间。'
     purpose = proposal('一个人住', 'needs')
     purpose['goals'] += proposal('请帮我找两个房间', requested_count=2, comparison_count=4)['goals']
@@ -205,6 +214,7 @@ def test_single_understanding_drains_four_dependencies_without_personal_final_au
     assert body['conversation_agent']['total_tokens'] == 73
     proof = next(event.payload for event in events_for(agent, body) if event.event_type == 'agent.task_completion')
     assert proof['status'] == 'delivered'
+    assert selections and all(len(item.selected_ids) <= 2 for item in selections)
     assert post(agent, message, message_id=mid).json()['replayed']
     assert len(agent.calls) == 1 and len(calls) == 4
     # Next turn reads only the selected disclosed source while paused; no route

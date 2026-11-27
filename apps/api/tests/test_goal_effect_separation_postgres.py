@@ -104,7 +104,8 @@ def test_complete_control_and_request_use_same_policy_for_one_resumed_pipeline(a
 
     def campus_measure(*args, **kwargs):
         result = measure(*args, **kwargs)
-        result['destination_reference'] = {'label': 'Canadian International School Lakeside'}
+        result['destination_reference'] = {'label': 'Canadian International School Lakeside',
+            'address': '7 Jurong West Street 41'}
         return result
 
     monkeypatch.setattr(conversation_commutes, 'check_candidate_commute', campus_measure)

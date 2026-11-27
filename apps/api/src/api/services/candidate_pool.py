@@ -350,7 +350,7 @@ def shortlist_rows(tools, *, limit=4):
             not comparable(r, tools),
             recorded_budget_risk(r, tools.state),
             current_price(r, tools) if economy and comparable(r, tools) else 0,
-            comfort_key(r) if not economy else (),
+            comfort_key(r, state=tools.state) if not economy else (),
             str(r.listing_id) in prior if not near else False,
             order[r.listing_id],
         )
@@ -449,7 +449,8 @@ def unaddressed_priority_tradeoffs(answer, tools):
     if not answer.listing_ids or objective_for_state(tools.state, count=len(answer.listing_ids)).priority != 'commute':
         return ()
     selection_misses = ()
-    if getattr(tools, 'automatic_choice_scope', False):
+    from api.services.rental_advice_delivery import automatic_personal_scope
+    if automatic_personal_scope(tools):
         from api.services.rental_advice_delivery import source_advice_projection
         projection = source_advice_projection(tools, listing_ids=answer.listing_ids)
         if projection and projection.selection_decision:
@@ -499,8 +500,8 @@ def comparison_ids(answer, tools):
     from api.domain.room_quality import comfort_key
     economy = any(v.field.value == "priority" and v.value == "price" for v in tools.state.values)
     if preferred and not economy and not locality(preferred[0]):
-        comfort = min(preferred, key=comfort_key)
-        if comfort_key(comfort) < comfort_key(preferred[0]):
+        comfort = min(preferred, key=lambda row: comfort_key(row, state=tools.state))
+        if comfort_key(comfort, state=tools.state) < comfort_key(preferred[0], state=tools.state):
             # Discovery only: an unpriced comfort lead is still price-unknown,
             # not an affordable upgrade. Preserve all explicit model leads.
             ordered.insert(len(answer.listing_ids), comfort.listing_id)

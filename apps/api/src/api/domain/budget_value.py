@@ -11,6 +11,23 @@ def target_budget(state):
         and v.strength == 'soft' and Decimal(str(v.value)) > 0), None)
 
 
+def ignored_value_features(state):
+    """An explicit lack of need is not willingness to pay for an amenity.
+
+    Facts remain publishable. Refusal to answer alone is not a dislike, and a
+    soft positive preference remains valuable. Only supported canonical fields
+    are mapped; unstructured feedback cannot silently change weights.
+    """
+    values = {v.field: v.value for v in state.values}
+    flexible = {a.field for a in state.consultation.acknowledgements if a.status == 'flexible'}
+    ignored = set()
+    if values.get(F.PRIVATE_BATHROOM_REQUIRED) is False or F.PRIVATE_BATHROOM_REQUIRED in flexible:
+        ignored.add('private_bathroom')
+    if F.AMENITIES in flexible:
+        ignored.add('window')
+    return frozenset(ignored)
+
+
 def nonbudget_losses(evaluation):
     if evaluation is None:
         return (0, 0, 0)
@@ -48,4 +65,5 @@ def listing_value_loss(row, state, *, evaluation=None, amount=None):
     return value_loss(amount=amount, target=Decimal(str(target.value)),
         weight=WEIGHTS[target.importance.value],
         soft_losses=nonbudget_losses(evaluation or row.advisor_evaluation),
-        positive_features=(f.feature for f in features if f.value is True))
+        positive_features=(f.feature for f in features if f.value is True
+            and f.feature not in ignored_value_features(state)))

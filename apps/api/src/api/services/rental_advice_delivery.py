@@ -164,6 +164,27 @@ def _comparison_alternatives(tools, selected):
     return tuple(distinct[:remaining])
 
 
+def automatic_personal_scope(tools):
+    """One selection scope for legacy and active task-v2 delivery/recovery.
+
+    Typed owned personal goals authorize comparison of the read/proven pool.
+    A model draft or a factual source selection cannot grant that authority.
+    """
+    if getattr(tools, 'search_paused', False):
+        return False
+    from api.domain.rental_route_work import route_work_policy
+    # A route hold permits a factual room preview, not an automatic personal
+    # fit portfolio that silently drops the user's saved commute conditions.
+    if route_work_policy(tools).deferred:
+        return False
+    if getattr(tools, 'automatic_choice_scope', False):
+        return True
+    if getattr(tools, 'task_protocol', None) != 'rental-task-context-v2' or getattr(tools, 'task_state', None) is None:
+        return False
+    from api.services.rental_active_goals import active_goals
+    return any(goal.kind == 'personal_comparison' for goal in active_goals(tools))
+
+
 def source_bound_advice(tools, *, listing_ids, search_paused=False):
     projection = source_advice_projection(tools, listing_ids=listing_ids, search_paused=search_paused)
     return projection.answer if projection else None
@@ -186,7 +207,7 @@ def source_advice_projection(tools, *, listing_ids, search_paused=False):
         selection_request,
     )
     original_ids = tuple(listing_ids)
-    automatic = bool(getattr(tools, 'automatic_choice_scope', False))
+    automatic = automatic_personal_scope(tools)
     ids = tuple(dict.fromkeys(original_ids)) if automatic else bounded_display_ids(tools, original_ids)
     if not ids or len(set(original_ids)) != len(original_ids):
         return None
@@ -274,7 +295,10 @@ def source_advice_projection(tools, *, listing_ids, search_paused=False):
                     for peer in portfolio if peer[0].listing_id == row.listing_id
                     or likely_advertisement_family(row, peer[0]))))
         requested = selection_request(tools)
-        count = min(display_limit(tools), requested.count if requested else len(ids))
+        # An initial model draft is not the user's requested result count.
+        # Automatic comparison owns the current read/proven pool; preserve the
+        # actual user bound rather than starving alternatives to a draft's size.
+        count = min(display_limit(tools), requested.count if requested else display_limit(tools))
         selection = select_portfolio(options, objective_for_state(tools.state, count=count))
         selected_keys = set(selection.selected_ids)
         by_string = {str(key): key for key in admitted}
@@ -348,6 +372,20 @@ def source_advice_projection(tools, *, listing_ids, search_paused=False):
             within = decision.comparable_monthly_total <= Decimal(str(target.value))
             reply += (('目标预算内参考。' if within else '高于目标预算的取舍选择。') if chinese else
                 ('Within-target reference. ' if within else 'Above-target tradeoff. '))
+        if selection is not None and index > 1:
+            from api.domain.rental_portfolio_selection import relative_advantages
+            selected_options = {option.key: option for option in options}
+            advantage = relative_advantages(selected_options[str(entries[0][0].listing_id)],
+                selected_options[str(row.listing_id)], selection.objective)
+            if advantage.monthly_saving_sgd is not None:
+                saving = f'{advantage.monthly_saving_sgd:g}'
+                reply += (f'省钱选择：广告月租比第1套低S${saving}，额外费用仍按各房源核对。' if chinese else
+                    f'Lower-rent alternative: advertised monthly rent is S${saving} less than option 1; check each offer’s extra charges separately. ')
+            if advantage.reference_minutes_saved is not None:
+                # Individual durations below carry exact route references. A
+                # derived delta is not itself a provider measurement.
+                reply += ('通勤取舍：同一场景的已测参考行程比第1套短，具体时间见各项，房门接驳未计入。' if chinese else
+                    'Commute alternative: the measured same-scenario reference journey is shorter than option 1; see each duration below, excluding doorstep access. ')
         citations.append(handle)
         from api.services.rental_soft_compromises import compromise_text
         reply += compromise_text(decision, chinese=chinese, state=tools.state)
@@ -565,7 +603,7 @@ def source_bound_advice_subset(tools, *, listing_ids):
     Both paths retain omitted IDs and share canonical answer validation.
     """
     from api.services.rental_task_lifecycle import bounded_display_ids
-    if getattr(tools, 'automatic_choice_scope', False):
+    if automatic_personal_scope(tools):
         projection = source_advice_projection(tools, listing_ids=listing_ids)
         if projection is None:
             return None, ()

@@ -37,6 +37,7 @@ class SelectionObjective:
     explicit_priority: bool = False
     budget_target: Decimal | None = None
     budget_weight: int = 2
+    ignored_value_features: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -49,12 +50,15 @@ class PortfolioSelection:
     mode: Literal['automatic', 'factual_comparison'] = 'automatic'
 
     def audit(self):
-        return {'policy': 'current-evidence-portfolio-v3', 'mode': self.mode,
+        return {'policy': 'current-evidence-portfolio-v4', 'mode': self.mode,
             'objective': self.objective.priority, 'explicit_priority': self.objective.explicit_priority,
             'considered_ids': list(self.considered_ids), 'selected_ids': list(self.selected_ids),
             'omissions': [{'listing_id': key, 'reason': reason} for key, reason in self.omissions],
             'quality_tradeoff_ids': list(self.quality_tradeoff_ids),
             'budget_target': str(self.objective.budget_target) if self.objective.budget_target else None,
+            'ignored_value_features': sorted(self.objective.ignored_value_features),
+            'portfolio_strategy': ('distinct_value_alternatives' if self.objective.budget_target is not None
+                and not self.objective.explicit_priority else 'priority_order'),
             'claim_scope': 'current_owned_read_comparable_portfolio_not_global_optimum'}
 
 
@@ -75,7 +79,7 @@ def objective_for_state(state, *, count):
     caps = [v for field in (F.BUDGET_MAX_MONTHLY_SGD, F.TWO_OCCUPANT_BUDGET)
         if (v := values.get(field)) is not None and v.strength == 'hard'
         and (field != F.TWO_OCCUPANT_BUDGET or party and party.value == 2)]
-    from api.domain.budget_value import WEIGHTS, target_budget
+    from api.domain.budget_value import WEIGHTS, ignored_value_features, target_budget
     target = target_budget(state)
     limit = values.get(F.COMMUTE_MAX_MINUTES)
     bath = values.get(F.PRIVATE_BATHROOM_REQUIRED)
@@ -84,6 +88,7 @@ def objective_for_state(state, *, count):
         budget=min(Decimal(str(v.value)) for v in caps) if caps else None,
         budget_target=Decimal(str(target.value)) if target else None,
         budget_weight=WEIGHTS[target.importance.value] if target else 2,
+        ignored_value_features=ignored_value_features(state),
         hard_reference_minutes=float(limit.value) if limit and limit.strength == 'hard' else None,
         hard_private_bathroom=bool(bath and bath.value is True and bath.strength == 'hard'),
         require_measured=bool(destinations & values.keys()), explicit_priority=bool(priority))
@@ -122,14 +127,17 @@ def select_portfolio(options, objective, *, explicit_user_ids=None):
             # Do not pretend journeys from different queries are ordinal peers.
             return PortfolioSelection(objective, tuple(by_id), (), tuple(omitted) +
                 tuple((option.key, 'reference_scenarios_not_comparable') for option in admitted))
+    def valued_features(option):
+        return option.positive_features - objective.ignored_value_features
+
     def key(option):
-        quality = -len(option.positive_features)
+        quality = -len(valued_features(option))
         measured = (option.reference_minutes is None, option.reference_minutes or 0)
         if objective.budget_target is not None:
             from api.domain.budget_value import value_loss
             loss = value_loss(amount=option.monthly_household_sgd, target=objective.budget_target,
                 weight=objective.budget_weight, soft_losses=option.soft_compromise,
-                positive_features=option.positive_features)
+                positive_features=valued_features(option))
             # Explicit priorities still determine how the user trades cost or
             # travel against comfort; default destination context is not consent
             # to pay any premium for a marginally shorter trip.
@@ -152,6 +160,8 @@ def select_portfolio(options, objective, *, explicit_user_ids=None):
         seen_families.add(family)
         ordered.append(option)
     selected = ordered[:max(0, objective.count)]
+    if objective.budget_target is not None and not objective.explicit_priority and len(selected) > 1:
+        selected = distinct_value_alternatives(ordered, objective, key=key)
     if (objective.budget_target is not None and len(selected) >= 2
             and selected[0].monthly_household_sgd > objective.budget_target
             and not any(o.monthly_household_sgd <= objective.budget_target for o in selected)):
@@ -159,11 +169,77 @@ def select_portfolio(options, objective, *, explicit_user_ids=None):
         if reference is not None:
             selected[-1] = reference
     excluded = [option for option in ordered if option not in selected]
-    supported_features = frozenset().union(*(chosen.positive_features for chosen in selected))
+    supported_features = frozenset().union(*(valued_features(chosen) for chosen in selected))
     tradeoffs = tuple(option.key for option in excluded if objective.priority == 'commute'
-        and option.positive_features - supported_features
+        and valued_features(option) - supported_features
         and any(option.reference_minutes > chosen.reference_minutes for chosen in selected))
     omitted.extend((option.key, 'farther_evidenced_quality_tradeoff' if option.key in tradeoffs else
         'requested_count_after_objective_comparison') for option in excluded)
     return PortfolioSelection(objective, tuple(by_id), tuple(option.key for option in selected),
         tuple(omitted), tradeoffs)
+
+
+def distinct_value_alternatives(ordered, objective, *, key):
+    """Keep the lead, then show real choices instead of near-identical runners-up.
+
+    Inputs have already passed admission and family deduplication. Unknown or
+    different route scenarios cannot establish dominance or a time advantage.
+    This is a bounded portfolio over read evidence, not a market-wide optimum.
+    """
+    def features(option):
+        return option.positive_features - objective.ignored_value_features
+
+    def comparable(a, b):
+        return (a.reference_minutes is not None and b.reference_minutes is not None
+            and a.reference_scenario is not None and a.reference_scenario == b.reference_scenario)
+
+    def dominates(a, b):
+        if not comparable(a, b) and (a.reference_minutes is not None or b.reference_minutes is not None):
+            return False
+        costs = a.monthly_household_sgd <= b.monthly_household_sgd
+        needs = all(x <= y for x, y in zip(a.soft_compromise, b.soft_compromise, strict=True))
+        room = features(a) >= features(b)
+        journey = not comparable(a, b) or a.reference_minutes <= b.reference_minutes
+        strictly = (a.monthly_household_sgd < b.monthly_household_sgd or a.soft_compromise != b.soft_compromise
+            or features(a) > features(b) or comparable(a, b) and a.reference_minutes < b.reference_minutes)
+        return costs and needs and room and journey and strictly
+
+    lead = ordered[0]
+    frontier = [o for o in ordered if not any(dominates(other, o) for other in ordered if other != o)]
+    selected = [lead]
+    cheaper = [o for o in frontier if o.monthly_household_sgd < lead.monthly_household_sgd]
+    faster = [o for o in frontier if comparable(o, lead) and o.reference_minutes < lead.reference_minutes]
+    better_features = [o for o in frontier if features(o) - features(lead)]
+    choices = (sorted(cheaper, key=lambda o: (o.monthly_household_sgd, key(o))),
+        sorted(faster, key=lambda o: (o.reference_minutes, key(o))),
+        sorted(better_features, key=key), ordered)
+    for candidates in choices:
+        candidate = next((o for o in candidates if o not in selected), None)
+        if candidate is not None and len(selected) < objective.count:
+            selected.append(candidate)
+    for option in ordered:
+        if len(selected) >= objective.count:
+            break
+        if option not in selected:
+            selected.append(option)
+    return selected
+
+
+@dataclass(frozen=True)
+class RelativeAdvantages:
+    monthly_saving_sgd: Decimal | None = None
+    reference_minutes_saved: float | None = None
+    additional_features: frozenset[str] = frozenset()
+
+
+def relative_advantages(lead, option, objective):
+    """Evidence comparison only; no willingness-to-pay or global best claim."""
+    saving = (lead.monthly_household_sgd - option.monthly_household_sgd
+        if lead.price_scope_verified and option.price_scope_verified
+        and lead.monthly_household_sgd is not None and option.monthly_household_sgd is not None else None)
+    minutes = (lead.reference_minutes - option.reference_minutes
+        if lead.reference_minutes is not None and option.reference_minutes is not None
+        and lead.reference_scenario is not None and lead.reference_scenario == option.reference_scenario else None)
+    return RelativeAdvantages(monthly_saving_sgd=saving if saving is not None and saving > 0 else None,
+        reference_minutes_saved=minutes if minutes is not None and minutes > 0 else None,
+        additional_features=option.positive_features - lead.positive_features - objective.ignored_value_features)

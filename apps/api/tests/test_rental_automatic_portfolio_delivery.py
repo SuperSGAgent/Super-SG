@@ -84,6 +84,9 @@ def test_explicit_economy_reverses_objective_but_not_source_or_price_scope():
     answer = source_bound_advice(tools, listing_ids=tuple(row.listing_id for row in rows))
     assert answer.listing_ids == (rows[2].listing_id, rows[1].listing_id)
     assert is_canonical_source_advice(answer, tools)
+    from api.commute.answer_validation import validate_travel_answer
+    assert '参考行程比第1套短' in answer.reply
+    validate_travel_answer(answer, tools, identity=tools.search_identity)
 
 
 @pytest.mark.parametrize('mutation', ['foreign_task', 'expired', 'other_revision', 'unobserved'])
@@ -119,3 +122,24 @@ def test_priority_diagnostic_uses_same_destination_objective_without_inventing_p
     assert '参考行程' in explanation and '租金' in explanation
     tools.state = tools.state.model_copy(update={'values': tools.state.values + (preference(F.PRIORITY, 'price'),)})
     assert not unaddressed_priority_tradeoffs(wrong, tools)
+
+
+def test_alternative_discloses_actual_price_difference_and_preserves_canonical_replay():
+    tools, rows = portfolio_fixture()
+    answer = source_bound_advice(tools, listing_ids=(rows[0].listing_id, rows[1].listing_id))
+    assert '省钱选择' in answer.reply and '低S$320' in answer.reply
+    assert '额外费用仍按各房源核对' in answer.reply
+    assert '少约' not in answer.reply  # The cheaper room has a longer reference trip.
+    assert is_canonical_source_advice(answer, tools)
+
+
+def test_one_initial_draft_does_not_limit_an_automatic_whole_pool_comparison():
+    tools, rows = portfolio_fixture()
+    tools.message = '请帮我比较合适的房源。'
+    answer = source_bound_advice(tools, listing_ids=(rows[0].listing_id,))
+    assert answer and len(answer.listing_ids) == 3
+    assert set(answer.listing_ids) == {r.listing_id for r in rows}
+    assert is_canonical_source_advice(answer, tools)
+    tools.message = '只推荐一套房源。'
+    bounded = source_bound_advice(tools, listing_ids=(rows[0].listing_id,))
+    assert bounded and len(bounded.listing_ids) == 1

@@ -120,8 +120,10 @@ def room_quality(row) -> RoomQuality:
     return RoomQuality(features=tuple(features))
 
 
-def comfort_key(row):
-    features = {f.feature: f.value for f in room_quality(row).features}
+def comfort_key(row, *, state=None):
+    from api.domain.budget_value import ignored_value_features
+    ignored = ignored_value_features(state) if state is not None else frozenset()
+    features = {f.feature: f.value for f in room_quality(row).features if f.feature not in ignored}
     # Positive evidence only; unknown is never described as a failed amenity.
     return (-sum(v is True for v in features.values()),
             -int(features.get("private_bathroom") is True),
@@ -153,14 +155,14 @@ def recorded_budget_risk(row, state):
     return bool(amounts) and min(amounts) > Decimal(str(cap))
 
 
-def value_key(row, *, economy=False):
+def value_key(row, *, economy=False, state=None):
     evidence = getattr(row, "advisor_evidence", None)
     if evidence is None or evidence.privacy != "private_room":
         return (False, 0, 0, Decimal(0), Decimal(0))
     price = comparable_monthly(row)
     # An unknown-period amount cannot outrank a qualified comparable upgrade.
     priced = (price is None, price if price is not None else Decimal(0))
-    comfort = comfort_key(row)
+    comfort = comfort_key(row, state=state)
     return (*priced, *comfort) if economy else (price is None, *comfort, priced[1])
 
 
